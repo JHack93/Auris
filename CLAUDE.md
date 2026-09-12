@@ -100,11 +100,13 @@ Auris/
 ├── CLAUDE.md                      (this file)
 ├── docs/
 │   └── claude-md-context.md       (background/history — not a substitute for this file)
+├── Auris.slnx                     (.NET solution; Directory.Build.props / Directory.Packages.props alongside)
 ├── src/
 │   ├── Auris.Pod/                 (firmware — own CLAUDE.md pending)
-│   ├── Auris.Service/             (Windows Service — own CLAUDE.md pending)
+│   ├── Auris.Service/             (Windows Service — own CLAUDE.md, draft)
 │   ├── Auris.Nexus/               (companion app — own CLAUDE.md pending)
 │   └── Auris.Contracts/           (shared C# command/DTO + generated protocol types)
+├── tests/                         (.NET test projects, one per component, e.g. Auris.Service.Tests)
 └── tools/
     ├── debug/                     (isolated debug/test mini-projects)
     └── protocol-gen/              (§5.4: schema + code generator for the Pod↔Service protocol)

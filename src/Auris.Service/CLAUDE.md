@@ -1,6 +1,6 @@
 # Auris Service — Component CLAUDE.md
 
-> Status: **frozen mid-brainstorm snapshot**. This captures everything decided in the architecture brainstorming session so far, deliberately saved before the discussion is finished so nothing gets lost to context degradation. §14 lists everything still open. Do not treat silence on a topic as a decision — if it's not written down here or in §14, it hasn't been decided yet. This document must not contradict the root [`CLAUDE.md`](../../CLAUDE.md); it cites that document's sections rather than restating them, per its own §8 convention.
+> Status: **frozen mid-brainstorm snapshot**. This captures everything decided in the architecture brainstorming session so far, deliberately saved before the discussion is finished so nothing gets lost to context degradation. §14 lists everything still open. Do not treat silence on a topic as a decision — if it's not written down here or in §14, it hasn't been decided yet. This document must not contradict the root [`CLAUDE.md`](../../CLAUDE.md); it cites that document's sections rather than restating them, per its own §8 convention. §15 describes the implementation scaffold built from §2–§11 and the provisional choices it made for items still open in §14.
 
 ## 1. Purpose and Scope
 
@@ -306,3 +306,91 @@ Carried forward because the brainstorming session was deliberately frozen before
 - Whether it's worth also watching `settings.json` for out-of-band manual edits (`FileSystemWatcher`), on top of the already-decided in-process notification for command-driven changes (§3.8).
 - Full `settings.json` contents: only log verbosity is concrete so far; the rest of the schema grows as new settings become necessary (§3.8).
 - Which settings (if any) require the privileged-elevation gate (§10.2) versus being a normal command — e.g. log verbosity is plausibly low-risk, but anything touching pipe/ACL behavior plausibly isn't (§3.8).
+
+Several of the items above now have a **provisional** implementation in the scaffold — see §15.3. Provisional means "chosen so the code compiles and the flows can be tested, isolated so it is cheap to change"; it does not close the item.
+
+## 15. Implementation Scaffold
+
+The architecture in §2–§11 is implemented as a compiling, tested skeleton. Real hardware backends (WinUSB, Core Audio) and the debug bridge are not implemented yet; everything else in the main flows is real code, exercised against in-process simulated backends.
+
+### 15.1 Layout
+
+| Path | Contents |
+|---|---|
+| `Auris.slnx`, `Directory.Build.props`, `Directory.Packages.props` (repo root) | Solution; shared build settings (nullable warnings as errors); central package versions |
+| `src/Auris.Contracts/Protocol/` | Control-channel types — **hand-written placeholder** for `tools/protocol-gen/` output (root §5.4), plus the generic `ControlFrame` codec |
+| `src/Auris.Contracts/Pipe/` | Pipe envelopes (`request`/`response`/`event`), status enums, DTOs, event names, shared JSON options |
+| `src/Auris.Service/Orchestration/` | Orchestrator (§3.1), its mailbox and messages, Device Registry, Pairing Manager, Association Arbiter, Command Router, Event Publisher |
+| `src/Auris.Service/Pods/` | `IPodTransport`, `IPodDiscoverySource`, `PodLink` (§3.4), compatibility policy (root §5.6) |
+| `src/Auris.Service/Audio/` | Endpoint abstractions, `AudioLink` (§3.5) |
+| `src/Auris.Service/Pairing/` | `AurisPair` with echo suppression (§3.6) |
+| `src/Auris.Service/Discovery/` | Pod/Audio Watchers as `BackgroundService`s (§3.2, §3.3); placeholder real backends |
+| `src/Auris.Service/Pipe/` | Pipe Listener, UI Pipe Session, UI Pipe Registry, DACL/session/elevation checks (§3.9–§3.11, §10.1–§10.2) |
+| `src/Auris.Service/Persistence/`, `Settings/` | `state.json` and `settings.json` owners (§3.7, §3.8) |
+| `src/Auris.Service/Simulation/` | In-memory simulated Pods (speaking real encoded frames) and audio endpoints |
+| `src/Auris.Service/Hosting/` | Options, paths, DI composition root (`AddAurisService`), Serilog level binding |
+| `tests/Auris.Service.Tests/` | Unit tests (parser, frame codec) and flow tests running the full composition in-process |
+
+### 15.2 Runtime Wiring Notes
+
+- **Mailbox split from the Orchestrator.** `OrchestratorMailbox` owns the channel and implements `IOrchestratorInbox` (producers) and `ICommandDispatcher` (pipe sessions). This breaks the DI cycle Orchestrator → Registry → PodLink → Orchestrator.
+- **Bootstrap (§7).** Watchers start their sources (live registration first, then enumeration) and post discoveries into the mailbox as they arrive. `BootstrapCoordinator` completes when both watchers have enumerated and persistence has loaded; the Orchestrator then applies persisted state, rebuilds pairs and pushes availability in one message. Commands arriving earlier get `initializing` (only `status`/`help` are served).
+- **Hosted-service order** is significant: Settings → Pipe Listener → Pod Watcher → Audio Watcher → Orchestrator. The host stops them in reverse, so the Orchestrator drains, tears down, flushes and broadcasts `service-stopping` before the Pipe Listener closes sessions (§8).
+- **PodLink survives reconnects**: one per registry entry, with a transport attached per physical session; stale session reports are discarded by session ID. An `AurisPair` exists for as long as its association does and is *suspended* (via availability updates) rather than destroyed when a side disappears.
+- **Echo suppression (§3.6)** uses a single `TimeProvider` timer re-armed on every gesture packet; a timeout message is honored only if the elapsed time since the last packet really exceeds the timeout, so a stale timer firing is harmless. Non-forced StateSyncs identical to the last one sent are skipped (absorbs a late echo right after the resync); forced syncs (activation, resync, reconnect) always go out.
+- **Backends are chosen once in DI** (§9) by `Auris:Simulation:Enabled`. `appsettings.Development.json` enables simulation (3 Pods incl. one incompatible, 3 endpoints), a dev data directory under `%LOCALAPPDATA%\Auris\dev` and pipe `Auris.Service.Dev`. With simulation off, placeholder `UsbPodDiscovery`/`CoreAudioBackend` log a warning and detect nothing.
+- **Pipe buffers** are 64 KB so an event burst does not require the client to be mid-read; a session's final flush is bounded (2 s) so a non-reading client cannot pin shutdown or its own session.
+
+### 15.3 Provisional Choices (each maps to an open item in §14)
+
+| Open item | Provisional choice | Where to change it |
+|---|---|---|
+| Endpoint exclusivity | Exclusive by default (`Auris:Pairing:ExclusiveEndpoints`) | `AssociationArbiter` |
+| Output-mode negotiation | Session-level `mode --output <text\|json>`; a JSON-envelope request line is also accepted | `UiPipeSession.ExecuteAsync` |
+| Parser | Hand-rolled tokenizer, no dependency | `CommandParser` |
+| `state.json` schema | `SchemaVersion` 1: pods (serial, name, paired endpoint), audios (id, friendly name, flow, name); unknown version fails startup; unreadable file is quarantined | `PersistedState`, `JsonFilePersistenceManager` |
+| StateSync availability flag | `StateSyncFlags.Paired` / `AudioAvailable`; volume as basis points | `Contracts/Protocol/ControlMessages.cs` (placeholder) |
+| Gesture timeout | 1500 ms (`Auris:Pairing:GestureTimeout`) | options |
+| Settings elevation | Per-setting `RequiresElevation` flag; `log-verbosity` is not privileged | `SettingsManager.Definitions` |
+| Log retention | Daily rolling, 14 files | `Program.cs` |
+| Single instance | First pipe instance created with `FirstPipeInstance`; failure stops the service — crude guard only | `PipeServerFactory` |
+| Handshake initiation | Service sends a provisional `HandshakeRequest` so a Pod already connected before Service start can be (re)handshaken | protocol placeholder, `PodLink` |
+
+Also still to do, not provisional choices: Windows Event Log sink (§11), `%ProgramData%\Auris` ACL setup (§10.5), `STOP_PENDING` checkpoints (§8 step 2 — currently bounded by `HostOptions.ShutdownTimeout` = 15 s), debug bridge + Virtual Pod (§9).
+
+### 15.4 Command Catalog
+
+Per §5, this grows with each implemented command. Text mode: first line `OK[: message]` or `ERROR <status>: message`, record blocks of `key: value`, terminated by an empty line. JSON mode: one `response` envelope per request, `event` envelopes pushed at any time.
+
+| Command | Target | Notes |
+|---|---|---|
+| `help` | Router | Available while initializing |
+| `status` | Router | Phase, versions, counts. Available while initializing |
+| `mode --output <text\|json>` | Session | Session-local, never reaches the Orchestrator |
+| `exit` | Session | Closes the connection |
+| `list-pods` / `list-audio` | Device Registry | |
+| `pair --serial S --endpoint E` | Pairing Manager + Arbiter | Replaces a previous association of the Pod; persists |
+| `unpair --serial S` | Pairing Manager | Pod returns to orphan; persists |
+| `pair-status --serial S` | AurisPair | Operational, gesture-active, live volume/mute |
+| `set-name (--serial S \| --endpoint E) --name N` | Device Registry | Empty name clears; persists (§6.1 trigger) |
+| `forget --serial S` | Pairing Manager + Registry | Drops every saved attribute; absent Pod disappears |
+| `set-volume --serial S --level 0-100` | AurisPair | Requires an operational pair |
+| `set-mute --serial S --state on\|off\|toggle` | AurisPair | Requires an operational pair |
+| `get-setting [--key K]` / `set-setting --key K --value V` | Settings Manager | Forwarded; `set-setting` broadcasts `setting-changed` |
+| `force-resync --serial S` | AurisPair | **Privileged** — sends an authoritative StateSync |
+
+Events: `service-status-changed`, `service-stopping`, `pod-changed`, `pod-removed`, `audio-changed`, `audio-removed`, `setting-changed`.
+
+Manual use from PowerShell (dev pipe name shown):
+
+```powershell
+$p = [System.IO.Pipes.NamedPipeClientStream]::new('.', 'Auris.Service.Dev', 'InOut'); $p.Connect(3000)
+$w = [System.IO.StreamWriter]::new($p); $w.AutoFlush = $true; $r = [System.IO.StreamReader]::new($p)
+$w.WriteLine('list-pods'); while (($l = $r.ReadLine()) -ne '') { $l }
+```
+
+### 15.5 Build, Run, Test
+
+- `dotnet build Auris.slnx` — must stay at 0 warnings.
+- `dotnet test Auris.slnx` — flow tests run the real composition in-process (unique pipe name, temp data directory, simulated backends) and await state through events and simulated devices rather than sleeping.
+- `dotnet run --project src/Auris.Service` — Development environment, simulation on, console + file logging.

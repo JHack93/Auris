@@ -1,0 +1,352 @@
+using System.Threading.Channels;
+using Auris.Contracts.Pipe;
+using Auris.Contracts.Protocol;
+using Auris.Service.Audio;
+using Auris.Service.Commands;
+using Auris.Service.Orchestration;
+using Auris.Service.Pods;
+using Microsoft.Extensions.Logging;
+
+namespace Auris.Service.Pairing;
+
+public enum PairCommandKind
+{
+    SetVolume,
+    SetMute,
+    ToggleMute,
+    ForceResync,
+    Query,
+}
+
+public sealed record PairCommand(PairCommandKind Kind, float Volume = 0, bool Muted = false);
+
+/// <summary>
+/// Wiring between one PodLink and one AudioLink (src/Auris.Service/CLAUDE.md §3.6). Owns the direct hot-path
+/// actuation channel, the composite StateSync derivation (§6.5) and echo suppression during Pod-driven gestures.
+/// All state below is owned by the single mailbox loop; public methods only enqueue.
+/// </summary>
+public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDisposable
+{
+    private readonly Channel<Message> _mailbox = Channel.CreateUnbounded<Message>(new UnboundedChannelOptions { SingleReader = true });
+    private readonly IOrchestratorInbox _inbox;
+    private readonly TimeProvider _timeProvider;
+    private readonly TimeSpan _gestureTimeout;
+    private readonly ILogger _logger;
+    private readonly ITimer _gestureTimer;
+    private readonly Task _loop;
+
+    // --- loop-owned state ---
+    private bool _podLive;
+    private bool _audioPresent;
+    private bool _operational;
+    private bool _suppressing;
+    private long _lastGesturePacket;
+    private StateSync? _lastSent;
+    private AudioState _lastAudio;
+
+    public AurisPair(PodLink pod, AudioLink audio, IOrchestratorInbox inbox, TimeProvider timeProvider, TimeSpan gestureTimeout, ILogger logger)
+    {
+        Pod = pod;
+        Audio = audio;
+        _inbox = inbox;
+        _timeProvider = timeProvider;
+        _gestureTimeout = gestureTimeout;
+        _logger = logger;
+        _gestureTimer = timeProvider.CreateTimer(
+            static state => ((AurisPair)state!).Post(new Message(MessageKind.GestureTimeout)),
+            this,
+            Timeout.InfiniteTimeSpan,
+            Timeout.InfiniteTimeSpan);
+        _loop = Task.Run(RunAsync);
+    }
+
+    public string Serial => Pod.Serial;
+
+    public string EndpointId => Audio.EndpointId;
+
+    public PodLink Pod { get; }
+
+    public AudioLink Audio { get; }
+
+    /// <summary>Orchestrator → pair: current liveness of both sides, always sent together.</summary>
+    public void UpdateAvailability(bool podLive, bool audioPresent) =>
+        Post(new Message(MessageKind.Availability, PodLive: podLive, AudioPresent: audioPresent));
+
+    /// <summary>Command Router → pair: reply is completed from the pair's loop (the hub never awaits it).</summary>
+    public void Submit(PairCommand command, TaskCompletionSource<CommandResult> reply)
+    {
+        if (!Post(new Message(MessageKind.Command, Command: command, Reply: reply)))
+        {
+            reply.TrySetResult(CommandResult.Error(CommandStatus.Conflict, $"Pair {Serial} is being torn down."));
+        }
+    }
+
+    void IPodInputSink.OnPodInput(PodInput input) => Post(new Message(MessageKind.PodInput, Input: input));
+
+    void IAudioStateObserver.OnAudioStateChanged(AudioState state) => Post(new Message(MessageKind.AudioChanged, Audio: state));
+
+    public async ValueTask DisposeAsync()
+    {
+        _mailbox.Writer.TryComplete();
+        await _loop;
+        await _gestureTimer.DisposeAsync();
+    }
+
+    private bool Post(in Message message) => _mailbox.Writer.TryWrite(message);
+
+    private async Task RunAsync()
+    {
+        await foreach (var message in _mailbox.Reader.ReadAllAsync())
+        {
+            try
+            {
+                Handle(in message);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Pair {Serial}<->{EndpointId} failed handling {Kind}", Serial, EndpointId, message.Kind);
+                message.Reply?.TrySetResult(CommandResult.Error(CommandStatus.Failed, ex.Message));
+            }
+        }
+
+        _gestureTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        Audio.Deactivate();
+    }
+
+    private void Handle(in Message message)
+    {
+        switch (message.Kind)
+        {
+            case MessageKind.Availability:
+                ApplyAvailability(message.PodLive, message.AudioPresent);
+                break;
+            case MessageKind.PodInput:
+                HandlePodInput(message.Input);
+                break;
+            case MessageKind.AudioChanged:
+                HandleAudioChanged(message.Audio);
+                break;
+            case MessageKind.GestureTimeout:
+                if (_suppressing && _timeProvider.GetElapsedTime(_lastGesturePacket) >= _gestureTimeout)
+                {
+                    _logger.LogDebug("Pair {Serial}: gesture timed out without GestureEnd", Serial);
+                    EndSuppression();
+                }
+
+                break;
+            case MessageKind.Command:
+                HandleCommand(message.Command!, message.Reply!);
+                break;
+        }
+    }
+
+    private void ApplyAvailability(bool podLive, bool audioPresent)
+    {
+        if (!podLive)
+        {
+            _lastSent = null; // a reconnecting Pod always gets a fresh authoritative sync
+        }
+
+        _podLive = podLive;
+        _audioPresent = audioPresent;
+        var shouldOperate = podLive && audioPresent;
+
+        if (shouldOperate && !_operational)
+        {
+            if (Audio.TryActivate(this))
+            {
+                _operational = true;
+                _lastAudio = Audio.ReadState();
+                _logger.LogInformation("Pair {Serial}<->{EndpointId} operational", Serial, EndpointId);
+            }
+        }
+        else if (!shouldOperate && _operational)
+        {
+            _operational = false;
+            CancelSuppression();
+            Audio.Deactivate();
+            _logger.LogInformation("Pair {Serial}<->{EndpointId} suspended (pod live: {PodLive}, audio present: {AudioPresent})",
+                Serial, EndpointId, podLive, audioPresent);
+        }
+
+        if (_podLive)
+        {
+            SendStateSync(force: true);
+        }
+
+        Report();
+    }
+
+    private void HandlePodInput(PodInput input)
+    {
+        if (!_operational)
+        {
+            return;
+        }
+
+        switch (input.Kind)
+        {
+            case PodInputKind.GestureStart:
+                _suppressing = true;
+                MarkGesturePacket();
+                break;
+
+            case PodInputKind.GestureEnd:
+                if (_suppressing)
+                {
+                    EndSuppression();
+                }
+
+                break; // stray GestureEnd: harmless no-op (§3.6)
+
+            case PodInputKind.VolumeChanged:
+                if (_suppressing)
+                {
+                    MarkGesturePacket();
+                }
+
+                Audio.SetVolume(input.Volume); // actuation is never throttled, only the echo is
+                break;
+
+            case PodInputKind.MuteToggled:
+                if (_suppressing)
+                {
+                    MarkGesturePacket();
+                }
+
+                Audio.SetMute(input.Muted);
+                break;
+        }
+    }
+
+    private void HandleAudioChanged(AudioState state)
+    {
+        if (!_operational)
+        {
+            return; // stale notification from a subscription already torn down
+        }
+
+        _lastAudio = state;
+        if (_suppressing)
+        {
+            return;
+        }
+
+        SendStateSync(force: false);
+        Report();
+    }
+
+    private void HandleCommand(PairCommand command, TaskCompletionSource<CommandResult> reply)
+    {
+        if (command.Kind == PairCommandKind.Query)
+        {
+            reply.TrySetResult(CommandResult.Ok(Snapshot()));
+            return;
+        }
+
+        if (command.Kind == PairCommandKind.ForceResync)
+        {
+            var sent = _podLive && SendStateSync(force: true);
+            reply.TrySetResult(sent
+                ? CommandResult.Ok(Snapshot(), "StateSync sent.")
+                : CommandResult.Error(CommandStatus.Conflict, $"Pod {Serial} is not connected."));
+            return;
+        }
+
+        if (!_operational)
+        {
+            reply.TrySetResult(CommandResult.Error(CommandStatus.Conflict,
+                $"Pair {Serial}<->{EndpointId} is not operational (pod live: {_podLive}, audio present: {_audioPresent})."));
+            return;
+        }
+
+        // Actuated immediately like any other write; its confirmation follows the normal (possibly suppressed) path (§3.6).
+        switch (command.Kind)
+        {
+            case PairCommandKind.SetVolume:
+                Audio.SetVolume(command.Volume);
+                break;
+            case PairCommandKind.SetMute:
+                Audio.SetMute(command.Muted);
+                break;
+            case PairCommandKind.ToggleMute:
+                Audio.SetMute(!Audio.ReadState().Muted);
+                break;
+        }
+
+        _lastAudio = Audio.ReadState();
+        reply.TrySetResult(CommandResult.Ok(Snapshot()));
+    }
+
+    private void MarkGesturePacket()
+    {
+        _lastGesturePacket = _timeProvider.GetTimestamp();
+        _gestureTimer.Change(_gestureTimeout, Timeout.InfiniteTimeSpan);
+    }
+
+    private void EndSuppression()
+    {
+        CancelSuppression();
+        _lastAudio = Audio.ReadState();
+        SendStateSync(force: true); // exactly one authoritative resync, from the real settled value
+        Report();
+    }
+
+    private void CancelSuppression()
+    {
+        _suppressing = false;
+        _gestureTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+    }
+
+    /// <summary>Non-forced syncs identical to the last one sent are skipped (e.g. a late echo right after a resync).</summary>
+    private bool SendStateSync(bool force)
+    {
+        var sync = _operational
+            ? new StateSync
+            {
+                VolumeBasisPoints = VolumeScale.ToBasisPoints(_lastAudio.Volume),
+                Muted = _lastAudio.Muted ? (byte)1 : (byte)0,
+                Flags = StateSyncFlags.Paired | StateSyncFlags.AudioAvailable,
+            }
+            : new StateSync { Flags = StateSyncFlags.Paired };
+
+        if (!force && _lastSent is { } last
+            && last.VolumeBasisPoints == sync.VolumeBasisPoints && last.Muted == sync.Muted && last.Flags == sync.Flags)
+        {
+            return false;
+        }
+
+        if (!Pod.TrySend(in sync))
+        {
+            return false;
+        }
+
+        _lastSent = sync;
+        return true;
+    }
+
+    private void Report() =>
+        _inbox.Post(new PairStateReported(Serial, _operational, _operational ? _lastAudio : null));
+
+    private PairStateInfo Snapshot() =>
+        new(Serial, EndpointId, _operational, _suppressing, _operational ? _lastAudio.Volume : null, _operational ? _lastAudio.Muted : null);
+
+    private enum MessageKind : byte
+    {
+        Availability,
+        PodInput,
+        AudioChanged,
+        GestureTimeout,
+        Command,
+    }
+
+    /// <summary>Value-type message: Pod input and audio echoes arrive at touch-sampling rate (§4.1).</summary>
+    private readonly record struct Message(
+        MessageKind Kind,
+        PodInput Input = default,
+        AudioState Audio = default,
+        bool PodLive = false,
+        bool AudioPresent = false,
+        PairCommand? Command = null,
+        TaskCompletionSource<CommandResult>? Reply = null);
+}

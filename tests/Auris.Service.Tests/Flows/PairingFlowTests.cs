@@ -1,0 +1,175 @@
+using Auris.Contracts.Pipe;
+using Auris.Contracts.Protocol;
+using Auris.Service.Simulation;
+using Auris.Service.Tests.Infrastructure;
+
+namespace Auris.Service.Tests.Flows;
+
+/// <summary>src/Auris.Service/CLAUDE.md §3.4–§3.6 (links and pairs), §4 (arbitration), §6.2–§6.5 (states).</summary>
+public class PairingFlowTests
+{
+    private static async Task<(AurisTestHost Host, SimulatedPodDevice Pod, SimulatedAudioEndpoint Mic)> StartPairedAsync(float volume = 0.5f)
+    {
+        SimulatedPodDevice pod = null!;
+        SimulatedAudioEndpoint mic = null!;
+        var host = await AurisTestHost.StartAsync(h =>
+        {
+            pod = h.Pods.PlugIn("POD-1");
+            mic = h.Audio.AddEndpoint("mic", "Mic", volume: volume);
+        });
+
+        Assert.Equal(StateSyncFlags.None, (await pod.NextStateSyncAsync()).Flags); // orphan first
+        await host.RunOkAsync("pair --serial POD-1 --endpoint mic");
+
+        var sync = await pod.NextStateSyncAsync();
+        Assert.Equal(Sync.Operational, sync.Flags);
+        Sync.AssertVolume(volume, sync);
+        return (host, pod, mic);
+    }
+
+    [Fact]
+    public async Task PodTouch_ActuatesEndpoint_AndConfirmationFlowsBack()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        pod.TouchVolume(0.8f);
+        await mic.WaitForStateAsync(s => Math.Abs(s.Volume - 0.8f) < 0.001f);
+        Sync.AssertVolume(0.8f, await pod.NextStateSyncAsync());
+
+        pod.TouchMute(true);
+        await mic.WaitForStateAsync(s => s.Muted);
+        Assert.Equal(1, (await pod.NextStateSyncAsync()).Muted);
+
+        await host.Events.WaitForAsync(PipeEventNames.PodChanged, d => d.TryGetProperty("muted", out var m) && m.GetBoolean());
+    }
+
+    [Fact]
+    public async Task ExternalEndpointChange_IsSyncedToPod()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        mic.SimulateExternalChange(volume: 0.2f);
+
+        Sync.AssertVolume(0.2f, await pod.NextStateSyncAsync());
+    }
+
+    [Fact]
+    public async Task PipeCommands_ActuateThroughThePair()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        var result = await host.RunOkAsync("set-volume --serial POD-1 --level 35");
+        Assert.Equal(0.35, ((PairStateInfo)result.Data!).Volume!.Value, precision: 3);
+        Sync.AssertVolume(0.35f, await pod.NextStateSyncAsync());
+
+        await host.RunOkAsync("set-mute --serial POD-1 --state toggle");
+        Assert.True(mic.State.Muted);
+
+        Assert.Equal(CommandStatus.InvalidArguments, (await host.RunAsync("set-volume --serial POD-1 --level 140")).Status);
+    }
+
+    [Fact]
+    public async Task AudioRemoval_SuspendsPair_AndPodIsToldAudioIsUnavailable()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        host.Audio.RemoveEndpoint("mic");
+
+        Assert.Equal(StateSyncFlags.Paired, (await pod.NextStateSyncAsync()).Flags);
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.PairedAudioUnavailable);
+        Assert.Equal(0, mic.SubscriberCount); // live subscription only while fully operational (§6.4)
+        Assert.Equal(CommandStatus.Conflict, (await host.RunAsync("set-volume --serial POD-1 --level 10")).Status);
+
+        var audio = Assert.Single((AudioInfo[])(await host.RunOkAsync("list-audio")).Data!);
+        Assert.Equal(AudioStatus.AbsentPaired, audio.Status);
+
+        host.Audio.AddEndpoint("mic", "Mic", volume: 0.9f);
+        var resumed = await pod.NextStateSyncAsync();
+        Assert.Equal(Sync.Operational, resumed.Flags);
+        Sync.AssertVolume(0.9f, resumed);
+    }
+
+    [Fact]
+    public async Task PodReconnect_ResumesPairWithFreshSync()
+    {
+        var (host, _, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        host.Pods.Unplug("POD-1");
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Disconnected);
+        Assert.Equal(0, mic.SubscriberCount);
+
+        var mark = host.Events.Mark();
+        var replugged = host.Pods.PlugIn("POD-1");
+        var sync = await replugged.NextStateSyncAsync();
+        Assert.Equal(Sync.Operational, sync.Flags);
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Operational, mark);
+        Assert.Equal(1, mic.SubscriberCount);
+    }
+
+    [Fact]
+    public async Task Unpair_ReturnsPodToOrphan()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        await host.RunOkAsync("unpair --serial POD-1");
+
+        Assert.Equal(StateSyncFlags.None, (await pod.NextStateSyncAsync()).Flags);
+        Assert.Equal(PodStatus.Orphan, (await host.GetPodAsync("POD-1")).Status);
+        Assert.Equal(0, mic.SubscriberCount);
+
+        pod.TouchVolume(0.1f); // orphan touches go nowhere
+        Assert.Equal(PodStatus.Orphan, (await host.GetPodAsync("POD-1")).Status);
+        Assert.Equal(0.5f, mic.State.Volume);
+    }
+
+    [Fact]
+    public async Task ExclusiveEndpointPolicy_RejectsSecondClaimant()
+    {
+        await using var host = await AurisTestHost.StartAsync(h =>
+        {
+            h.Pods.PlugIn("POD-A");
+            h.Pods.PlugIn("POD-B");
+            h.Audio.AddEndpoint("mic", "Mic");
+        });
+
+        await host.RunOkAsync("pair --serial POD-A --endpoint mic");
+        var rejected = await host.RunAsync("pair --serial POD-B --endpoint mic");
+
+        Assert.Equal(CommandStatus.Conflict, rejected.Status);
+        Assert.Equal(PodStatus.Orphan, (await host.GetPodAsync("POD-B")).Status);
+    }
+
+    [Fact]
+    public async Task PrivilegedCommand_IsCheckedPerInvocation()
+    {
+        var (host, pod, _) = await StartPairedAsync();
+        await using var owned = host;
+
+        Assert.Equal(CommandStatus.Unauthorized, (await host.RunAsync("force-resync --serial POD-1")).Status);
+
+        await host.RunOkAsync("force-resync --serial POD-1", elevated: true);
+        Assert.Equal(Sync.Operational, (await pod.NextStateSyncAsync()).Flags);
+    }
+
+    [Fact]
+    public async Task MalformedFrame_PutsOnlyThatPodInWarning()
+    {
+        SimulatedPodDevice bad = null!;
+        await using var host = await AurisTestHost.StartAsync(h =>
+        {
+            bad = h.Pods.PlugIn("BAD");
+            h.Pods.PlugIn("GOOD");
+        });
+
+        bad.SendRaw([0xFF, 0x00, 0x01]);
+
+        await host.Events.WaitForPodStatusAsync("BAD", PodStatus.Warning);
+        Assert.Equal(PodStatus.Orphan, (await host.GetPodAsync("GOOD")).Status);
+    }
+}

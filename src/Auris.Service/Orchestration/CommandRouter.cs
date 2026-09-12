@@ -1,0 +1,406 @@
+using System.Globalization;
+using System.Reflection;
+using Auris.Contracts.Pipe;
+using Auris.Contracts.Protocol;
+using Auris.Service.Commands;
+using Auris.Service.Pairing;
+using Auris.Service.Settings;
+using Microsoft.Extensions.Logging;
+
+namespace Auris.Service.Orchestration;
+
+/// <summary>
+/// Resolves a parsed command to its target — Device Registry, Pairing Manager, a specific AurisPair, or Settings
+/// Manager — and performs the per-invocation elevation check (src/Auris.Service/CLAUDE.md §3.1, §10.2).
+/// Runs inside the Orchestrator's loop; anything owned by another mailbox is forwarded with the reply slot,
+/// never awaited here. The catalog is documented in src/Auris.Service/CLAUDE.md §15.4 and grows with it.
+/// </summary>
+public sealed class CommandRouter
+{
+    private readonly DeviceRegistry _registry;
+    private readonly PairingManager _pairing;
+    private readonly AssociationArbiter _arbiter;
+    private readonly EventPublisher _publisher;
+    private readonly ISettingsManager _settings;
+    private readonly ILogger<CommandRouter> _logger;
+    private readonly Dictionary<string, CommandDefinition> _commands;
+
+    public CommandRouter(
+        DeviceRegistry registry,
+        PairingManager pairing,
+        AssociationArbiter arbiter,
+        EventPublisher publisher,
+        ISettingsManager settings,
+        ILogger<CommandRouter> logger)
+    {
+        _registry = registry;
+        _pairing = pairing;
+        _arbiter = arbiter;
+        _publisher = publisher;
+        _settings = settings;
+        _logger = logger;
+
+        _commands = new CommandDefinition[]
+        {
+            new("help", "help", Help, AvailableWhileInitializing: true),
+            new("status", "status", Status, AvailableWhileInitializing: true),
+            new("list-pods", "list-pods", ListPods),
+            new("list-audio", "list-audio", ListAudio),
+            new("pair", "pair --serial <serial> --endpoint <endpoint-id>", PairAsync),
+            new("unpair", "unpair --serial <serial>", UnpairAsync),
+            new("pair-status", "pair-status --serial <serial>", PairStatus),
+            new("set-name", "set-name (--serial <serial> | --endpoint <endpoint-id>) --name <name|\"\">", SetNameAsync),
+            new("forget", "forget --serial <serial>", ForgetAsync),
+            new("set-volume", "set-volume --serial <serial> --level <0-100>", SetVolume),
+            new("set-mute", "set-mute --serial <serial> --state <on|off|toggle>", SetMute),
+            new("get-setting", "get-setting [--key <key>]", GetSetting),
+            new("set-setting", "set-setting --key <key> --value <value>", SetSetting),
+            new("force-resync", "force-resync --serial <serial>", ForceResync, Privileged: true),
+        }.ToDictionary(c => c.Verb, StringComparer.OrdinalIgnoreCase);
+    }
+
+    public ServicePhase Phase { get; set; } = ServicePhase.Initializing;
+
+    public async Task RouteAsync(CommandReceived message, CancellationToken cancellationToken)
+    {
+        var reply = message.Reply;
+        if (!_commands.TryGetValue(message.Command.Verb, out var definition))
+        {
+            reply.TrySetResult(CommandResult.Error(CommandStatus.UnknownCommand, $"Unknown command '{message.Command.Verb}'. Try 'help'."));
+            return;
+        }
+
+        if (Phase == ServicePhase.ShuttingDown)
+        {
+            reply.TrySetResult(CommandResult.Error(CommandStatus.ShuttingDown, "Auris Service is shutting down."));
+            return;
+        }
+
+        if (Phase == ServicePhase.Initializing && !definition.AvailableWhileInitializing)
+        {
+            reply.TrySetResult(CommandResult.Error(CommandStatus.Initializing, "Auris Service is still initializing."));
+            return;
+        }
+
+        if (definition.Privileged && !IsElevated(message.Caller))
+        {
+            _logger.LogWarning("Elevation denied for '{Verb}' from {Caller}", definition.Verb, message.Caller.Description);
+            reply.TrySetResult(CommandResult.Error(CommandStatus.Unauthorized, $"'{definition.Verb}' requires an elevated (Administrator) session."));
+            return;
+        }
+
+        _logger.LogDebug("Command '{Verb}' from {Caller}", definition.Verb, message.Caller.Description);
+        var context = new CommandContext(message.Command, message.Caller, reply, cancellationToken);
+        try
+        {
+            var result = await definition.Handler(context);
+            if (result is not null)
+            {
+                reply.TrySetResult(result);
+            }
+        }
+        catch (CommandArgumentException ex)
+        {
+            reply.TrySetResult(CommandResult.Error(CommandStatus.InvalidArguments, ex.Message));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Command '{Verb}' failed", definition.Verb);
+            reply.TrySetResult(CommandResult.Error(CommandStatus.Failed, ex.Message));
+        }
+    }
+
+    public ServiceStatusInfo BuildStatus() =>
+        new(
+            Phase,
+            typeof(CommandRouter).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0",
+            ProtocolInfo.Version,
+            _registry.Pods.Count,
+            _registry.Audios.Count,
+            _pairing.Count);
+
+    // ---------------------------------------------------------------- handlers
+
+    private ValueTask<CommandResult?> Help(CommandContext _) =>
+        Done(CommandResult.Ok(_commands.Values.Select(c => new CommandInfo(c.Verb, c.Synopsis, c.Privileged)).ToArray()));
+
+    private ValueTask<CommandResult?> Status(CommandContext _) => Done(CommandResult.Ok(BuildStatus()));
+
+    private ValueTask<CommandResult?> ListPods(CommandContext _) =>
+        Done(CommandResult.Ok(_registry.Pods.OrderBy(p => p.Serial, StringComparer.Ordinal).Select(_registry.ToInfo).ToArray()));
+
+    private ValueTask<CommandResult?> ListAudio(CommandContext _) =>
+        Done(CommandResult.Ok(_registry.Audios.OrderBy(a => a.EndpointId, StringComparer.OrdinalIgnoreCase).Select(_registry.ToInfo).ToArray()));
+
+    private async ValueTask<CommandResult?> PairAsync(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error) || !TryGetAudio(ctx.Command.Require("endpoint"), out var audio, out error))
+        {
+            return error;
+        }
+
+        if (string.Equals(pod.PairedEndpointId, audio.EndpointId, StringComparison.OrdinalIgnoreCase))
+        {
+            return CommandResult.Ok(_registry.ToInfo(pod), "Already paired.");
+        }
+
+        if (!_arbiter.TryApprove(pod, audio, out var rejection))
+        {
+            return CommandResult.Error(CommandStatus.Conflict, rejection!);
+        }
+
+        var previousEndpoint = pod.PairedEndpointId;
+        var pair = await _pairing.PairAsync(pod, audio);
+        _pairing.RefreshAvailability(pod);
+        await _publisher.FlushAsync(ctx.CancellationToken);
+
+        _publisher.PodChanged(pod);
+        _publisher.AudioChanged(audio);
+        AnnounceAudio(previousEndpoint);
+        _publisher.PruneAndAnnounce();
+        return CommandResult.Ok(_registry.ToInfo(pod), $"Paired {pair.Serial} with {pair.EndpointId}.");
+    }
+
+    private async ValueTask<CommandResult?> UnpairAsync(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return error;
+        }
+
+        if (pod.PairedEndpointId is not { } endpointId)
+        {
+            return CommandResult.Ok(_registry.ToInfo(pod), "Pod was not paired.");
+        }
+
+        await _pairing.UnpairAsync(pod);
+        _pairing.RefreshAvailability(pod);
+        await _publisher.FlushAsync(ctx.CancellationToken);
+
+        _publisher.PodChanged(pod);
+        AnnounceAudio(endpointId);
+        _publisher.PruneAndAnnounce();
+        return CommandResult.Ok(_registry.ToInfo(pod));
+    }
+
+    private async ValueTask<CommandResult?> SetNameAsync(CommandContext ctx)
+    {
+        var name = ctx.Command.Require("name");
+        var normalized = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+
+        if (ctx.Command.Has("serial"))
+        {
+            if (!TryGetPod(ctx, out var pod, out var error))
+            {
+                return error;
+            }
+
+            pod.Name = normalized;
+            _registry.IsDirty = true;
+            await _publisher.FlushAsync(ctx.CancellationToken);
+            _publisher.PodChanged(pod);
+            _publisher.PruneAndAnnounce();
+            return CommandResult.Ok(_registry.ToInfo(pod));
+        }
+
+        if (!TryGetAudio(ctx.Command.Require("endpoint"), out var audio, out var audioError))
+        {
+            return audioError;
+        }
+
+        audio.Name = normalized;
+        _registry.IsDirty = true;
+        await _publisher.FlushAsync(ctx.CancellationToken);
+        _publisher.AudioChanged(audio);
+        _publisher.PruneAndAnnounce();
+        return CommandResult.Ok(_registry.ToInfo(audio));
+    }
+
+    /// <summary>§6.1/§6.2 "Removed": drops every saved attribute; the Pod vanishes once absent.</summary>
+    private async ValueTask<CommandResult?> ForgetAsync(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return error;
+        }
+
+        var endpointId = pod.PairedEndpointId;
+        await _pairing.UnpairAsync(pod);
+        _pairing.RefreshAvailability(pod);
+        pod.Name = null;
+        _registry.IsDirty = true;
+        await _publisher.FlushAsync(ctx.CancellationToken);
+
+        AnnounceAudio(endpointId);
+        if (pod.IsPresent)
+        {
+            _publisher.PodChanged(pod);
+        }
+
+        _publisher.PruneAndAnnounce();
+        return CommandResult.Ok(message: $"Forgot Pod {pod.Serial}.");
+    }
+
+    private ValueTask<CommandResult?> SetVolume(CommandContext ctx)
+    {
+        var raw = ctx.Command.Require("level");
+        if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var level) || level is < 0 or > 100)
+        {
+            throw new CommandArgumentException("--level must be a number between 0 and 100.");
+        }
+
+        return ForwardToPair(ctx, new PairCommand(PairCommandKind.SetVolume, Volume: (float)(level / 100.0)));
+    }
+
+    private ValueTask<CommandResult?> SetMute(CommandContext ctx)
+    {
+        var command = ctx.Command.Require("state").ToLowerInvariant() switch
+        {
+            "on" or "true" => new PairCommand(PairCommandKind.SetMute, Muted: true),
+            "off" or "false" => new PairCommand(PairCommandKind.SetMute, Muted: false),
+            "toggle" => new PairCommand(PairCommandKind.ToggleMute),
+            _ => throw new CommandArgumentException("--state must be on, off or toggle."),
+        };
+
+        return ForwardToPair(ctx, command);
+    }
+
+    private ValueTask<CommandResult?> PairStatus(CommandContext ctx) =>
+        ForwardToPair(ctx, new PairCommand(PairCommandKind.Query));
+
+    private ValueTask<CommandResult?> ForceResync(CommandContext ctx) =>
+        ForwardToPair(ctx, new PairCommand(PairCommandKind.ForceResync));
+
+    private ValueTask<CommandResult?> GetSetting(CommandContext ctx) =>
+        Forward(ctx, async () => CommandResult.Ok(await _settings.GetAsync(ctx.Command.Get("key"), ctx.CancellationToken)));
+
+    private ValueTask<CommandResult?> SetSetting(CommandContext ctx)
+    {
+        var key = ctx.Command.Require("key");
+        var value = ctx.Command.Require("value");
+
+        if (!_settings.TryGetDefinition(key, out var definition))
+        {
+            return Done(CommandResult.Error(CommandStatus.NotFound, $"Unknown setting '{key}'."));
+        }
+
+        if (definition.RequiresElevation && !IsElevated(ctx.Caller))
+        {
+            return Done(CommandResult.Error(CommandStatus.Unauthorized, $"Setting '{key}' requires an elevated (Administrator) session."));
+        }
+
+        return Forward(ctx, async () =>
+        {
+            var info = await _settings.SetAsync(key, value, ctx.CancellationToken);
+            _publisher.SettingChanged(info); // broadcaster is thread-safe; no registry access involved
+            return CommandResult.Ok(info);
+        });
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private ValueTask<CommandResult?> ForwardToPair(CommandContext ctx, PairCommand command)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return Done(error);
+        }
+
+        if (!_pairing.TryGet(pod.Serial, out var pair))
+        {
+            return Done(CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} is not paired."));
+        }
+
+        pair.Submit(command, ctx.Reply); // the pair's own mailbox serializes it and completes the reply
+        return Done(null);
+    }
+
+    /// <summary>Hands work owned by another mailbox off without blocking the hub.</summary>
+    private ValueTask<CommandResult?> Forward(CommandContext ctx, Func<Task<CommandResult>> work)
+    {
+        _ = CompleteAsync();
+        return Done(null);
+
+        async Task CompleteAsync()
+        {
+            try
+            {
+                ctx.Reply.TrySetResult(await work());
+            }
+            catch (KeyNotFoundException ex)
+            {
+                ctx.Reply.TrySetResult(CommandResult.Error(CommandStatus.NotFound, ex.Message));
+            }
+            catch (ArgumentException ex)
+            {
+                ctx.Reply.TrySetResult(CommandResult.Error(CommandStatus.InvalidArguments, ex.Message));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Forwarded command '{Verb}' failed", ctx.Command.Verb);
+                ctx.Reply.TrySetResult(CommandResult.Error(CommandStatus.Failed, ex.Message));
+            }
+        }
+    }
+
+    private void AnnounceAudio(string? endpointId)
+    {
+        if (endpointId is not null && _registry.TryGetAudio(endpointId, out var audio))
+        {
+            _publisher.AudioChanged(audio);
+        }
+    }
+
+    private bool TryGetPod(CommandContext ctx, out PodEntry pod, out CommandResult? error)
+    {
+        var serial = ctx.Command.Require("serial");
+        if (_registry.TryGetPod(serial, out pod))
+        {
+            error = null;
+            return true;
+        }
+
+        error = CommandResult.Error(CommandStatus.NotFound, $"Unknown Pod '{serial}'.");
+        return false;
+    }
+
+    private bool TryGetAudio(string endpointId, out AudioEntry audio, out CommandResult? error)
+    {
+        if (_registry.TryGetAudio(endpointId, out audio))
+        {
+            error = null;
+            return true;
+        }
+
+        error = CommandResult.Error(CommandStatus.NotFound, $"Unknown audio endpoint '{endpointId}'.");
+        return false;
+    }
+
+    private bool IsElevated(ICommandCaller caller)
+    {
+        try
+        {
+            return caller.IsElevated();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Elevation check failed for {Caller}; treating as not elevated", caller.Description);
+            return false;
+        }
+    }
+
+    private static ValueTask<CommandResult?> Done(CommandResult? result) => ValueTask.FromResult(result);
+
+    private sealed record CommandContext(
+        ParsedCommand Command,
+        ICommandCaller Caller,
+        TaskCompletionSource<CommandResult> Reply,
+        CancellationToken CancellationToken);
+
+    private sealed record CommandDefinition(
+        string Verb,
+        string Synopsis,
+        Func<CommandContext, ValueTask<CommandResult?>> Handler,
+        bool Privileged = false,
+        bool AvailableWhileInitializing = false);
+}

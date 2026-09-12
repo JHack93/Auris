@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Shared between Auris Service and Auris Nexus (root CLAUDE.md §5.2) and home of the
+    generated Pod<->Service control-channel types (root CLAUDE.md §5.4).
+    Deliberately platform-neutral (no -windows TFM) and dependency-free.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Auris.Contracts</RootNamespace>
+  </PropertyGroup>
+
+</Project>

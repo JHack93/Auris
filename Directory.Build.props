@@ -1,0 +1,14 @@
+<Project>
+
+  <!-- Shared by every .NET project in the Auris monorepo (Auris.Service, Auris.Contracts, Auris.Nexus, tests, tools). -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <WarningsAsErrors>$(WarningsAsErrors);nullable</WarningsAsErrors>
+    <Deterministic>true</Deterministic>
+    <Authors>jhack93</Authors>
+    <Product>Auris</Product>
+  </PropertyGroup>
+
+</Project>

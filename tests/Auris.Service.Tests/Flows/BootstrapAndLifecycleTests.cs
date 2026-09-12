@@ -1,0 +1,166 @@
+using Auris.Contracts.Pipe;
+using Auris.Contracts.Protocol;
+using Auris.Service.Persistence;
+using Auris.Service.Simulation;
+using Auris.Service.Tests.Infrastructure;
+
+namespace Auris.Service.Tests.Flows;
+
+/// <summary>src/Auris.Service/CLAUDE.md §6 (entity lifecycle), §7 (startup), §8 (shutdown).</summary>
+public class BootstrapAndLifecycleTests
+{
+    [Fact]
+    public async Task OrphanPod_IsListedAsOrphan_AndReceivesOrphanStateSync()
+    {
+        SimulatedPodDevice pod = null!;
+        await using var host = await AurisTestHost.StartAsync(h => pod = h.Pods.PlugIn("POD-1"));
+
+        var sync = await pod.NextStateSyncAsync();
+        Assert.Equal(StateSyncFlags.None, sync.Flags);
+
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Orphan);
+        var info = await host.GetPodAsync("POD-1");
+        Assert.Equal(PodStatus.Orphan, info.Status);
+        Assert.Equal(ProtocolInfo.Version, info.FirmwareProtocolVersion);
+    }
+
+    [Fact]
+    public async Task IncompatibleFirmware_IsSurfaced_AndNeverActivated()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+        var pod = host.Pods.PlugIn("POD-OLD", protocolVersion: 99);
+        var mic = host.Audio.AddEndpoint("mic", "Mic");
+
+        await host.Events.WaitForPodStatusAsync("POD-OLD", PodStatus.IncompatibleFirmware);
+        await host.RunOkAsync("pair --serial POD-OLD --endpoint mic");
+
+        // The association is kept, but a Pod that failed the compatibility check is never activated or synced.
+        var pair = (PairStateInfo)(await host.RunOkAsync("pair-status --serial POD-OLD")).Data!;
+        Assert.False(pair.Operational);
+        Assert.Equal(0, mic.SubscriberCount);
+        Assert.False(pod.TryTakeStateSync(out _));
+        Assert.Equal(PodStatus.IncompatibleFirmware, (await host.GetPodAsync("POD-OLD")).Status);
+    }
+
+    [Fact]
+    public async Task CommandsBeforeBootstrapCompletes_AnswerInitializing()
+    {
+        var persistence = new GatedPersistence();
+        await using var host = await AurisTestHost.StartAsync(persistence: persistence, waitUntilReady: false);
+
+        Assert.Equal(CommandStatus.Initializing, (await host.RunAsync("list-pods")).Status);
+        var status = await host.RunOkAsync("status");
+        Assert.Equal(ServicePhase.Initializing, ((ServiceStatusInfo)status.Data!).Phase);
+
+        persistence.Release();
+        await host.Ready;
+
+        await host.RunOkAsync("list-pods");
+    }
+
+    [Fact]
+    public async Task PersistedPair_IsReconstructedAtStartup_WithoutAnyCommand()
+    {
+        var dataDirectory = Path.Combine(Path.GetTempPath(), "auris-tests", Guid.NewGuid().ToString("N"));
+
+        await using (var first = await AurisTestHost.StartAsync(h =>
+        {
+            h.Pods.PlugIn("POD-1");
+            h.Audio.AddEndpoint("mic", "Mic", volume: 0.25f);
+        }, dataDirectory))
+        {
+            await first.RunOkAsync("pair --serial POD-1 --endpoint mic");
+            await first.RunOkAsync("set-name --serial POD-1 --name \"Desk Pod\"");
+        }
+
+        Assert.True(File.Exists(Path.Combine(dataDirectory, "state.json")));
+
+        SimulatedPodDevice pod = null!;
+        await using var second = await AurisTestHost.StartAsync(h =>
+        {
+            pod = h.Pods.PlugIn("POD-1");
+            h.Audio.AddEndpoint("mic", "Mic", volume: 0.6f);
+        }, dataDirectory);
+
+        var sync = await pod.NextStateSyncAsync();
+        Assert.Equal(Sync.Operational, sync.Flags);
+        Sync.AssertVolume(0.6f, sync); // live value comes from hardware, never from the file (§3.7)
+
+        await second.Events.WaitForPodStatusAsync("POD-1", PodStatus.Operational);
+        var info = await second.GetPodAsync("POD-1");
+        Assert.Equal("Desk Pod", info.Name);
+        Assert.Equal("mic", info.PairedEndpointId);
+    }
+
+    [Fact]
+    public async Task PersistedPodWithoutHardware_IsKnownButDisconnected()
+    {
+        var dataDirectory = Path.Combine(Path.GetTempPath(), "auris-tests", Guid.NewGuid().ToString("N"));
+        await using (var first = await AurisTestHost.StartAsync(h => h.Pods.PlugIn("POD-1"), dataDirectory))
+        {
+            await first.RunOkAsync("set-name --serial POD-1 --name Kept");
+        }
+
+        await using var second = await AurisTestHost.StartAsync(dataDirectory: dataDirectory);
+
+        var info = await second.GetPodAsync("POD-1");
+        Assert.Equal(PodStatus.Disconnected, info.Status);
+        Assert.False(info.Connected);
+    }
+
+    [Fact]
+    public async Task EphemeralPod_VanishesOnUnplug_PersistedPodStaysDisconnected()
+    {
+        await using var host = await AurisTestHost.StartAsync(h =>
+        {
+            h.Pods.PlugIn("EPHEMERAL");
+            h.Pods.PlugIn("NAMED");
+        });
+        await host.RunOkAsync("set-name --serial NAMED --name Kept");
+
+        host.Pods.Unplug("EPHEMERAL");
+        host.Pods.Unplug("NAMED");
+
+        await host.Events.WaitForAsync(PipeEventNames.PodRemoved, d => d.GetProperty("id").GetString() == "EPHEMERAL");
+        await host.Events.WaitForPodStatusAsync("NAMED", PodStatus.Disconnected);
+
+        var pods = (PodInfo[])(await host.RunOkAsync("list-pods")).Data!;
+        Assert.Equal("NAMED", Assert.Single(pods).Serial);
+
+        await host.RunOkAsync("forget --serial NAMED");
+        Assert.Empty((PodInfo[])(await host.RunOkAsync("list-pods")).Data!);
+    }
+
+    [Fact]
+    public async Task Shutdown_RejectsLateCommands_AndPersistsState()
+    {
+        var host = await AurisTestHost.StartAsync(h =>
+        {
+            h.Pods.PlugIn("POD-1");
+            h.Audio.AddEndpoint("mic", "Mic");
+        });
+        await host.RunOkAsync("pair --serial POD-1 --endpoint mic");
+
+        await host.StopAsync();
+
+        Assert.Equal(CommandStatus.ShuttingDown, (await host.RunAsync("list-pods")).Status);
+        await host.Events.WaitForAsync(PipeEventNames.ServiceStopping);
+        Assert.Contains("POD-1", await File.ReadAllTextAsync(Path.Combine(host.DataDirectory, "state.json")));
+        await host.DisposeAsync();
+    }
+
+    private sealed class GatedPersistence : IPersistenceManager
+    {
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Release() => _gate.TrySetResult();
+
+        public async Task<PersistedState> LoadAsync(CancellationToken cancellationToken)
+        {
+            await _gate.Task.WaitAsync(cancellationToken);
+            return PersistedState.Empty;
+        }
+
+        public Task SaveAsync(PersistedState state, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+}

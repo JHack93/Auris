@@ -16,6 +16,7 @@ obj/
 
 # Risultati di pubblicazione / pacchettizzazione
 publish/
+TestResults/
 *.publishsettings
 *.nupkg
 *.snupkg

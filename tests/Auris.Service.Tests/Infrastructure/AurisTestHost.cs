@@ -1,0 +1,153 @@
+using System.IO.Pipes;
+using Auris.Contracts.Pipe;
+using Auris.Service.Commands;
+using Auris.Service.Hosting;
+using Auris.Service.Orchestration;
+using Auris.Service.Persistence;
+using Auris.Service.Pipe;
+using Auris.Service.Simulation;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Auris.Service.Tests.Infrastructure;
+
+/// <summary>
+/// Runs the real Auris Service composition (same <see cref="ServiceCollectionExtensions.AddAurisService"/> graph as
+/// production) in-process with simulated backends, an isolated data directory and a unique pipe name.
+/// </summary>
+public sealed class AurisTestHost : IAsyncDisposable
+{
+    private readonly IHost _host;
+    private bool _stopped;
+
+    private AurisTestHost(IHost host, string dataDirectory, string pipeName)
+    {
+        _host = host;
+        DataDirectory = dataDirectory;
+        PipeName = pipeName;
+        Events = new EventRecorder();
+        host.Services.GetRequiredService<UiPipeRegistry>().Register(Events);
+    }
+
+    public string DataDirectory { get; }
+
+    public string PipeName { get; }
+
+    public EventRecorder Events { get; }
+
+    public IServiceProvider Services => _host.Services;
+
+    public SimulatedPodDiscovery Pods => Services.GetRequiredService<SimulatedPodDiscovery>();
+
+    public SimulatedAudioSystem Audio => Services.GetRequiredService<SimulatedAudioSystem>();
+
+    public Task Ready => Services.GetRequiredService<BootstrapCoordinator>().Ready.WaitAsync(TimeSpan.FromSeconds(10));
+
+    public static async Task<AurisTestHost> StartAsync(
+        Action<AurisTestHost>? arrange = null,
+        string? dataDirectory = null,
+        TimeProvider? timeProvider = null,
+        IPersistenceManager? persistence = null,
+        bool waitUntilReady = true)
+    {
+        dataDirectory ??= Path.Combine(Path.GetTempPath(), "auris-tests", Guid.NewGuid().ToString("N"));
+        var pipeName = $"Auris.Test.{Guid.NewGuid():N}";
+
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true, EnvironmentName = "Test" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Auris:DataDirectory"] = dataDirectory,
+            ["Auris:Pipe:Name"] = pipeName,
+            ["Auris:Simulation:Enabled"] = "true",
+            ["Auris:Pairing:GestureTimeout"] = "00:00:01",
+        });
+
+        // Registered before AddAurisService, which only TryAdds these.
+        builder.Services.AddSingleton<IPipeClientAuthorizer, AllowAllAuthorizer>();
+        if (timeProvider is not null)
+        {
+            builder.Services.AddSingleton(timeProvider);
+        }
+
+        if (persistence is not null)
+        {
+            builder.Services.AddSingleton(persistence);
+        }
+
+        builder.Services.AddAurisService(builder.Configuration);
+
+        var testHost = new AurisTestHost(builder.Build(), dataDirectory, pipeName);
+        arrange?.Invoke(testHost); // devices present before start are found by bootstrap enumeration
+        await testHost._host.StartAsync();
+        if (waitUntilReady)
+        {
+            await testHost.Ready;
+        }
+
+        return testHost;
+    }
+
+    public Task<CommandResult> RunAsync(string commandLine, bool elevated = false)
+    {
+        if (!CommandParser.TryParse(commandLine, out var command, out var error))
+        {
+            throw new ArgumentException(error, nameof(commandLine));
+        }
+
+        return Services.GetRequiredService<ICommandDispatcher>()
+            .DispatchAsync(command, new TestCaller(elevated), CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    public async Task<CommandResult> RunOkAsync(string commandLine, bool elevated = false)
+    {
+        var result = await RunAsync(commandLine, elevated);
+        Assert.True(result.IsOk, $"'{commandLine}' failed: {result.Status} {result.Message}");
+        return result;
+    }
+
+    public async Task<PodInfo> GetPodAsync(string serial)
+    {
+        var result = await RunOkAsync("list-pods");
+        return Assert.Single((PodInfo[])result.Data!, p => p.Serial == serial);
+    }
+
+    public async Task<NamedPipeClientStream> ConnectAsync()
+    {
+        var client = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        await client.ConnectAsync(5000);
+        return client;
+    }
+
+    public async Task StopAsync()
+    {
+        if (!_stopped)
+        {
+            _stopped = true;
+            await _host.StopAsync(TimeSpan.FromSeconds(15));
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync();
+        _host.Dispose();
+    }
+
+    private sealed class AllowAllAuthorizer : IPipeClientAuthorizer
+    {
+        public bool IsAllowed(NamedPipeServerStream pipe, out string? reason)
+        {
+            reason = null;
+            return true;
+        }
+    }
+}
+
+public sealed class TestCaller(bool elevated) : ICommandCaller
+{
+    public string Description => elevated ? "test (elevated)" : "test";
+
+    public bool IsElevated() => elevated;
+}

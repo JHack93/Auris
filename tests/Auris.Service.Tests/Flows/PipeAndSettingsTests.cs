@@ -1,0 +1,158 @@
+using System.Text;
+using System.Text.Json;
+using Auris.Contracts.Pipe;
+using Auris.Service.Settings;
+using Auris.Service.Tests.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Auris.Service.Tests.Flows;
+
+/// <summary>src/Auris.Service/CLAUDE.md §3.8 (settings), §3.9–§3.11 and §5 (pipe surface), over a real named pipe.</summary>
+public class PipeAndSettingsTests
+{
+    [Fact]
+    public async Task TextMode_ServesHumanReadableResponses()
+    {
+        await using var host = await AurisTestHost.StartAsync(h => h.Pods.PlugIn("POD-1"));
+        await using var pipe = await host.ConnectAsync();
+        using var client = new LineClient(pipe);
+
+        await client.SendAsync("status");
+        var status = await client.ReadTextResponseAsync();
+        Assert.Equal("OK", status[0]);
+        Assert.Contains("  phase: ready", status);
+
+        await client.SendAsync("frobnicate");
+        Assert.StartsWith("ERROR unknown-command", (await client.ReadTextResponseAsync())[0]);
+
+        await client.SendAsync("pair --serial");
+        Assert.StartsWith("ERROR invalid-arguments", (await client.ReadTextResponseAsync())[0]);
+    }
+
+    [Fact]
+    public async Task JsonMode_CorrelatesResponses_AndPushesEvents_UntilServiceStops()
+    {
+        var host = await AurisTestHost.StartAsync();
+        await using var pipe = await host.ConnectAsync();
+        using var client = new LineClient(pipe);
+
+        await client.SendAsync("mode --output json");
+        Assert.Equal("ok", (await client.ReadJsonAsync())!.RootElement.GetProperty("status").GetString());
+
+        await client.SendAsync("""{"type":"request","id":"42","command":"list-pods"}""");
+        using (var response = await client.ReadJsonAsync("response"))
+        {
+            Assert.Equal("42", response.RootElement.GetProperty("id").GetString());
+            Assert.Equal(JsonValueKind.Array, response.RootElement.GetProperty("data").ValueKind);
+        }
+
+        host.Pods.PlugIn("POD-1");
+        using (var pushed = await client.ReadJsonAsync("event", e => e.GetProperty("event").GetString() == PipeEventNames.PodChanged))
+        {
+            Assert.Equal("POD-1", pushed.RootElement.GetProperty("data").GetProperty("serial").GetString());
+        }
+
+        var stoppingEvent = client.ReadJsonAsync("event", e => e.GetProperty("event").GetString() == PipeEventNames.ServiceStopping);
+        await host.StopAsync();
+        using (var stopping = await stoppingEvent)
+        {
+            Assert.NotNull(stopping);
+        }
+
+        await host.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task OverlongLine_IsRejected_AndConnectionClosed()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+        await using var pipe = await host.ConnectAsync();
+        using var client = new LineClient(pipe);
+
+        // Not awaited up front: the server stops reading mid-line, so the write may only complete once the pipe closes.
+        var send = client.SendAsync(new string('x', PipeProtocol.MaxLineBytes + 10));
+
+        Assert.StartsWith("ERROR invalid-arguments", (await client.ReadTextResponseAsync())[0]);
+        Assert.Null(await client.ReadLineAsync());
+        try
+        {
+            await send;
+        }
+        catch (IOException)
+        {
+            // Either outcome is fine: the bytes fit the pipe buffer, or the write failed when the server closed.
+        }
+    }
+
+    [Fact]
+    public async Task SetSetting_PersistsAndNotifies()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+        var settings = host.Services.GetRequiredService<ISettingsManager>();
+        var notified = new TaskCompletionSource<ServiceSettings>(TaskCreationOptions.RunContinuationsAsynchronously);
+        settings.Changed += s => notified.TrySetResult(s);
+
+        var result = await host.RunOkAsync("set-setting --key log-verbosity --value debug");
+
+        Assert.Equal("debug", ((SettingInfo)result.Data!).Value);
+        Assert.Equal(LogVerbosity.Debug, (await notified.Task.WaitAsync(TimeSpan.FromSeconds(5))).LogVerbosity);
+        Assert.Contains("debug", await File.ReadAllTextAsync(Path.Combine(host.DataDirectory, "settings.json")));
+        await host.Events.WaitForAsync(PipeEventNames.SettingChanged);
+
+        Assert.Equal(CommandStatus.InvalidArguments, (await host.RunAsync("set-setting --key log-verbosity --value loud")).Status);
+        Assert.Equal(CommandStatus.NotFound, (await host.RunAsync("set-setting --key nope --value 1")).Status);
+        Assert.Single((IReadOnlyList<SettingInfo>)(await host.RunOkAsync("get-setting --key log-verbosity")).Data!);
+    }
+
+    private sealed class LineClient(Stream stream) : IDisposable
+    {
+        private readonly StreamReader _reader = new(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+        private readonly StreamWriter _writer = new(stream, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true, NewLine = "\n" };
+
+
+        public Task SendAsync(string line) => _writer.WriteLineAsync(line);
+
+        public async Task<string?> ReadLineAsync() =>
+            await _reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5));
+
+        public async Task<List<string>> ReadTextResponseAsync()
+        {
+            var lines = new List<string>();
+            while (await ReadLineAsync() is { Length: > 0 } line)
+            {
+                lines.Add(line);
+            }
+
+            return lines;
+        }
+
+        public async Task<JsonDocument> ReadJsonAsync(string? type = null, Func<JsonElement, bool>? predicate = null)
+        {
+            while (true)
+            {
+                var line = await ReadLineAsync() ?? throw new EndOfStreamException();
+                var document = JsonDocument.Parse(line);
+                var root = document.RootElement;
+                if ((type is null || root.GetProperty("type").GetString() == type) && (predicate is null || predicate(root)))
+                {
+                    return document;
+                }
+
+                document.Dispose();
+            }
+        }
+
+        public void Dispose()
+        {
+            _reader.Dispose();
+            try
+            {
+                _writer.Dispose();
+            }
+            catch (IOException)
+            {
+                // The server legitimately closed the pipe (service stopped / connection dropped).
+            }
+        }
+    }
+}

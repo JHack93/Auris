@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Auris.Contracts/Auris.Contracts.csproj" />
+    <Project Path="src/Auris.Service/Auris.Service.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Auris.Service.Tests/Auris.Service.Tests.csproj" />
+  </Folder>
+</Solution>
