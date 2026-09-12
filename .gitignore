@@ -1,0 +1,66 @@
+# ============================================================
+# Auris — monorepo .gitignore
+# Copre: .NET/Visual Studio (Service, Nexus), Pico SDK/CMake (Pod),
+# strumenti di debug ausiliari, ambiente Windows.
+# ============================================================
+
+# ---------- .NET / Visual Studio (Auris.Service, Auris.Nexus) ----------
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.sln.docstates
+*.userosscache
+*.sln.iml
+
+# Risultati di pubblicazione / pacchettizzazione
+publish/
+*.publishsettings
+*.nupkg
+*.snupkg
+
+# ---------- CMake / Pico SDK (Auris.Pod) ----------
+build/
+build-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.elf
+*.uf2
+*.bin
+*.hex
+*.dis
+*.map
+
+# ---------- VS Code ----------
+# Le impostazioni di workspace condivise (c_cpp_properties, cmake kit, launch)
+# vanno valutate caso per caso: per ora ignoriamo solo lo stato locale.
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
+# ---------- Python (script di build Pico SDK) ----------
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ---------- Log e file temporanei ----------
+*.log
+*.tmp
+*.bak
+
+# ---------- OS ----------
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---------- Secrets / configurazioni locali ----------
+*.local.json
+appsettings.*.local.json
+.env
+.env.*

@@ -1,0 +1,15 @@
+# Normalizza gli a-capo: repository sviluppato solo su Windows, ma con
+# toolchain (Pico SDK, CMake) che a volte generano file con LF.
+* text=auto eol=crlf
+
+# File binari: nessuna normalizzazione, nessun diff testuale
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.uf2 binary
+*.elf binary
+*.bin binary
+
+# Script di build: mantenere LF anche su Windows dove serve interoperabilità
+*.sh text eol=lf
