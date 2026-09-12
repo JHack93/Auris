@@ -1,0 +1,141 @@
+# Auris — Ecosystem CLAUDE.md
+
+> Status: v1 draft. This is the **ecosystem-level** document. Each component owns its own `CLAUDE.md` with implementation-level detail (see §3 and §6 for expected locations — most do not exist yet and will be authored in dedicated per-component sessions). This document defines the architecture, contracts, and conventions that hold the ecosystem together; it deliberately does not restate detail that belongs to a single component. Background on how these decisions were reached is archived in [docs/claude-md-context.md](docs/claude-md-context.md).
+
+## 1. Purpose and Scope of This Document
+
+This file answers two questions: *what is Auris, at a glance*, and *how do its parts talk to each other*. It is the contract that every component-specific `CLAUDE.md` must agree with. When a topic is owned by one component, this document states only the cross-cutting fact or constraint and points to where the detail lives (§8 defines exactly how that pointer is written). If a decision has not been made yet, it is listed as open in §9 rather than guessed at.
+
+## 2. Project Overview
+
+Auris is a software ecosystem built around a custom device — a **Waveshare RP2350 Touch AMOLED 1.43"** — paired with the user's Windows PC. Its purpose is to let the user toggle mute/unmute and adjust volume for any associated audio device directly from the device's display, with particular emphasis on **input devices (microphones)**, which typically lack dedicated hardware media keys (unlike output, often already covered by multimedia keys). Once a card is selected, behavior is identical regardless of device type.
+
+The device must enumerate on Windows as a **USB vendor-class plug-and-play device**, with no manual driver installation.
+
+## 3. Components at a Glance
+
+| Component | Type | Role | Detailed doc |
+|---|---|---|---|
+| **Auris Pod** | RP2350 firmware (Pico SDK, C/C++, TinyUSB) | On-device quick interface: touch-driven mute toggle and volume slider | `src/Auris.Pod/CLAUDE.md` *(not yet written)* |
+| **Auris Service** | Windows Service (C#/.NET 10) | Central orchestrator; the only component that owns real state | `src/Auris.Service/CLAUDE.md` *(draft — mid-brainstorm snapshot, see its own §14 for open items)* |
+| **Auris Nexus** | Companion app (C#/.NET 10 + Photino.NET) | Configuration/monitoring GUI | `src/Auris.Nexus/CLAUDE.md` *(not yet written)* |
+| **Auris.Contracts** | Shared C# library | Command/DTO and protocol type definitions shared by Service and Nexus | `src/Auris.Contracts/CLAUDE.md` *(not yet written, if warranted)* |
+
+These names — **Auris Pod**, **Auris Service**, **Auris Nexus** — are the official component names and must be used consistently in code, docs, and commits. `Auris.Pod`, `Auris.Service`, `Auris.Nexus`, `Auris.Contracts` are the corresponding project folder/namespace names under `src/` (§6), following .NET dotted-namespace convention even where the component itself isn't a .NET project (Auris Pod is C/C++ firmware).
+
+Development order: **Service → Pod → Nexus** — Service is the foundation the other two integrate against.
+
+## 4. Cross-Cutting Architectural Principles
+
+These constraints apply to every component and are non-negotiable defaults; a component-specific doc may add detail but must not contradict them.
+
+### 4.1 Event-Driven Everywhere — No Polling
+No component polls for state, anywhere. Auris Service observes audio state via Core Audio API notifications (`IMMNotificationClient`, interop via CsWin32) and USB I/O via asynchronous/overlapped operations. Auris Nexus receives state changes as pushed events from Service (§5.2), never by re-querying on a timer. The one sanctioned exception is a single, explicit enumeration pass at Service startup to reconcile pre-existing state (§5.5) — a one-time bootstrap read, not recurring polling.
+
+### 4.2 Single Source of Truth
+Auris Service is the only component that mutates or authoritatively reads real-world state (audio device state, Pod connection state, associations). Auris Pod and Auris Nexus are views/controllers over that state — they display it and request changes to it, but never read hardware/OS state directly and never maintain their own copy of truth. See §5.1.
+
+### 4.3 Single Command Surface
+Auris Service exposes exactly one command surface: a single named pipe (§5.2) carrying normal commands (state reads, association/name/profile management) and privileged commands (debug/test operations gated behind elevation). There is no separate CLI executable or module of any kind — manual/ad hoc use means connecting to that same pipe directly (e.g. a raw PowerShell session using `System.IO.Pipes`) and is not a different mechanism from what Nexus uses, only a different usage pattern of it (one-off connection vs. Nexus's persistent one). Auris Nexus has no logic of its own — it is a client of this exact same surface, not a reimplementation of it.
+
+### 4.4 No Background Database
+No resident database engine of any kind (no SQL Server, no SQLite/LiteDB-as-a-service). Persistence is lightweight, file-based (JSON), rooted at `%ProgramData%\Auris` — a Windows Service runs under a system account with no interactive user profile, so `%AppData%` is not usable here.
+
+### 4.5 Multi-Pod as an Architectural Requirement
+The system must support N Pods simultaneously (unique USB serial number per Pod, Service maintains a Pod↔audio-device map per pair) even though current real-world usage is a single physical Pod.
+
+### 4.6 Official Naming
+Always use **Auris Pod**, **Auris Service**, **Auris Nexus** for the components in prose; use the dotted project names (`Auris.Pod`, etc.) only when referring to the code/folder.
+
+## 5. Interoperability Architecture
+
+This is the core of this document: the contracts between components. Byte-level and implementation detail is intentionally deferred to component-specific docs (pointers given inline); what follows is the shape of each contract and the reasoning constraints it must satisfy.
+
+### 5.1 Component Roles in the Interoperability Model
+
+- **Auris Service** — the brain. Owns all state, all decisions, all mutation of the outside world (audio endpoints, persistence file). Exposes state and actions through the single command surface (§4.3).
+- **Auris Pod** — a realtime physical view/controller of one Service-owned state slice (its associated audio device's mute/volume). Shows Service's state, sends the user's touch intent to Service, never assumes its intent has taken effect until Service confirms it (§5.3).
+- **Auris Nexus** — a configuration-time view/controller over Service's state and associations. Never touches Core Audio, USB, or the persistence file directly — including for read-only operations (e.g., listing available audio devices to associate with a Pod uses Service's command surface, not a direct `NAudio`/Core Audio call from Nexus).
+
+### 5.2 Nexus ↔ Service Interface
+
+- **Transport**: a single local named pipe — the only entry point into Auris Service, for every kind of client (§4.3). There is no separate CLI executable or process to spawn: manual/scriptable use is a direct connection to this same pipe (e.g. a raw PowerShell session, typing commands via `System.IO.Pipes`), and Nexus is a client of the identical pipe and protocol, just held open persistently instead of reconnecting per command. Both speak the same command surface through the same shared contracts (below).
+- **Traffic pattern**: bidirectional over one persistent connection — Nexus-initiated request/response for commands, and Service-initiated asynchronous push for state-change notifications (so Nexus's UI reflects a Pod-driven or externally-driven change without polling, per §4.1). The message framing that distinguishes a response from an unsolicited push is owned by `src/Auris.Service/CLAUDE.md` (pipe protocol section, once written).
+- **Security**: one pipe, not two. Service runs as a system account, Nexus as an interactive user — the pipe's ACL allows any interactive user to connect for normal commands; privileged commands (§4.3) are gated by Service checking the caller's elevation/integrity level (via pipe impersonation) at the point of invocation, not by a separate privileged pipe. Exact impersonation mechanism: owned by `src/Auris.Service/CLAUDE.md`.
+- **Shared contracts**: `Auris.Contracts` (`src/Auris.Contracts/`) defines every command/DTO exchanged on this pipe. Auris Service references it to expose commands; Auris Nexus references it to consume them. One definition, referenced by both sides — no independent re-implementation to drift out of sync.
+
+### 5.3 Pod ↔ Service Interface
+
+- **Transport**: USB, vendor-class interface associated with `winusb.sys` via Microsoft OS 2.0 Descriptors (no driver install — §2). Descriptor-level detail is owned by `src/Auris.Pod/CLAUDE.md`.
+- **Two logical channels on the same interface**, chosen because Pod↔Service traffic has two genuinely different shapes that shouldn't share one framing scheme:
+  - **Control channel (Interrupt IN/OUT)** — realtime traffic, fixed-size frames, low latency. Carries: commands Service→Pod (`SetVolume`, `SetMute`, full `StateSync`), events Pod→Service (`VolumeChanged`, `MuteToggled`, both user-touch-originated), and the initial `Handshake` (serial number, protocol version — §5.6). This is the only channel implemented in v1.
+  - **Data channel (Bulk IN/OUT)** — reserved in the interface descriptor now, **not implemented in v1**. Earmarked for future large/occasional transfers (firmware update, theme/config payloads — both already flagged as future work) specifically so the USB interface doesn't need a breaking redesign when that work starts.
+- **Exact frame layout, full message catalog, and endpoint numbers**: owned jointly by `src/Auris.Pod/CLAUDE.md` and `src/Auris.Service/CLAUDE.md`; the schema described in §5.4 is the actual source of truth for the wire format, not either doc's prose.
+
+### 5.4 Cross-Language Protocol Consistency (Pod ↔ Contracts)
+
+Auris Pod is C/C++; Auris Service and Auris Nexus are C#. The control-channel message shapes (§5.3) must be identical on both sides without being hand-authored twice:
+
+- A single neutral schema (YAML) at `tools/protocol-gen/` is the source of truth for every control-channel message: name, numeric ID, fields, and the overall `protocol_version` (§5.6).
+- A lightweight, bespoke code generator (Python — already part of the toolchain, no new dependency) reads that schema and emits both a packed C header for Auris Pod and matching C# types for `Auris.Contracts`. Neither is written by hand.
+- The schema fixes explicit struct packing and asserts little-endian on both sides (true for both Cortex-M33 and x64 today) — these are contract properties, not left to compiler defaults.
+- Deliberately not using a third-party serialization framework (Protobuf, FlatBuffers, etc.): it would add a runtime dependency on a resource-constrained MCU for no benefit at this message volume.
+- The generator is run manually when the schema changes; generated output is committed. CMake (firmware) and MSBuild (.NET) are not coupled at build time.
+
+### 5.5 State Ownership and Bootstrap
+
+Restating and sharpening §4.2 for the startup case: when Auris Service starts, it performs one explicit enumeration pass — USB devices already connected, audio endpoints already present — to reconcile state that predates the service's own process. After that pass, it operates purely on events (§4.1) for the rest of its lifetime. This one-time pass is a bootstrap read, not the polling that is otherwise prohibited everywhere.
+
+### 5.6 Versioning and Compatibility
+
+- The `Handshake` message (§5.3) carries an explicit integer `protocol_version`, defined in the same schema as everything else (§5.4).
+- Service performs a compatibility check as one isolated policy step — not scattered logic — whose result feeds into the same Pod-connection-state model Nexus already needs for other cases (saved-but-disconnected, unassociated, etc. — see §2.3 of [docs/claude-md-context.md](docs/claude-md-context.md)), extended with an explicit "incompatible firmware" state.
+- Today's policy is intentionally minimal: exact version match required; anything else surfaces as incompatible rather than being negotiated. No multi-version protocol support exists yet.
+- This is a deliberate, cheap-now investment: because the version is an explicit field and the compatibility result already has a place to surface in Nexus's state model, a future policy change (e.g., a supported min/max range) or a future update-notification/auto-update flow can be built without changing the wire format or Nexus's state shape. The update flow itself is not designed yet (§9).
+
+## 6. Repository Structure
+
+```
+Auris/
+├── CLAUDE.md                      (this file)
+├── docs/
+│   └── claude-md-context.md       (background/history — not a substitute for this file)
+├── src/
+│   ├── Auris.Pod/                 (firmware — own CLAUDE.md pending)
+│   ├── Auris.Service/             (Windows Service — own CLAUDE.md pending)
+│   ├── Auris.Nexus/               (companion app — own CLAUDE.md pending)
+│   └── Auris.Contracts/           (shared C# command/DTO + generated protocol types)
+└── tools/
+    ├── debug/                     (isolated debug/test mini-projects)
+    └── protocol-gen/              (§5.4: schema + code generator for the Pod↔Service protocol)
+```
+
+Monorepo, single GitHub repository `JHack93/Auris` (private). Reference material for hardware bring-up (Waveshare datasheets, official demo firmware) lives outside the repo at `<reference folder>` — consulted as needed, never committed.
+
+## 7. Development Environment Notes
+
+Cross-cutting constraints that apply regardless of which component is being worked on:
+
+- All software installs go on **`D:\`** (mirrors the standard `Program Files`/`ProgramData`/`Users`/`Windows Kits` layout). `C:\` is reserved for the OS and minimal drivers. `E:\` is the data archive, holding the external reference material above.
+- Component-specific toolchain requirements (exact SDK versions, CMake presets, build steps) belong in that component's own `CLAUDE.md`, not here.
+
+## 8. Documentation Conventions
+
+To keep this document and the future component-specific ones from re-explaining each other or drifting apart:
+
+- Each component's `CLAUDE.md` lives at its project root (e.g. `src/Auris.Service/CLAUDE.md`).
+- Section headings in every `CLAUDE.md` are numbered (`## N` / `### N.M`) and, once published, are stable identifiers — do not renumber a published section without updating everything that cites it.
+- A reference to another document always names the file (relative path) and the specific section, e.g. *"See `src/Auris.Service/CLAUDE.md` §4.2 for the pipe elevation check."* Never restate the referenced content — a one-clause summary of *why* it's relevant is fine, the detail is not.
+- This document states cross-cutting architecture and contracts only; it does not own implementation detail belonging to one component. A component-specific document states its own implementation detail only; for a cross-cutting contract it is bound by, it cites this document's section rather than re-deriving or restating it.
+- Sibling component docs may reference each other directly (e.g. Pod's doc citing Service's doc) when a contract is genuinely bilateral (e.g. the USB protocol, §5.3) — there is no requirement to route every cross-component reference through this document.
+
+## 9. Open Items Deferred to Component-Specific Sessions
+
+Listed here so they are not silently forgotten, each with where it will actually be decided:
+
+- Full control-channel message catalog beyond the v1 set in §5.3, and exact schema field types → `tools/protocol-gen/` schema + `src/Auris.Pod/CLAUDE.md` / `src/Auris.Service/CLAUDE.md`.
+- Named-pipe wire framing (how a push event is distinguished from a command response on the same connection) → `src/Auris.Service/CLAUDE.md`.
+- Exact elevation/impersonation mechanism for privileged commands over the pipe → `src/Auris.Service/CLAUDE.md`.
+- USB interface descriptor details (endpoint numbers, `bInterval`, MS OS 2.0 Descriptor content) → `src/Auris.Pod/CLAUDE.md`.
+- Firmware update flow and any future auto-update/version-negotiation policy (the Bulk data channel and `protocol_version` field, §5.3/§5.6, are reserved for this but the flow itself is undesigned) → future dedicated session.
+- Stable audio-endpoint identity strategy across driver reinstalls/device changes → `src/Auris.Service/CLAUDE.md`.
