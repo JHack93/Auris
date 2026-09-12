@@ -22,7 +22,7 @@ The sole owner of configuration and the current Pod↔Audio mapping (root §4.2,
 
 - **Device Registry** — owns two sibling top-level collections, `Pods` (keyed by serial number) and `Audios` (keyed by endpoint ID). Populated from persisted config at bootstrap and from Watcher discovery events. Exposes direct, autonomous access to individual PodLink/AudioLink instances, independent of whether an AurisPair exists (needed for orphan-device queries and privileged debug commands).
 - **Pairing Manager** — the factory and tracker for `AurisPair` instances. Creates an AurisPair by cross-referencing an already-existing Pod and an already-existing Audio entry in the Device Registry; destroys/suspends an AurisPair when disassociated or when a side disappears. Does not create or own Pod/Audio entries themselves. Has no knowledge of UI Pipe Sessions or the pipe.
-- **Association Arbiter** — isolated decision logic for conflicts (e.g. whether Pod↔Audio association exclusivity is enforced — see §14). Used by Pairing Manager and Command Router before a change is committed.
+- **Association Arbiter** — isolated decision logic for conflicts, used by Pairing Manager and Command Router before a change is committed. **Endpoint exclusivity is a fixed rule, not an option**: an audio endpoint is associated with at most one Pod at a time (several Pods driving one card has no real use and only invites conflicting control). The reverse — one Pod driving a *group* of mirrored cards — is a possible future feature, deliberately not built now; see §3.13.
 - **Command Router** — receives a parsed command (from a UI Pipe Session, via the Orchestrator's mailbox) and resolves its target: Device Registry (direct Pod/Audio-scoped query or debug command), Pairing Manager (association commands), a specific AurisPair (coordinated runtime commands), or Settings Manager (`get-setting`/`set-setting` — §3.8, forwarded, not owned). Performs the privileged-command elevation check (§10.2) at this point.
 - **Event Publisher** — decides what to broadcast to connected clients (via UI Pipe Registry) and what to persist (via Persistence Manager) from a given state change.
 
@@ -73,7 +73,7 @@ Client(Orchestrator)/Server(Persistence Manager) relationship — called only by
 
 ### 3.8 Settings Manager — *singleton*
 
-Owns Auris Service's own operational configuration — log verbosity today, whatever else accumulates over time as the service grows (pipe name, feature flags, etc.). Distinct in concern and lifecycle from Persistence Manager (§3.7): Persistence Manager owns *what the service has learned/decided at runtime* (Pod/Audio/Pair mappings), Settings Manager owns *how the service itself should behave*. **Not install-time-only**: any setting must be readable and changeable at runtime via the same command surface Nexus/PowerShell already use (§5) — e.g. `get-setting --key log-verbosity`, `set-setting --key log-verbosity --value debug` — not just editable by hand at install time. Backed by its own file, `%ProgramData%\Auris\settings.json`, kept separate from `state.json` precisely because the two have different write patterns and different owners of intent. Gets the same restrictive write ACL as `state.json` (§10.5) — some settings (anything touching pipe/ACL behavior, for instance) are themselves security-relevant and must not be editable by a non-admin regular user; whether every setting is a normal command or some require the same privileged-elevation gate as other privileged commands (§10.2) is not yet decided (§14).
+Owns Auris Service's own operational configuration — the runtime settings catalog in §3.8.1, growing as the service grows. Distinct in concern and lifecycle from Persistence Manager (§3.7): Persistence Manager owns *what the service has learned/decided at runtime* (Pod/Audio/Pair mappings), Settings Manager owns *how the service itself should behave*. **Not install-time-only**: any setting must be readable and changeable at runtime via the same command surface Nexus/PowerShell already use (§5) — e.g. `get-setting --key log-verbosity`, `set-setting --key log-verbosity --value debug` — not just editable by hand at install time. Backed by its own file, `%ProgramData%\Auris\settings.json`, kept separate from `state.json` precisely because the two have different write patterns and different owners of intent. Gets the same restrictive write ACL as `state.json` (§10.5) — some settings (anything touching pipe/ACL behavior, for instance) are themselves security-relevant and must not be editable by a non-admin regular user. **Elevation is declared per setting**: each setting carries its own "requires elevation" flag, enforced by Command Router with the same per-invocation check as other privileged commands (§10.2).
 
 Because settings can now be changed by concurrent commands from multiple connections (Nexus + PowerShell at once, same concern as §4), Settings Manager gets its **own serialized mailbox**, same as Persistence Manager's caller and every AurisPair — single owner per invariant (§4) applies here too, it just happens to be a different owner than the Orchestrator.
 
@@ -84,6 +84,35 @@ Two distinct relationships, not a contradiction:
 This does not violate the "Orchestrator is the single hub" principle (§3) for *business/device* state (root §4.2) — Settings Manager's state is service configuration, a different domain, and Orchestrator only ever forwards to it, never owns it.
 
 A command-driven change (via `set-setting`) is applied and persisted by Settings Manager itself, which then raises an **in-process notification** immediately — no `FileSystemWatcher` needed for this path, since the write originates inside the same process. A `FileSystemWatcher` would only matter for detecting an out-of-band manual edit to `settings.json` while the service is running (bypassing the sanctioned command surface entirely) — a secondary scenario, not yet decided whether it's worth supporting at all (§14).
+
+#### 3.8.1 Configuration Tiers and Settings Catalog
+
+Everything configurable belongs to exactly one tier:
+
+| Tier | Where | Changed by | Takes effect |
+|---|---|---|---|
+| **Runtime settings** | `settings.json`, owned by Settings Manager | `set-setting` / `reset-setting` over the pipe (Nexus or PowerShell) | Live, unless a setting says otherwise |
+| **Deployment configuration** | `appsettings.json` next to the binary | An administrator editing the file | Service restart |
+| **Constants** | Code | A code change | Next build |
+
+Runtime settings:
+
+| Key | Default | Requires elevation | Notes |
+|---|---|---|---|
+| `log-verbosity` | `information` | no | Minimum level of the rotating file log |
+| `log-retention-days` | `14` | no | Serilog's file sink cannot change this live, so a change rebuilds the logger |
+| `log-max-file-size-mb` | `10` | no | Roll to a new file when exceeded; same live-apply note as above |
+| `event-log-verbosity` | `warning` | no | Threshold for the Windows Event Log channel (§11) |
+| `gesture-timeout-ms` | `1500` | no | Sliding timeout of echo suppression (§3.6); applies to the next gesture |
+| `require-active-console-session` | `true` | **yes** | Security control of §10.1 |
+
+Every setting is self-describing — key, current value, default, type, allowed values or range, requires-elevation, live vs. restart — so Nexus builds its UI from that metadata instead of hard-coding it. `reset-setting --key K` restores a default.
+
+Deployment configuration (deliberately **not** runtime-changeable): pipe name (changing it live would drop every client and move a security boundary), data directory, handshake timeout, shutdown timeout, simulation switch.
+
+Constants: maximum pipe line length, control-frame size, mailbox capacities.
+
+Pod-facing preferences (brightness, theme, …) are not service settings; they belong to the future Pod configuration payloads carried on the data channel (root §5.3).
 
 ### 3.9 Pipe Listener — *singleton, factory only*
 
@@ -122,12 +151,25 @@ No other communication path exists between blocks — this is the concrete meani
 
 Settings Manager (§3.8) is the one deliberate exception to a single fixed relationship: besides appearing above as Client(Orchestrator)/Server(Settings Manager) for command-routed changes, it is also directly injectable by any internal consumer that just needs to read a setting (e.g. the logging subsystem at startup) — not captured as a single row because it isn't a single fixed path.
 
+### 3.13 Future Extension: Audio Groups (not planned for now)
+
+One Pod controlling several cards kept in sync ("mirror group") is a legitimate future feature, deliberately not built and not speculatively prepared in code. Recorded here so its shape is not re-derived later:
+
+- **Where it fits**: an `AudioGroup` implements the same endpoint-control abstraction a single AudioLink uses, presenting N real endpoints to AurisPair as one virtual card. AurisPair, the echo-suppression mechanism (§3.6) and the Pod protocol stay unchanged; pairing a Pod with a group looks exactly like pairing it with a card.
+- **What it would change**: the association in `state.json` would reference a group instead of a single endpoint — a normal schema-version migration (§3.7), not a redesign.
+- **Why it is not trivial** (the decisions to make before building it):
+  - *What "equal" means*: the same volume scalar on two devices is not the same loudness, because each device maps it to a different dB range — mirror the scalar or the dB value?
+  - *Initial reconciliation*: when a group is formed with cards at different levels, which one wins.
+  - *N-way echo loops*: a change on card A written to B and C must not be mirrored back. Unlike the single-card case (§3.6), a time-window suppression is not enough; the Core Audio event-context GUID (passed to `SetMasterVolumeLevelScalar` and returned in the change notification) becomes necessary to distinguish Auris' own writes from external changes.
+  - *Partial availability*: whether a group with one card absent is operational, degraded, or suspended.
+- **Effort estimate**: roughly comparable to AurisPair itself, most of it in the policy decisions above and their tests.
+
 ## 4. Concurrency Model
 
 **Principle: single owner per invariant.** Every piece of mutable state has exactly one serialized owner (a `System.Threading.Channels.Channel<T>`-backed mailbox); anything that could conflict with that state is routed through that owner's mailbox and nowhere else. This replaces scattered locks with message-passing, eliminating multi-lock-ordering deadlock risk by construction.
 
 - **Per-AurisPair mailbox**: any command targeting a specific Pod/pairing (mute, volume, association changes for that Pod) is serialized through that AurisPair's (or orphan Pod's) own mailbox. Two connections racing to associate the same Pod to two different cards resolve deterministically — first-come-first-served, both callers get a synchronous, truthful response for what happened when *their* command ran, and the final state is broadcast to everyone via UI Pipe Registry so no one is left with a stale assumption.
-- **Cross-Pod conflicts** (e.g. two different Pods claiming the same audio card, if exclusivity is enforced — see §14) must go through the Orchestrator (Pairing Manager + Association Arbiter), the only shared arbiter, never resolved unilaterally by a single AurisPair.
+- **Cross-Pod conflicts** (e.g. two different Pods claiming the same audio card, rejected by the exclusivity rule — §3.1) must go through the Orchestrator (Pairing Manager + Association Arbiter), the only shared arbiter, never resolved unilaterally by a single AurisPair.
 - **Per-connection outbound queue**: isolates slow/stuck clients from each other and from the Orchestrator (§3.10).
 - **Elevation checks are per-invocation, not per-connection**: a single long-lived connection may issue both normal and privileged commands; each privileged command is individually checked at the point of invocation (§10.2), so mixed-privilege usage on one connection is safe by construction.
 - **Settings Manager's own mailbox** (§3.8) serializes concurrent `set-setting` commands the same way an AurisPair's mailbox serializes commands targeting one Pod — a different owner, same principle.
@@ -156,9 +198,14 @@ Real parallelism matters here — but only **across** independent owners, never 
 Corrects an ambiguity in the root document (§4.3, §5.2 — now fixed there too): **there is no separate CLI executable or module of any kind.** The named pipe *is* the entire command surface. Manual/ad hoc use means connecting directly to that same pipe (e.g. a raw PowerShell session using `System.IO.Pipes`) — not a different mechanism from what Auris Nexus uses, only a different usage pattern (one-off connection vs. Nexus's persistent one).
 
 - **Syntax**: familiar verb-first command-line style, parsed **server-side** by Auris Service (the client never needs its own parser) — e.g. `list-pods`, `set-name --serial ABC123 --name "Mic Ufficio"`, `force-mute --serial ABC123` (privileged), `get-setting --key log-verbosity`, `set-setting --key log-verbosity --value debug` (§3.8). Modeled after `git`/`netsh`/PowerShell cmdlet conventions.
-- **Output modes**: human-readable text by default (tables/key-value, for manual PowerShell use) and a structured/JSON mode for Auris Nexus. Mechanism for negotiating which mode a connection is in: **not yet decided** — candidates are a per-command `--json` flag vs. a one-time session-level `mode json` command (§14).
+- **Output modes**: human-readable text by default (key-value blocks, for manual PowerShell use) and a structured/JSON mode for Auris Nexus. Selection:
+  - **Connection mode** — `mode --output <text|json>` switches the connection persistently. It is the only thing that decides whether the connection receives pushed `event` lines and in which format. A per-command flag alone could never express that, since events are not replies to any command — which is why the mode is a property of the connection.
+  - **Per-command override** — any command may carry `--output <text|json>` to get that single response in the other format (e.g. a one-off `list-pods --output json` piped to `ConvertFrom-Json`). It never affects events.
+  - `--output` is a **reserved global option**: the UI Pipe Session consumes and strips it before routing, so no command may declare an option with that name.
+  - A request sent as a JSON envelope is always answered with a JSON envelope, whatever the connection mode.
 - **Framing**: one message per line (newline-delimited), JSON payload in structured mode. A `type` discriminant (`request`/`response`/`event`) distinguishes an unsolicited push from a command response on the same persistent connection — resolves the root document's §9 open item about pipe wire framing. Only connections in structured mode ever receive `event` lines; a plain manual session doing one command and closing never sees them.
-- **Parser implementation**: `System.CommandLine` vs. a hand-rolled minimal tokenizer — **not yet decided** (§14).
+- **Connection lifetime**: a pipe connection is a stream, not per-command request/response — no negotiation happens per command. It stays open until the client disposes it, the client process exits (the OS closes its handles), or the service closes it. Both usage patterns are first-class: persistent (Nexus; required to receive events) and one-shot (open, one command, close — roughly a millisecond locally, fine for scripts).
+- **Parser implementation**: **hand-rolled**, with a **declared option schema per command** (name, required/optional, type, allowed values or range). The parser validates against the declaration, rejects unknown options (a typo such as `--serail` must be reported, not silently ignored), and `help <verb>` is generated from the same declaration. `System.CommandLine` was considered and rejected: it is built around a process's own argv, console output and exit codes, while here output goes to a pipe in text or JSON, commands are routed into mailboxes, and each carries a privilege flag — it would contribute only a tokenizer for a tiny grammar. Parsing stays isolated, so revisiting this if the grammar ever grows (subcommands) remains cheap.
 - Multiple simultaneous connections are supported by design (Auris Nexus + one or more manual PowerShell sessions at once) — see §3.8–§3.10 for how the transport layer handles this.
 
 **Command catalog policy**: this document deliberately does **not** try to enumerate the full set of accepted commands upfront — it would be stale the moment the next feature lands. The syntax convention above (verb-first, `--flag value`, established CLI idiom) is what's fixed; the catalog itself grows incrementally, one entry at a time, as each command is actually implemented. Whoever implements a new command adds it to this document (or wherever the catalog ends up living, e.g. a dedicated reference file if the list grows large enough to warrant splitting it out) in the same change — documentation and implementation move together, not documentation-first speculation. Examples given elsewhere in this document (`list-pods`, `set-name`, `get-setting`, etc.) are illustrations of the syntax shape, not a claim that they exist yet.
@@ -196,6 +243,7 @@ Because of the "paired but audio disconnected" state (§6.2), the `StateSync` me
 
 ## 7. Startup Sequence
 
+0. **Single-instance guard**, before the host is even built. The resources that must never be shared are the data directory (`state.json`, `settings.json`, logs) and the Pods' USB devices — not the pipe name, which is only a configuration value. So the guard is an **exclusive lock on a lock file inside the data directory**, held for the whole process lifetime and released by the OS if the process dies. If it cannot be acquired, the service logs an explicit error and exits with a **non-zero exit code** — no hosted service starts, nothing touches the data directory, and the Service Control Manager sees a failure rather than a clean stop. The pipe's `FirstPipeInstance` check remains as a secondary guard whose error states exactly what it means (pipe name already owned by another process) instead of guessing. Because the lock is scoped to the data directory, a development instance with its own data directory and pipe name may run alongside the installed service.
 1. Persistence Manager load, USB Watcher bootstrap enumeration, and Audio Watcher bootstrap enumeration run **in parallel** — all three are independent, side-effect-free reads.
 2. Both Watchers **register for live notifications before enumerating** (not after), so nothing is lost in the gap between "enumerate" and "start listening." Device Registry treats every insertion as an idempotent upsert keyed by serial/endpoint ID, so a live event and an enumeration snapshot for the same device merge safely without explicit buffering.
 3. Once all three complete, the Orchestrator cross-references the results in a single serialized step: populates Device Registry (Pods/Audios, live vs. persisted-disconnected), then Pairing Manager reconstructs persisted AurisPairs from the now-populated registry.
@@ -256,6 +304,19 @@ Compile-time exclusion in Release (§9) is the primary control. In debug builds,
 
 USB serial-number spoofing (a custom device presenting an already-known serial) requires physical access to the machine to plug in a device — treated as out of scope for v1; an attacker with physical USB access already has bigger problems to exploit than this.
 
+### 10.7 Service Account
+
+Auris Service runs with **least privilege, never as an administrator or LocalSystem**, unless a feature is proven to need more — in which case that is revisited explicitly, not assumed. The chosen identity is a **virtual service account**, `NT SERVICE\AurisService`: no password to manage, and a per-service SID that the installer can grant exactly the access it needs.
+
+What each feature needs under that account:
+- **Named pipe server and caller impersonation** (§10.1, §10.2): requires `SeImpersonatePrivilege`, which service accounts hold by default.
+- **`%ProgramData%\Auris`**: the installer creates it and grants write access to the service SID (§10.5).
+- **Windows Event Log** (§11): the event source is registered once at install time; writing afterwards needs no elevation.
+- **WinUSB device access**: expected to work — non-admin user-mode code can open WinUSB devices (browser WebUSB relies on it). **To verify** during the WinUSB backend work.
+- **Core Audio endpoint volume/mute from a service**: expected to work, endpoint volume being machine-wide. **To verify** during the Core Audio backend work.
+
+Installing/registering the service requires administrator rights once; running it does not.
+
 ## 11. Logging and Diagnostics
 
 - **Interface**: `Microsoft.Extensions.Logging` (`ILogger<T>`), injected via DI into every macro-block — call sites stay agnostic of the concrete backend.
@@ -264,7 +325,7 @@ USB serial-number spoofing (a custom device presenting an already-known serial) 
   - **Windows Event Log** for significant, low-frequency, high-signal events (connection rejected, elevation denied, service start/stop, Pod transitioned to incompatible/warning). Natively queryable via `Get-WinEvent` from PowerShell — no custom query/filter code needed in Auris Service, consistent with reusing native tooling instead of building bespoke interfaces (§5).
   - **Rotating file logs** under `%ProgramData%\Auris\logs\` for verbose diagnostic tracing (every command, internal state transitions) — too high-volume for Event Log. Opened with explicit file-sharing (`FileShare.Read`/`ReadWrite`) so Auris Nexus (or any tool) can read/tail the file directly while the service keeps writing to it — avoids needing a "read logs" command on the pipe protocol entirely (§10.5 for the ACL that makes this possible for an unprivileged reader).
 - Deliberately **no log-query command in the command surface** — logs are diagnostic data, not device state, and native tools (`Get-WinEvent`, `Get-Content -Tail`, `Select-String`) already do this well; adding a bespoke query/filter/pagination layer would be scope creep.
-- Rotation/retention thresholds: not yet decided (§14).
+- Rotation/retention thresholds and both channels' verbosity are runtime settings (`log-verbosity`, `log-retention-days`, `log-max-file-size-mb`, `event-log-verbosity` — §3.8.1).
 
 ## 12. Naming Notes
 
@@ -277,6 +338,8 @@ Internal class names avoid clashing with the official ecosystem component name *
 - `Virtual Pod` — the debug-bridge companion tool under `tools/debug/`; explicitly **not** "Fake Pod."
 - `Orchestrator`, `Device Registry`, `Pairing Manager`, `Association Arbiter`, `Command Router`, `Event Publisher`, `USB Watcher`, `Audio Watcher`, `Persistence Manager`, `Settings Manager`, `Pipe Listener`, `Command Parser`, `IPodTransport`/`WinUsbPodTransport`/`DebugPipePodTransport`, `IPodDiscoverySource`/`UsbPodDiscovery`/`DebugPipePodDiscovery` — all confirmed as-is.
 
+Windows service registration: service name **`AurisService`** (no spaces — it is also the virtual account name, §10.7), display name **"Auris Service"**.
+
 `GestureStart`/`GestureEnd` remain explicitly "working names" (§3.6, §14) — that's a wire-protocol naming question to settle jointly with `tools/protocol-gen/` schema work and Auris Pod's own doc, not part of this internal-class naming pass.
 
 ## 13. Corrections Made to the Root Document
@@ -286,28 +349,23 @@ This session found and fixed a real ambiguity in the root `CLAUDE.md`, recorded 
 
 ## 14. Open Items
 
-Carried forward because the brainstorming session was deliberately frozen before reaching them:
+Carried forward because the brainstorming session was deliberately frozen before reaching them. Items since decided were removed from this list and their decision written into the owning section: endpoint exclusivity (§3.1), output-mode selection and parser (§5), settings catalog and per-setting elevation (§3.8.1), log rotation/retention (§11), single-instance enforcement (§7 step 0), service account (§10.7). Decided-but-unimplemented work is tracked in §15.6.
 
-- Cross-Pod device-exclusivity policy: is a single audio endpoint allowed to be associated with only one Pod at a time, or can multiple Pods reference the same card? Determines whether Association Arbiter needs active conflict rejection logic or not (§3.1, §4).
-- Output-mode negotiation mechanism on the pipe: per-command `--json` flag vs. one-time session-level `mode json` command (§5).
-- Command parser implementation: `System.CommandLine` vs. hand-rolled tokenizer (§5).
 - Exact `state.json` schema fields and the schema-version migration mechanism (§3.7).
 - `StateSync` audio-availability flag: exact field/encoding, to be defined jointly with `tools/protocol-gen/` schema work (root §5.4, §6.5 here).
 - `GestureStart`/`GestureEnd` exact naming/encoding and the sliding-timeout duration for the echo-suppression mechanism (§3.6), to be finalized jointly with `tools/protocol-gen/` schema work and Auris Pod's own doc once it exists.
 - The firmware-side "a `StateSync` must never itself trigger an outgoing Pod event" contract (§3.6) needs to actually be written down in Auris Pod's own doc once it exists — noted here so it isn't lost in the meantime.
 - Backpressure/overflow policy for an individual AurisPair's mailbox (deferred — considered AurisPair-internal, not architectural) (§4).
 - Whether a dedicated connection-fault supervisor is needed beyond structured `try`/`finally` cleanup (§10.4).
-- Log rotation/retention thresholds (§11).
-- Windows Service account choice (LocalSystem vs. a dedicated least-privilege service account) — not yet discussed at all.
-- Single-instance enforcement (preventing two copies of the service running simultaneously, e.g. during an update).
+- **Handshake initiation and every other Pod↔Service protocol shape** (who starts the handshake, how a Pod already connected before Service start is re-handshaken, message set beyond root §5.3): to be designed jointly — questions and proposals with pros and cons — when the protocol work starts, together with `tools/protocol-gen/` and Auris Pod's own doc. The scaffold's `HandshakeRequest` is a compile-only placeholder, **not an agreed design** (§15.3).
+- Whether WinUSB device access and Core Audio endpoint volume/mute actually work under the virtual service account (§10.7) — to verify during the respective backend work; if not, the account choice is revisited explicitly.
+- Audio groups — one Pod driving several mirrored cards (§3.13): future feature, not planned; its policy questions are listed there.
 - Service self-update/deployment story (distinct from the Pod firmware update flow, which the root document already defers — root §9).
 - Exact impersonation/elevation API calls (high-level approach fixed in §10.2; line-level implementation detail belongs here later or in code).
 - Whether Virtual Pod grows a GUI (slider/mute mirroring the Pod's on-device controls) for real-time interactive testing, beyond its initial console form (§9).
 - Whether it's worth also watching `settings.json` for out-of-band manual edits (`FileSystemWatcher`), on top of the already-decided in-process notification for command-driven changes (§3.8).
-- Full `settings.json` contents: only log verbosity is concrete so far; the rest of the schema grows as new settings become necessary (§3.8).
-- Which settings (if any) require the privileged-elevation gate (§10.2) versus being a normal command — e.g. log verbosity is plausibly low-risk, but anything touching pipe/ACL behavior plausibly isn't (§3.8).
 
-Several of the items above now have a **provisional** implementation in the scaffold — see §15.3. Provisional means "chosen so the code compiles and the flows can be tested, isolated so it is cheap to change"; it does not close the item.
+Some of the items above have a **provisional** implementation in the scaffold — see §15.3. Provisional means "chosen so the code compiles and the flows can be tested, isolated so it is cheap to change"; it does not close the item.
 
 ## 15. Implementation Scaffold
 
@@ -343,20 +401,13 @@ The architecture in §2–§11 is implemented as a compiling, tested skeleton. R
 
 ### 15.3 Provisional Choices (each maps to an open item in §14)
 
+Only choices still tied to an open §14 item are listed here; choices since decided moved to their owning sections, and the code changes they require are in §15.6.
+
 | Open item | Provisional choice | Where to change it |
 |---|---|---|
-| Endpoint exclusivity | Exclusive by default (`Auris:Pairing:ExclusiveEndpoints`) | `AssociationArbiter` |
-| Output-mode negotiation | Session-level `mode --output <text\|json>`; a JSON-envelope request line is also accepted | `UiPipeSession.ExecuteAsync` |
-| Parser | Hand-rolled tokenizer, no dependency | `CommandParser` |
 | `state.json` schema | `SchemaVersion` 1: pods (serial, name, paired endpoint), audios (id, friendly name, flow, name); unknown version fails startup; unreadable file is quarantined | `PersistedState`, `JsonFilePersistenceManager` |
 | StateSync availability flag | `StateSyncFlags.Paired` / `AudioAvailable`; volume as basis points | `Contracts/Protocol/ControlMessages.cs` (placeholder) |
-| Gesture timeout | 1500 ms (`Auris:Pairing:GestureTimeout`) | options |
-| Settings elevation | Per-setting `RequiresElevation` flag; `log-verbosity` is not privileged | `SettingsManager.Definitions` |
-| Log retention | Daily rolling, 14 files | `Program.cs` |
-| Single instance | First pipe instance created with `FirstPipeInstance`; failure stops the service — crude guard only | `PipeServerFactory` |
-| Handshake initiation | Service sends a provisional `HandshakeRequest` so a Pod already connected before Service start can be (re)handshaken | protocol placeholder, `PodLink` |
-
-Also still to do, not provisional choices: Windows Event Log sink (§11), `%ProgramData%\Auris` ACL setup (§10.5), `STOP_PENDING` checkpoints (§8 step 2 — currently bounded by `HostOptions.ShutdownTimeout` = 15 s), debug bridge + Virtual Pod (§9).
+| Handshake initiation | Compile-only placeholder: Service sends `HandshakeRequest`, Pod answers `Handshake`. **Not an agreed design** — to be discussed when the protocol is built | protocol placeholder, `PodLink` |
 
 ### 15.4 Command Catalog
 
@@ -366,7 +417,7 @@ Per §5, this grows with each implemented command. Text mode: first line `OK[: m
 |---|---|---|
 | `help` | Router | Available while initializing |
 | `status` | Router | Phase, versions, counts. Available while initializing |
-| `mode --output <text\|json>` | Session | Session-local, never reaches the Orchestrator |
+| `mode --output <text\|json>` | Session | Session-local, never reaches the Orchestrator. Per-command `--output` override: not implemented yet (§15.6) |
 | `exit` | Session | Closes the connection |
 | `list-pods` / `list-audio` | Device Registry | |
 | `pair --serial S --endpoint E` | Pairing Manager + Arbiter | Replaces a previous association of the Pod; persists |
@@ -394,3 +445,19 @@ $w.WriteLine('list-pods'); while (($l = $r.ReadLine()) -ne '') { $l }
 - `dotnet build Auris.slnx` — must stay at 0 warnings.
 - `dotnet test Auris.slnx` — flow tests run the real composition in-process (unique pipe name, temp data directory, simulated backends) and await state through events and simulated devices rather than sleeping.
 - `dotnet run --project src/Auris.Service` — Development environment, simulation on, console + file logging.
+
+### 15.6 Backlog: Decided, Not Yet Implemented
+
+Where the scaffold still differs from a decision recorded in this document. Remove an entry in the same change that implements it.
+
+| Decision | Scaffold today | Change needed |
+|---|---|---|
+| Endpoint exclusivity is a fixed rule (§3.1) | Configurable via `Auris:Pairing:ExclusiveEndpoints` | Remove the option; Arbiter always enforces |
+| Output mode: connection mode + per-command `--output` override, reserved global option; JSON envelope always answered in JSON (§5) | Only `mode --output`; envelope on a text connection gets a text reply | Session strips `--output`, applies override to that response only; envelope replies in JSON |
+| Parser with declared option schema per command (§5) | Tokenizer only; unknown options silently ignored | Option schema in each command definition; reject unknown options; typed validation; `help <verb>` |
+| Settings catalog (§3.8.1) | Only `log-verbosity`; gesture timeout in `appsettings.json`; log retention hard-coded | Add remaining settings with full metadata, `reset-setting`, logger rebuild for retention/size, move gesture timeout and console-session check to runtime settings |
+| Single-instance lock file (§7 step 0) | Only the pipe `FirstPipeInstance` check, via `StopApplication()` (exit code 0, other services still start) | Lock file acquired in `Program.cs` before building the host; non-zero exit; precise pipe error message |
+| Service name `AurisService`, display name "Auris Service" (§12) | `ServiceName = "Auris Service"` | Fix in `Program.cs` |
+| Virtual service account (§10.7) | No install story yet | Install script/doc: registration, account, `%ProgramData%\Auris` ACL, Event Log source |
+
+Also still to do (from earlier sections, not new decisions): Windows Event Log sink (§11), `STOP_PENDING` checkpoints (§8 step 2 — currently bounded by `HostOptions.ShutdownTimeout` = 15 s), debug bridge + Virtual Pod (§9), real WinUSB and Core Audio backends (§3.2, §3.3, §3.5).
