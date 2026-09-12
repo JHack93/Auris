@@ -64,3 +64,6 @@ desktop.ini
 appsettings.*.local.json
 .env
 .env.*
+
+# Claude Code internal state
+.claude/
