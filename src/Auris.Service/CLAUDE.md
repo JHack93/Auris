@@ -40,6 +40,8 @@ Owns bidirectional communication with one physical (or simulated, §9) Pod and c
 
 "Bidirectional" is a transport-level fact, not a symmetric protocol contract: `StateSync` flowing in (Service→Pod) is receive-only for the Pod, and a volume/mute event flowing out (Pod→Service) must only ever originate from genuine user touch — never as a reaction to an inbound `StateSync`. This is a hard invariant, detailed in §3.6 where the echo-suppression mechanism depends on it holding.
 
+**Handshake initiation (decided)**: Service always initiates — it sends `HandshakeRequest` the moment it obtains a fresh transport for a Pod, whether that transport came from a live USB-arrival discovery event or from bootstrap enumeration (§7). Because USB Watcher (§3.2) hands PodLink a newly opened transport uniformly in both cases, this single rule covers "a Pod plugged in while Service is running" and "a Pod already connected before Service started" without a separate code path for either — the Pod itself never has to decide whether to (re-)handshake, it only ever answers. See §16.2 for the exact wire messages and the compatibility-check outcome (`HandshakeRejected`).
+
 ### 3.5 AudioLink — *multiple, one per associated Audio endpoint*
 
 Owns manipulation of one specific audio endpoint (`IAudioEndpointVolume` get/set) and owns the per-endpoint change-notification registration (`RegisterControlChangeNotify`) — this is the "single card variation" listener, deliberately separate from Audio Watcher's system-wide discovery (§3.3). Unlike PodLink, its live subscription activates only when the pairing is **fully operational** ("a coppia perfettamente funzionante": an AurisPair exists AND the paired PodLink is connected/live) — there is no reason to hold a live Windows subscription open for a card whose Pod isn't there to consume the event. Not instantiated for every system audio device — only for endpoints that are part of an active pairing. Exposes its state to both its AurisPair and directly to the Orchestrator.
@@ -55,21 +57,28 @@ A relationship/wiring layer over a pre-existing PodLink and a pre-existing Audio
 **Echo suppression during Pod-driven edits.** Dragging the Pod's own on-device slider samples touch input into a rapid stream of outgoing volume/mute-change messages. Naively actuating each one on the audio endpoint would trigger Windows' own change-notification callback just as fast, which AudioLink would otherwise turn straight back into a `StateSync` down to the Pod — visibly fighting the finger still dragging it. AurisPair owns a small per-pairing gating state machine to prevent this:
 
 - Normally (no Pod-driven edit in progress), Windows-side changes flow straight through: AudioLink → AurisPair → `StateSync` to PodLink, exactly as otherwise described.
-- The Pod firmware brackets a user-driven gesture explicitly: a `GestureStart` message (Pod→Service, working name), one or more ordinary volume/mute-changed messages while the touch/drag continues, then `GestureEnd` (working name).
-- On `GestureStart`, AurisPair still actuates every incoming change on the real audio endpoint in real time (the device must track the finger live) but **suppresses only the resulting AudioLink→Pod feedback** for the duration — actuation is never throttled, only the echo is.
-- Suppression lifts on `GestureEnd`, or — for robustness against a lost `GestureEnd` frame (dropped USB packet, Pod reset mid-drag) — on a **sliding timeout measured from the last state packet received**, not a fixed deadline from `GestureStart`, so a slow, deliberate drag isn't cut off early.
+- The Pod firmware brackets *any* user-driven change explicitly — a continuous slider drag and a single discrete mute tap alike, uniformly, so there is one mechanism instead of two: `ChangeStart` (Pod→Service), one or more ordinary volume/mute-changed messages while the interaction continues, then `ChangeEnd`. See §16.1/§16.3 for the exact wire messages.
+- On `ChangeStart`, AurisPair still actuates every incoming change on the real audio endpoint in real time (the device must track the finger live) but **suppresses only the resulting AudioLink→Pod feedback** for the duration — actuation is never throttled, only the echo is.
+- Suppression lifts on `ChangeEnd`, or — for robustness against a lost `ChangeEnd` frame (dropped USB packet, Pod reset mid-drag) — on a **sliding timeout measured from the last state packet received** (`change-timeout-ms`, §3.8.1), not a fixed deadline from `ChangeStart`, so a slow, deliberate drag isn't cut off early.
 - The moment suppression lifts (either path), AurisPair sends exactly one authoritative `StateSync`, read from AudioLink's current (real, settled) value — reconciling any drift between what the Pod displayed live and what Windows actually ended up with. Accepted tradeoff: a genuinely external, concurrent change on the same endpoint (another app, Windows' own mixer) during the gesture window only becomes visible to the Pod at this final resync, not immediately — distinguishing "echo of our own actuation" from "an unrelated concurrent change" would require fragile correlation logic Core Audio doesn't support natively, so the whole window is suppressed rather than attempting that.
-- A command arriving via the pipe (Nexus/PowerShell) for the same Pod while a gesture is in progress needs no special handling: its effect is actuated immediately like any other write, its confirmation is subject to the same suppression as everything else, and the final resync reflects the true merged outcome regardless of who caused it.
-- A stray `GestureEnd` with no matching `GestureStart` (duplicate, reordering) is a harmless no-op, consistent with the general soft-error handling for malformed/out-of-sequence input (§10.4).
-- Scoped per AurisPair — a gesture on one Pod's slider never affects any other pairing.
+- A command arriving via the pipe (Nexus/PowerShell) for the same Pod while a change is in progress needs no special handling: its effect is actuated immediately like any other write, its confirmation is subject to the same suppression as everything else, and the final resync reflects the true merged outcome regardless of who caused it.
+- A stray `ChangeEnd` with no matching `ChangeStart` (duplicate, reordering) is a harmless no-op, consistent with the general soft-error handling for malformed/out-of-sequence input (§10.4).
+- Scoped per AurisPair — a bracketed change on one Pod's slider never affects any other pairing.
 
-Requires two new Pod→Service message types in the v1 control-channel catalog (root §5.3).
+Uses two Pod→Service message types in the v1 control-channel catalog — see §16.1 for the full catalog.
 
 **Hard invariant, not just a mechanism detail**: `StateSync` (Service→Pod) is receive-only from the Pod's perspective — the Pod applies it to its own display and nothing more. The Pod emits an outgoing volume/mute event **only** as a direct result of genuine user touch input, never as a reaction to having received or rendered a `StateSync`. This is non-negotiable: relax it even slightly and the echo loop this whole mechanism exists to prevent simply reforms one level up. It is bilateral with Auris Pod's own doc once it exists (root §8 permits direct sibling references for genuinely bilateral contracts, same as the USB protocol itself) — must be written there explicitly, not left implicit in firmware behavior.
 
 ### 3.7 Persistence Manager — *singleton*
 
 Client(Orchestrator)/Server(Persistence Manager) relationship — called only by the Orchestrator, which is already serialized, so Persistence Manager needs no concurrency logic of its own. Reads/writes `%ProgramData%\Auris\state.json` (root §4.4) atomically (temp file + rename). Persists only associations, custom names, and profile-like settings — **never** live hardware state (volume/mute level), which is always reconstructed from hardware at reconnect (root §5.5).
+
+**Schema versioning (decided).** `SchemaVersion` is a `Major.Minor` pair, not a flat integer, because these two kinds of change carry genuinely different risk and are handled by different owners:
+- **Minor bump — additive only, self-healed by Service at ordinary startup.** A new optional field or entity type, defaulted when absent. No explicit migration code: a lenient deserializer (ignore unknown fields, default missing ones) handles it. Because minor bumps are *defined* as additive-only, this is also forward-compatible for free — an older Service reading a newer-minor file (e.g. after a downgrade) just ignores fields it doesn't recognize rather than erroring.
+- **Major bump — breaking change, owned by the installer.** A field renamed, restructured, or repurposed (e.g. the audio-groups future feature, §3.13, would need one — the association target would change from "one endpoint ID" to "one endpoint ID or one group ID"). Migration is a one-time, install-moment operation performed by the (not yet built, §15.6) installer, not by Service's own startup path — it already runs elevated, and it already knows "this is an upgrade" for free, unlike Service's own ordinary restart path which must not re-run migration logic on every boot.
+- **Fail-fast/quarantine remains the fallback** for what neither tier covers: a corrupt file, or a major-version file encountered directly by Service without a successful installer migration having run first (dev/manual deployment with no installer involved, or a failed migration step). Service refuses to start with an explicit error rather than guessing.
+
+This is deliberately more elaborate than the wire protocol's flat, exact-match `protocol_version` (root §5.6) — that version reconciles two independently-updated external parties (PC software and Pod firmware) where a wrong compatibility guess risks real hardware misbehavior, so conservative-by-default is correct there. `state.json`'s version only ever describes one program reading its own past output on the same machine, a lower-risk and more mechanically tractable problem that doesn't call for the same conservatism.
 
 ### 3.8 Settings Manager — *singleton*
 
@@ -103,7 +112,7 @@ Runtime settings:
 | `log-retention-days` | `14` | no | Serilog's file sink cannot change this live, so a change rebuilds the logger |
 | `log-max-file-size-mb` | `10` | no | Roll to a new file when exceeded; same live-apply note as above |
 | `event-log-verbosity` | `warning` | no | Threshold for the Windows Event Log channel (§11) |
-| `gesture-timeout-ms` | `1500` | no | Sliding timeout of echo suppression (§3.6); applies to the next gesture |
+| `change-timeout-ms` | `1500` | no | Sliding timeout of echo suppression (§3.6); applies to the next bracketed change |
 | `require-active-console-session` | `true` | **yes** | Security control of §10.1 |
 
 Every setting is self-describing — key, current value, default, type, allowed values or range, requires-elevation, live vs. restart — so Nexus builds its UI from that metadata instead of hard-coding it. `reset-setting --key K` restores a default.
@@ -218,28 +227,50 @@ A Pod or Audio entity starts as **live/ephemeral** — it simply reflects what i
 
 ### 6.2 Pod States
 
-- Connected, compatible, orphan (unpaired) — "celibe"
-- Connected, incompatible firmware (root §5.6)
-- Connected, paired, audio available ("a regime")
-- **Connected, paired, audio disconnected** — pairing exists but the associated Audio entity is currently absent; volume/mute controls must not be shown on the Pod's own screen or presented as live-controllable in Nexus, since there is no live counterpart with known current values.
-- Connected, warning (malformed/inconsistent data received — §10.4)
-- Disconnected but known (persisted per §6.1)
-- Removed (explicitly deleted by the user)
+Canonical short names (used in code, `list-pods`, and Nexus), each PodLink's own connectivity/handshake fact plus — where noted — a read of AudioLink's current presence relayed live through the AurisPair reference (§6.6), not a fact PodLink stores independently:
+
+| State | Meaning |
+|---|---|
+| `Handshaking` | Connected, discovered (serial known via USB descriptor or the debug-pipe preamble, §9/§16.2), `HandshakeRequest` sent, no `Handshake` reply yet |
+| `Orphaned` | Connected, compatible, no AurisPair — "celibe" |
+| `Incompatible` | Connected, `Handshake` completed, `ProtocolVersion` mismatch (root §5.6) |
+| `Paired` | Connected, compatible, AurisPair exists and its AudioLink currently reports present — "a regime" |
+| `PairedAudioUnavailable` | Connected, compatible, AurisPair exists but its AudioLink currently reports absent — volume/mute controls must not be shown on the Pod's own screen or presented as live-controllable in Nexus, since there is no live counterpart with known current values |
+| `Warning` | Connected, malformed/inconsistent data received (§10.4) |
+| `Disconnected` | Not currently connected, persisted (§6.1) |
+| `Removed` | Explicitly deleted by the user |
+
+`Paired`/`PairedAudioUnavailable` only exist while an AurisPair does — PodLink itself only ever tracks `Handshaking`/`Incompatible`/`Warning`/`Disconnected`/`Removed`/"has a pair or not"; the audio-availability half of those two composite states is always read from the pair, never duplicated onto PodLink.
 
 ### 6.3 Audio States
 
-- Present, orphan/idle (system-wide discovery only, no live subscription)
-- Present, paired, "a regime" (live subscription active — see §6.4)
-- Absent, paired (persisted per §6.1 — the pairing exists, the card is disconnected)
-- Absent, unpaired — not tracked at all (nothing persisted, nothing to show)
+Same relay pattern, mirrored: AudioLink's own presence fact, plus — where noted — PodLink's current liveness read through the AurisPair reference.
+
+| State | Meaning |
+|---|---|
+| `Idle` | Present, no AurisPair — system-wide discovery only, no live subscription |
+| `Active` | Present, AurisPair exists and its PodLink currently reports connected/live — "a regime" (live subscription active, §6.4) |
+| `Disconnected` | Absent, AurisPair persisted (§6.1) — the pairing exists, the card is disconnected |
+| *(not tracked)* | Absent, unpaired — nothing persisted, nothing to show |
 
 ### 6.4 Activation Asymmetry
 
 PodLink's live session activates from its own connectivity + compatibility check alone, independent of pairing. AudioLink's live Windows event subscription activates only once the full chain is operational: an AurisPair exists **and** its PodLink is connected/live. This is intentional, not an oversight — there is no consumer for a card's live events if its Pod isn't there.
 
-### 6.5 Protocol Implication (flagged, not yet designed)
+### 6.5 Protocol Implication (decided)
 
-Because of the "paired but audio disconnected" state (§6.2), the `StateSync` message (root §5.3 v1 message set) needs an explicit audio-availability flag, not just volume/mute values — the Pod cannot otherwise distinguish "no update because nothing changed" from "no live counterpart exists at all." Exact field belongs in the `tools/protocol-gen/` schema (root §5.4) when that is formalized. The AurisPair computes and sends this composite state once formed; for an orphan Pod (no AurisPair yet), the Orchestrator (via its direct/autonomous access to PodLink, §3.1) sends the initial "you are orphaned" state right after handshake.
+Because of the "paired but audio disconnected" state (§6.2), the `StateSync` message (root §5.3 v1 message set) carries an explicit audio-availability flag, not just volume/mute values — the Pod cannot otherwise distinguish "no update because nothing changed" from "no live counterpart exists at all." Confirmed sufficient: the existing 2-bit `Paired`/`AudioAvailable` flag pair already expresses every link-status transition needed — orphaned (`Paired` clear), newly paired (`Paired` sets), audio lost while paired (`AudioAvailable` clears), audio restored while paired (`AudioAvailable` sets). `Paired` clear with `AudioAvailable` set is the one unused combination and must be treated as orphaned regardless, defensively. See §16.1 for the exact field layout. The AurisPair computes and sends this composite state once formed; for an orphan Pod (no AurisPair yet), the Orchestrator (via its direct/autonomous access to PodLink, §3.1) sends the initial "you are orphaned" state right after handshake.
+
+### 6.6 AurisPair Channel State
+
+AurisPair does **not** get its own state by multiplying Pod states × Audio states — that combinatorial information already lives entirely on PodLink and AudioLink (§6.2, §6.3), each reading the other's current fact through the pair. What AurisPair itself concretely owns is the state of **the channel between them**:
+
+- **`Operational`** — both PodLink and AudioLink are currently live; the direct hot-path channel (§3.6) is wired and actively relaying actuation and availability facts in both directions. This is the word `pair-status` (§15.4) already reports.
+- **`Suspended`** — either side is currently unavailable; the hot-path channel is torn down and nothing is relayed, but the association persists (§6.1, §15.2) rather than the AurisPair being destroyed.
+
+Orthogonal to `ChannelState`, AurisPair also owns **`IsChangeInProgress`** — the echo-suppression gating flag from §3.6, set between a `ChangeStart` and its matching `ChangeEnd`/timeout. It's a transient flag layered on `ChannelState`, not a separate state value, and it's only ever meaningful while `Operational`.
+
+`pair-status` (§15.4) reports `ChannelState`, `IsChangeInProgress`, and both links' current volume/mute as one composite read — a display projection of what PodLink/AudioLink/AurisPair each already know, not evidence that AurisPair independently tracks Pod- or Audio-shaped state of its own.
 
 ## 7. Startup Sequence
 
@@ -264,11 +295,35 @@ Because of the "paired but audio disconnected" state (§6.2), the `StateSync` me
 - **`IPodTransport`** (open/read/write/close) and an **`IPodDiscoverySource`** interface (raises `PodDiscovered(serial, IPodTransport)` / loss events) are the abstraction boundary. **PodLink itself has exactly one implementation** — it never knows or cares whether its transport is real or simulated; only the transport differs.
 - Two concrete discovery sources implement `IPodDiscoverySource`:
   - `UsbPodDiscovery` (real hardware, §3.2) — always present.
-  - `DebugPipePodDiscovery` — wraps an incoming connection on a **dedicated second named pipe** in a `DebugPipePodTransport`, reads the Handshake to learn the (fake) serial, and raises the exact same discovery event. Supports multiple simultaneous connections, each representing a different simulated Pod (enabling real multi-Pod testing without hardware).
+  - `DebugPipePodDiscovery` — wraps an incoming connection on a **dedicated second named pipe** (message-mode, so each write/read is exactly one frame, mirroring USB packet boundaries with no manual length-prefix code) in a `DebugPipePodTransport`. Before any protocol traffic flows, the connection carries a small pre-handshake preamble — `VendorId`, `ProductId`, and the serial, and nothing else — which `DebugPipePodDiscovery` reads and strips; this is the debug-pipe analog of the USB descriptor `USB Watcher` reads at real hardware arrival (§3.2), **not** a member of the `Auris.Contracts` control-channel catalog, and `PodLink` never sees it, exactly as it never sees USB enumeration either. Only after stripping the preamble does `DebugPipePodDiscovery` raise the exact same discovery event `UsbPodDiscovery` would — at the same point in the sequence, before Handshake, not after. Supports multiple simultaneous connections, each representing a different simulated Pod (enabling real multi-Pod testing without hardware); each instance requires its own serial, supplied as a required `--serial` argument to `Virtual Pod` (no default, so multi-Pod runs can't silently collide).
+  - **Vendor/product identity is validated identically on both backends.** A connecting client (or, for real hardware, an arriving USB interface) whose `VendorId`/`ProductId` doesn't match Auris Pod's known values is never surfaced as a discovered Pod at all — no state, no log noise beyond a debug-level note — mirroring how an unrelated USB device (a mouse) never reaches `USB Watcher`'s callback in the first place, since that registration is already scoped to Auris's own interface. `DebugPipePodDiscovery` has to do this check explicitly (the debug pipe's ACL, §10.3, doesn't scope *what* connects, only *who* can); `UsbPodDiscovery` does the same check for consistency/defense-in-depth even though OS-level interface-GUID scoping (root §2) already filters most of this for free. The shared check belongs in one place both discovery sources call, not duplicated. The actual `VendorId`/`ProductId` values Auris Pod will use are **not chosen yet** — a hardware bring-up decision, tracked in docs/clipboard/winusb-backend.md, not a protocol one. A device revision field (USB `bcdDevice`) was considered and deferred — nothing needs it yet, and the preamble isn't pinned the way `Handshake` is (§16.2), so it can be added later without a redesign.
+  - **Connection loss** is detected the same event-driven way as everything else in this design (root §4.1) — a broken pipe fails its pending read/write immediately, no polling needed. `DebugPipePodTransport` surfaces this as a `Disconnected` signal that `DebugPipePodDiscovery` translates into the same loss event `IPodDiscoverySource` already promises, mirroring `USB Watcher`'s `CM_Register_Notification` removal callback for real hardware. No distinction is made between a clean `exit`/Ctrl+C and an abrupt kill of the Virtual Pod process — real USB unplug has no graceful variant either.
 - No component downstream ever checks "is this fake" — the knowledge lives entirely in which discovery source produced the event, decided once at startup composition (DI registration), not at runtime. The Orchestrator subscribes to "all registered `IPodDiscoverySource` instances," so it doesn't even need to know how many exist.
 - **`DebugPipePodDiscovery` and everything that depends on it is excluded at compile time** in Release builds via a dedicated conditional-compilation symbol (tentatively `AURIS_DEBUG_BRIDGE`, distinct from the generic `DEBUG` symbol, so that ordinary debugging doesn't automatically also open the simulator) — not a runtime flag, so the code and its attack surface literally do not exist in a Release binary.
 - The debug pipe's own ACL is restricted to the same user that started the service (§10.3).
-- **Virtual Pod** — the companion interactive tool under `tools/debug/` (per root §6, "isolated debug/test mini-projects") that connects to the debug pipe and speaks the real control-channel protocol using the same generated `Auris.Contracts` types real firmware would use. Starts as a console tool; floated as a possible future GUI (mirroring the Pod's own on-device controls — mute area, arc slider) specifically to exercise and eyeball real-time behavior (e.g. slider dragging) rather than only scripted/typed input. Lets Pod-handling logic be developed and tested before firmware exists, matching the root document's Service→Pod→Nexus development order.
+- **Virtual Pod** — the companion interactive tool under `tools/debug/` (per root §6, "isolated debug/test mini-projects") that connects to the debug pipe and speaks the real control-channel protocol using the same generated `Auris.Contracts` types real firmware would use, launched by hand from the developer's own terminal — Service never spawns or manages it. A **console REPL** for v1: the operator types commands (e.g. `volume 42`, `mute toggle`, `drag start`/`tick`/`end`, and a manual Handshake reply) that fire the corresponding Pod→Service frame — nothing auto-replies, including the Handshake response itself, since a real Pod's firmware is what decides when and how to answer, not a script. Floated as a possible future GUI (mirroring the Pod's own on-device controls — mute area, arc slider) both to exercise/eyeball real-time behavior (e.g. slider dragging) and to automate replies like Handshake that the console form requires typing by hand; not decided (§14). Whether/how it should also mirror the reserved Bulk data channel (root §5.3) is a separate, explicitly paused question — see docs/clipboard/debug-bridge-virtual-pod.md. Lets Pod-handling logic be developed and tested before firmware exists, matching the root document's Service→Pod→Nexus development order. See §9.1 for its command catalog.
+- **The console form is a thin protocol surface, not a Pod emulator — deliberately.** It only encodes/decodes frames via `Auris.Contracts` and prints what it receives; it never decides on its own what "a Pod" would do (no auto-reply to `HandshakeRequest`, no timers, no simulated gesture pacing). Every outgoing frame is the direct result of a human typing a command — the human is the emulation, the tool is just the mouthpiece. This is intentional, not a gap to quietly patch with "just auto-reply, it's more convenient": real Pod-like autonomous behavior is exactly what the future GUI form is for (above), and it would replace the human at the console without either side of the debug pipe changing.
+- **Shared client library, not duplicated protocol logic (decided).** The debug-pipe client (connect, send/receive, frame encode/decode) lives in its own small library, referenced both by `tools/debug/`'s interactive console host and directly by `tests/Auris.Service.Tests` for scripted, non-interactive scenarios. The "no auto-behavior" rule above describes the console host's UX choice, not a limitation of the library — the library itself is a plain protocol client with no opinion about when to send what, so automated flow tests can drive a full discovery→handshake→pairing→traffic scenario over the real debug-pipe byte path without any human or REPL involved.
+
+### 9.1 Virtual Pod Command Catalog
+
+A **literal 1:1 surface** onto the Pod→Service messages in §16.1 — one command per message, nothing bundled or auto-sequenced. There is no `volume`/`mute`-style convenience command that fires a bracket for you: that would be exactly the automatic "what a Pod would do" behavior §9 already rules out for the console form. Testing a slider drag means typing `ChangeStart`, then each `VolumeChanged` tick one at a time, then `ChangeEnd` — a single discrete tap is the same three commands, per §3.6's rule that *any* change is bracketed, not just a continuous drag. The future GUI (§9) is what fires that whole sequence automatically from one real gesture; the console form never does.
+
+| Command | Sends | Notes |
+|---|---|---|
+| `Handshake <protocolVersion> <major.minor.patch>` | `Handshake` (0x81) | Manual reply to a received `HandshakeRequest` — never auto-sent |
+| `ChangeStart` | `ChangeStart` (0x84) | Opens a bracket — required before any `VolumeChanged`/`MuteToggled`, discrete or not (§3.6) |
+| `VolumeChanged <level>` | `VolumeChanged` (0x82) | One tick; send as many as you like while a bracket is open |
+| `MuteToggled <on\|off>` | `MuteToggled` (0x83) | Carries the resulting mute state, matching the wire field |
+| `ChangeEnd` | `ChangeEnd` (0x85) | Closes the bracket |
+| `raw <hex bytes>` | exactly those bytes | Escape hatch for anything not in the catalog above, or for deliberately malformed/out-of-order input |
+| `status` | — | Prints what's been sent/received so far this connection; no wire effect |
+| `disconnect` / `exit` | closes the pipe connection | Lets connection-loss detection (§9) be exercised deliberately |
+| `help` | — | Lists commands |
+
+Command names are case-insensitive but deliberately spelled the same as the protocol message they send, so there's no translation layer to keep in sync as the catalog grows. The REPL never enforces bracket discipline either — you can send `VolumeChanged` with no open `ChangeStart`, two `ChangeStart`s in a row, or a stray `ChangeEnd` — because deliberately producing that malformed/out-of-order input is exactly how §10.4's soft-error handling gets tested.
+
+Every inbound frame (`HandshakeRequest`, `StateSync`, `SetVolume`, `SetMute`, `HandshakeRejected`, `AudioName`, `ServiceStopping`) is decoded and printed — the REPL never reacts to one on its own.
 - In-process fake implementations of `IPodTransport`/`IPodDiscoverySource` (no real pipe, direct method calls) additionally cover fast, deterministic automated/unit tests — complementary to, not a replacement for, Virtual Pod (which exercises the real frame encode/decode path).
 
 ## 10. Security
@@ -340,7 +395,7 @@ Internal class names avoid clashing with the official ecosystem component name *
 
 Windows service registration: service name **`AurisService`** (no spaces — it is also the virtual account name, §10.7), display name **"Auris Service"**.
 
-`GestureStart`/`GestureEnd` remain explicitly "working names" (§3.6, §14) — that's a wire-protocol naming question to settle jointly with `tools/protocol-gen/` schema work and Auris Pod's own doc, not part of this internal-class naming pass.
+`ChangeStart`/`ChangeEnd` (§3.6, §16.3) — finalized wire-protocol names, chosen specifically because they're neutral to both interaction shape (a continuous drag vs. a discrete tap) and to *why* Service wants them (echo suppression is a Service-side mechanism the Pod doesn't need to know about). Settled jointly with `tools/protocol-gen/` schema work; still to be mirrored into Auris Pod's own doc once it exists.
 
 ## 13. Corrections Made to the Root Document
 
@@ -349,20 +404,18 @@ This session found and fixed a real ambiguity in the root `CLAUDE.md`, recorded 
 
 ## 14. Open Items
 
-Carried forward because the brainstorming session was deliberately frozen before reaching them. Items since decided were removed from this list and their decision written into the owning section: endpoint exclusivity (§3.1), output-mode selection and parser (§5), settings catalog and per-setting elevation (§3.8.1), log rotation/retention (§11), single-instance enforcement (§7 step 0), service account (§10.7). Decided-but-unimplemented work is tracked in §15.6.
+Carried forward because the brainstorming session was deliberately frozen before reaching them. Items since decided were removed from this list and their decision written into the owning section: endpoint exclusivity (§3.1), output-mode selection and parser (§5), settings catalog and per-setting elevation (§3.8.1), log rotation/retention (§11), single-instance enforcement (§7 step 0), service account (§10.7), the Pod control-channel protocol v1 — handshake initiation, message catalog, frame format, change brackets, audio identity, service-down detection (§16) — and `state.json` schema versioning (§3.7). Decided-but-unimplemented work is tracked in §15.6.
 
-- Exact `state.json` schema fields and the schema-version migration mechanism (§3.7).
-- `StateSync` audio-availability flag: exact field/encoding, to be defined jointly with `tools/protocol-gen/` schema work (root §5.4, §6.5 here).
-- `GestureStart`/`GestureEnd` exact naming/encoding and the sliding-timeout duration for the echo-suppression mechanism (§3.6), to be finalized jointly with `tools/protocol-gen/` schema work and Auris Pod's own doc once it exists.
 - The firmware-side "a `StateSync` must never itself trigger an outgoing Pod event" contract (§3.6) needs to actually be written down in Auris Pod's own doc once it exists — noted here so it isn't lost in the meantime.
 - Backpressure/overflow policy for an individual AurisPair's mailbox (deferred — considered AurisPair-internal, not architectural) (§4).
 - Whether a dedicated connection-fault supervisor is needed beyond structured `try`/`finally` cleanup (§10.4).
-- **Handshake initiation and every other Pod↔Service protocol shape** (who starts the handshake, how a Pod already connected before Service start is re-handshaken, message set beyond root §5.3): to be designed jointly — questions and proposals with pros and cons — when the protocol work starts, together with `tools/protocol-gen/` and Auris Pod's own doc. The scaffold's `HandshakeRequest` is a compile-only placeholder, **not an agreed design** (§15.3).
 - Whether WinUSB device access and Core Audio endpoint volume/mute actually work under the virtual service account (§10.7) — to verify during the respective backend work; if not, the account choice is revisited explicitly.
 - Audio groups — one Pod driving several mirrored cards (§3.13): future feature, not planned; its policy questions are listed there.
+- Stable audio-endpoint identity across driver reinstalls/device changes (root §9) — parked separately, see docs/clipboard/audio-endpoint-identity.md.
 - Service self-update/deployment story (distinct from the Pod firmware update flow, which the root document already defers — root §9).
 - Exact impersonation/elevation API calls (high-level approach fixed in §10.2; line-level implementation detail belongs here later or in code).
 - Whether Virtual Pod grows a GUI (slider/mute mirroring the Pod's on-device controls) for real-time interactive testing, beyond its initial console form (§9).
+- Whether/how the debug bridge should mirror the reserved Bulk data channel (root §5.3) — paused mid-discussion, see docs/clipboard/debug-bridge-virtual-pod.md.
 - Whether it's worth also watching `settings.json` for out-of-band manual edits (`FileSystemWatcher`), on top of the already-decided in-process notification for command-driven changes (§3.8).
 
 Some of the items above have a **provisional** implementation in the scaffold — see §15.3. Provisional means "chosen so the code compiles and the flows can be tested, isolated so it is cheap to change"; it does not close the item.
@@ -403,11 +456,7 @@ The architecture in §2–§11 is implemented as a compiling, tested skeleton. R
 
 Only choices still tied to an open §14 item are listed here; choices since decided moved to their owning sections, and the code changes they require are in §15.6.
 
-| Open item | Provisional choice | Where to change it |
-|---|---|---|
-| `state.json` schema | `SchemaVersion` 1: pods (serial, name, paired endpoint), audios (id, friendly name, flow, name); unknown version fails startup; unreadable file is quarantined | `PersistedState`, `JsonFilePersistenceManager` |
-| StateSync availability flag | `StateSyncFlags.Paired` / `AudioAvailable`; volume as basis points | `Contracts/Protocol/ControlMessages.cs` (placeholder) |
-| Handshake initiation | Compile-only placeholder: Service sends `HandshakeRequest`, Pod answers `Handshake`. **Not an agreed design** — to be discussed when the protocol is built | protocol placeholder, `PodLink` |
+No items currently provisional — the three previously listed here (`state.json` schema, `StateSync` availability flag, handshake initiation) were decided this session; see §3.7, §6.5, and §3.4/§16.2 respectively. The scaffold code has not been updated to match yet — tracked in §15.6.
 
 ### 15.4 Command Catalog
 
@@ -422,7 +471,7 @@ Per §5, this grows with each implemented command. Text mode: first line `OK[: m
 | `list-pods` / `list-audio` | Device Registry | |
 | `pair --serial S --endpoint E` | Pairing Manager + Arbiter | Replaces a previous association of the Pod; persists |
 | `unpair --serial S` | Pairing Manager | Pod returns to orphan; persists |
-| `pair-status --serial S` | AurisPair | Operational, gesture-active, live volume/mute |
+| `pair-status --serial S` | AurisPair | Operational, change-active, live volume/mute |
 | `set-name (--serial S \| --endpoint E) --name N` | Device Registry | Empty name clears; persists (§6.1 trigger) |
 | `forget --serial S` | Pairing Manager + Registry | Drops every saved attribute; absent Pod disappears |
 | `set-volume --serial S --level 0-100` | AurisPair | Requires an operational pair |
@@ -455,9 +504,75 @@ Where the scaffold still differs from a decision recorded in this document. Remo
 | Endpoint exclusivity is a fixed rule (§3.1) | Configurable via `Auris:Pairing:ExclusiveEndpoints` | Remove the option; Arbiter always enforces |
 | Output mode: connection mode + per-command `--output` override, reserved global option; JSON envelope always answered in JSON (§5) | Only `mode --output`; envelope on a text connection gets a text reply | Session strips `--output`, applies override to that response only; envelope replies in JSON |
 | Parser with declared option schema per command (§5) | Tokenizer only; unknown options silently ignored | Option schema in each command definition; reject unknown options; typed validation; `help <verb>` |
-| Settings catalog (§3.8.1) | Only `log-verbosity`; gesture timeout in `appsettings.json`; log retention hard-coded | Add remaining settings with full metadata, `reset-setting`, logger rebuild for retention/size, move gesture timeout and console-session check to runtime settings |
+| Settings catalog (§3.8.1) | Only `log-verbosity`; change timeout in `appsettings.json`; log retention hard-coded | Add remaining settings with full metadata, `reset-setting`, logger rebuild for retention/size, move change timeout and console-session check to runtime settings |
 | Single-instance lock file (§7 step 0) | Only the pipe `FirstPipeInstance` check, via `StopApplication()` (exit code 0, other services still start) | Lock file acquired in `Program.cs` before building the host; non-zero exit; precise pipe error message |
 | Service name `AurisService`, display name "Auris Service" (§12) | `ServiceName = "Auris Service"` | Fix in `Program.cs` |
 | Virtual service account (§10.7) | No install story yet | Install script/doc: registration, account, `%ProgramData%\Auris` ACL, Event Log source |
+| Pod control-channel protocol v1 (§16) | Hand-written placeholder types only: `Gesture*` naming, no `HandshakeRejected`/`AudioName`, frames always zero-padded to `FrameSize` regardless of actual payload | Rename `Gesture*`→`Change*`; add `HandshakeRejected` (ExpectedVersion) and `AudioName` (flow + 24-byte alias) messages; encode/decode only `HeaderSize + sizeof(payload)`, never padded; Service sends `HandshakeRequest` on every fresh transport, not just once |
+| `state.json` schema versioning (§3.7) | Flat `SchemaVersion` int = 1 | Split into `Major.Minor`; lenient deserialization for minor differences; fail-fast stays for a major mismatch encountered outside installer migration |
+| Installer-owned schema migration (§3.7) | No installer exists yet | Build as part of the same install script/doc already tracked above (virtual service account row) — add a migration step for the first major `state.json` bump |
 
 Also still to do (from earlier sections, not new decisions): Windows Event Log sink (§11), `STOP_PENDING` checkpoints (§8 step 2 — currently bounded by `HostOptions.ShutdownTimeout` = 15 s), debug bridge + Virtual Pod (§9), real WinUSB and Core Audio backends (§3.2, §3.3, §3.5).
+
+## 16. Pod Control-Channel Protocol (v1, decided)
+
+Consolidates every decision made about the Service↔Pod wire protocol (root §5.3/§5.4/§5.6) that doesn't already have a natural home elsewhere in this document. Bilateral with Auris Pod's own doc (root §8) — once that doc exists, this section's content must be mirrored there, not left implicit in firmware behavior alone. Supersedes the "not an agreed design" caveat on the current hand-written placeholder in `Contracts/Protocol/ControlMessages.cs` (§15.1) — that file has not been updated to match yet (§15.6).
+
+### 16.1 Message Catalog and Frame Format
+
+`FrameSize = 64` bytes (unchanged from the placeholder), but frames are **never zero-padded** — the actual USB transfer is always exactly `HeaderSize (1) + sizeof(payload)` bytes. USB interrupt transfers support short packets natively, so this costs nothing to do and is the real throughput lever during a rapid drag (§3.6); the *declared* max packet size mostly bounds MCU buffer footprint and host bandwidth reservation, both negligible for a single low-rate device on the RP2350's 520KB SRAM — so there was no benefit to shrinking it below 64, only headroom lost.
+
+Message IDs are split by direction — Service→Pod uses `0x01–0x7F`, Pod→Service uses `0x81–0xFF` — and allocation is **append-only**: a retired ID is never reused, enforced by the (not yet built, root §5.4) generator.
+
+| ID | Message | Direction | Payload | Frame bytes |
+|---|---|---|---|---|
+| `0x01` | `HandshakeRequest` *(pinned, §16.2)* | S→P | — | 1 |
+| `0x02` | `StateSync` | S→P | Volume:u16, Muted:u8, Flags:u8 | 5 |
+| `0x03` | `SetVolume` | S→P | Volume:u16 | 3 |
+| `0x04` | `SetMute` | S→P | Muted:u8 | 2 |
+| `0x05` | `HandshakeRejected` *(pinned, §16.2)* | S→P | ExpectedProtocolVersion:u16 | 3 |
+| `0x06` | `AudioName` | S→P | Flow:u8, Alias:24 bytes (null-padded) | 26 |
+| `0x07` | `ServiceStopping` | S→P | — | 1 |
+| `0x81` | `Handshake` *(pinned, §16.2)* | P→S | ProtocolVersion:u16, FirmwareVersion:3 bytes (Major.Minor.Patch, u8 each) | 6 |
+| `0x82` | `VolumeChanged` | P→S | Volume:u16 | 3 |
+| `0x83` | `MuteToggled` | P→S | Muted:u8 | 2 |
+| `0x84` | `ChangeStart` (§3.6, §16.3) | P→S | — | 1 |
+| `0x85` | `ChangeEnd` (§3.6, §16.3) | P→S | — | 1 |
+
+No dedicated `Heartbeat` message exists — see §16.5 for why, and for how "Service is gone" is detected without one.
+
+### 16.2 Handshake, Compatibility, and Stability
+
+**Initiation (decided)**: Service always initiates. It sends `HandshakeRequest` the instant it obtains a fresh transport for a Pod — whether from a live USB-arrival event or bootstrap enumeration (§7) — so the same code path covers both "Pod plugged in while Service runs" and "Pod already connected before Service started" (§3.4). The Pod never decides to (re-)handshake on its own initiative; it only ever answers.
+
+**Handshake timeout is a transport-level property, assigned by the factory, not one global value (decided).** `IPodTransport` exposes a `HandshakeTimeout` (`TimeSpan`), set by whichever discovery source constructs it: `UsbPodDiscovery` reads the real deployment-config `handshake timeout` (§3.8.1); `DebugPipePodDiscovery` uses its own, separately configurable default — finite but generous (~10 minutes) — long enough to type a `Handshake` reply by hand at the Virtual Pod REPL without pressure, but still bounded, so an abandoned session eventually leaves `Handshaking` (§6.2) rather than lingering forever with no way to clear it. `PodLink` just reads `transport.HandshakeTimeout` when arming its wait — it stays oblivious to *why* the number is what it is, the same way it's oblivious to everything else about which backend it's talking to (§9). Considered and rejected: a single global timeout (can't serve both real hardware and manual typing well at once); a separate `IHandshakeTimeoutPolicy` keyed by transport type (pure indirection — the constructing factory already knows which value to use for free).
+
+**Serial identity lives outside Handshake (corrected).** The serial is a hardware-identity fact, not something that needs live round-tripped code to answer: for real hardware it comes from the USB descriptor, read by `USB Watcher` at discovery time (§3.2), before any handshake happens; for the debug bridge it comes from an equivalent pre-handshake preamble on the debug pipe (§9). Both backends know the serial and have already raised the discovery event *before* `HandshakeRequest` is ever sent. `Handshake` therefore does **not** carry `Serial` — doing so would create two sources of truth for a value Device Registry already keyed on. Its payload instead carries only what genuinely requires live running code to answer: `ProtocolVersion` and `FirmwareVersion` (below).
+
+**Compatibility (root §5.6)**: exact `protocol_version` match required. On mismatch, Service replies `HandshakeRejected` carrying `ExpectedProtocolVersion` — the Pod compares that to its own known version to determine and display *which side* is out of date (`Expected > Mine` → Pod firmware needs updating; `Expected < Mine` → the PC-side app needs updating), without Service needing a separate reason code.
+
+**Permanent stability rule** for `HandshakeRequest`, `Handshake`, and `HandshakeRejected` only (not the rest of the catalog, which stays free to evolve):
+- Their message IDs are reserved forever — never renumbered or recycled, even across future protocol overhauls.
+- Their fields are append-only and fixed-offset forever — `ProtocolVersion`/`ExpectedProtocolVersion` stays the first field at the first byte after the message-ID header in every future revision; anything new is appended after, never inserted or reordered.
+
+This is what makes root §5.6's stated intent ("a future min/max version policy... without changing the wire format") actually achievable rather than aspirational: any future Service can always read the version field out of any past-or-future Pod's `Handshake`, even without understanding anything else added to it since.
+
+**`FirmwareVersion` (new)**: `Major.Minor.Patch` as three bytes (u8 each), appended after `ProtocolVersion` per the fixed-offset rule above. Purely informational today — the compatibility check stays `ProtocolVersion`-only (root §5.6) — but carried now because the (undesigned, root §9) future firmware-update flow will need to compare a Pod's current firmware against the latest available to decide whether an update is required, not just display a version string.
+
+### 16.3 Change Brackets
+
+See §3.6 for the echo-suppression mechanism these exist for. `ChangeStart`/`ChangeEnd` bracket *any* Pod-originated audio-property change — a continuous slider drag and a single discrete mute tap alike, uniformly, rather than having two separate mechanisms for the two shapes. Both are empty-payload messages; the sliding timeout is the `change-timeout-ms` runtime setting (§3.8.1, default 1500ms).
+
+### 16.4 Audio Identity (`AudioName`)
+
+Lets the Pod display which audio endpoint it's driving and the right icon (mic vs. speaker) for it. Content is sourced directly from Persistence Manager's stored `name` and `flow` fields for that endpoint (§3.7, §15.3) — no separate identity concept, and it inherits that data's persistence guarantees (§6.1) subject to the audio-endpoint-identity caveat tracked separately (docs/clipboard/audio-endpoint-identity.md).
+
+Sent (forced, not deduplicated) whenever any of the following happens: `Paired` transitions to set, the paired audio entity's identity changes while remaining paired (re-pair to a different card), or `AudioAvailable` transitions to set. Alias is capped at 24 characters — a display constraint (small round AMOLED), not a wire one; the frame has headroom well beyond that.
+
+### 16.5 Service-Down Detection (no polling)
+
+Two independent, both fully event-driven mechanisms — no periodic Service→Pod traffic exists anywhere in this design, matching root §4.1:
+
+- **Native USB bus events (primary, free)**: `tud_suspend_cb`/`tud_resume_cb` on the Pod side catch genuine bus-level events — system sleep/hibernate, an explicit port reset, a driver reload. To verify empirically during Pod firmware bring-up that these fire as expected in practice.
+- **Lazy failure detection (fallback, for a forced-killed Service with the bus otherwise still active)**: USB gives no native signal for this specific case — SOF generation and bus suspend are both driven by the host controller/OS, entirely independent of whether the one application (Service) talking to the device is still alive, so neither can distinguish "Service alive but has nothing new to say" from "Service is dead." Instead, the Pod detects this lazily, riding entirely on traffic it would send anyway: whenever it sends `ChangeStart`/`VolumeChanged`/`MuteToggled`/`ChangeEnd`/`Handshake`, it arms a short local timer (or watches for its own small TX FIFO to back up during a rapid drag). If the send isn't confirmed within a bounded window, the Pod concludes Service is gone and switches its internal status to "Disconnected from the service" immediately. This costs nothing while the Pod sits untouched — the trade-off is that the Pod's idle display is only *guaranteed* fresh at the moment of the next interaction, not proactively while at rest, which was accepted as the right trade for zero background cost.
+- **Graceful shutdown remains explicit and immediate**: `ServiceStopping` (§16.1) is pushed on every ordinary Service stop, so the common case (planned restart, update, clean shutdown) never depends on the fallback above at all — that path only ever matters for the rare forced-kill case.

@@ -10,7 +10,7 @@ recorded in src/Auris.Service/CLAUDE.md. Full detail: §15.6 backlog table.
 - [ ] Parser: declared option schema per command, reject unknown options,
       typed validation, `help <verb>` (§5)
 - [ ] Settings catalog: add `log-retention-days`, `log-max-file-size-mb`,
-      `event-log-verbosity`, `gesture-timeout-ms`,
+      `event-log-verbosity`, `change-timeout-ms`,
       `require-active-console-session` with full metadata; `reset-setting`;
       logger rebuild on retention/size change (§3.8.1)
 - [ ] Single-instance lock file in `Program.cs`, non-zero exit on conflict
