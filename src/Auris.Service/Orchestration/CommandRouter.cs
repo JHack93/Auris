@@ -210,6 +210,11 @@ public sealed class CommandRouter
 
         audio.Name = normalized;
         _registry.IsDirty = true;
+        foreach (var pairedPod in _registry.PodsPairedTo(audio.EndpointId))
+        {
+            _pairing.RefreshAvailability(pairedPod); // a live paired Pod is sent the new AudioName (§16.4)
+        }
+
         await _publisher.FlushAsync(ctx.CancellationToken);
         _publisher.AudioChanged(audio);
         _publisher.PruneAndAnnounce();

@@ -7,10 +7,10 @@ using Microsoft.Extensions.Options;
 
 namespace Auris.Service.Orchestration;
 
-public sealed class PodLinkFactory(IOrchestratorInbox inbox, TimeProvider timeProvider, IOptions<AurisOptions> options, ILoggerFactory loggerFactory)
+public sealed class PodLinkFactory(IOrchestratorInbox inbox, TimeProvider timeProvider, ILoggerFactory loggerFactory)
 {
     public PodLink Create(string serial) =>
-        new(serial, inbox, timeProvider, options.Value.Pod.HandshakeTimeout, loggerFactory.CreateLogger<PodLink>());
+        new(serial, inbox, timeProvider, loggerFactory.CreateLogger<PodLink>());
 }
 
 public sealed class AurisPairFactory(
@@ -26,6 +26,6 @@ public sealed class AurisPairFactory(
             new AudioLink(endpointId, audioProvider, loggerFactory.CreateLogger<AudioLink>()),
             inbox,
             timeProvider,
-            options.Value.Pairing.GestureTimeout,
+            options.Value.Pairing.ChangeTimeout,
             loggerFactory.CreateLogger<AurisPair>());
 }

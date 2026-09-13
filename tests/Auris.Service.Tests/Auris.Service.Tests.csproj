@@ -16,6 +16,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Auris.Service\Auris.Service.csproj" />
     <ProjectReference Include="..\..\src\Auris.Contracts\Auris.Contracts.csproj" />
+    <!-- §9: scripted Virtual Pod scenarios over the real debug-pipe byte path, and the console REPL itself. -->
+    <ProjectReference Include="..\..\tools\debug\Auris.VirtualPod.Client\Auris.VirtualPod.Client.csproj" />
+    <ProjectReference Include="..\..\tools\debug\Auris.VirtualPod\Auris.VirtualPod.csproj" />
   </ItemGroup>
 
   <ItemGroup>

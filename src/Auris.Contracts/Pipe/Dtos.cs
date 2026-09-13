@@ -9,24 +9,39 @@ public enum ServicePhase
     ShuttingDown,
 }
 
-/// <summary>Pod states as surfaced to clients (src/Auris.Service/CLAUDE.md §6.2).</summary>
+/// <summary>
+/// Pod states as surfaced to clients — the canonical names of src/Auris.Service/CLAUDE.md §6.2. "Removed" has no value
+/// here: an explicitly forgotten Pod is announced with a <c>pod-removed</c> event and simply stops being listed.
+/// </summary>
 public enum PodStatus
 {
-    Disconnected,
-    Connecting,
-    IncompatibleFirmware,
-    Warning,
-    Orphan,
-    Operational,
+    Handshaking,
+    Orphaned,
+    Incompatible,
+    Paired,
     PairedAudioUnavailable,
+    Warning,
+    Disconnected,
 }
 
 /// <summary>Audio endpoint states as surfaced to clients (src/Auris.Service/CLAUDE.md §6.3).</summary>
 public enum AudioStatus
 {
-    PresentIdle,
-    PresentPaired,
-    AbsentPaired,
+    /// <summary>Present, with no live subscription: unpaired, or paired to a Pod that is not currently live.</summary>
+    Idle,
+
+    /// <summary>Present, paired, and the paired Pod is live.</summary>
+    Active,
+
+    /// <summary>Absent, but kept because a Pod is paired to it (§6.1).</summary>
+    Disconnected,
+}
+
+/// <summary>State of the channel an AurisPair owns between its two links (src/Auris.Service/CLAUDE.md §6.6).</summary>
+public enum PairChannelState
+{
+    Suspended,
+    Operational,
 }
 
 public enum AudioFlow
@@ -48,7 +63,8 @@ public sealed record PodInfo(
     string? Name,
     PodStatus Status,
     bool Connected,
-    ushort? FirmwareProtocolVersion,
+    ushort? ProtocolVersion,
+    string? FirmwareVersion,
     string? PairedEndpointId,
     double? Volume,
     bool? Muted);
@@ -62,7 +78,13 @@ public sealed record AudioInfo(
     bool Present,
     IReadOnlyList<string> PairedSerials);
 
-public sealed record PairStateInfo(string Serial, string EndpointId, bool Operational, bool GestureActive, double? Volume, bool? Muted);
+public sealed record PairStateInfo(
+    string Serial,
+    string EndpointId,
+    PairChannelState ChannelState,
+    bool IsChangeInProgress,
+    double? Volume,
+    bool? Muted);
 
 public sealed record SettingInfo(string Key, string Value, string Description, IReadOnlyList<string> AllowedValues, bool RequiresElevation);
 

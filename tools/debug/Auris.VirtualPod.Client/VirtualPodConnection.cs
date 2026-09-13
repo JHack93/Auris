@@ -1,0 +1,138 @@
+using System.IO.Pipes;
+using System.Threading.Channels;
+using Auris.Contracts.DebugBridge;
+using Auris.Contracts.Protocol;
+
+namespace Auris.VirtualPod.Client;
+
+/// <summary>
+/// One Virtual Pod's connection to Auris Service's debug bridge (src/Auris.Service/CLAUDE.md §9). Sends the preamble on
+/// connect, then exposes the raw control channel: every inbound frame is delivered as-is, every outbound frame is exactly
+/// what the caller asked for. Nothing is ever sent automatically.
+/// </summary>
+public sealed class VirtualPodConnection : IAsyncDisposable
+{
+    private readonly NamedPipeClientStream _pipe;
+    private readonly Channel<ReceivedFrame> _frames = Channel.CreateUnbounded<ReceivedFrame>(new UnboundedChannelOptions { SingleWriter = true });
+    private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly Task _readLoop;
+
+    private VirtualPodConnection(NamedPipeClientStream pipe, PodIdentity identity)
+    {
+        _pipe = pipe;
+        Identity = identity;
+        _readLoop = Task.Run(ReadLoopAsync);
+    }
+
+    public PodIdentity Identity { get; }
+
+    /// <summary>Inbound frames in arrival order. Completes when the connection is gone.</summary>
+    public ChannelReader<ReceivedFrame> Frames => _frames.Reader;
+
+    /// <summary>Completes when the connection is gone, whichever side closed it.</summary>
+    public Task Disconnected => _readLoop;
+
+    /// <param name="commandPipeName">Auris Service's command pipe name; the debug pipe name is derived from it.</param>
+    public static async Task<VirtualPodConnection> ConnectAsync(
+        string commandPipeName,
+        PodIdentity identity,
+        TimeSpan? connectTimeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        var preamble = DebugBridgeProtocol.EncodePreamble(identity);
+        var pipe = new NamedPipeClientStream(".", DebugBridgeProtocol.PipeNameFor(commandPipeName), PipeDirection.InOut, PipeOptions.Asynchronous);
+        try
+        {
+            await pipe.ConnectAsync(connectTimeout ?? TimeSpan.FromSeconds(5), cancellationToken);
+            pipe.ReadMode = PipeTransmissionMode.Message;
+            await pipe.WriteAsync(preamble, cancellationToken);
+        }
+        catch
+        {
+            await pipe.DisposeAsync();
+            throw;
+        }
+
+        return new VirtualPodConnection(pipe, identity);
+    }
+
+    public static Task<VirtualPodConnection> ConnectAsync(string commandPipeName, string serial, CancellationToken cancellationToken = default) =>
+        ConnectAsync(commandPipeName, new PodIdentity(PodIdentityPolicy.VendorId, PodIdentityPolicy.ProductId, serial), null, cancellationToken);
+
+    public ValueTask SendAsync<T>(T message, CancellationToken cancellationToken = default)
+        where T : unmanaged, IControlMessage =>
+        SendRawAsync(ControlFrame.Encode(in message), cancellationToken);
+
+    /// <summary>Exactly these bytes as one message — including malformed ones, deliberately (§9.1 <c>raw</c>).</summary>
+    public async ValueTask SendRawAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
+    {
+        await _writeGate.WaitAsync(cancellationToken);
+        try
+        {
+            await _pipe.WriteAsync(frame, cancellationToken);
+        }
+        finally
+        {
+            _writeGate.Release();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _pipe.DisposeAsync();
+        await _readLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        _writeGate.Dispose();
+    }
+
+    private async Task ReadLoopAsync()
+    {
+        var buffer = new byte[ProtocolInfo.MaxFrameSize + 1];
+        try
+        {
+            while (true)
+            {
+                var read = await _pipe.ReadAsync(buffer);
+                if (read == 0)
+                {
+                    if (!_pipe.IsConnected)
+                    {
+                        return;
+                    }
+
+                    continue;
+                }
+
+                var frame = buffer.AsSpan(0, read).ToArray();
+                while (!_pipe.IsMessageComplete && await _pipe.ReadAsync(buffer) > 0)
+                {
+                    // Oversized message: keep the prefix, discard the rest.
+                }
+
+                _frames.Writer.TryWrite(new ReceivedFrame(frame));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+        {
+        }
+        finally
+        {
+            _frames.Writer.TryComplete();
+        }
+    }
+}
+
+/// <summary>One inbound message, kept as raw bytes so a malformed frame is still observable.</summary>
+public sealed record ReceivedFrame(byte[] Bytes)
+{
+    public ControlMessageId? Id => ControlFrame.TryReadId(Bytes, out var id) ? id : null;
+
+    public bool Is<T>()
+        where T : unmanaged, IControlMessage =>
+        Id == T.Id;
+
+    public bool TryDecode<T>(out T message)
+        where T : unmanaged, IControlMessage =>
+        ControlFrame.TryDecode(Bytes, out message);
+
+    public override string ToString() => ControlFrameFormatter.Describe(Bytes);
+}

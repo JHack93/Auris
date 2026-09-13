@@ -20,9 +20,13 @@ public enum PairCommandKind
 
 public sealed record PairCommand(PairCommandKind Kind, float Volume = 0, bool Muted = false);
 
+/// <summary>What the Pod is told it is driving (§16.4): the endpoint's saved name, falling back to its Windows name.</summary>
+public readonly record struct AudioIdentity(string Alias, AudioFlow Flow);
+
 /// <summary>
 /// Wiring between one PodLink and one AudioLink (src/Auris.Service/CLAUDE.md §3.6). Owns the direct hot-path
-/// actuation channel, the composite StateSync derivation (§6.5) and echo suppression during Pod-driven gestures.
+/// actuation channel, the composite StateSync derivation (§6.5), AudioName (§16.4) and echo suppression during
+/// Pod-driven changes (§3.6).
 /// All state below is owned by the single mailbox loop; public methods only enqueue.
 /// </summary>
 public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDisposable
@@ -30,9 +34,9 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private readonly Channel<Message> _mailbox = Channel.CreateUnbounded<Message>(new UnboundedChannelOptions { SingleReader = true });
     private readonly IOrchestratorInbox _inbox;
     private readonly TimeProvider _timeProvider;
-    private readonly TimeSpan _gestureTimeout;
+    private readonly TimeSpan _changeTimeout;
     private readonly ILogger _logger;
-    private readonly ITimer _gestureTimer;
+    private readonly ITimer _changeTimer;
     private readonly Task _loop;
 
     // --- loop-owned state ---
@@ -40,20 +44,21 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private bool _audioPresent;
     private bool _operational;
     private bool _suppressing;
-    private long _lastGesturePacket;
+    private long _lastChangePacket;
     private StateSync? _lastSent;
     private AudioState _lastAudio;
+    private AudioIdentity? _identity;
 
-    public AurisPair(PodLink pod, AudioLink audio, IOrchestratorInbox inbox, TimeProvider timeProvider, TimeSpan gestureTimeout, ILogger logger)
+    public AurisPair(PodLink pod, AudioLink audio, IOrchestratorInbox inbox, TimeProvider timeProvider, TimeSpan changeTimeout, ILogger logger)
     {
         Pod = pod;
         Audio = audio;
         _inbox = inbox;
         _timeProvider = timeProvider;
-        _gestureTimeout = gestureTimeout;
+        _changeTimeout = changeTimeout;
         _logger = logger;
-        _gestureTimer = timeProvider.CreateTimer(
-            static state => ((AurisPair)state!).Post(new Message(MessageKind.GestureTimeout)),
+        _changeTimer = timeProvider.CreateTimer(
+            static state => ((AurisPair)state!).Post(new Message(MessageKind.ChangeTimeout)),
             this,
             Timeout.InfiniteTimeSpan,
             Timeout.InfiniteTimeSpan);
@@ -68,9 +73,12 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     public AudioLink Audio { get; }
 
-    /// <summary>Orchestrator → pair: current liveness of both sides, always sent together.</summary>
-    public void UpdateAvailability(bool podLive, bool audioPresent) =>
-        Post(new Message(MessageKind.Availability, PodLive: podLive, AudioPresent: audioPresent));
+    /// <summary>
+    /// Orchestrator → pair: current liveness of both sides and the paired endpoint's identity, always sent together as one
+    /// immutable snapshot (the registry that owns the name is not readable from this loop, §4.1).
+    /// </summary>
+    public void UpdateAvailability(bool podLive, bool audioPresent, AudioIdentity identity) =>
+        Post(new Message(MessageKind.Availability, PodLive: podLive, AudioPresent: audioPresent, Identity: identity));
 
     /// <summary>Command Router → pair: reply is completed from the pair's loop (the hub never awaits it).</summary>
     public void Submit(PairCommand command, TaskCompletionSource<CommandResult> reply)
@@ -83,13 +91,13 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     void IPodInputSink.OnPodInput(PodInput input) => Post(new Message(MessageKind.PodInput, Input: input));
 
-    void IAudioStateObserver.OnAudioStateChanged(AudioState state) => Post(new Message(MessageKind.AudioChanged, Audio: state));
+    void IAudioStateObserver.OnAudioStateChanged(AudioState state) => Post(new Message(MessageKind.AudioChanged)); // payload deliberately unused, see HandleAudioChanged
 
     public async ValueTask DisposeAsync()
     {
         _mailbox.Writer.TryComplete();
         await _loop;
-        await _gestureTimer.DisposeAsync();
+        await _changeTimer.DisposeAsync();
     }
 
     private bool Post(in Message message) => _mailbox.Writer.TryWrite(message);
@@ -109,7 +117,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             }
         }
 
-        _gestureTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _changeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Audio.Deactivate();
     }
 
@@ -118,18 +126,18 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         switch (message.Kind)
         {
             case MessageKind.Availability:
-                ApplyAvailability(message.PodLive, message.AudioPresent);
+                ApplyAvailability(message.PodLive, message.AudioPresent, message.Identity!.Value);
                 break;
             case MessageKind.PodInput:
                 HandlePodInput(message.Input);
                 break;
             case MessageKind.AudioChanged:
-                HandleAudioChanged(message.Audio);
+                HandleAudioChanged();
                 break;
-            case MessageKind.GestureTimeout:
-                if (_suppressing && _timeProvider.GetElapsedTime(_lastGesturePacket) >= _gestureTimeout)
+            case MessageKind.ChangeTimeout:
+                if (_suppressing && _timeProvider.GetElapsedTime(_lastChangePacket) >= _changeTimeout)
                 {
-                    _logger.LogDebug("Pair {Serial}: gesture timed out without GestureEnd", Serial);
+                    _logger.LogDebug("Pair {Serial}: change timed out without ChangeEnd", Serial);
                     EndSuppression();
                 }
 
@@ -140,12 +148,19 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         }
     }
 
-    private void ApplyAvailability(bool podLive, bool audioPresent)
+    private void ApplyAvailability(bool podLive, bool audioPresent, AudioIdentity identity)
     {
         if (!podLive)
         {
             _lastSent = null; // a reconnecting Pod always gets a fresh authoritative sync
         }
+
+        // §16.4 AudioName triggers, from the Pod's point of view: Paired sets (a new pair, or the Pod's session becoming
+        // live while paired), AudioAvailable sets while paired, or the paired endpoint's identity changes while paired.
+        var pairedRising = podLive && !_podLive;
+        var audioRising = podLive && _podLive && audioPresent && !_audioPresent;
+        var identityChanged = podLive && _podLive && _identity != identity;
+        _identity = identity;
 
         _podLive = podLive;
         _audioPresent = audioPresent;
@@ -171,11 +186,24 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
         if (_podLive)
         {
+            // Identity before state, so the Pod already knows what it is driving when the controls appear.
+            if (pairedRising || audioRising || identityChanged)
+            {
+                SendAudioName(identity);
+            }
+
             SendStateSync(force: true);
         }
 
         Report();
     }
+
+    private void SendAudioName(AudioIdentity identity) =>
+        Pod.TrySend(new AudioName
+        {
+            Flow = identity.Flow == AudioFlow.Capture ? AudioNameFlow.Capture : AudioNameFlow.Render,
+            Alias = AudioAlias.FromString(identity.Alias),
+        });
 
     private void HandlePodInput(PodInput input)
     {
@@ -186,23 +214,23 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
         switch (input.Kind)
         {
-            case PodInputKind.GestureStart:
+            case PodInputKind.ChangeStart:
                 _suppressing = true;
-                MarkGesturePacket();
+                MarkChangePacket();
                 break;
 
-            case PodInputKind.GestureEnd:
+            case PodInputKind.ChangeEnd:
                 if (_suppressing)
                 {
                     EndSuppression();
                 }
 
-                break; // stray GestureEnd: harmless no-op (§3.6)
+                break; // stray ChangeEnd: harmless no-op (§3.6)
 
             case PodInputKind.VolumeChanged:
                 if (_suppressing)
                 {
-                    MarkGesturePacket();
+                    MarkChangePacket();
                 }
 
                 Audio.SetVolume(input.Volume); // actuation is never throttled, only the echo is
@@ -211,7 +239,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             case PodInputKind.MuteToggled:
                 if (_suppressing)
                 {
-                    MarkGesturePacket();
+                    MarkChangePacket();
                 }
 
                 Audio.SetMute(input.Muted);
@@ -219,14 +247,17 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         }
     }
 
-    private void HandleAudioChanged(AudioState state)
+    private void HandleAudioChanged()
     {
         if (!_operational)
         {
             return; // stale notification from a subscription already torn down
         }
 
-        _lastAudio = state;
+        // The notification only says "something changed". Core Audio delivers it asynchronously, so its payload can be an
+        // intermediate value from earlier in a drag; the settled value read now is what the Pod must converge to (§3.6).
+        // A late echo then reads the same value as the resync already sent and is skipped as a duplicate.
+        _lastAudio = Audio.ReadState();
         if (_suppressing)
         {
             return;
@@ -278,10 +309,10 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         reply.TrySetResult(CommandResult.Ok(Snapshot()));
     }
 
-    private void MarkGesturePacket()
+    private void MarkChangePacket()
     {
-        _lastGesturePacket = _timeProvider.GetTimestamp();
-        _gestureTimer.Change(_gestureTimeout, Timeout.InfiniteTimeSpan);
+        _lastChangePacket = _timeProvider.GetTimestamp();
+        _changeTimer.Change(_changeTimeout, Timeout.InfiniteTimeSpan);
     }
 
     private void EndSuppression()
@@ -295,7 +326,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private void CancelSuppression()
     {
         _suppressing = false;
-        _gestureTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _changeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>Non-forced syncs identical to the last one sent are skipped (e.g. a late echo right after a resync).</summary>
@@ -304,14 +335,14 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         var sync = _operational
             ? new StateSync
             {
-                VolumeBasisPoints = VolumeScale.ToBasisPoints(_lastAudio.Volume),
+                Volume = VolumeScale.ToWire(_lastAudio.Volume),
                 Muted = _lastAudio.Muted ? (byte)1 : (byte)0,
                 Flags = StateSyncFlags.Paired | StateSyncFlags.AudioAvailable,
             }
             : new StateSync { Flags = StateSyncFlags.Paired };
 
         if (!force && _lastSent is { } last
-            && last.VolumeBasisPoints == sync.VolumeBasisPoints && last.Muted == sync.Muted && last.Flags == sync.Flags)
+            && last.Volume == sync.Volume && last.Muted == sync.Muted && last.Flags == sync.Flags)
         {
             return false;
         }
@@ -329,14 +360,20 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         _inbox.Post(new PairStateReported(Serial, _operational, _operational ? _lastAudio : null));
 
     private PairStateInfo Snapshot() =>
-        new(Serial, EndpointId, _operational, _suppressing, _operational ? _lastAudio.Volume : null, _operational ? _lastAudio.Muted : null);
+        new(
+            Serial,
+            EndpointId,
+            _operational ? PairChannelState.Operational : PairChannelState.Suspended,
+            _suppressing,
+            _operational ? _lastAudio.Volume : null,
+            _operational ? _lastAudio.Muted : null);
 
     private enum MessageKind : byte
     {
         Availability,
         PodInput,
         AudioChanged,
-        GestureTimeout,
+        ChangeTimeout,
         Command,
     }
 
@@ -344,9 +381,9 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private readonly record struct Message(
         MessageKind Kind,
         PodInput Input = default,
-        AudioState Audio = default,
         bool PodLive = false,
         bool AudioPresent = false,
+        AudioIdentity? Identity = null,
         PairCommand? Command = null,
         TaskCompletionSource<CommandResult>? Reply = null);
 }

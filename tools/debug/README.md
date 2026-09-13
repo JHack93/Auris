@@ -8,4 +8,8 @@ Esempi di utilizzo previsto:
 - Test delle sole sottoscrizioni Core Audio, senza il Pod collegato
 - Piccoli tool di ispezione (descriptor USB, pacchetti di comunicazione)
 
+Progetti presenti:
+
+- `Auris.VirtualPod/` + `Auris.VirtualPod.Client/` — un Pod virtuale che parla il protocollo reale con Auris Service tramite il debug bridge (vedi il README del progetto)
+
 Ogni mini-progetto vive nella propria sottocartella con un proprio README che ne spiega lo scopo. Questi progetti sono strumenti di sviluppo e non fanno parte della release dell'ecosistema.

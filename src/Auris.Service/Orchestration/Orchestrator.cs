@@ -1,4 +1,5 @@
 using Auris.Contracts.Pipe;
+using Auris.Contracts.Protocol;
 using Auris.Service.Commands;
 using Auris.Service.Persistence;
 using Microsoft.Extensions.Hosting;
@@ -117,7 +118,7 @@ public sealed class Orchestrator(
                 await OnPodDepartedAsync(departed);
                 break;
             case PodSessionChanged changed:
-                OnPodSessionChanged(changed);
+                await OnPodSessionChangedAsync(changed);
                 break;
             case AudioEndpointArrived arrived:
                 OnAudioArrived(arrived);
@@ -155,21 +156,28 @@ public sealed class Orchestrator(
         }
 
         logger.LogInformation("Pod {Serial} arrived", message.Serial);
-        pod.Link.Attach(message.Transport);
         pod.SessionState = Pods.PodSessionState.Handshaking;
         pod.IsLive = false;
+        pod.ProtocolVersion = null;
+        pod.FirmwareVersion = null;
+        pod.Link.Attach(message.Transport); // sends HandshakeRequest on every fresh transport (§16.2)
         publisher.PodChanged(pod);
     }
 
     private async ValueTask OnPodDepartedAsync(PodDeparted message)
     {
-        if (!registry.TryGetPod(message.Serial, out var pod) || !pod.IsPresent)
+        // Only the loss of the transport actually attached counts; a duplicate that was never attached is ignored.
+        if (registry.TryGetPod(message.Serial, out var pod) && pod.Link.IsAttachedTo(message.Transport))
         {
-            return;
+            logger.LogInformation("Pod {Serial} departed", message.Serial);
+            await DetachAsync(pod);
         }
+    }
 
-        logger.LogInformation("Pod {Serial} departed", message.Serial);
+    private async ValueTask DetachAsync(PodEntry pod)
+    {
         await pod.Link.DetachAsync();
+        var wasLive = pod.IsLive;
         pod.SessionState = Pods.PodSessionState.Detached;
         pod.IsLive = false;
 
@@ -183,20 +191,44 @@ public sealed class Orchestrator(
             publisher.PodChanged(pod);
         }
 
+        if (wasLive)
+        {
+            AnnouncePairedAudio(pod);
+        }
+
         publisher.PruneAndAnnounce();
     }
 
-    private void OnPodSessionChanged(PodSessionChanged message)
+    /// <summary>A paired endpoint's Active/Idle status follows its Pod's liveness (§6.3), so it changes with it.</summary>
+    private void AnnouncePairedAudio(PodEntry pod)
+    {
+        if (pod.PairedEndpointId is not null && registry.TryGetAudio(pod.PairedEndpointId, out var audio))
+        {
+            publisher.AudioChanged(audio);
+        }
+    }
+
+    private async ValueTask OnPodSessionChangedAsync(PodSessionChanged message)
     {
         if (!registry.TryGetPod(message.Serial, out var pod) || !pod.IsPresent || pod.Link.SessionId != message.SessionId)
         {
             return; // stale report from a session that has already been replaced
         }
 
+        if (message.State == Pods.PodSessionState.Closed)
+        {
+            // The transport closed on its own (broken pipe, device error): the Pod is gone whether or not its discovery
+            // source also reports the departure — a later report for the same transport is then a no-op.
+            logger.LogInformation("Pod {Serial} transport closed", message.Serial);
+            await DetachAsync(pod);
+            return;
+        }
+
         var wasLive = pod.IsLive;
         pod.SessionState = message.State;
         pod.IsLive = message.IsLive;
         pod.ProtocolVersion = message.ProtocolVersion;
+        pod.FirmwareVersion = message.FirmwareVersion;
 
         if (Phase == ServicePhase.Ready && wasLive != pod.IsLive)
         {
@@ -204,6 +236,10 @@ public sealed class Orchestrator(
         }
 
         publisher.PodChanged(pod);
+        if (wasLive != pod.IsLive)
+        {
+            AnnouncePairedAudio(pod);
+        }
     }
 
     private void OnAudioArrived(AudioEndpointArrived message)
@@ -271,11 +307,14 @@ public sealed class Orchestrator(
         logger.LogInformation("Shutting down");
         Phase = ServicePhase.ShuttingDown;
 
+        // Pairs first, so no StateSync can follow ServiceStopping; detaching then flushes it to every compatible Pod (§16.5).
         await pairing.DisposeAllAsync();
         foreach (var pod in registry.Pods)
         {
-            await pod.Link.DetachAsync();
+            pod.Link.TrySend(new ServiceStopping());
         }
+
+        await Task.WhenAll(registry.Pods.Select(pod => pod.Link.DetachAsync().AsTask()));
 
         try
         {

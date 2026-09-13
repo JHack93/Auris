@@ -6,8 +6,8 @@ public enum PodInputKind : byte
 {
     VolumeChanged,
     MuteToggled,
-    GestureStart,
-    GestureEnd,
+    ChangeStart,
+    ChangeEnd,
 }
 
 /// <summary>A user-touch-originated event from a Pod. Value type: this is the hot path (§4.1).</summary>
@@ -19,7 +19,11 @@ public interface IPodInputSink
     void OnPodInput(PodInput input);
 }
 
-/// <summary>Session state of a PodLink as reported by its own session loop.</summary>
+/// <summary>
+/// What a PodLink's own session knows (src/Auris.Service/CLAUDE.md §6.2): connectivity and handshake facts only.
+/// <c>Orphaned</c>/<c>Paired</c>/<c>PairedAudioUnavailable</c> are never stored here — Device Registry derives them from
+/// <see cref="Compatible"/> plus the pairing.
+/// </summary>
 public enum PodSessionState
 {
     Detached,
@@ -32,9 +36,9 @@ public enum PodSessionState
 
 public static class VolumeScale
 {
-    public static ushort ToBasisPoints(float scalar) =>
+    public static ushort ToWire(float scalar) =>
         (ushort)MathF.Round(Math.Clamp(scalar, 0f, 1f) * ProtocolInfo.VolumeFullScale);
 
-    public static float ToScalar(ushort basisPoints) =>
-        Math.Min(basisPoints, ProtocolInfo.VolumeFullScale) / (float)ProtocolInfo.VolumeFullScale;
+    public static float ToScalar(ushort wire) =>
+        Math.Min(wire, ProtocolInfo.VolumeFullScale) / (float)ProtocolInfo.VolumeFullScale;
 }

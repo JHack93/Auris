@@ -1,16 +1,34 @@
+using Auris.Contracts.Protocol;
+
 namespace Auris.Service.Pods;
 
 /// <summary>
 /// Byte-level control-channel transport to one Pod (src/Auris.Service/CLAUDE.md §9).
-/// Implementations: WinUSB (future), debug-bridge pipe (future, AURIS_DEBUG_BRIDGE), in-memory simulation.
+/// Implementations: WinUSB, debug-bridge pipe (AURIS_DEBUG_BRIDGE builds), in-memory simulation.
 /// Implementations must be genuinely asynchronous — no blocking calls wrapped in Task.Run (§4.2).
 /// </summary>
 public interface IPodTransport : IAsyncDisposable
 {
-    /// <summary>Reads exactly one frame into <paramref name="buffer"/>. Returns 0 when the transport has closed.</summary>
+    /// <summary>
+    /// How long a PodLink waits for the <see cref="Handshake"/> reply on this transport. Assigned by the discovery source
+    /// that constructs the transport, never by PodLink (§16.2).
+    /// </summary>
+    TimeSpan HandshakeTimeout { get; }
+
+    /// <summary>
+    /// Reads exactly one frame into <paramref name="buffer"/> (sized <see cref="PodTransport.ReadBufferSize"/>, one byte
+    /// more than the largest valid frame, so an oversized message is observable as such). Returns 0 once the transport has
+    /// closed. Zero-length packets/messages are not frames and are skipped by the transport, never returned.
+    /// </summary>
     ValueTask<int> ReadFrameAsync(Memory<byte> buffer, CancellationToken cancellationToken);
 
+    /// <summary>Writes one frame as a single packet/message of exactly <paramref name="frame"/>'s length.</summary>
     ValueTask WriteFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken);
+}
+
+public static class PodTransport
+{
+    public const int ReadBufferSize = ProtocolInfo.MaxFrameSize + 1;
 }
 
 /// <summary>Callback surface a discovery source reports into (implemented by Pod Watcher).</summary>
@@ -19,7 +37,11 @@ public interface IPodDiscoverySink
     /// <summary>A Pod arrived. Ownership of <paramref name="transport"/> transfers to the sink.</summary>
     void OnPodArrived(string serial, IPodTransport transport);
 
-    void OnPodDeparted(string serial);
+    /// <summary>
+    /// The Pod behind <paramref name="transport"/> is gone. Identified by transport, not only by serial, so the loss of a
+    /// transport that was never attached (a duplicate serial, a connection racing a reconnect) cannot detach the live one.
+    /// </summary>
+    void OnPodDeparted(string serial, IPodTransport transport);
 }
 
 /// <summary>

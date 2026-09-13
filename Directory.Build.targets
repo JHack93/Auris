@@ -1,0 +1,14 @@
+<Project>
+
+  <!--
+    Debug bridge compile gate (src/Auris.Service/CLAUDE.md §9, §10.3). A dedicated symbol, distinct from DEBUG:
+    on by default for every non-Release configuration, never in Release, and switchable off explicitly with
+    -p:AurisDebugBridge=false. Evaluated here (after the project body) so $(Configuration) is already final.
+  -->
+  <PropertyGroup>
+    <AurisDebugBridge Condition="'$(AurisDebugBridge)' == '' and '$(Configuration)' != 'Release'">true</AurisDebugBridge>
+    <AurisDebugBridge Condition="'$(Configuration)' == 'Release'">false</AurisDebugBridge>
+    <DefineConstants Condition="'$(AurisDebugBridge)' == 'true'">$(DefineConstants);AURIS_DEBUG_BRIDGE</DefineConstants>
+  </PropertyGroup>
+
+</Project>

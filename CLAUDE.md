@@ -60,7 +60,7 @@ This is the core of this document: the contracts between components. Byte-level 
 ### 5.2 Nexus ↔ Service Interface
 
 - **Transport**: a single local named pipe — the only entry point into Auris Service, for every kind of client (§4.3). There is no separate CLI executable or process to spawn: manual/scriptable use is a direct connection to this same pipe (e.g. a raw PowerShell session, typing commands via `System.IO.Pipes`), and Nexus is a client of the identical pipe and protocol, just held open persistently instead of reconnecting per command. Both speak the same command surface through the same shared contracts (below).
-- **Traffic pattern**: bidirectional over one persistent connection — Nexus-initiated request/response for commands, and Service-initiated asynchronous push for state-change notifications (so Nexus's UI reflects a Pod-driven or externally-driven change without polling, per §4.1). The message framing that distinguishes a response from an unsolicited push is owned by `src/Auris.Service/CLAUDE.md` (pipe protocol section, once written).
+- **Traffic pattern**: bidirectional over one persistent connection — Nexus-initiated request/response for commands, and Service-initiated asynchronous push for state-change notifications (so Nexus's UI reflects a Pod-driven or externally-driven change without polling, per §4.1). The message framing that distinguishes a response from an unsolicited push is owned by `src/Auris.Service/CLAUDE.md` §5 ("Framing").
 - **Security**: one pipe, not two. Service runs under a least-privilege virtual service account — never administrator or LocalSystem unless a feature proves it necessary (see `src/Auris.Service/CLAUDE.md` §10.7) — and Nexus as an interactive user — the pipe's ACL allows any interactive user to connect for normal commands; privileged commands (§4.3) are gated by Service checking the caller's elevation/integrity level (via pipe impersonation) at the point of invocation, not by a separate privileged pipe. Exact impersonation mechanism: owned by `src/Auris.Service/CLAUDE.md`.
 - **Shared contracts**: `Auris.Contracts` (`src/Auris.Contracts/`) defines every command/DTO exchanged on this pipe. Auris Service references it to expose commands; Auris Nexus references it to consume them. One definition, referenced by both sides — no independent re-implementation to drift out of sync.
 
@@ -133,10 +133,9 @@ To keep this document and the future component-specific ones from re-explaining 
 
 ## 9. Open Items Deferred to Component-Specific Sessions
 
-Listed here so they are not silently forgotten, each with where it will actually be decided:
+Listed here so they are not silently forgotten, each with where it will actually be decided. Items since decided are removed from this list and their decision written into the owning component doc, mirroring how each component doc prunes its own list (e.g. `src/Auris.Service/CLAUDE.md` §14) — named-pipe wire framing was decided there (§5, "Framing") and removed from here accordingly.
 
-- Full control-channel message catalog beyond the v1 set in §5.3, and exact schema field types → `tools/protocol-gen/` schema + `src/Auris.Pod/CLAUDE.md` / `src/Auris.Service/CLAUDE.md`.
-- Named-pipe wire framing (how a push event is distinguished from a command response on the same connection) → `src/Auris.Service/CLAUDE.md`.
+- Full control-channel message catalog beyond the v1 set in §5.3 (the v1 set itself, with exact field types, is decided — `src/Auris.Service/CLAUDE.md` §16.1) → `tools/protocol-gen/` schema (not yet built) + `src/Auris.Pod/CLAUDE.md` / `src/Auris.Service/CLAUDE.md`.
 - Exact elevation/impersonation mechanism for privileged commands over the pipe → `src/Auris.Service/CLAUDE.md`.
 - USB interface descriptor details (endpoint numbers, `bInterval`, MS OS 2.0 Descriptor content) → `src/Auris.Pod/CLAUDE.md`.
 - Firmware update flow and any future auto-update/version-negotiation policy (the Bulk data channel and `protocol_version` field, §5.3/§5.6, are reserved for this but the flow itself is undesigned) → future dedicated session.

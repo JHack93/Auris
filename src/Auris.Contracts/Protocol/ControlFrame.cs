@@ -1,9 +1,10 @@
+using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 
 namespace Auris.Contracts.Protocol;
 
 /// <summary>
-/// Generic encode/decode of fixed-size control-channel frames: <c>[id:1][payload, zero-padded]</c>.
+/// Generic encode/decode of control-channel frames: <c>[id:1][payload]</c>, never padded (src/Auris.Service/CLAUDE.md §16.1).
 /// Works for any <see cref="IControlMessage"/> struct, so it does not need regenerating when the schema changes.
 /// </summary>
 public static class ControlFrame
@@ -17,25 +18,44 @@ public static class ControlFrame
         }
     }
 
-    public static int Encode<T>(in T message, Span<byte> frame)
+    public static int SizeOf<T>()
+        where T : unmanaged, IControlMessage =>
+        ProtocolInfo.HeaderSize + T.PayloadSize;
+
+    /// <summary>Writes exactly <see cref="SizeOf{T}"/> bytes and returns that length.</summary>
+    public static int Encode<T>(in T message, Span<byte> destination)
         where T : unmanaged, IControlMessage
     {
-        if (frame.Length < ProtocolInfo.FrameSize)
+        var size = SizeOf<T>();
+        if (destination.Length < size)
         {
-            throw new ArgumentException($"Frame buffer must be at least {ProtocolInfo.FrameSize} bytes.", nameof(frame));
+            throw new ArgumentException($"Destination must be at least {size} bytes for {T.Id}.", nameof(destination));
         }
 
-        frame = frame[..ProtocolInfo.FrameSize];
-        frame.Clear();
-        frame[0] = (byte)T.Id;
-        MemoryMarshal.Write(frame[ProtocolInfo.HeaderSize..], in message);
-        return ProtocolInfo.FrameSize;
+        destination[0] = (byte)T.Id;
+        if (T.PayloadSize > 0)
+        {
+            MemoryMarshal.AsBytes(new ReadOnlySpan<T>(in message))[..T.PayloadSize].CopyTo(destination[ProtocolInfo.HeaderSize..]);
+        }
+
+        return size;
     }
 
-    /// <summary>Validates frame length and reads the message ID. Does not validate that the ID is known.</summary>
+    public static byte[] Encode<T>(in T message)
+        where T : unmanaged, IControlMessage
+    {
+        var frame = new byte[SizeOf<T>()];
+        Encode(in message, frame);
+        return frame;
+    }
+
+    /// <summary>
+    /// Validates the length bounds and reads a known message ID. Does not validate the payload length for that ID —
+    /// <see cref="TryDecode{T}"/> does, so an unknown ID and a malformed known message stay distinguishable.
+    /// </summary>
     public static bool TryReadId(ReadOnlySpan<byte> frame, out ControlMessageId id)
     {
-        if (frame.Length != ProtocolInfo.FrameSize)
+        if (frame.Length is < ProtocolInfo.HeaderSize or > ProtocolInfo.MaxFrameSize)
         {
             id = default;
             return false;
@@ -45,16 +65,39 @@ public static class ControlFrame
         return Enum.IsDefined(id);
     }
 
+    /// <summary>Succeeds only for the matching ID and the exact payload length.</summary>
     public static bool TryDecode<T>(ReadOnlySpan<byte> frame, out T message)
         where T : unmanaged, IControlMessage
     {
-        if (frame.Length != ProtocolInfo.FrameSize || frame[0] != (byte)T.Id)
+        message = default;
+        if (frame.Length != SizeOf<T>() || frame[0] != (byte)T.Id)
         {
-            message = default;
             return false;
         }
 
-        message = MemoryMarshal.Read<T>(frame[ProtocolInfo.HeaderSize..]);
+        if (T.PayloadSize > 0)
+        {
+            frame[ProtocolInfo.HeaderSize..].CopyTo(MemoryMarshal.AsBytes(new Span<T>(ref message)));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Reads the protocol version out of a <see cref="Handshake"/> frame of any length that still contains it. The version is
+    /// pinned as the first field forever and later fields are append-only (§16.2), so this works for any past or future
+    /// Pod — which is exactly what lets a mismatched Pod be told <see cref="HandshakeRejected"/> instead of looking malformed.
+    /// </summary>
+    public static bool TryReadHandshakeVersion(ReadOnlySpan<byte> frame, out ushort protocolVersion)
+    {
+        if (frame.Length is < ProtocolInfo.HeaderSize + sizeof(ushort) or > ProtocolInfo.MaxFrameSize
+            || frame[0] != (byte)ControlMessageId.Handshake)
+        {
+            protocolVersion = 0;
+            return false;
+        }
+
+        protocolVersion = BinaryPrimitives.ReadUInt16LittleEndian(frame[ProtocolInfo.HeaderSize..]);
         return true;
     }
 }

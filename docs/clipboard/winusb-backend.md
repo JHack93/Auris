@@ -1,36 +1,52 @@
 # WinUSB Pod backend
 
-Real hardware transport + discovery — currently a no-op placeholder
-(`UsbPodDiscovery` logs a warning and detects nothing).
+Real hardware transport + discovery. **Implemented (2026-09-13), not yet
+verified against a physical Pod** — no firmware exists to test with.
 
 See: src/Auris.Service/CLAUDE.md §3.2 (USB Watcher), §9 (IPodTransport /
-IPodDiscoverySource boundary), §15.6 (backlog table).
+IPodDiscoverySource boundary), §15.1/§15.2 (where it lives, how it is wired),
+§15.3 (placeholders).
 
-- [ ] `WinUsbPodTransport` implementing `IPodTransport` (open/read/write/close)
-- [ ] Real `UsbPodDiscovery` using `CM_Register_Notification` for arrival/removal
-- [ ] Open the WinUSB handle on arrival, bind to thread pool via
-      `ThreadPoolBoundHandle` (must be true overlapped I/O, not `Task.Run`
-      around a blocking call — §4.2)
-- [ ] Verify WinUSB device access actually works under the virtual service
-      account `NT SERVICE\AurisService` (§10.7) — expected to work (WebUSB
-      precedent) but unverified
-- [ ] Read the serial from the USB descriptor at discovery time, before
-      opening the device for I/O or sending any handshake — per the
-      debug-bridge-virtual-pod.md correction, `Handshake` no longer carries
-      `Serial` (§16.2), so `UsbPodDiscovery` reading it from the descriptor
-      is now the *only* place real hardware's serial comes from. Needs the
-      concrete descriptor/string-descriptor read mechanism (likely via
-      Configuration Manager APIs, same family as `CM_Register_Notification`)
-      confirmed during this work.
-- [ ] Also read `VendorId`/`ProductId` at discovery time and validate them
-      the same way `DebugPipePodDiscovery` validates its pipe preamble (§9)
-      — shared check, not duplicated logic, even though OS-level
-      interface-GUID scoping (root §2) already filters most non-Auris
-      devices out before this ever runs.
-- [ ] **Choose the actual `VendorId`/`ProductId` values.** Not decided yet —
-      options are buying a registered USB VID (expensive), a shared
-      open-source allocation (e.g. the pid.codes project), or reusing the
-      RP2350/Raspberry Pi Foundation's own VID with a distinct PID (common
-      for Pico-based hobbyist devices, needs checking their terms). A
-      hardware-identity decision, not a protocol one — doesn't block any of
-      the debug-bridge work, which only needs *some* placeholder pair.
+Done:
+- [x] `WinUsbPodTransport` implementing `IPodTransport` — overlapped
+      `WinUsb_ReadPipe`/`WinUsb_WritePipe` bound via `ThreadPoolBoundHandle`
+      (true async, §4.2); one packet per read; per-transfer cancellation with
+      `CancelIoEx`; disposal cancels, drains, then frees
+- [x] `UsbPodDiscovery` using `CM_Register_Notification` (live) +
+      `CM_Get_Device_Interface_List` (bootstrap), registration before
+      enumeration, serialized queue keyed by interface path
+- [x] Serial, VID and PID read from the device + string descriptors via
+      WinUSB at discovery, before any control-channel I/O; validated with the
+      same `PodIdentityPolicy` the debug bridge uses
+- [x] Control pipes discovered as the interface's first Interrupt IN/OUT pair
+      (Bulk data channel ignored in v1)
+- [x] Tests: descriptor parsing and pipe selection; discovery logic in the full
+      composition with fake native seams (enumeration + live merge,
+      non-Auris devices invisible, removal/replug, open failures, handshake
+      timeout from deployment config); CM registration/enumeration smoke tests
+
+To verify at hardware bring-up:
+- [ ] End-to-end against a real Pod: arrival, descriptor read, handshake,
+      traffic, unplug, replug, Service restart with the Pod already plugged
+- [ ] Interrupt IN behavior with short packets and `ALLOW_PARTIAL_READS`
+      defaults; whether `AUTO_CLEAR_STALL` is wanted on the IN pipe
+- [ ] Error codes actually returned on surprise removal (mapped today to
+      "closed": `ERROR_DEVICE_NOT_CONNECTED`, `ERROR_NO_SUCH_DEVICE`,
+      `ERROR_BAD_COMMAND`, `ERROR_GEN_FAILURE`, `ERROR_FILE_NOT_FOUND`,
+      `ERROR_INVALID_HANDLE`, `ERROR_OPERATION_ABORTED`)
+- [ ] Verify WinUSB device access works under the virtual service account
+      `NT SERVICE\AurisService` (§10.7) — expected (WebUSB precedent), unverified
+- [ ] Known gap: no `CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE` registration, so a
+      "disable device" in Device Manager (query-remove) is not honored by
+      closing the handle first — it may ask for a reboot. Unplug is fine.
+
+Decisions still needed:
+- [ ] **Choose the actual `VendorId`/`ProductId` values.** Placeholder today:
+      `0x1209:0x0001`, the pid.codes Test PID
+      (`Contracts/Protocol/PodIdentity.cs`). Options: buying a registered USB
+      VID (expensive), a shared open-source allocation (pid.codes), or
+      reusing the Raspberry Pi VID with a distinct PID (check their terms).
+- [ ] **The MS OS 2.0 `DeviceInterfaceGUIDs` value** Auris Pod will publish —
+      discovery registers for exactly that GUID. Placeholder today: a random
+      GUID in the same file. Belongs with the Pod's descriptor design
+      (root §9, src/Auris.Pod/CLAUDE.md).

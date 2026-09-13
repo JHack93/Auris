@@ -14,20 +14,21 @@ namespace Auris.Service.Pods;
 /// </summary>
 public sealed class PodLink : IAsyncDisposable
 {
+    /// <summary>Bound on flushing queued frames (e.g. <see cref="ServiceStopping"/>) when a session is detached.</summary>
+    private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(1);
+
     private readonly IOrchestratorInbox _inbox;
     private readonly TimeProvider _timeProvider;
-    private readonly TimeSpan _handshakeTimeout;
     private readonly ILogger _logger;
     private IPodInputSink? _sink;
     private Session? _session;
     private int _sessionId;
 
-    public PodLink(string serial, IOrchestratorInbox inbox, TimeProvider timeProvider, TimeSpan handshakeTimeout, ILogger logger)
+    public PodLink(string serial, IOrchestratorInbox inbox, TimeProvider timeProvider, ILogger logger)
     {
         Serial = serial;
         _inbox = inbox;
         _timeProvider = timeProvider;
-        _handshakeTimeout = handshakeTimeout;
         _logger = logger;
     }
 
@@ -37,9 +38,12 @@ public sealed class PodLink : IAsyncDisposable
 
     public int SessionId => _sessionId;
 
+    public bool IsAttachedTo(IPodTransport transport) => ReferenceEquals(Volatile.Read(ref _session)?.Transport, transport);
+
     /// <summary>Set by Pairing Manager: the AurisPair when paired, null when orphan.</summary>
     public void SetInputSink(IPodInputSink? sink) => Volatile.Write(ref _sink, sink);
 
+    /// <summary>Starts a fresh session on <paramref name="transport"/>; its first act is always <see cref="HandshakeRequest"/> (§16.2).</summary>
     public void Attach(IPodTransport transport)
     {
         if (_session is not null)
@@ -52,6 +56,7 @@ public sealed class PodLink : IAsyncDisposable
         session.Start();
     }
 
+    /// <summary>Flushes what is already queued (bounded), then closes the session and disposes its transport.</summary>
     public async ValueTask DetachAsync()
     {
         var session = Interlocked.Exchange(ref _session, null);
@@ -61,50 +66,69 @@ public sealed class PodLink : IAsyncDisposable
         }
     }
 
-    /// <summary>Non-blocking enqueue of one outbound frame. Safe from any thread. False when detached or saturated.</summary>
+    /// <summary>
+    /// Non-blocking enqueue of one outbound frame. Safe from any thread. False when detached, saturated, or when the
+    /// Pod has not (yet) passed the compatibility check — an unverified Pod is only ever sent the pinned handshake
+    /// messages (§16.2), which the session sends itself.
+    /// </summary>
     public bool TrySend<T>(in T message)
         where T : unmanaged, IControlMessage =>
-        Volatile.Read(ref _session)?.TrySend(in message) ?? false;
+        Volatile.Read(ref _session) is { IsCompatible: true } session && session.Enqueue(in message);
 
     public ValueTask DisposeAsync() => DetachAsync();
 
     private sealed class Session : IAsyncDisposable
     {
         private readonly PodLink _owner;
-        private readonly IPodTransport _transport;
         private readonly int _id;
-        private readonly Channel<byte[]> _outbound;
+        private readonly Channel<OutboundFrame> _outbound;
         private readonly CancellationTokenSource _cts = new();
         private readonly Lock _reportGate = new();
-        private Task _run = Task.CompletedTask;
+        private readonly ITimer _handshakeTimer;
+        private Task _reader = Task.CompletedTask;
+        private Task _writer = Task.CompletedTask;
         private PodSessionState _state = PodSessionState.Detached;
         private ushort? _protocolVersion;
+        private FirmwareVersion? _firmwareVersion;
         private volatile bool _compatible;
-        private bool _disposing;
+        private volatile bool _disposing;
 
         public Session(PodLink owner, IPodTransport transport, int id)
         {
             _owner = owner;
-            _transport = transport;
+            Transport = transport;
             _id = id;
-            _outbound = Channel.CreateBounded<byte[]>(
+            _outbound = Channel.CreateBounded<OutboundFrame>(
                 new BoundedChannelOptions(64) { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest },
-                static dropped => ArrayPool<byte>.Shared.Return(dropped));
+                static dropped => ArrayPool<byte>.Shared.Return(dropped.Buffer));
+            _handshakeTimer = owner._timeProvider.CreateTimer(
+                static state => ((Session)state!).OnHandshakeTimeout(),
+                this,
+                Timeout.InfiniteTimeSpan,
+                Timeout.InfiniteTimeSpan);
         }
 
-        public void Start() => _run = Task.Run(RunAsync);
+        public IPodTransport Transport { get; }
 
-        public bool TrySend<T>(in T message)
+        public bool IsCompatible => _compatible;
+
+        public void Start()
+        {
+            _writer = Task.Run(WriteLoopAsync);
+            _reader = Task.Run(RunAsync);
+        }
+
+        public bool Enqueue<T>(in T message)
             where T : unmanaged, IControlMessage
         {
-            var frame = ArrayPool<byte>.Shared.Rent(ProtocolInfo.FrameSize);
-            ControlFrame.Encode(in message, frame);
-            if (_outbound.Writer.TryWrite(frame))
+            var buffer = ArrayPool<byte>.Shared.Rent(ControlFrame.SizeOf<T>());
+            var length = ControlFrame.Encode(in message, buffer);
+            if (_outbound.Writer.TryWrite(new OutboundFrame(buffer, length)))
             {
                 return true;
             }
 
-            ArrayPool<byte>.Shared.Return(frame);
+            ArrayPool<byte>.Shared.Return(buffer);
             return false;
         }
 
@@ -112,18 +136,24 @@ public sealed class PodLink : IAsyncDisposable
         {
             _disposing = true;
             _outbound.Writer.TryComplete();
+            await _writer.WaitAsync(DrainTimeout).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await _cts.CancelAsync();
-            await _run;
-            await _transport.DisposeAsync();
+            await _reader;
+            await _writer.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await _handshakeTimer.DisposeAsync();
+            await Transport.DisposeAsync();
             _cts.Dispose();
         }
 
         private async Task RunAsync()
         {
             var ct = _cts.Token;
-            var writer = WriteLoopAsync(ct);
             try
             {
+                // Armed first: once a Pod has seen HandshakeRequest, its reply deadline is already running.
+                _handshakeTimer.Change(Transport.HandshakeTimeout, Timeout.InfiniteTimeSpan);
+                Enqueue(new HandshakeRequest());
+                Report(PodSessionState.Handshaking, null);
                 await ReadLoopAsync(ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -135,19 +165,10 @@ public sealed class PodLink : IAsyncDisposable
             }
             finally
             {
-                _outbound.Writer.TryComplete();
-                await _cts.CancelAsync();
-                try
-                {
-                    await writer;
-                }
-                catch (Exception ex)
-                {
-                    _owner._logger.LogDebug(ex, "Pod {Serial} session {SessionId} writer stopped", _owner.Serial, _id);
-                }
-
+                _handshakeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 if (!_disposing)
                 {
+                    _outbound.Writer.TryComplete();
                     Report(PodSessionState.Closed, "transport closed");
                 }
             }
@@ -155,22 +176,10 @@ public sealed class PodLink : IAsyncDisposable
 
         private async Task ReadLoopAsync(CancellationToken ct)
         {
-            TrySend(new HandshakeRequest());
-            Report(PodSessionState.Handshaking, null);
-
-            using var handshakeTimer = new CancellationTokenSource(_owner._handshakeTimeout, _owner._timeProvider);
-            await using var timeoutRegistration = handshakeTimer.Token.Register(() =>
-            {
-                if (!_compatible && _state == PodSessionState.Handshaking)
-                {
-                    Report(PodSessionState.Warning, "handshake timeout");
-                }
-            });
-
-            var buffer = new byte[ProtocolInfo.FrameSize];
+            var buffer = new byte[PodTransport.ReadBufferSize];
             while (true)
             {
-                var read = await _transport.ReadFrameAsync(buffer, ct);
+                var read = await Transport.ReadFrameAsync(buffer, ct);
                 if (read == 0)
                 {
                     return;
@@ -180,7 +189,7 @@ public sealed class PodLink : IAsyncDisposable
                 if (!ControlFrame.TryReadId(frame, out var id))
                 {
                     // §10.4: malformed input is a soft error scoped to this Pod.
-                    Report(PodSessionState.Warning, $"malformed frame ({read} bytes, id 0x{(read > 0 ? buffer[0] : 0):X2})");
+                    Report(PodSessionState.Warning, $"malformed frame ({read} bytes, first byte 0x{buffer[0]:X2})");
                     continue;
                 }
 
@@ -192,24 +201,28 @@ public sealed class PodLink : IAsyncDisposable
         {
             switch (id)
             {
-                case ControlMessageId.Handshake when ControlFrame.TryDecode<Handshake>(frame, out var handshake):
-                    HandleHandshake(in handshake);
+                case ControlMessageId.Handshake:
+                    HandleHandshake(frame);
                     return;
 
                 case ControlMessageId.VolumeChanged when ControlFrame.TryDecode<VolumeChanged>(frame, out var volume):
-                    Forward(new PodInput(PodInputKind.VolumeChanged, Volume: VolumeScale.ToScalar(volume.VolumeBasisPoints)));
+                    Forward(new PodInput(PodInputKind.VolumeChanged, Volume: VolumeScale.ToScalar(volume.Volume)));
                     return;
 
                 case ControlMessageId.MuteToggled when ControlFrame.TryDecode<MuteToggled>(frame, out var mute):
                     Forward(new PodInput(PodInputKind.MuteToggled, Muted: mute.Muted != 0));
                     return;
 
-                case ControlMessageId.GestureStart:
-                    Forward(new PodInput(PodInputKind.GestureStart));
+                case ControlMessageId.ChangeStart when ControlFrame.TryDecode<ChangeStart>(frame, out _):
+                    Forward(new PodInput(PodInputKind.ChangeStart));
                     return;
 
-                case ControlMessageId.GestureEnd:
-                    Forward(new PodInput(PodInputKind.GestureEnd));
+                case ControlMessageId.ChangeEnd when ControlFrame.TryDecode<ChangeEnd>(frame, out _):
+                    Forward(new PodInput(PodInputKind.ChangeEnd));
+                    return;
+
+                case ControlMessageId.VolumeChanged or ControlMessageId.MuteToggled or ControlMessageId.ChangeStart or ControlMessageId.ChangeEnd:
+                    Report(PodSessionState.Warning, $"malformed {id} ({frame.Length} bytes)");
                     return;
 
                 default:
@@ -218,31 +231,62 @@ public sealed class PodLink : IAsyncDisposable
             }
         }
 
-        private void HandleHandshake(in Handshake handshake)
+        private void HandleHandshake(ReadOnlySpan<byte> frame)
         {
-            var reportedSerial = SerialNumber.ToString(in handshake.Serial);
-            if (!string.Equals(reportedSerial, _owner.Serial, StringComparison.Ordinal))
+            if (!ControlFrame.TryReadHandshakeVersion(frame, out var version))
             {
-                Report(PodSessionState.Warning, $"handshake serial '{reportedSerial}' does not match discovered serial");
+                Report(PodSessionState.Warning, $"malformed Handshake ({frame.Length} bytes)");
                 return;
             }
 
-            // §5.6 compatibility policy step — today: exact match only.
-            _compatible = PodCompatibilityPolicy.IsCompatible(handshake.ProtocolVersion);
-            Report(_compatible ? PodSessionState.Compatible : PodSessionState.Incompatible, null, handshake.ProtocolVersion);
+            // Root §5.6: the single isolated compatibility policy step. The version prefix is pinned (§16.2), so a Pod of
+            // any other version can always be told which version this Service expects, whatever the rest of its layout.
+            if (!PodCompatibilityPolicy.IsCompatible(version))
+            {
+                _compatible = false;
+                _handshakeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                Enqueue(new HandshakeRejected { ExpectedProtocolVersion = ProtocolInfo.Version });
+                Report(PodSessionState.Incompatible, $"protocol v{version}, expected v{ProtocolInfo.Version}", version, firmwareVersion: null);
+                return;
+            }
+
+            if (!ControlFrame.TryDecode<Handshake>(frame, out var handshake))
+            {
+                Report(PodSessionState.Warning, $"malformed Handshake for protocol v{version} ({frame.Length} bytes)");
+                return;
+            }
+
+            // A Handshake after a timeout Warning still completes the session: a slow Pod recovers rather than lingering.
+            _compatible = true;
+            _handshakeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            Report(PodSessionState.Compatible, null, version, handshake.FirmwareVersion);
+        }
+
+        private void OnHandshakeTimeout()
+        {
+            lock (_reportGate)
+            {
+                if (_state != PodSessionState.Handshaking || _disposing)
+                {
+                    return;
+                }
+            }
+
+            Report(PodSessionState.Warning, $"no Handshake within {Transport.HandshakeTimeout}");
         }
 
         private void Forward(PodInput input)
         {
             if (!_compatible)
             {
+                _owner._logger.LogDebug("Pod {Serial} session {SessionId}: {Kind} before a compatible Handshake ignored", _owner.Serial, _id, input.Kind);
                 return;
             }
 
             Volatile.Read(ref _owner._sink)?.OnPodInput(input);
         }
 
-        private void Report(PodSessionState state, string? detail, ushort? protocolVersion = null)
+        private void Report(PodSessionState state, string? detail, ushort? protocolVersion = null, FirmwareVersion? firmwareVersion = null)
         {
             // Called from the read loop and from the handshake timer callback.
             lock (_reportGate)
@@ -253,35 +297,63 @@ public sealed class PodLink : IAsyncDisposable
                 }
 
                 _state = state;
-                _protocolVersion = protocolVersion ?? _protocolVersion;
-                var isLive = _compatible && state is PodSessionState.Compatible or PodSessionState.Warning;
+                if (protocolVersion is not null)
+                {
+                    _protocolVersion = protocolVersion;
+                    _firmwareVersion = firmwareVersion;
+                }
+
                 if (detail is not null)
                 {
-                    _owner._logger.LogWarning("Pod {Serial} session {SessionId}: {State} — {Detail}", _owner.Serial, _id, state, detail);
+                    var level = state is PodSessionState.Warning or PodSessionState.Incompatible ? LogLevel.Warning : LogLevel.Information;
+                    _owner._logger.Log(level, "Pod {Serial} session {SessionId}: {State} — {Detail}", _owner.Serial, _id, state, detail);
                 }
 
-                _owner._inbox.Post(new PodSessionChanged(_owner.Serial, _id, state, isLive, _protocolVersion, detail));
+                var isLive = _compatible && state is PodSessionState.Compatible or PodSessionState.Warning;
+                _owner._inbox.Post(new PodSessionChanged(_owner.Serial, _id, state, isLive, _protocolVersion, _firmwareVersion, detail));
             }
         }
 
-        private async Task WriteLoopAsync(CancellationToken ct)
+        private async Task WriteLoopAsync()
         {
-            await foreach (var frame in _outbound.Reader.ReadAllAsync(ct))
+            var ct = _cts.Token;
+            try
             {
-                try
+                await foreach (var frame in _outbound.Reader.ReadAllAsync(ct))
                 {
-                    await _transport.WriteFrameAsync(frame.AsMemory(0, ProtocolInfo.FrameSize), ct);
+                    try
+                    {
+                        await Transport.WriteFrameAsync(frame.Buffer.AsMemory(0, frame.Length), ct);
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(frame.Buffer);
+                    }
                 }
-                finally
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+            }
+            catch (Exception ex)
+            {
+                // A write failure means the transport is gone; the read loop observes the same closure.
+                _outbound.Writer.TryComplete();
+                _owner._logger.LogDebug(ex, "Pod {Serial} session {SessionId} writer stopped", _owner.Serial, _id);
+            }
+            finally
+            {
+                while (_outbound.Reader.TryRead(out var abandoned))
                 {
-                    ArrayPool<byte>.Shared.Return(frame);
+                    ArrayPool<byte>.Shared.Return(abandoned.Buffer);
                 }
             }
         }
+
+        private readonly record struct OutboundFrame(byte[] Buffer, int Length);
     }
 }
 
-/// <summary>The single isolated compatibility policy step (root CLAUDE.md §5.6).</summary>
+/// <summary>The single isolated compatibility policy step (root CLAUDE.md §5.6). Today: exact match only.</summary>
 public static class PodCompatibilityPolicy
 {
     public static bool IsCompatible(ushort podProtocolVersion) => podProtocolVersion == ProtocolInfo.Version;

@@ -85,7 +85,7 @@ public class PairingFlowTests
         Assert.Equal(CommandStatus.Conflict, (await host.RunAsync("set-volume --serial POD-1 --level 10")).Status);
 
         var audio = Assert.Single((AudioInfo[])(await host.RunOkAsync("list-audio")).Data!);
-        Assert.Equal(AudioStatus.AbsentPaired, audio.Status);
+        Assert.Equal(AudioStatus.Disconnected, audio.Status);
 
         host.Audio.AddEndpoint("mic", "Mic", volume: 0.9f);
         var resumed = await pod.NextStateSyncAsync();
@@ -107,7 +107,7 @@ public class PairingFlowTests
         var replugged = host.Pods.PlugIn("POD-1");
         var sync = await replugged.NextStateSyncAsync();
         Assert.Equal(Sync.Operational, sync.Flags);
-        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Operational, mark);
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Paired, mark);
         Assert.Equal(1, mic.SubscriberCount);
     }
 
@@ -120,11 +120,11 @@ public class PairingFlowTests
         await host.RunOkAsync("unpair --serial POD-1");
 
         Assert.Equal(StateSyncFlags.None, (await pod.NextStateSyncAsync()).Flags);
-        Assert.Equal(PodStatus.Orphan, (await host.GetPodAsync("POD-1")).Status);
+        Assert.Equal(PodStatus.Orphaned, (await host.GetPodAsync("POD-1")).Status);
         Assert.Equal(0, mic.SubscriberCount);
 
         pod.TouchVolume(0.1f); // orphan touches go nowhere
-        Assert.Equal(PodStatus.Orphan, (await host.GetPodAsync("POD-1")).Status);
+        Assert.Equal(PodStatus.Orphaned, (await host.GetPodAsync("POD-1")).Status);
         Assert.Equal(0.5f, mic.State.Volume);
     }
 
@@ -142,7 +142,7 @@ public class PairingFlowTests
         var rejected = await host.RunAsync("pair --serial POD-B --endpoint mic");
 
         Assert.Equal(CommandStatus.Conflict, rejected.Status);
-        Assert.Equal(PodStatus.Orphan, (await host.GetPodAsync("POD-B")).Status);
+        Assert.Equal(PodStatus.Orphaned, (await host.GetPodAsync("POD-B")).Status);
     }
 
     [Fact]
@@ -170,6 +170,6 @@ public class PairingFlowTests
         bad.SendRaw([0xFF, 0x00, 0x01]);
 
         await host.Events.WaitForPodStatusAsync("BAD", PodStatus.Warning);
-        Assert.Equal(PodStatus.Orphan, (await host.GetPodAsync("GOOD")).Status);
+        Assert.Equal(PodStatus.Orphaned, (await host.GetPodAsync("GOOD")).Status);
     }
 }

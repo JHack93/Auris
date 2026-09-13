@@ -19,6 +19,8 @@ public sealed class AurisOptions
 
     public PairingOptions Pairing { get; set; } = new();
 
+    public DebugBridgeOptions DebugBridge { get; set; } = new();
+
     public SimulationOptions Simulation { get; set; } = new();
 
     public sealed class PipeOptions
@@ -31,7 +33,14 @@ public sealed class AurisOptions
 
     public sealed class PodOptions
     {
+        /// <summary>Handshake timeout assigned to real WinUSB transports (src/Auris.Service/CLAUDE.md §16.2).</summary>
         public TimeSpan HandshakeTimeout { get; set; } = TimeSpan.FromSeconds(3);
+
+        /// <summary>
+        /// Real USB Pod discovery (§3.2). Always on in a deployment; switched off by the test host so parallel test runs
+        /// never open a physical Pod plugged into the developer's machine.
+        /// </summary>
+        public bool UsbEnabled { get; set; } = true;
     }
 
     public sealed class PairingOptions
@@ -39,8 +48,23 @@ public sealed class AurisOptions
         /// <summary>Provisional default for the open exclusivity policy (src/Auris.Service/CLAUDE.md §14).</summary>
         public bool ExclusiveEndpoints { get; set; } = true;
 
-        /// <summary>Provisional sliding timeout for echo suppression (src/Auris.Service/CLAUDE.md §3.6, §14).</summary>
-        public TimeSpan GestureTimeout { get; set; } = TimeSpan.FromMilliseconds(1500);
+        /// <summary>
+        /// Sliding timeout of echo suppression (src/Auris.Service/CLAUDE.md §3.6). Decided to become the runtime setting
+        /// <c>change-timeout-ms</c> (§3.8.1); still here until the settings catalog work (§15.6).
+        /// </summary>
+        public TimeSpan ChangeTimeout { get; set; } = TimeSpan.FromMilliseconds(1500);
+    }
+
+    /// <summary>
+    /// Debug bridge (src/Auris.Service/CLAUDE.md §9). Only honored by AURIS_DEBUG_BRIDGE builds; a Release binary
+    /// does not contain the bridge at all and only logs that the setting is ignored.
+    /// </summary>
+    public sealed class DebugBridgeOptions
+    {
+        public bool Enabled { get; set; }
+
+        /// <summary>Generous on purpose: a Handshake reply is typed by hand at the Virtual Pod console (§16.2).</summary>
+        public TimeSpan HandshakeTimeout { get; set; } = TimeSpan.FromMinutes(10);
     }
 
     /// <summary>

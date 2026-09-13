@@ -1,55 +1,152 @@
+using System.Runtime.CompilerServices;
 using Auris.Contracts.Protocol;
 
 namespace Auris.Service.Tests.Protocol;
 
+/// <summary>src/Auris.Service/CLAUDE.md §16.1/§16.2 — the v1 wire format.</summary>
 public class ControlFrameTests
 {
-    [Fact]
-    public void Encode_ProducesFixedSizeLittleEndianFrame()
+    public static TheoryData<ControlMessageId, int> FrameSizes => new()
     {
-        var frame = new byte[ProtocolInfo.FrameSize];
+        { ControlMessageId.HandshakeRequest, 1 },
+        { ControlMessageId.StateSync, 5 },
+        { ControlMessageId.SetVolume, 3 },
+        { ControlMessageId.SetMute, 2 },
+        { ControlMessageId.HandshakeRejected, 3 },
+        { ControlMessageId.AudioName, 26 },
+        { ControlMessageId.ServiceStopping, 1 },
+        { ControlMessageId.Handshake, 6 },
+        { ControlMessageId.VolumeChanged, 3 },
+        { ControlMessageId.MuteToggled, 2 },
+        { ControlMessageId.ChangeStart, 1 },
+        { ControlMessageId.ChangeEnd, 1 },
+    };
 
-        var written = ControlFrame.Encode(new StateSync { VolumeBasisPoints = 0x1234, Muted = 1, Flags = StateSyncFlags.Paired }, frame);
+    [Theory]
+    [MemberData(nameof(FrameSizes))]
+    public void EveryMessage_EncodesToItsCatalogSize_NeverPadded(ControlMessageId id, int expectedBytes)
+    {
+        var frame = id switch
+        {
+            ControlMessageId.HandshakeRequest => ControlFrame.Encode(new HandshakeRequest()),
+            ControlMessageId.StateSync => ControlFrame.Encode(new StateSync()),
+            ControlMessageId.SetVolume => ControlFrame.Encode(new SetVolume()),
+            ControlMessageId.SetMute => ControlFrame.Encode(new SetMute()),
+            ControlMessageId.HandshakeRejected => ControlFrame.Encode(new HandshakeRejected()),
+            ControlMessageId.AudioName => ControlFrame.Encode(new AudioName()),
+            ControlMessageId.ServiceStopping => ControlFrame.Encode(new ServiceStopping()),
+            ControlMessageId.Handshake => ControlFrame.Encode(new Handshake()),
+            ControlMessageId.VolumeChanged => ControlFrame.Encode(new VolumeChanged()),
+            ControlMessageId.MuteToggled => ControlFrame.Encode(new MuteToggled()),
+            ControlMessageId.ChangeStart => ControlFrame.Encode(new ChangeStart()),
+            ControlMessageId.ChangeEnd => ControlFrame.Encode(new ChangeEnd()),
+            _ => throw new ArgumentOutOfRangeException(nameof(id)),
+        };
 
-        Assert.Equal(ProtocolInfo.FrameSize, written);
-        Assert.Equal((byte)ControlMessageId.StateSync, frame[0]);
-        Assert.Equal(new byte[] { 0x34, 0x12, 0x01, 0x01 }, frame[1..5]);
-        Assert.All(frame[5..], b => Assert.Equal(0, b));
+        Assert.Equal(expectedBytes, frame.Length);
+        Assert.Equal((byte)id, frame[0]);
     }
 
     [Fact]
-    public void Handshake_RoundTripsSerialAndVersion()
+    public void DeclaredPayloadSizes_MatchTheStructLayouts()
     {
-        var frame = new byte[ProtocolInfo.FrameSize];
-        ControlFrame.Encode(new Handshake { ProtocolVersion = 7, Serial = SerialNumber.FromString("POD-ABC-123") }, frame);
+        // Empty messages are the exception: an empty C# struct still occupies 1 byte, which is why PayloadSize is explicit.
+        Assert.Equal(StateSync.PayloadSize, Unsafe.SizeOf<StateSync>());
+        Assert.Equal(SetVolume.PayloadSize, Unsafe.SizeOf<SetVolume>());
+        Assert.Equal(SetMute.PayloadSize, Unsafe.SizeOf<SetMute>());
+        Assert.Equal(HandshakeRejected.PayloadSize, Unsafe.SizeOf<HandshakeRejected>());
+        Assert.Equal(AudioName.PayloadSize, Unsafe.SizeOf<AudioName>());
+        Assert.Equal(Handshake.PayloadSize, Unsafe.SizeOf<Handshake>());
+        Assert.Equal(VolumeChanged.PayloadSize, Unsafe.SizeOf<VolumeChanged>());
+        Assert.Equal(MuteToggled.PayloadSize, Unsafe.SizeOf<MuteToggled>());
+    }
 
-        Assert.True(ControlFrame.TryReadId(frame, out var id));
-        Assert.Equal(ControlMessageId.Handshake, id);
+    [Fact]
+    public void MessageIds_AreSplitByDirection()
+    {
+        foreach (var id in Enum.GetValues<ControlMessageId>())
+        {
+            var podToService = id is ControlMessageId.Handshake or ControlMessageId.VolumeChanged or ControlMessageId.MuteToggled
+                or ControlMessageId.ChangeStart or ControlMessageId.ChangeEnd;
+            Assert.Equal(podToService, (byte)id >= 0x81);
+        }
+    }
+
+    [Fact]
+    public void StateSync_IsLittleEndian_InFieldOrder()
+    {
+        var frame = ControlFrame.Encode(new StateSync { Volume = 0x1234, Muted = 1, Flags = StateSyncFlags.Paired | StateSyncFlags.AudioAvailable });
+
+        Assert.Equal(new byte[] { 0x02, 0x34, 0x12, 0x01, 0x03 }, frame);
+    }
+
+    [Fact]
+    public void Handshake_CarriesProtocolThenFirmwareVersion()
+    {
+        var frame = ControlFrame.Encode(new Handshake { ProtocolVersion = 0x0102, FirmwareVersion = new FirmwareVersion(3, 4, 5) });
+
+        Assert.Equal(new byte[] { 0x81, 0x02, 0x01, 3, 4, 5 }, frame);
         Assert.True(ControlFrame.TryDecode<Handshake>(frame, out var decoded));
-        Assert.Equal(7, decoded.ProtocolVersion);
-        Assert.Equal("POD-ABC-123", SerialNumber.ToString(in decoded.Serial));
+        Assert.Equal("3.4.5", decoded.FirmwareVersion.ToString());
+    }
+
+    [Fact]
+    public void HandshakeVersion_IsReadable_FromAnyLengthThatContainsIt()
+    {
+        // §16.2 pinned prefix: a future Pod may append fields; an old one may carry fewer.
+        byte[] future = [0x81, 0x07, 0x00, 1, 2, 3, 0xAA, 0xBB, 0xCC];
+        byte[] minimal = [0x81, 0x09, 0x00];
+
+        Assert.True(ControlFrame.TryReadHandshakeVersion(future, out var futureVersion));
+        Assert.Equal(7, futureVersion);
+        Assert.False(ControlFrame.TryDecode<Handshake>(future, out _)); // but not a well-formed v1 Handshake
+        Assert.True(ControlFrame.TryReadHandshakeVersion(minimal, out var minimalVersion));
+        Assert.Equal(9, minimalVersion);
+        Assert.False(ControlFrame.TryReadHandshakeVersion([0x81, 0x01], out _));
+        Assert.False(ControlFrame.TryReadHandshakeVersion([0x82, 0x01, 0x00], out _));
+    }
+
+    [Fact]
+    public void AudioName_IsNullPadded_AndTruncatedOnACharacterBoundary()
+    {
+        var shortName = ControlFrame.Encode(new AudioName { Flow = AudioNameFlow.Capture, Alias = AudioAlias.FromString("Mic") });
+        Assert.Equal(new byte[] { 0x06, 0x01, (byte)'M', (byte)'i', (byte)'c' }, shortName[..5]);
+        Assert.All(shortName[5..], b => Assert.Equal(0, b));
+
+        // 23 ASCII bytes + a 2-byte 'é' does not fit in 24: the whole character is dropped, never half of it.
+        var alias = AudioAlias.FromString(new string('a', 23) + "é");
+        Assert.Equal(new string('a', 23), AudioAlias.ToString(in alias));
+
+        var exact = AudioAlias.FromString(new string('b', 30));
+        Assert.Equal(new string('b', 24), AudioAlias.ToString(in exact));
     }
 
     [Theory]
     [InlineData(0)]
-    [InlineData(10)]
-    [InlineData(ProtocolInfo.FrameSize + 1)]
-    public void TryReadId_RejectsWrongLength(int length) =>
-        Assert.False(ControlFrame.TryReadId(new byte[length], out _));
-
-    [Fact]
-    public void TryReadId_RejectsUnknownId()
+    [InlineData(ProtocolInfo.MaxFrameSize + 1)]
+    public void TryReadId_RejectsOutOfBoundsLength(int length)
     {
-        var frame = new byte[ProtocolInfo.FrameSize];
-        frame[0] = 0x7F;
+        var frame = new byte[length];
+        if (length > 0)
+        {
+            frame[0] = (byte)ControlMessageId.ChangeStart;
+        }
+
         Assert.False(ControlFrame.TryReadId(frame, out _));
     }
 
     [Fact]
-    public void TryDecode_RejectsMismatchedType()
+    public void TryReadId_RejectsUnknownId() =>
+        Assert.False(ControlFrame.TryReadId([0x7F], out _));
+
+    [Fact]
+    public void TryDecode_RequiresMatchingIdAndExactLength()
     {
-        var frame = new byte[ProtocolInfo.FrameSize];
-        ControlFrame.Encode(new GestureStart(), frame);
-        Assert.False(ControlFrame.TryDecode<VolumeChanged>(frame, out _));
+        Assert.False(ControlFrame.TryDecode<VolumeChanged>(ControlFrame.Encode(new ChangeStart()), out _));
+        Assert.False(ControlFrame.TryDecode<VolumeChanged>([0x82, 0x10], out _));
+        Assert.False(ControlFrame.TryDecode<VolumeChanged>([0x82, 0x10, 0x27, 0x00], out _));
+        Assert.True(ControlFrame.TryDecode<VolumeChanged>([0x82, 0x10, 0x27], out var volume));
+        Assert.Equal(10000, volume.Volume);
+        Assert.False(ControlFrame.TryDecode<ChangeEnd>([0x85, 0x00], out _));
     }
 }

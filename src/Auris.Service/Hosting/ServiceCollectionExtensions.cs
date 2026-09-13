@@ -1,6 +1,10 @@
 using Auris.Service.Audio;
 using Auris.Service.Commands;
 using Auris.Service.Discovery;
+#if AURIS_DEBUG_BRIDGE
+using Auris.Service.Discovery.DebugBridge;
+#endif
+using Auris.Service.Discovery.Usb;
 using Auris.Service.Orchestration;
 using Auris.Service.Persistence;
 using Auris.Service.Pipe;
@@ -68,8 +72,27 @@ public static class ServiceCollectionExtensions
 
     private static void AddBackends(IServiceCollection services, IConfiguration configuration)
     {
-        var simulation = configuration.GetSection($"{AurisOptions.SectionName}:Simulation").Get<AurisOptions.SimulationOptions>();
-        if (simulation?.Enabled == true)
+        var options = configuration.GetSection(AurisOptions.SectionName).Get<AurisOptions>() ?? new AurisOptions();
+
+        // Pod discovery sources: every registered source feeds the same Pod Watcher (§9).
+        // The version check only satisfies the platform analyzer (CM_Register_Notification is Windows 8+): .NET 10 needs Windows 10.
+        if (options.Pod.UsbEnabled && OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            // TryAdd: the native seams can be replaced (tests) without touching the discovery logic itself.
+            services.TryAddSingleton<IUsbDeviceInterfaceMonitor, CmDeviceInterfaceMonitor>();
+            services.TryAddSingleton<IUsbPodDeviceOpener, WinUsbPodDeviceOpener>();
+            services.AddSingleton<IPodDiscoverySource, UsbPodDiscovery>();
+        }
+
+#if AURIS_DEBUG_BRIDGE
+        if (options.DebugBridge.Enabled)
+        {
+            services.AddSingleton<DebugPipePodDiscovery>();
+            services.AddSingleton<IPodDiscoverySource>(sp => sp.GetRequiredService<DebugPipePodDiscovery>());
+        }
+#endif
+
+        if (options.Simulation.Enabled)
         {
             services.AddSingleton<SimulatedPodDiscovery>();
             services.AddSingleton<IPodDiscoverySource>(sp => sp.GetRequiredService<SimulatedPodDiscovery>());
@@ -79,11 +102,8 @@ public static class ServiceCollectionExtensions
             return;
         }
 
-        services.AddSingleton<IPodDiscoverySource, UsbPodDiscovery>();
         services.AddSingleton<CoreAudioBackend>();
         services.AddSingleton<IAudioDiscoverySource>(sp => sp.GetRequiredService<CoreAudioBackend>());
         services.AddSingleton<IAudioEndpointProvider>(sp => sp.GetRequiredService<CoreAudioBackend>());
-
-        // Future, per §9/§10.3: under #if AURIS_DEBUG_BRIDGE also register DebugPipePodDiscovery here.
     }
 }

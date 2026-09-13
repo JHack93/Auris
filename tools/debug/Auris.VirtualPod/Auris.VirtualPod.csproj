@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Virtual Pod console (src/Auris.Service/CLAUDE.md §9, §9.1). A development tool, not part of any release. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Auris.VirtualPod</RootNamespace>
+    <AssemblyName>Auris.VirtualPod</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Auris.VirtualPod.Client\Auris.VirtualPod.Client.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Auris.VirtualPod.Tests" />
+  </ItemGroup>
+
+</Project>

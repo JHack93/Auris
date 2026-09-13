@@ -1,0 +1,198 @@
+#if AURIS_DEBUG_BRIDGE
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
+using Auris.Contracts.DebugBridge;
+using Auris.Contracts.Protocol;
+using Auris.Service.Hosting;
+using Auris.Service.Pods;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace Auris.Service.Discovery.DebugBridge;
+
+/// <summary>
+/// Debug-bridge discovery source (src/Auris.Service/CLAUDE.md §9): each connection on the dedicated message-mode pipe is
+/// one Virtual Pod. The connection's preamble plays the role of the USB descriptor — read, validated with the same
+/// <see cref="PodIdentityPolicy"/> as real hardware, and stripped before PodLink ever sees the transport. Compiled only
+/// into AURIS_DEBUG_BRIDGE builds (§10.3): a Release binary contains none of this.
+/// </summary>
+public sealed class DebugPipePodDiscovery(IOptions<AurisOptions> options, ILogger<DebugPipePodDiscovery> logger) : IPodDiscoverySource
+{
+    private static readonly TimeSpan PreambleTimeout = TimeSpan.FromSeconds(5);
+
+    private readonly CancellationTokenSource _stopping = new();
+    private readonly Lock _connectionsGate = new();
+    private readonly HashSet<Task> _connections = [];
+    private Task _acceptLoop = Task.CompletedTask;
+    private IPodDiscoverySink? _sink;
+
+    public string Name => "debug-bridge";
+
+    public string PipeName => DebugBridgeProtocol.PipeNameFor(options.Value.Pipe.Name);
+
+    public Task StartAsync(IPodDiscoverySink sink, CancellationToken cancellationToken)
+    {
+        _sink = sink;
+
+        // The first instance is created before returning: a squatted pipe name fails the source's start loudly, and a
+        // Virtual Pod connecting from now on is accepted. There is nothing to enumerate — a waiting client simply connects.
+        var first = CreateServer(firstInstance: true);
+        _acceptLoop = Task.Run(() => AcceptLoopAsync(first, _stopping.Token), CancellationToken.None);
+        logger.LogWarning("Debug bridge enabled: Virtual Pods may connect on \\\\.\\pipe\\{PipeName}", PipeName);
+        return Task.CompletedTask;
+    }
+
+    public async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await _stopping.CancelAsync();
+        await _acceptLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+
+        Task[] connections;
+        lock (_connectionsGate)
+        {
+            connections = [.. _connections];
+        }
+
+        await Task.WhenAll(connections).WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        _sink = null;
+    }
+
+    private async Task AcceptLoopAsync(NamedPipeServerStream server, CancellationToken ct)
+    {
+        while (true)
+        {
+            try
+            {
+                await server.WaitForConnectionAsync(ct);
+            }
+            catch (OperationCanceledException)
+            {
+                await server.DisposeAsync();
+                return;
+            }
+            catch (IOException ex)
+            {
+                logger.LogDebug(ex, "Debug bridge connection attempt failed");
+                await server.DisposeAsync();
+                server = CreateServer(firstInstance: false);
+                continue;
+            }
+
+            Track(HandleConnectionAsync(server, ct));
+
+            try
+            {
+                server = CreateServer(firstInstance: false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogError(ex, "Debug bridge cannot create another pipe instance; no further Virtual Pods will be accepted");
+                return;
+            }
+        }
+    }
+
+    private async Task HandleConnectionAsync(NamedPipeServerStream pipe, CancellationToken ct)
+    {
+        await Task.Yield();
+        PodIdentity identity;
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(PreambleTimeout);
+            if (await ReadPreambleAsync(pipe, timeout.Token) is not { } decoded)
+            {
+                logger.LogDebug("Debug bridge connection closed: malformed preamble");
+                await pipe.DisposeAsync();
+                return;
+            }
+
+            identity = decoded;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+            logger.LogDebug("Debug bridge connection closed before a preamble arrived");
+            await pipe.DisposeAsync();
+            return;
+        }
+
+        if (!PodIdentityPolicy.IsAurisPod(in identity, out var rejection))
+        {
+            // §9: identical to an unrelated USB device being plugged in — never surfaced, only a debug note.
+            logger.LogDebug("Debug bridge connection closed: {Reason}", rejection);
+            await pipe.DisposeAsync();
+            return;
+        }
+
+        var transport = new DebugPipePodTransport(pipe, options.Value.DebugBridge.HandshakeTimeout);
+        var sink = _sink;
+        if (sink is null)
+        {
+            await transport.DisposeAsync();
+            return;
+        }
+
+        logger.LogInformation("Virtual Pod {Serial} connected", identity.Serial);
+        sink.OnPodArrived(identity.Serial, transport); // ownership of the transport moves to the sink
+
+        // Connection loss is event-driven: a broken pipe fails the pending read or write immediately (§9).
+        await transport.Closed;
+        logger.LogInformation("Virtual Pod {Serial} disconnected", identity.Serial);
+        sink.OnPodDeparted(identity.Serial, transport);
+    }
+
+    private static async Task<PodIdentity?> ReadPreambleAsync(NamedPipeServerStream pipe, CancellationToken ct)
+    {
+        var buffer = new byte[DebugBridgeProtocol.MaxPreambleSize + 1];
+        var read = await pipe.ReadAsync(buffer, ct);
+        if (read == 0 || !pipe.IsMessageComplete)
+        {
+            return null;
+        }
+
+        return DebugBridgeProtocol.TryDecodePreamble(buffer.AsSpan(0, read), out var identity) ? identity : null;
+    }
+
+    private void Track(Task connection)
+    {
+        lock (_connectionsGate)
+        {
+            _connections.Add(connection);
+        }
+
+        connection.ContinueWith(
+            completed =>
+            {
+                lock (_connectionsGate)
+                {
+                    _connections.Remove(completed);
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+    }
+
+    private NamedPipeServerStream CreateServer(bool firstInstance) =>
+        NamedPipeServerStreamAcl.Create(
+            PipeName,
+            PipeDirection.InOut,
+            NamedPipeServerStream.MaxAllowedServerInstances,
+            PipeTransmissionMode.Message, // one write/read is exactly one frame, mirroring USB packet boundaries
+            PipeOptions.Asynchronous | (firstInstance ? PipeOptions.FirstPipeInstance : PipeOptions.None),
+            inBufferSize: 4096,
+            outBufferSize: 4096,
+            BuildSecurity());
+
+    /// <summary>§10.3: only the account that started the service may connect, and never from the network.</summary>
+    private static PipeSecurity BuildSecurity()
+    {
+        var security = new PipeSecurity();
+        security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
+        using var self = WindowsIdentity.GetCurrent();
+        security.AddAccessRule(new PipeAccessRule(self.User!, PipeAccessRights.FullControl, AccessControlType.Allow));
+        return security;
+    }
+}
+#endif

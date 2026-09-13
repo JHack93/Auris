@@ -37,9 +37,18 @@ alias + flow so the Pod can show what it's driving (§16.4); Service-down
 detection uses USB suspend/resume plus a lazy send-timeout check instead of
 a heartbeat, so no periodic Service→Pod traffic exists at all (§16.5).
 
-The scaffold code (`Contracts/Protocol/ControlMessages.cs`,
-`JsonFilePersistenceManager`, `PodLink`) has not been updated to match any of
-this yet — tracked in src/Auris.Service/CLAUDE.md §15.6.
+**Implemented (2026-09-13):** `Contracts/Protocol/ControlMessages.cs`,
+`PodLink`, `AurisPair` now follow the v1 catalog (still hand-written — the
+`tools/protocol-gen/` generator is not built). The `state.json` Major.Minor
+versioning is still not implemented (src/Auris.Service/CLAUDE.md §15.6).
+`AudioName`'s wire *encoding* (UTF-8 alias, `Flow` byte values) is still
+provisional — src/Auris.Service/CLAUDE.md §15.3.
+
+**Amendment (2026-09-13, later, same day):** confirmed by the user — `AudioName`
+is also re-sent when the paired endpoint's saved name is changed while it
+stays paired (`set-name --endpoint`), not just on re-pair. Folded straight
+into src/Auris.Service/CLAUDE.md §16.4 as decided, not left in the
+provisional table.
 
 **Amendment (2026-09-13, from the debug-bridge-virtual-pod discussion):**
 `Handshake`'s payload changed again — `Serial` removed (it lives only at the

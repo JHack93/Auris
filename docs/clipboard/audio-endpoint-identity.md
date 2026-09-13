@@ -7,9 +7,10 @@ was written.
 
 See: root CLAUDE.md §9 (open item, assigned here); src/Auris.Service/CLAUDE.md
 §3.1 (Device Registry keys `Audios` by endpoint ID today — provisional),
-§3.7 (Persistence Manager), §6.1 (Persistence Trigger Rule — an Audio entity
-with a custom name must survive disconnection), §15.3 (state.json `audios`
-schema: id, friendly name, flow, name).
+§3.7 (Persistence Manager, `PersistedAudio`: endpoint ID, friendly name, flow,
+name), §6.1 (Persistence Trigger Rule — an Audio entity with a custom name
+must survive disconnection), §16.4 (`AudioName` — now also re-sent on rename,
+implemented 2026-09-13, which only sharpens the point below).
 
 Surfaced concretely during protocol-design brainstorming (docs/clipboard/protocol-design.md
 #2): the Pod-visible `AudioName` alias is only as durable as this identity

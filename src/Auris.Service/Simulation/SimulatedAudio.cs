@@ -13,7 +13,9 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
     private readonly Lock _gate = new();
     private readonly List<Action<AudioState>> _subscribers = [];
     private readonly List<(Func<AudioState, bool> Predicate, TaskCompletionSource<AudioState> Waiter)> _waiters = [];
+    private readonly List<AudioState> _heldNotifications = [];
     private AudioState _state = initial;
+    private bool _holdNotifications;
 
     public AudioEndpointInfo Info { get; } = info;
 
@@ -43,6 +45,39 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
     public void SimulateExternalChange(float? volume = null, bool? muted = null) =>
         Apply(new AudioState(volume ?? State.Volume, muted ?? State.Muted));
 
+    /// <summary>
+    /// Values still change immediately, but change notifications queue up until <see cref="ReleaseNotifications"/> — the
+    /// way real Core Audio notifications can arrive well after the write that caused them.
+    /// </summary>
+    public void HoldNotifications()
+    {
+        lock (_gate)
+        {
+            _holdNotifications = true;
+        }
+    }
+
+    public void ReleaseNotifications()
+    {
+        Action<AudioState>[] subscribers;
+        AudioState[] held;
+        lock (_gate)
+        {
+            _holdNotifications = false;
+            subscribers = [.. _subscribers];
+            held = [.. _heldNotifications];
+            _heldNotifications.Clear();
+        }
+
+        foreach (var state in held)
+        {
+            foreach (var subscriber in subscribers)
+            {
+                subscriber(state);
+            }
+        }
+    }
+
     public Task<AudioState> WaitForStateAsync(Func<AudioState, bool> predicate, TimeSpan? timeout = null)
     {
         lock (_gate)
@@ -69,7 +104,16 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
             }
 
             _state = state;
-            subscribers = [.. _subscribers];
+            if (_holdNotifications)
+            {
+                _heldNotifications.Add(state);
+                subscribers = [];
+            }
+            else
+            {
+                subscribers = [.. _subscribers];
+            }
+
             for (var i = _waiters.Count - 1; i >= 0; i--)
             {
                 if (_waiters[i].Predicate(state))

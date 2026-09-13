@@ -1,3 +1,4 @@
+using Auris.Contracts.Protocol;
 using Auris.Service.Audio;
 using Auris.Service.Commands;
 using Auris.Service.Persistence;
@@ -13,10 +14,16 @@ public abstract record OrchestratorMessage;
 
 public sealed record PodArrived(string Serial, IPodTransport Transport) : OrchestratorMessage;
 
-public sealed record PodDeparted(string Serial) : OrchestratorMessage;
+public sealed record PodDeparted(string Serial, IPodTransport Transport) : OrchestratorMessage;
 
-public sealed record PodSessionChanged(string Serial, int SessionId, PodSessionState State, bool IsLive, ushort? ProtocolVersion, string? Detail)
-    : OrchestratorMessage;
+public sealed record PodSessionChanged(
+    string Serial,
+    int SessionId,
+    PodSessionState State,
+    bool IsLive,
+    ushort? ProtocolVersion,
+    FirmwareVersion? FirmwareVersion,
+    string? Detail) : OrchestratorMessage;
 
 public sealed record AudioEndpointArrived(AudioEndpointInfo Endpoint) : OrchestratorMessage;
 

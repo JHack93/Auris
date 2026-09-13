@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Debug-bridge client library (src/Auris.Service/CLAUDE.md §9): connect, preamble, frame send/receive.
+    A plain protocol client with no opinion about when to send what — shared by the Virtual Pod console
+    and by tests/Auris.Service.Tests for scripted scenarios over the real debug-pipe byte path.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Auris.VirtualPod.Client</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Auris.Contracts\Auris.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

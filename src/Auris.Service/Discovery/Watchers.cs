@@ -24,7 +24,7 @@ public sealed class PodWatcher(
         }
     }
 
-    public void OnPodDeparted(string serial) => inbox.Post(new PodDeparted(serial));
+    public void OnPodDeparted(string serial, IPodTransport transport) => inbox.Post(new PodDeparted(serial, transport));
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

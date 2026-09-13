@@ -49,21 +49,32 @@ public sealed class AurisTestHost : IAsyncDisposable
         string? dataDirectory = null,
         TimeProvider? timeProvider = null,
         IPersistenceManager? persistence = null,
-        bool waitUntilReady = true)
+        bool waitUntilReady = true,
+        IReadOnlyDictionary<string, string?>? settings = null,
+        Action<IServiceCollection>? services = null)
     {
         dataDirectory ??= Path.Combine(Path.GetTempPath(), "auris-tests", Guid.NewGuid().ToString("N"));
         var pipeName = $"Auris.Test.{Guid.NewGuid():N}";
 
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true, EnvironmentName = "Test" });
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        var configuration = new Dictionary<string, string?>
         {
             ["Auris:DataDirectory"] = dataDirectory,
             ["Auris:Pipe:Name"] = pipeName,
             ["Auris:Simulation:Enabled"] = "true",
-            ["Auris:Pairing:GestureTimeout"] = "00:00:01",
-        });
+            ["Auris:Pairing:ChangeTimeout"] = "00:00:01",
+            // Never open a physical Pod plugged into the machine running the tests; USB tests opt back in with fakes.
+            ["Auris:Pod:UsbEnabled"] = "false",
+        };
+        foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+        {
+            configuration[key] = value;
+        }
+
+        builder.Configuration.AddInMemoryCollection(configuration);
 
         // Registered before AddAurisService, which only TryAdds these.
+        services?.Invoke(builder.Services);
         builder.Services.AddSingleton<IPipeClientAuthorizer, AllowAllAuthorizer>();
         if (timeProvider is not null)
         {

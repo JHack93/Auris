@@ -12,16 +12,20 @@ namespace Auris.Service.Simulation;
 /// Host side of an in-memory frame channel. Frames still go through <see cref="ControlFrame"/> encode/decode,
 /// so the simulation exercises the same byte path real hardware will.
 /// </summary>
-internal sealed class InMemoryPodTransport(ChannelReader<byte[]> fromDevice, ChannelWriter<byte[]> toDevice) : IPodTransport
+internal sealed class InMemoryPodTransport(ChannelReader<byte[]> fromDevice, ChannelWriter<byte[]> toDevice, TimeSpan handshakeTimeout)
+    : IPodTransport
 {
+    public TimeSpan HandshakeTimeout { get; } = handshakeTimeout;
+
     public async ValueTask<int> ReadFrameAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
         while (await fromDevice.WaitToReadAsync(cancellationToken))
         {
-            if (fromDevice.TryRead(out var frame))
+            if (fromDevice.TryRead(out var frame) && frame.Length > 0)
             {
-                frame.CopyTo(buffer);
-                return frame.Length;
+                var length = Math.Min(frame.Length, buffer.Length);
+                frame.AsSpan(0, length).CopyTo(buffer.Span);
+                return length;
             }
         }
 
@@ -39,28 +43,42 @@ internal sealed class InMemoryPodTransport(ChannelReader<byte[]> fromDevice, Cha
 }
 
 /// <summary>
-/// Device-side stand-in for Auris Pod firmware. Answers the handshake, renders every StateSync it receives,
-/// and emits touch events only when a test or developer calls the touch methods — never in reaction to a
-/// StateSync (the hard invariant of src/Auris.Service/CLAUDE.md §3.6).
+/// Device-side stand-in for Auris Pod firmware, for fast in-process tests. Optionally answers the handshake, records
+/// every frame it receives, and emits touch events only when a test or developer calls the touch methods — never in
+/// reaction to a StateSync (the hard invariant of src/Auris.Service/CLAUDE.md §3.6).
 /// </summary>
 public sealed class SimulatedPodDevice
 {
     private readonly Channel<byte[]> _toHost = Channel.CreateUnbounded<byte[]>();
     private readonly Channel<byte[]> _toDevice = Channel.CreateUnbounded<byte[]>();
-    private readonly Channel<StateSync> _observedSyncs = Channel.CreateUnbounded<StateSync>();
+    private readonly ConcurrentDictionary<ControlMessageId, Channel<byte[]>> _received = new();
+    private readonly List<ControlMessageId> _receivedIds = [];
+    private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _stateSyncCount;
 
-    public SimulatedPodDevice(string serial, ushort protocolVersion = ProtocolInfo.Version)
+    public SimulatedPodDevice(
+        string serial,
+        TimeSpan handshakeTimeout,
+        ushort protocolVersion = ProtocolInfo.Version,
+        FirmwareVersion firmwareVersion = default,
+        bool autoHandshake = true)
     {
         Serial = serial;
         ProtocolVersion = protocolVersion;
-        HostTransport = new InMemoryPodTransport(_toHost.Reader, _toDevice.Writer);
+        FirmwareVersion = firmwareVersion;
+        AutoHandshake = autoHandshake;
+        HostTransport = new InMemoryPodTransport(_toHost.Reader, _toDevice.Writer, handshakeTimeout);
         _ = Task.Run(RunFirmwareLoopAsync);
     }
 
     public string Serial { get; }
 
     public ushort ProtocolVersion { get; }
+
+    public FirmwareVersion FirmwareVersion { get; }
+
+    /// <summary>When false the device never answers <see cref="HandshakeRequest"/> on its own; call <see cref="SendHandshake"/>.</summary>
+    public bool AutoHandshake { get; }
 
     internal IPodTransport HostTransport { get; }
 
@@ -69,31 +87,72 @@ public sealed class SimulatedPodDevice
 
     public int StateSyncCount => _stateSyncCount;
 
-    public void TouchVolume(float volume) => Send(new VolumeChanged { VolumeBasisPoints = VolumeScale.ToBasisPoints(volume) });
+    /// <summary>Completes when Auris Service closes its side of the transport.</summary>
+    public Task Closed => _closed.Task;
+
+    /// <summary>IDs of every frame received so far, in arrival order.</summary>
+    public IReadOnlyList<ControlMessageId> ReceivedIds
+    {
+        get
+        {
+            lock (_receivedIds)
+            {
+                return [.. _receivedIds];
+            }
+        }
+    }
+
+    public void TouchVolume(float volume) => Send(new VolumeChanged { Volume = VolumeScale.ToWire(volume) });
 
     public void TouchMute(bool muted) => Send(new MuteToggled { Muted = muted ? (byte)1 : (byte)0 });
 
-    public void BeginGesture() => Send(new GestureStart());
+    public void BeginChange() => Send(new ChangeStart());
 
-    public void EndGesture() => Send(new GestureEnd());
+    public void EndChange() => Send(new ChangeEnd());
+
+    public void SendHandshake(ushort? protocolVersion = null, FirmwareVersion? firmwareVersion = null) =>
+        Send(new Handshake { ProtocolVersion = protocolVersion ?? ProtocolVersion, FirmwareVersion = firmwareVersion ?? FirmwareVersion });
 
     public void SendRaw(byte[] frame) => _toHost.Writer.TryWrite(frame);
 
-    /// <summary>Next StateSync received, in arrival order.</summary>
-    public async Task<StateSync> NextStateSyncAsync(TimeSpan? timeout = null) =>
-        await _observedSyncs.Reader.ReadAsync().AsTask().WaitAsync(timeout ?? TimeSpan.FromSeconds(5));
+    /// <summary>Next received message of type <typeparamref name="T"/>, in arrival order among messages of that type.</summary>
+    public async Task<T> NextAsync<T>(TimeSpan? timeout = null)
+        where T : unmanaged, IControlMessage
+    {
+        var frame = await Queue(T.Id).Reader.ReadAsync().AsTask().WaitAsync(timeout ?? TimeSpan.FromSeconds(5));
+        return Decode<T>(frame);
+    }
 
-    public bool TryTakeStateSync(out StateSync sync) => _observedSyncs.Reader.TryRead(out sync);
+    public bool TryTake<T>(out T message)
+        where T : unmanaged, IControlMessage
+    {
+        if (Queue(T.Id).Reader.TryRead(out var frame))
+        {
+            message = Decode<T>(frame);
+            return true;
+        }
+
+        message = default;
+        return false;
+    }
+
+    public Task<StateSync> NextStateSyncAsync(TimeSpan? timeout = null) => NextAsync<StateSync>(timeout);
+
+    public bool TryTakeStateSync(out StateSync sync) => TryTake(out sync);
 
     internal void Disconnect() => _toHost.Writer.TryComplete();
 
+    private static T Decode<T>(byte[] frame)
+        where T : unmanaged, IControlMessage =>
+        ControlFrame.TryDecode<T>(frame, out var message)
+            ? message
+            : throw new InvalidDataException($"Malformed {T.Id} frame from Auris Service ({frame.Length} bytes).");
+
+    private Channel<byte[]> Queue(ControlMessageId id) => _received.GetOrAdd(id, static _ => Channel.CreateUnbounded<byte[]>());
+
     private void Send<T>(T message)
-        where T : unmanaged, IControlMessage
-    {
-        var frame = new byte[ProtocolInfo.FrameSize];
-        ControlFrame.Encode(in message, frame);
-        _toHost.Writer.TryWrite(frame);
-    }
+        where T : unmanaged, IControlMessage =>
+        _toHost.Writer.TryWrite(ControlFrame.Encode(in message));
 
     private async Task RunFirmwareLoopAsync()
     {
@@ -104,32 +163,41 @@ public sealed class SimulatedPodDevice
                 continue;
             }
 
-            switch (id)
+            lock (_receivedIds)
             {
-                case ControlMessageId.HandshakeRequest:
-                    Send(new Handshake { ProtocolVersion = ProtocolVersion, Serial = SerialNumber.FromString(Serial) });
-                    break;
+                _receivedIds.Add(id);
+            }
 
-                case ControlMessageId.StateSync when ControlFrame.TryDecode<StateSync>(frame, out var sync):
-                    Display = sync; // receive-only: render, never echo
-                    Interlocked.Increment(ref _stateSyncCount);
-                    _observedSyncs.Writer.TryWrite(sync);
-                    break;
+            if (id == ControlMessageId.StateSync && ControlFrame.TryDecode<StateSync>(frame, out var sync))
+            {
+                Display = sync; // receive-only: render, never echo
+                Interlocked.Increment(ref _stateSyncCount);
+            }
+
+            Queue(id).Writer.TryWrite(frame);
+
+            if (id == ControlMessageId.HandshakeRequest && AutoHandshake)
+            {
+                SendHandshake();
             }
         }
+
+        _closed.TrySetResult();
     }
 }
 
-/// <summary>Simulated counterpart of the future WinUSB discovery source.</summary>
+/// <summary>In-process discovery source for simulated Pods (fast tests and simulation runs; not the debug bridge, §9).</summary>
 public sealed class SimulatedPodDiscovery : IPodDiscoverySource
 {
     private readonly ConcurrentDictionary<string, SimulatedPodDevice> _devices = new(StringComparer.Ordinal);
+    private readonly TimeSpan _handshakeTimeout;
     private readonly ILogger<SimulatedPodDiscovery> _logger;
     private IPodDiscoverySink? _sink;
 
     public SimulatedPodDiscovery(IOptions<AurisOptions> options, ILogger<SimulatedPodDiscovery> logger)
     {
         _logger = logger;
+        _handshakeTimeout = options.Value.Pod.HandshakeTimeout;
         foreach (var pod in options.Value.Simulation.Pods)
         {
             PlugIn(pod.Serial, pod.ProtocolVersion);
@@ -158,9 +226,14 @@ public sealed class SimulatedPodDiscovery : IPodDiscoverySource
         return Task.CompletedTask;
     }
 
-    public SimulatedPodDevice PlugIn(string serial, ushort protocolVersion = ProtocolInfo.Version)
+    public SimulatedPodDevice PlugIn(
+        string serial,
+        ushort protocolVersion = ProtocolInfo.Version,
+        FirmwareVersion firmwareVersion = default,
+        bool autoHandshake = true,
+        TimeSpan? handshakeTimeout = null)
     {
-        var device = new SimulatedPodDevice(serial, protocolVersion);
+        var device = new SimulatedPodDevice(serial, handshakeTimeout ?? _handshakeTimeout, protocolVersion, firmwareVersion, autoHandshake);
         if (!_devices.TryAdd(serial, device))
         {
             throw new InvalidOperationException($"Simulated Pod {serial} is already plugged in.");
@@ -176,7 +249,7 @@ public sealed class SimulatedPodDiscovery : IPodDiscoverySource
         if (_devices.TryRemove(serial, out var device))
         {
             device.Disconnect();
-            _sink?.OnPodDeparted(serial);
+            _sink?.OnPodDeparted(serial, device.HostTransport);
         }
     }
 }

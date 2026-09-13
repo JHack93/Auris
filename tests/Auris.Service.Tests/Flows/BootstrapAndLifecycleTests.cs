@@ -18,10 +18,10 @@ public class BootstrapAndLifecycleTests
         var sync = await pod.NextStateSyncAsync();
         Assert.Equal(StateSyncFlags.None, sync.Flags);
 
-        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Orphan);
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Orphaned);
         var info = await host.GetPodAsync("POD-1");
-        Assert.Equal(PodStatus.Orphan, info.Status);
-        Assert.Equal(ProtocolInfo.Version, info.FirmwareProtocolVersion);
+        Assert.Equal(PodStatus.Orphaned, info.Status);
+        Assert.Equal(ProtocolInfo.Version, info.ProtocolVersion);
     }
 
     [Fact]
@@ -31,15 +31,15 @@ public class BootstrapAndLifecycleTests
         var pod = host.Pods.PlugIn("POD-OLD", protocolVersion: 99);
         var mic = host.Audio.AddEndpoint("mic", "Mic");
 
-        await host.Events.WaitForPodStatusAsync("POD-OLD", PodStatus.IncompatibleFirmware);
+        await host.Events.WaitForPodStatusAsync("POD-OLD", PodStatus.Incompatible);
         await host.RunOkAsync("pair --serial POD-OLD --endpoint mic");
 
         // The association is kept, but a Pod that failed the compatibility check is never activated or synced.
         var pair = (PairStateInfo)(await host.RunOkAsync("pair-status --serial POD-OLD")).Data!;
-        Assert.False(pair.Operational);
+        Assert.Equal(PairChannelState.Suspended, pair.ChannelState);
         Assert.Equal(0, mic.SubscriberCount);
         Assert.False(pod.TryTakeStateSync(out _));
-        Assert.Equal(PodStatus.IncompatibleFirmware, (await host.GetPodAsync("POD-OLD")).Status);
+        Assert.Equal(PodStatus.Incompatible, (await host.GetPodAsync("POD-OLD")).Status);
     }
 
     [Fact]
@@ -86,7 +86,7 @@ public class BootstrapAndLifecycleTests
         Assert.Equal(Sync.Operational, sync.Flags);
         Sync.AssertVolume(0.6f, sync); // live value comes from hardware, never from the file (§3.7)
 
-        await second.Events.WaitForPodStatusAsync("POD-1", PodStatus.Operational);
+        await second.Events.WaitForPodStatusAsync("POD-1", PodStatus.Paired);
         var info = await second.GetPodAsync("POD-1");
         Assert.Equal("Desk Pod", info.Name);
         Assert.Equal("mic", info.PairedEndpointId);

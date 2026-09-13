@@ -61,10 +61,9 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
     /// <summary>Pushes current liveness of both sides into the pair (or sends the orphan state to a live unpaired Pod).</summary>
     public void RefreshAvailability(PodEntry pod)
     {
-        if (_pairs.TryGetValue(pod.Serial, out var pair))
+        if (_pairs.TryGetValue(pod.Serial, out var pair) && registry.TryGetAudio(pair.EndpointId, out var audio))
         {
-            var audioPresent = registry.TryGetAudio(pair.EndpointId, out var audio) && audio.IsPresent;
-            pair.UpdateAvailability(pod.IsLive, audioPresent);
+            pair.UpdateAvailability(pod.IsLive, audio.IsPresent, new AudioIdentity(audio.Name ?? audio.FriendlyName, audio.Flow));
         }
         else if (pod.IsLive)
         {
