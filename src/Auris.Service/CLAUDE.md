@@ -20,7 +20,7 @@ The service is organized as a set of macro-blocks, each with a well-defined resp
 
 The sole owner of configuration and the current Pod↔Audio mapping (root §4.2, §4.3). Externally it is a single serialized message hub; internally it is decomposed into cooperating sub-modules (plain classes invoked in sequence within the same serial processing loop — not separate concurrency-relevant actors):
 
-- **Device Registry** — owns two sibling top-level collections, `Pods` (keyed by serial number) and `Audios` (keyed by endpoint ID). Populated from persisted config at bootstrap and from Watcher discovery events. Exposes direct, autonomous access to individual PodLink/AudioLink instances, independent of whether an AurisPair exists (needed for orphan-device queries and privileged debug commands).
+- **Device Registry** — owns two sibling top-level collections, `Pods` (keyed by serial number) and `Audios` (keyed by a Service-generated identity GUID, §17 — not the raw Core Audio endpoint ID, which churns across reconnects). Populated from persisted config at bootstrap and from Watcher discovery events, the latter resolved against persisted entries via §17's match cascade before being applied. Exposes direct, autonomous access to individual PodLink/AudioLink instances, independent of whether an AurisPair exists (needed for orphan-device queries and privileged debug commands).
 - **Pairing Manager** — the factory and tracker for `AurisPair` instances. Creates an AurisPair by cross-referencing an already-existing Pod and an already-existing Audio entry in the Device Registry; destroys/suspends an AurisPair when disassociated or when a side disappears. Does not create or own Pod/Audio entries themselves. Has no knowledge of UI Pipe Sessions or the pipe.
 - **Association Arbiter** — isolated decision logic for conflicts, used by Pairing Manager and Command Router before a change is committed. **Endpoint exclusivity is a fixed rule, not an option**: an audio endpoint is associated with at most one Pod at a time (several Pods driving one card has no real use and only invites conflicting control). The reverse — one Pod driving a *group* of mirrored cards — is a possible future feature, deliberately not built now; see §3.13.
 - **Command Router** — receives a parsed command (from a UI Pipe Session, via the Orchestrator's mailbox) and resolves its target: Device Registry (direct Pod/Audio-scoped query or debug command), Pairing Manager (association commands), a specific AurisPair (coordinated runtime commands), or Settings Manager (`get-setting`/`set-setting` — §3.8, forwarded, not owned). Performs the privileged-command elevation check (§10.2) at this point.
@@ -32,7 +32,9 @@ Pure discovery, one direction only: Watcher → Orchestrator. Uses `CM_Register_
 
 ### 3.3 Audio Watcher — *singleton*
 
-Pure discovery, one direction only: Watcher → Orchestrator. Subscribes to `IMMNotificationClient` for system-wide endpoint add/remove — **not** for volume/mute changes on a specific endpoint, which is a separate concern (§3.5). Reports endpoint presence changes only.
+Pure discovery, one direction only: Watcher → Orchestrator. Subscribes to `IMMNotificationClient` for system-wide endpoint add/remove — **not** for volume/mute changes on a specific endpoint, which is a separate concern (§3.5). Reports endpoint presence changes only, scoped to `DEVICE_STATE_ACTIVE` endpoints (an unplugged/disabled endpoint is simply not reported — mirrors how USB Watcher treats an absent Pod; a *persisted* Audio entity's own absence handling is a Device Registry/§6.1 concern, not the Watcher's). Each arrival carries the endpoint's raw Core Audio ID plus identity metadata (hardware instance ID, Container ID, Flow, FriendlyName) for Device Registry to resolve against persisted entries (§17) — the Watcher itself has no opinion on identity or pairing, same as USB Watcher (§3.2).
+
+Also relays `OnPropertyValueChanged` for `PKEY_Device_FriendlyName` as a rename notification for **any** known endpoint, paired or not — this rides on the same system-wide `IMMNotificationClient` registration above, not a new per-endpoint subscription. Device Registry uses it to refresh both the live display name and the persisted identity-metadata snapshot (§17.4); for a currently-paired endpoint, the same event is also what re-triggers `AudioName` (§16.4).
 
 ### 3.4 PodLink — *multiple, one per known Pod*
 
@@ -172,6 +174,14 @@ One Pod controlling several cards kept in sync ("mirror group") is a legitimate 
   - *N-way echo loops*: a change on card A written to B and C must not be mirrored back. Unlike the single-card case (§3.6), a time-window suppression is not enough; the Core Audio event-context GUID (passed to `SetMasterVolumeLevelScalar` and returned in the change notification) becomes necessary to distinguish Auris' own writes from external changes.
   - *Partial availability*: whether a group with one card absent is operational, degraded, or suspended.
 - **Effort estimate**: roughly comparable to AurisPair itself, most of it in the policy decisions above and their tests.
+
+### 3.14 Future Extension: Selective Change-Bracket Suppression (not planned for now)
+
+Surfaced while planning the real Core Audio backend (docs/clipboard/core-audio-backend.md). Core Audio's `EventContext` GUID (passed to `SetMasterVolumeLevelScalar`/`SetMute`, read back on `OnNotify`) could in principle let Service distinguish its own write from an external one during a change bracket (§3.6) more precisely than the current time-window. It is threaded through as inert plumbing now — generated per outbound write, captured on notify, exposed alongside `AudioState` — so the Core Audio interop layer never needs revisiting for this later, but no suppression logic reads it yet, and none is planned now:
+
+- The gap isn't the GUID itself — it's that `ChangeStart`/`ChangeEnd` (§16.3) deliberately carry no *kind* of change (drag vs. tap, volume vs. mute), by design (§3.6: "brackets any Pod-originated change... uniformly"). Without that, Service has no way to know, while a bracket is open, whether letting an unrelated mute-change reach the Pod mid-drag would help (a mute icon doesn't visually fight a slider position) or hurt.
+- Building this properly needs a wire-level `Kind` field on the bracket messages — a protocol change, not just a Service-side one — plus per-property (not just per-pairing) suppression state.
+- Effort estimate and shape: comparable to Audio Groups (§3.13) in that it's a real, boundable feature, not speculative — parked here so its shape isn't re-derived later.
 
 ## 4. Concurrency Model
 
@@ -404,14 +414,14 @@ This session found and fixed a real ambiguity in the root `CLAUDE.md`, recorded 
 
 ## 14. Open Items
 
-Carried forward because the brainstorming session was deliberately frozen before reaching them. Items since decided were removed from this list and their decision written into the owning section: endpoint exclusivity (§3.1), output-mode selection and parser (§5), settings catalog and per-setting elevation (§3.8.1), log rotation/retention (§11), single-instance enforcement (§7 step 0), service account (§10.7), the Pod control-channel protocol v1 — handshake initiation, message catalog, frame format, change brackets, audio identity, service-down detection (§16) — and `state.json` schema versioning (§3.7). Decided-but-unimplemented work is tracked in §15.6.
+Carried forward because the brainstorming session was deliberately frozen before reaching them. Items since decided were removed from this list and their decision written into the owning section: endpoint exclusivity (§3.1), output-mode selection and parser (§5), settings catalog and per-setting elevation (§3.8.1), log rotation/retention (§11), single-instance enforcement (§7 step 0), service account (§10.7), the Pod control-channel protocol v1 — handshake initiation, message catalog, frame format, change brackets, audio identity, service-down detection (§16) — `state.json` schema versioning (§3.7), and audio-endpoint persisted identity (§17). Decided-but-unimplemented work is tracked in §15.6.
 
 - The firmware-side "a `StateSync` must never itself trigger an outgoing Pod event" contract (§3.6) needs to actually be written down in Auris Pod's own doc once it exists — noted here so it isn't lost in the meantime.
 - Backpressure/overflow policy for an individual AurisPair's mailbox (deferred — considered AurisPair-internal, not architectural) (§4).
 - Whether a dedicated connection-fault supervisor is needed beyond structured `try`/`finally` cleanup (§10.4).
 - Whether WinUSB device access and Core Audio endpoint volume/mute actually work under the virtual service account (§10.7) — the WinUSB backend itself is now implemented (§15.1) but unverified under that account specifically, since there is no install story yet (§15.6) and no real Pod to test with; see docs/clipboard/winusb-backend.md for the bring-up checklist. If either turns out not to work, the account choice is revisited explicitly.
 - Audio groups — one Pod driving several mirrored cards (§3.13): future feature, not planned; its policy questions are listed there.
-- Stable audio-endpoint identity across driver reinstalls/device changes (root §9) — parked separately, see docs/clipboard/audio-endpoint-identity.md.
+- Selective per-property echo suppression using Core Audio's `EventContext` GUID (§3.14): future feature, not planned; blocked on a wire-protocol `Kind` field for change brackets that doesn't exist yet.
 - Service self-update/deployment story (distinct from the Pod firmware update flow, which the root document already defers — root §9).
 - Exact impersonation/elevation API calls (high-level approach fixed in §10.2; line-level implementation detail belongs here later or in code).
 - Whether Virtual Pod grows a GUI (slider/mute mirroring the Pod's on-device controls) for real-time interactive testing, beyond its initial console form (§9).
@@ -533,7 +543,7 @@ Where the scaffold still differs from a decision recorded in this document. Remo
 | `state.json` schema versioning (§3.7) | Flat `SchemaVersion` int = 1 | Split into `Major.Minor`; lenient deserialization for minor differences; fail-fast stays for a major mismatch encountered outside installer migration |
 | Installer-owned schema migration (§3.7) | No installer exists yet | Build as part of the same install script/doc already tracked above (virtual service account row) — add a migration step for the first major `state.json` bump |
 
-Also still to do (from earlier sections, not new decisions): Windows Event Log sink (§11), `STOP_PENDING` checkpoints (§8 step 2 — currently bounded by `HostOptions.ShutdownTimeout` = 15 s), the real Core Audio backend (§3.3, §3.5) — audio stays simulated for now by explicit choice — hardware bring-up verification of the WinUSB backend (docs/clipboard/winusb-backend.md), and test coverage for a Pod disconnecting mid-handshake, mid-change-bracket or mid-send (a known gap, not a design question — docs/clipboard/pod-disconnect-race-tests.md).
+Also still to do (from earlier sections, not new decisions): Windows Event Log sink (§11), `STOP_PENDING` checkpoints (§8 step 2 — currently bounded by `HostOptions.ShutdownTimeout` = 15 s), the real Core Audio backend and its GUID-keyed identity model (§3.3, §3.5, §17) — audio stays simulated for now by explicit choice, full implementation checklist (COM apartment/interop choices, open verification items, test device) in docs/clipboard/core-audio-backend.md — hardware bring-up verification of the WinUSB backend (docs/clipboard/winusb-backend.md), and test coverage for a Pod disconnecting mid-handshake, mid-change-bracket or mid-send (a known gap, not a design question — docs/clipboard/pod-disconnect-race-tests.md).
 
 ## 16. Pod Control-Channel Protocol (v1, decided)
 
@@ -597,3 +607,41 @@ Two independent, both fully event-driven mechanisms — no periodic Service→Po
 - **Native USB bus events (primary, free)**: `tud_suspend_cb`/`tud_resume_cb` on the Pod side catch genuine bus-level events — system sleep/hibernate, an explicit port reset, a driver reload. To verify empirically during Pod firmware bring-up that these fire as expected in practice.
 - **Lazy failure detection (fallback, for a forced-killed Service with the bus otherwise still active)**: USB gives no native signal for this specific case — SOF generation and bus suspend are both driven by the host controller/OS, entirely independent of whether the one application (Service) talking to the device is still alive, so neither can distinguish "Service alive but has nothing new to say" from "Service is dead." Instead, the Pod detects this lazily, riding entirely on traffic it would send anyway: whenever it sends `ChangeStart`/`VolumeChanged`/`MuteToggled`/`ChangeEnd`/`Handshake`, it arms a short local timer (or watches for its own small TX FIFO to back up during a rapid drag). If the send isn't confirmed within a bounded window, the Pod concludes Service is gone and switches its internal status to "Disconnected from the service" immediately. This costs nothing while the Pod sits untouched — the trade-off is that the Pod's idle display is only *guaranteed* fresh at the moment of the next interaction, not proactively while at rest, which was accepted as the right trade for zero background cost.
 - **Graceful shutdown remains explicit and immediate**: `ServiceStopping` (§16.1) is pushed on every ordinary Service stop, so the common case (planned restart, update, clean shutdown) never depends on the fallback above at all — that path only ever matters for the rare forced-kill case.
+
+## 17. Audio Endpoint Identity (v1, decided)
+
+Resolves root CLAUDE.md §9's "stable audio-endpoint identity" open item, surfaced in docs/clipboard/audio-endpoint-identity.md (background/history, now resolved) and docs/clipboard/core-audio-backend.md (the implementation this belongs to). Raw Core Audio endpoint IDs (`IMMDevice::GetId()`) are not used as the persisted identity — they can regenerate on driver reinstall and, for some devices, on a different USB port.
+
+**Not to be confused with §16.4's `AudioName` wire message**, which broadcasts identity *to the Pod* over the control channel. This section is about how Service recognizes an endpoint as the *same* endpoint across reconnects, independently of anything sent over the wire.
+
+### 17.1 Identity Key
+
+`Audios` (Device Registry, §3.1) and `PersistedAudio` (Persistence Manager, §3.7) are keyed by a **Service-generated GUID**, minted the first time an endpoint is "used" — the same §6.1 Persistence Trigger Rule that already governs every other persisted entity, reused here rather than inventing a second trigger. The raw Core Audio endpoint ID becomes a live-only, session-scoped fact ("which physical endpoint this GUID currently resolves to, if any"), refreshed on every successful match below — never itself persisted.
+
+Alongside the GUID, Service persists an identity-metadata snapshot: hardware serial (when genuine, §17.3), Container ID (`PKEY_Device_ContainerId`), Flow, and FriendlyName. All four are captured regardless of which tier below actually does the matching, so a later, stronger match (e.g. a firmware update adds a serial the device didn't expose before) costs nothing extra to attempt.
+
+### 17.2 Match Cascade
+
+On every discovery pass (bootstrap enumeration or live arrival, §3.3), an endpoint not yet bound to a live GUID this session is matched against not-yet-bound persisted entries, in three tiers, strongest signal first:
+
+1. **Hardware serial + Flow** — the trailing segment of `PKEY_Device_InstanceId`, when it is a genuine USB `iSerialNumber` string rather than a Windows-synthesized placeholder (§17.3). Stable across ports, reboots, and driver reinstalls, since it originates on the device itself, not from where Windows found it.
+2. **Container ID + Flow** (`PKEY_Device_ContainerId`) — used only when no usable hardware serial is available for that endpoint.
+3. **FriendlyName + Flow** — last resort, used only when neither tier above is available.
+
+**At every tier, exactly one candidate must match.** Two or more candidates at a given tier is treated the same as no match: the endpoint falls through to the next weaker tier, and ambiguity even at the weakest tier means the endpoint is treated as new/unmatched — never a guessed reassignment (confirmed by the user 2026-09-13 as the right call "for any strategy we'll use"). No match at any tier is the ordinary case already covered by §6.1: a new, unpaired, ephemeral Audio entity, with a GUID minted only if it's later used.
+
+A successful match refreshes the persisted metadata snapshot with the freshly observed values (§17.4) — so legitimate drift (a rename, a Container ID Windows happens to regenerate) doesn't erode future match quality.
+
+### 17.3 Detecting a Genuine Hardware Serial
+
+`PKEY_Device_InstanceId`'s trailing segment is either the device's real USB `iSerialNumber` (tier 1) or, absent one, a Windows-synthesized placeholder derived from bus/port topology — exactly as port-sensitive as a raw endpoint ID. The synthesized form has a recognizable, consistent shape (hex-hash then numeric fields joined by `&`, e.g. `6&2ee9cfa9&0&0001`); a real vendor serial essentially never matches it. This heuristic is not airtight in theory, but the tiered fallback makes a false "looks synthesized" verdict harmless — it only costs a demotion to tier 2, never a wrong match.
+
+**Hard limit, not a Windows gap**: a USB device without a real `iSerialNumber` descriptor is fundamentally indistinguishable from an identical unit by any OS-exposed property — Container ID and FriendlyName both degrade to the same port-sensitivity in that case. Whether the Logitech G635/G633s test device (docs/clipboard/core-audio-backend.md) exposes a genuine serial for either interface is unverified until checked against real hardware.
+
+### 17.4 Live Metadata Freshness
+
+Audio Watcher's existing system-wide `IMMNotificationClient` registration (§3.3) already carries `OnPropertyValueChanged`, which fires for `PKEY_Device_FriendlyName` renames on **any** known endpoint, paired or not — no new per-endpoint subscription is needed. Device Registry uses it to refresh both the live display name and the persisted metadata snapshot above; for a currently-paired endpoint, the same event is also what re-triggers `AudioName` (§16.4).
+
+### 17.5 Deferred: Reconciliation UX
+
+An ambiguous match is currently resolved silently (treated as new) rather than surfaced for a human to resolve, because there is no UI to surface it to yet (Auris Nexus, §3 table, is not built). Revisit once Nexus exists if silent-refuse turns out to surprise users in practice.

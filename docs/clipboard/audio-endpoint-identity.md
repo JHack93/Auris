@@ -1,35 +1,30 @@
 # Stable audio-endpoint identity
 
-What key(s) Auris Service uses to recognize "this is the same audio device
-I already know" across disconnect/reconnect, driver reinstalls, and device
-changes — currently unresolved, tracked as an open item since root CLAUDE.md
-was written.
+Resolved (2026-09-13) — see `src/Auris.Service/CLAUDE.md` §17 for the
+consolidated audio endpoint identity design: a Service-generated GUID,
+matched on rediscovery through a three-tier cascade (hardware serial →
+Container ID → FriendlyName, each + Flow), with any ambiguous match at any
+tier falling through rather than guessing.
 
-See: root CLAUDE.md §9 (open item, assigned here); src/Auris.Service/CLAUDE.md
-§3.1 (Device Registry keys `Audios` by endpoint ID today — provisional),
-§3.7 (Persistence Manager, `PersistedAudio`: endpoint ID, friendly name, flow,
-name), §6.1 (Persistence Trigger Rule — an Audio entity with a custom name
-must survive disconnection), §16.4 (`AudioName` — now also re-sent on rename,
-implemented 2026-09-13, which only sharpens the point below).
+Original open questions, now closed:
+- [x] **What's stable across replug vs. driver reinstall/port change** —
+      answered per-tier: a genuine USB `iSerialNumber` (via
+      `PKEY_Device_InstanceId`) is stable across all of that; Container ID
+      only if the device has one; FriendlyName is the fragile fallback
+      (§17.3).
+- [x] **Right persisted identity key** — a Service-generated GUID, not the
+      raw endpoint ID, hardware ID, or Container ID directly (§17.1).
+- [x] **Reconciliation heuristic on identity change** — the three-tier
+      cascade itself; two or more candidates at any tier falls through to
+      the next tier, or to "treat as new" at the weakest one — confirmed by
+      the user 2026-09-13 as the right call "for any strategy we'll use"
+      (§17.2).
+- [x] **Audio-groups interaction** (`src/Auris.Service/CLAUDE.md` §3.13) —
+      still deferred until that feature itself is designed; a group's
+      identity would layer on top of this per-endpoint GUID, not replace
+      it. Not re-opened by this resolution.
 
-Surfaced concretely during protocol-design brainstorming (docs/clipboard/protocol-design.md
-#2): the Pod-visible `AudioName` alias is only as durable as this identity
-actually is — if Windows doesn't hand back the same identifier after an
-unplug/replug, the alias appears to reset even though persistence itself
-is working correctly.
-
-Open questions to bring to the user, with pros/cons, when this starts:
-- [ ] What Core Audio identifies as stable across simple unplug/replug of the
-      *same* physical device vs. what changes on driver reinstall or a
-      different USB port/hub
-- [ ] Whether the current `Audios` dictionary key (endpoint ID string) is the
-      right persisted identity key, or whether something else (hardware ID,
-      container ID, a Service-generated stable alias independent of Windows)
-      is more durable
-- [ ] What happens on a genuine identity change while paired: is it silently
-      treated as a new device (losing the alias/association), or is there a
-      reconciliation heuristic (e.g. matching by name + flow when the old ID
-      vanishes and a plausible new one appears)
-- [ ] Whether this interacts with the audio-groups future feature
-      (src/Auris.Service/CLAUDE.md §3.13), which already assumes a stable
-      per-member identity inside a group
+**Not yet implemented** — see docs/clipboard/core-audio-backend.md for the
+full implementation/verification checklist, including whether the
+Logitech G635/G633s test device actually exposes a genuine hardware serial
+(§17.3's premise, unverified against real hardware).

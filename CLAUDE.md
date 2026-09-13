@@ -139,4 +139,3 @@ Listed here so they are not silently forgotten, each with where it will actually
 - Exact elevation/impersonation mechanism for privileged commands over the pipe → `src/Auris.Service/CLAUDE.md`.
 - USB interface descriptor details (endpoint numbers, `bInterval`, MS OS 2.0 Descriptor content) → `src/Auris.Pod/CLAUDE.md`.
 - Firmware update flow and any future auto-update/version-negotiation policy (the Bulk data channel and `protocol_version` field, §5.3/§5.6, are reserved for this but the flow itself is undesigned) → future dedicated session.
-- Stable audio-endpoint identity strategy across driver reinstalls/device changes → `src/Auris.Service/CLAUDE.md`.
