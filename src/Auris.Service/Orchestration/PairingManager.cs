@@ -24,24 +24,24 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
     {
         await DestroyAsync(pod);
 
-        pod.PairedEndpointId = audio.EndpointId;
+        pod.PairedAudioId = audio.Id;
         registry.IsDirty = true;
 
         var pair = Create(pod, audio);
-        logger.LogInformation("Paired Pod {Serial} with audio endpoint {EndpointId}", pod.Serial, audio.EndpointId);
+        logger.LogInformation("Paired Pod {Serial} with audio {AudioId} ({FriendlyName})", pod.Serial, audio.Id, audio.FriendlyName);
         return pair;
     }
 
     public async ValueTask UnpairAsync(PodEntry pod)
     {
-        if (pod.PairedEndpointId is null)
+        if (pod.PairedAudioId is null)
         {
             return;
         }
 
         await DestroyAsync(pod);
-        logger.LogInformation("Unpaired Pod {Serial} from audio endpoint {EndpointId}", pod.Serial, pod.PairedEndpointId);
-        pod.PairedEndpointId = null;
+        logger.LogInformation("Unpaired Pod {Serial} from audio {AudioId}", pod.Serial, pod.PairedAudioId);
+        pod.PairedAudioId = null;
         pod.LastAudioState = null;
         registry.IsDirty = true;
     }
@@ -51,7 +51,7 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
     {
         foreach (var pod in registry.Pods)
         {
-            if (pod.PairedEndpointId is not null && !_pairs.ContainsKey(pod.Serial) && registry.TryGetAudio(pod.PairedEndpointId, out var audio))
+            if (pod.PairedAudioId is { } audioId && !_pairs.ContainsKey(pod.Serial) && registry.TryGetAudio(audioId, out var audio))
             {
                 Create(pod, audio);
             }
@@ -61,9 +61,9 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
     /// <summary>Pushes current liveness of both sides into the pair (or sends the orphan state to a live unpaired Pod).</summary>
     public void RefreshAvailability(PodEntry pod)
     {
-        if (_pairs.TryGetValue(pod.Serial, out var pair) && registry.TryGetAudio(pair.EndpointId, out var audio))
+        if (_pairs.TryGetValue(pod.Serial, out var pair) && registry.TryGetAudio(pair.AudioId, out var audio))
         {
-            pair.UpdateAvailability(pod.IsLive, audio.IsPresent, new AudioIdentity(audio.Name ?? audio.FriendlyName, audio.Flow));
+            pair.UpdateAvailability(pod.IsLive, audio.EndpointId, new AudioIdentity(audio.DisplayName, audio.Flow));
         }
         else if (pod.IsLive)
         {
@@ -81,7 +81,7 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
 
     private AurisPair Create(PodEntry pod, AudioEntry audio)
     {
-        var pair = factory.Create(pod.Link, audio.EndpointId);
+        var pair = factory.Create(pod.Link, audio.Id);
         _pairs.Add(pod.Serial, pair);
         pod.Link.SetInputSink(pair);
         return pair;
@@ -104,10 +104,10 @@ public sealed class AssociationArbiter(DeviceRegistry registry, IOptions<AurisOp
     {
         if (options.Value.Pairing.ExclusiveEndpoints)
         {
-            var claimant = registry.PodsPairedTo(audio.EndpointId).FirstOrDefault(p => p.Serial != pod.Serial);
+            var claimant = registry.PodsPairedTo(audio.Id).FirstOrDefault(p => p.Serial != pod.Serial);
             if (claimant is not null)
             {
-                rejection = $"Audio endpoint {audio.EndpointId} is already paired with Pod {claimant.Serial} (exclusive endpoints policy).";
+                rejection = $"Audio {audio.Id} ({audio.FriendlyName}) is already paired with Pod {claimant.Serial} (exclusive endpoints policy).";
                 return false;
             }
         }

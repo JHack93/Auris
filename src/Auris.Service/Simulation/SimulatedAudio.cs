@@ -11,13 +11,24 @@ namespace Auris.Service.Simulation;
 public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState initial)
 {
     private readonly Lock _gate = new();
-    private readonly List<Action<AudioState>> _subscribers = [];
+    private readonly List<Action<AudioChange>> _subscribers = [];
     private readonly List<(Func<AudioState, bool> Predicate, TaskCompletionSource<AudioState> Waiter)> _waiters = [];
-    private readonly List<AudioState> _heldNotifications = [];
+    private readonly List<AudioChange> _heldNotifications = [];
     private AudioState _state = initial;
+    private AudioEndpointInfo _info = info;
     private bool _holdNotifications;
+    private bool _failing;
 
-    public AudioEndpointInfo Info { get; } = info;
+    public AudioEndpointInfo Info
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _info;
+            }
+        }
+    }
 
     public AudioState State
     {
@@ -29,6 +40,9 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
             }
         }
     }
+
+    /// <summary>Event context of the last change applied (Guid.Empty for external changes).</summary>
+    public Guid LastEventContext { get; private set; }
 
     public int SubscriberCount
     {
@@ -43,7 +57,7 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
 
     /// <summary>A change made by something other than Auris (another app, the Windows mixer).</summary>
     public void SimulateExternalChange(float? volume = null, bool? muted = null) =>
-        Apply(new AudioState(volume ?? State.Volume, muted ?? State.Muted));
+        Apply(new AudioState(volume ?? State.Volume, muted ?? State.Muted), Guid.Empty);
 
     /// <summary>
     /// Values still change immediately, but change notifications queue up until <see cref="ReleaseNotifications"/> — the
@@ -59,8 +73,8 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
 
     public void ReleaseNotifications()
     {
-        Action<AudioState>[] subscribers;
-        AudioState[] held;
+        Action<AudioChange>[] subscribers;
+        AudioChange[] held;
         lock (_gate)
         {
             _holdNotifications = false;
@@ -69,11 +83,11 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
             _heldNotifications.Clear();
         }
 
-        foreach (var state in held)
+        foreach (var change in held)
         {
             foreach (var subscriber in subscribers)
             {
-                subscriber(state);
+                subscriber(change);
             }
         }
     }
@@ -93,20 +107,57 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
         }
     }
 
-    internal void Apply(AudioState state)
+    internal bool IsFailing
     {
-        Action<AudioState>[] subscribers;
+        get
+        {
+            lock (_gate)
+            {
+                return _failing;
+            }
+        }
+    }
+
+    /// <summary>Every call on an opened control throws, as Core Audio does with <c>AUDCLNT_E_DEVICE_INVALIDATED</c>.</summary>
+    internal void SetFailing(bool failing)
+    {
         lock (_gate)
         {
+            _failing = failing;
+        }
+    }
+
+    /// <summary>Like a rename in Windows Sound settings: only the names change, never the hardware facts.</summary>
+    internal AudioEndpointInfo Rename(string endpointName)
+    {
+        lock (_gate)
+        {
+            _info = _info with
+            {
+                EndpointName = endpointName,
+                FriendlyName = _info.AdapterName is { } adapter ? $"{endpointName} ({adapter})" : endpointName,
+            };
+            return _info;
+        }
+    }
+
+    internal void Apply(AudioState state, Guid eventContext)
+    {
+        Action<AudioChange>[] subscribers;
+        var change = new AudioChange(state, eventContext);
+        lock (_gate)
+        {
+            ThrowIfFailing();
             if (_state == state)
             {
                 return; // Core Audio does not notify for a no-op write either
             }
 
             _state = state;
+            LastEventContext = eventContext;
             if (_holdNotifications)
             {
-                _heldNotifications.Add(state);
+                _heldNotifications.Add(change);
                 subscribers = [];
             }
             else
@@ -126,21 +177,39 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
 
         foreach (var subscriber in subscribers)
         {
-            subscriber(state);
+            subscriber(change);
         }
     }
 
-    internal IDisposable Subscribe(Action<AudioState> onChanged)
+    internal AudioState Read()
     {
         lock (_gate)
         {
+            ThrowIfFailing();
+            return _state;
+        }
+    }
+
+    internal IDisposable Subscribe(Action<AudioChange> onChanged)
+    {
+        lock (_gate)
+        {
+            ThrowIfFailing();
             _subscribers.Add(onChanged);
         }
 
         return new Unsubscriber(this, onChanged);
     }
 
-    private sealed class Unsubscriber(SimulatedAudioEndpoint owner, Action<AudioState> callback) : IDisposable
+    private void ThrowIfFailing()
+    {
+        if (_failing)
+        {
+            throw new AudioEndpointUnavailableException(_info.EndpointId);
+        }
+    }
+
+    private sealed class Unsubscriber(SimulatedAudioEndpoint owner, Action<AudioChange> callback) : IDisposable
     {
         public void Dispose()
         {
@@ -152,23 +221,28 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
     }
 }
 
-/// <summary>Simulated counterpart of the future Core Audio backend: discovery source and endpoint provider in one.</summary>
+/// <summary>Simulated counterpart of the Core Audio backend: discovery source and endpoint provider in one.</summary>
 public sealed class SimulatedAudioSystem : IAudioDiscoverySource, IAudioEndpointProvider
 {
     private readonly ConcurrentDictionary<string, SimulatedAudioEndpoint> _endpoints = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, SimulatedAudioEndpoint> _vanished = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILogger<SimulatedAudioSystem> _logger;
     private IAudioDiscoverySink? _sink;
+    private int _unavailableReports;
 
     public SimulatedAudioSystem(IOptions<AurisOptions> options, ILogger<SimulatedAudioSystem> logger)
     {
         _logger = logger;
         foreach (var endpoint in options.Value.Simulation.AudioEndpoints)
         {
-            AddEndpoint(endpoint.Id, endpoint.Name, endpoint.Flow, (float)endpoint.Volume, endpoint.Muted);
+            AddEndpoint(endpoint.Id, endpoint.Name, endpoint.Flow, (float)endpoint.Volume, endpoint.Muted, endpoint.HardwareInstanceId, endpoint.ContainerId);
         }
     }
 
     public string Name => "simulation";
+
+    /// <summary>How many times an opened endpoint was reported unavailable (<see cref="ReportUnavailable"/>).</summary>
+    public int UnavailableReports => Volatile.Read(ref _unavailableReports);
 
     public Task StartAsync(IAudioDiscoverySink sink, CancellationToken cancellationToken)
     {
@@ -187,14 +261,40 @@ public sealed class SimulatedAudioSystem : IAudioDiscoverySource, IAudioEndpoint
         return Task.CompletedTask;
     }
 
-    public SimulatedAudioEndpoint AddEndpoint(string id, string name, AudioFlow flow = AudioFlow.Capture, float volume = 0.5f, bool muted = false)
+    /// <summary>
+    /// Adds a present endpoint. Unless given, its identity metadata is that of a device of its own, stable across removal
+    /// and re-adding under a new raw ID: a genuine-looking hardware instance ID derived from <paramref name="name"/>, and a
+    /// fixed slot — so simulated endpoints are recognized again the way a real serial-bearing device is.
+    /// </summary>
+    public SimulatedAudioEndpoint AddEndpoint(
+        string id,
+        string name,
+        AudioFlow flow = AudioFlow.Capture,
+        float volume = 0.5f,
+        bool muted = false,
+        string? hardwareInstanceId = null,
+        Guid? containerId = null,
+        AudioEndpointSlot? slot = null,
+        string? adapterName = null,
+        uint? formFactor = null)
     {
-        var endpoint = new SimulatedAudioEndpoint(new AudioEndpointInfo(id, name, flow), new AudioState(volume, muted));
+        var info = new AudioEndpointInfo(
+            id,
+            adapterName is null ? name : $"{name} ({adapterName})",
+            flow,
+            hardwareInstanceId ?? $@"SIM\AUDIO\{name.Replace('\\', '_').Replace('&', '_')}",
+            containerId,
+            EndpointName: name,
+            AdapterName: adapterName,
+            Slot: slot ?? new AudioEndpointSlot(@"\sim", 0),
+            FormFactor: formFactor);
+        var endpoint = new SimulatedAudioEndpoint(info, new AudioState(volume, muted));
         if (!_endpoints.TryAdd(id, endpoint))
         {
             throw new InvalidOperationException($"Simulated endpoint {id} already exists.");
         }
 
+        _vanished.TryRemove(id, out _);
         _logger.LogInformation("Simulated audio endpoint {EndpointId} ({Name}) added", id, name);
         _sink?.OnEndpointArrived(endpoint.Info);
         return endpoint;
@@ -202,31 +302,62 @@ public sealed class SimulatedAudioSystem : IAudioDiscoverySource, IAudioEndpoint
 
     public void RemoveEndpoint(string id)
     {
-        if (_endpoints.TryRemove(id, out _))
+        if (_endpoints.TryRemove(id, out var endpoint))
         {
+            endpoint.SetFailing(true);
             _sink?.OnEndpointDeparted(id);
         }
     }
+
+    /// <summary>A rename in Windows Sound settings (<c>OnPropertyValueChanged</c>), reported as a refreshed arrival.</summary>
+    public void RenameEndpoint(string id, string endpointName) => _sink?.OnEndpointArrived(_endpoints[id].Rename(endpointName));
+
+    /// <summary>
+    /// The endpoint disappears without any notification yet — the gap in which an opened control fails before
+    /// <c>OnDeviceRemoved</c> arrives. Its departure is reported only once someone reports it unavailable.
+    /// </summary>
+    public void VanishSilently(string id)
+    {
+        if (_endpoints.TryRemove(id, out var endpoint))
+        {
+            endpoint.SetFailing(true);
+            _vanished[id] = endpoint;
+        }
+    }
+
+    /// <summary>The endpoint stays present but every call on it fails until <see cref="RecoverEndpoint"/>.</summary>
+    public void FailEndpoint(string id) => _endpoints[id].SetFailing(true);
+
+    public void RecoverEndpoint(string id) => _endpoints[id].SetFailing(false);
 
     public SimulatedAudioEndpoint Get(string id) => _endpoints[id];
 
     public bool TryOpen(string endpointId, out IAudioEndpointControl? control)
     {
-        control = _endpoints.TryGetValue(endpointId, out var endpoint) ? new Control(endpoint) : null;
+        control = _endpoints.TryGetValue(endpointId, out var endpoint) && !endpoint.IsFailing ? new Control(endpoint) : null;
         return control is not null;
+    }
+
+    public void ReportUnavailable(string endpointId)
+    {
+        Interlocked.Increment(ref _unavailableReports);
+        if (_vanished.TryRemove(endpointId, out _))
+        {
+            _sink?.OnEndpointDeparted(endpointId); // confirmed gone; a still-present endpoint is left alone
+        }
     }
 
     private sealed class Control(SimulatedAudioEndpoint endpoint) : IAudioEndpointControl
     {
         public string EndpointId => endpoint.Info.EndpointId;
 
-        public AudioState GetState() => endpoint.State;
+        public AudioState GetState() => endpoint.Read();
 
-        public void SetVolume(float volume) => endpoint.Apply(endpoint.State with { Volume = volume });
+        public void SetVolume(float volume, Guid eventContext) => endpoint.Apply(endpoint.Read() with { Volume = volume }, eventContext);
 
-        public void SetMute(bool muted) => endpoint.Apply(endpoint.State with { Muted = muted });
+        public void SetMute(bool muted, Guid eventContext) => endpoint.Apply(endpoint.Read() with { Muted = muted }, eventContext);
 
-        public IDisposable Subscribe(Action<AudioState> onChanged) => endpoint.Subscribe(onChanged);
+        public IDisposable Subscribe(Action<AudioChange> onChanged) => endpoint.Subscribe(onChanged);
 
         public void Dispose()
         {

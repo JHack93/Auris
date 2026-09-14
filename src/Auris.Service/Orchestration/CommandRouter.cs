@@ -46,10 +46,10 @@ public sealed class CommandRouter
             new("status", "status", Status, AvailableWhileInitializing: true),
             new("list-pods", "list-pods", ListPods),
             new("list-audio", "list-audio", ListAudio),
-            new("pair", "pair --serial <serial> --endpoint <endpoint-id>", PairAsync),
+            new("pair", "pair --serial <serial> --endpoint <audio-id|endpoint-id>", PairAsync),
             new("unpair", "unpair --serial <serial>", UnpairAsync),
             new("pair-status", "pair-status --serial <serial>", PairStatus),
-            new("set-name", "set-name (--serial <serial> | --endpoint <endpoint-id>) --name <name|\"\">", SetNameAsync),
+            new("set-name", "set-name (--serial <serial> | --endpoint <audio-id|endpoint-id>) --name <name|\"\">", SetNameAsync),
             new("forget", "forget --serial <serial>", ForgetAsync),
             new("set-volume", "set-volume --serial <serial> --level <0-100>", SetVolume),
             new("set-mute", "set-mute --serial <serial> --state <on|off|toggle>", SetMute),
@@ -130,7 +130,12 @@ public sealed class CommandRouter
         Done(CommandResult.Ok(_registry.Pods.OrderBy(p => p.Serial, StringComparer.Ordinal).Select(_registry.ToInfo).ToArray()));
 
     private ValueTask<CommandResult?> ListAudio(CommandContext _) =>
-        Done(CommandResult.Ok(_registry.Audios.OrderBy(a => a.EndpointId, StringComparer.OrdinalIgnoreCase).Select(_registry.ToInfo).ToArray()));
+        Done(CommandResult.Ok(_registry.Audios
+            .OrderBy(a => a.Flow)
+            .ThenBy(a => a.FriendlyName, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(a => a.Id)
+            .Select(_registry.ToInfo)
+            .ToArray()));
 
     private async ValueTask<CommandResult?> PairAsync(CommandContext ctx)
     {
@@ -139,7 +144,7 @@ public sealed class CommandRouter
             return error;
         }
 
-        if (string.Equals(pod.PairedEndpointId, audio.EndpointId, StringComparison.OrdinalIgnoreCase))
+        if (pod.PairedAudioId == audio.Id)
         {
             return CommandResult.Ok(_registry.ToInfo(pod), "Already paired.");
         }
@@ -149,16 +154,16 @@ public sealed class CommandRouter
             return CommandResult.Error(CommandStatus.Conflict, rejection!);
         }
 
-        var previousEndpoint = pod.PairedEndpointId;
+        var previousAudio = pod.PairedAudioId;
         var pair = await _pairing.PairAsync(pod, audio);
         _pairing.RefreshAvailability(pod);
         await _publisher.FlushAsync(ctx.CancellationToken);
 
         _publisher.PodChanged(pod);
         _publisher.AudioChanged(audio);
-        AnnounceAudio(previousEndpoint);
+        AnnounceAudio(previousAudio);
         _publisher.PruneAndAnnounce();
-        return CommandResult.Ok(_registry.ToInfo(pod), $"Paired {pair.Serial} with {pair.EndpointId}.");
+        return CommandResult.Ok(_registry.ToInfo(pod), $"Paired {pair.Serial} with {audio.FriendlyName} ({pair.AudioId}).");
     }
 
     private async ValueTask<CommandResult?> UnpairAsync(CommandContext ctx)
@@ -168,7 +173,7 @@ public sealed class CommandRouter
             return error;
         }
 
-        if (pod.PairedEndpointId is not { } endpointId)
+        if (pod.PairedAudioId is not { } audioId)
         {
             return CommandResult.Ok(_registry.ToInfo(pod), "Pod was not paired.");
         }
@@ -178,7 +183,7 @@ public sealed class CommandRouter
         await _publisher.FlushAsync(ctx.CancellationToken);
 
         _publisher.PodChanged(pod);
-        AnnounceAudio(endpointId);
+        AnnounceAudio(audioId);
         _publisher.PruneAndAnnounce();
         return CommandResult.Ok(_registry.ToInfo(pod));
     }
@@ -210,7 +215,7 @@ public sealed class CommandRouter
 
         audio.Name = normalized;
         _registry.IsDirty = true;
-        foreach (var pairedPod in _registry.PodsPairedTo(audio.EndpointId))
+        foreach (var pairedPod in _registry.PodsPairedTo(audio.Id))
         {
             _pairing.RefreshAvailability(pairedPod); // a live paired Pod is sent the new AudioName (§16.4)
         }
@@ -229,14 +234,14 @@ public sealed class CommandRouter
             return error;
         }
 
-        var endpointId = pod.PairedEndpointId;
+        var audioId = pod.PairedAudioId;
         await _pairing.UnpairAsync(pod);
         _pairing.RefreshAvailability(pod);
         pod.Name = null;
         _registry.IsDirty = true;
         await _publisher.FlushAsync(ctx.CancellationToken);
 
-        AnnounceAudio(endpointId);
+        AnnounceAudio(audioId);
         if (pod.IsPresent)
         {
             _publisher.PodChanged(pod);
@@ -348,9 +353,9 @@ public sealed class CommandRouter
         }
     }
 
-    private void AnnounceAudio(string? endpointId)
+    private void AnnounceAudio(Guid? audioId)
     {
-        if (endpointId is not null && _registry.TryGetAudio(endpointId, out var audio))
+        if (audioId is { } id && _registry.TryGetAudio(id, out var audio))
         {
             _publisher.AudioChanged(audio);
         }
@@ -369,15 +374,16 @@ public sealed class CommandRouter
         return false;
     }
 
-    private bool TryGetAudio(string endpointId, out AudioEntry audio, out CommandResult? error)
+    /// <summary>Accepts the Service audio ID, or the raw endpoint ID of a present audio entity (both shown by list-audio).</summary>
+    private bool TryGetAudio(string reference, out AudioEntry audio, out CommandResult? error)
     {
-        if (_registry.TryGetAudio(endpointId, out audio))
+        if (_registry.TryResolveAudio(reference, out audio))
         {
             error = null;
             return true;
         }
 
-        error = CommandResult.Error(CommandStatus.NotFound, $"Unknown audio endpoint '{endpointId}'.");
+        error = CommandResult.Error(CommandStatus.NotFound, $"Unknown audio '{reference}'.");
         return false;
     }
 

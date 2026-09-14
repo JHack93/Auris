@@ -89,7 +89,9 @@ public class BootstrapAndLifecycleTests
         await second.Events.WaitForPodStatusAsync("POD-1", PodStatus.Paired);
         var info = await second.GetPodAsync("POD-1");
         Assert.Equal("Desk Pod", info.Name);
-        Assert.Equal("mic", info.PairedEndpointId);
+        var audio = Assert.Single((AudioInfo[])(await second.RunOkAsync("list-audio")).Data!);
+        Assert.Equal(audio.Id, info.PairedAudioId); // the Service audio ID survived the restart (§17.1)
+        Assert.Equal("mic", audio.EndpointId);
     }
 
     [Fact]

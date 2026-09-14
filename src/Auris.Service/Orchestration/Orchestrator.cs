@@ -202,7 +202,7 @@ public sealed class Orchestrator(
     /// <summary>A paired endpoint's Active/Idle status follows its Pod's liveness (§6.3), so it changes with it.</summary>
     private void AnnouncePairedAudio(PodEntry pod)
     {
-        if (pod.PairedEndpointId is not null && registry.TryGetAudio(pod.PairedEndpointId, out var audio))
+        if (pod.PairedAudioId is { } audioId && registry.TryGetAudio(audioId, out var audio))
         {
             publisher.AudioChanged(audio);
         }
@@ -244,10 +244,13 @@ public sealed class Orchestrator(
 
     private void OnAudioArrived(AudioEndpointArrived message)
     {
-        var audio = registry.UpsertPresentAudio(message.Endpoint);
+        // First report or a metadata change (a Windows rename included, §17.4). Before bootstrap there is no persisted
+        // state to resolve against yet: the endpoint stays ephemeral until §7 step 3.
+        var (audio, absorptions) = registry.BindArrivedAudio(message.Endpoint);
+        ApplyAbsorptions(absorptions);
         if (Phase == ServicePhase.Ready)
         {
-            RefreshPairsOf(audio.EndpointId);
+            RefreshPairsOf(audio.Id); // a live paired Pod is re-sent AudioName if the name it shows changed (§16.4)
         }
 
         publisher.AudioChanged(audio);
@@ -255,15 +258,16 @@ public sealed class Orchestrator(
 
     private void OnAudioDeparted(AudioEndpointDeparted message)
     {
-        if (!registry.TryGetAudio(message.EndpointId, out var audio) || !audio.IsPresent)
+        var (departed, absorptions) = registry.UnbindAudio(message.EndpointId);
+        if (departed is not { } audio)
         {
             return;
         }
 
-        audio.IsPresent = false;
+        ApplyAbsorptions(absorptions); // the departure may have lifted an ambiguity for endpoints still present
         if (Phase == ServicePhase.Ready)
         {
-            RefreshPairsOf(audio.EndpointId);
+            RefreshPairsOf(audio.Id);
         }
 
         if (registry.IsAudioPersisted(audio))
@@ -272,6 +276,21 @@ public sealed class Orchestrator(
         }
 
         publisher.PruneAndAnnounce();
+    }
+
+    /// <summary>An ephemeral entity clients may already have seen became a persisted one: announce both sides.</summary>
+    private void ApplyAbsorptions(IReadOnlyList<AudioAbsorption> absorptions)
+    {
+        foreach (var absorption in absorptions)
+        {
+            publisher.AudioRemoved(absorption.AbsorbedId);
+            if (Phase == ServicePhase.Ready)
+            {
+                RefreshPairsOf(absorption.Target.Id);
+            }
+
+            publisher.AudioChanged(absorption.Target);
+        }
     }
 
     private void OnPairStateReported(PairStateReported message)
@@ -286,7 +305,7 @@ public sealed class Orchestrator(
     private void OnBootstrapInputsReady(BootstrapInputsReady message)
     {
         // §7 step 3: single serialized reconciliation of persisted state with everything discovered so far.
-        registry.ApplyPersisted(message.State);
+        ApplyAbsorptions(registry.ApplyPersisted(message.State)); // Phase is not Ready yet: pairs are rebuilt right below
         pairing.RebuildFromRegistry();
         foreach (var pod in registry.Pods)
         {
@@ -329,9 +348,9 @@ public sealed class Orchestrator(
         message.Completion.TrySetResult();
     }
 
-    private void RefreshPairsOf(string endpointId)
+    private void RefreshPairsOf(Guid audioId)
     {
-        foreach (var pod in registry.PodsPairedTo(endpointId))
+        foreach (var pod in registry.PodsPairedTo(audioId))
         {
             pairing.RefreshAvailability(pod);
         }

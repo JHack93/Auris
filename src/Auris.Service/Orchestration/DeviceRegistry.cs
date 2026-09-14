@@ -3,6 +3,7 @@ using Auris.Contracts.Protocol;
 using Auris.Service.Audio;
 using Auris.Service.Persistence;
 using Auris.Service.Pods;
+using Microsoft.Extensions.Logging;
 
 namespace Auris.Service.Orchestration;
 
@@ -14,7 +15,7 @@ public sealed class PodEntry(PodLink link)
 
     public string? Name { get; set; }
 
-    public string? PairedEndpointId { get; set; }
+    public Guid? PairedAudioId { get; set; }
 
     public PodSessionState SessionState { get; set; } = PodSessionState.Detached;
 
@@ -30,30 +31,46 @@ public sealed class PodEntry(PodLink link)
     public bool IsPresent => Link.IsAttached;
 
     /// <summary>§6.1 — any saved attribute makes the entity survive absence.</summary>
-    public bool IsPersisted => Name is not null || PairedEndpointId is not null;
-}
-
-public sealed class AudioEntry(string endpointId, string friendlyName, AudioFlow flow)
-{
-    public string EndpointId { get; } = endpointId;
-
-    public string FriendlyName { get; set; } = friendlyName;
-
-    public AudioFlow Flow { get; set; } = flow;
-
-    public string? Name { get; set; }
-
-    public bool IsPresent { get; set; }
+    public bool IsPersisted => Name is not null || PairedAudioId is not null;
 }
 
 /// <summary>
-/// Sub-module of the Orchestrator (src/Auris.Service/CLAUDE.md §3.1): the two sibling keyed collections of known
-/// Pods and audio endpoints. Orchestrator-thread only. Every insertion is an idempotent upsert (§7 step 2).
+/// One audio entity (§17.1): a Service-generated ID, the identity snapshot it was last seen with, and — while present —
+/// the raw Core Audio endpoint it currently resolves to.
 /// </summary>
-public sealed class DeviceRegistry(PodLinkFactory podLinkFactory)
+public sealed class AudioEntry(Guid id, AudioIdentitySnapshot identity)
+{
+    public Guid Id { get; } = id;
+
+    /// <summary>Live, session-scoped binding; null while absent. Never persisted.</summary>
+    public string? EndpointId { get; set; }
+
+    public bool IsPresent => EndpointId is not null;
+
+    public AudioIdentitySnapshot Identity { get; set; } = identity;
+
+    public string FriendlyName => Identity.FriendlyName;
+
+    public AudioFlow Flow => Identity.Flow;
+
+    public string? Name { get; set; }
+
+    /// <summary>What a user reads as the endpoint's name: a saved Auris name, else the endpoint half of the Windows name.</summary>
+    public string DisplayName => Name ?? Identity.EndpointName ?? FriendlyName;
+}
+
+/// <summary>An ephemeral entity that turned out to be a persisted one (§17.2): its ID no longer exists.</summary>
+public readonly record struct AudioAbsorption(Guid AbsorbedId, AudioEntry Target, AudioMatchTier Tier);
+
+/// <summary>
+/// Sub-module of the Orchestrator (src/Auris.Service/CLAUDE.md §3.1): the two sibling keyed collections of known
+/// Pods and audio entities. Orchestrator-thread only. Every insertion is an idempotent upsert (§7 step 2).
+/// </summary>
+public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<DeviceRegistry> logger)
 {
     private readonly Dictionary<string, PodEntry> _pods = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, AudioEntry> _audios = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<Guid, AudioEntry> _audios = [];
+    private readonly Dictionary<string, AudioEntry> _audiosByEndpoint = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyCollection<PodEntry> Pods => _pods.Values;
 
@@ -64,7 +81,13 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory)
 
     public bool TryGetPod(string serial, out PodEntry entry) => _pods.TryGetValue(serial, out entry!);
 
-    public bool TryGetAudio(string endpointId, out AudioEntry entry) => _audios.TryGetValue(endpointId, out entry!);
+    public bool TryGetAudio(Guid id, out AudioEntry entry) => _audios.TryGetValue(id, out entry!);
+
+    public bool TryGetAudioByEndpoint(string endpointId, out AudioEntry entry) => _audiosByEndpoint.TryGetValue(endpointId, out entry!);
+
+    /// <summary>Resolves a command argument: the Service audio ID, or the raw endpoint ID a present entity is bound to.</summary>
+    public bool TryResolveAudio(string reference, out AudioEntry entry) =>
+        Guid.TryParse(reference, out var id) ? TryGetAudio(id, out entry) : TryGetAudioByEndpoint(reference, out entry);
 
     public PodEntry GetOrAddPod(string serial)
     {
@@ -77,72 +100,90 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory)
         return entry;
     }
 
-    public AudioEntry UpsertPresentAudio(AudioEndpointInfo info)
+    /// <summary>
+    /// A present endpoint was reported, for the first time or again with changed metadata (a rename included, §17.4).
+    /// Already bound: its snapshot is refreshed. Otherwise it becomes an ephemeral entity, and the whole set is reconciled
+    /// with persisted entities (§17.2). Returns the entity the endpoint is now bound to, and every absorption that happened.
+    /// </summary>
+    public (AudioEntry Entry, IReadOnlyList<AudioAbsorption> Absorptions) BindArrivedAudio(AudioEndpointInfo info)
     {
-        if (_audios.TryGetValue(info.EndpointId, out var entry))
+        var observed = AudioIdentitySnapshot.From(info);
+        if (_audiosByEndpoint.TryGetValue(info.EndpointId, out var bound))
         {
-            if (IsAudioPersisted(entry) && (entry.FriendlyName != info.FriendlyName || entry.Flow != info.Flow))
-            {
-                IsDirty = true;
-            }
-
-            entry.FriendlyName = info.FriendlyName;
-            entry.Flow = info.Flow;
-        }
-        else
-        {
-            entry = new AudioEntry(info.EndpointId, info.FriendlyName, info.Flow);
-            _audios.Add(info.EndpointId, entry);
+            Refresh(bound, observed);
+            return (bound, []);
         }
 
-        entry.IsPresent = true;
-        return entry;
+        var entry = new AudioEntry(Guid.NewGuid(), observed);
+        _audios.Add(entry.Id, entry);
+        Bind(entry, info.EndpointId);
+
+        var absorptions = Reconcile();
+        return (_audiosByEndpoint[info.EndpointId], absorptions);
+    }
+
+    /// <summary>
+    /// A present endpoint departed. Returns the entity it was bound to, if any. Its absence can lift an ambiguity for the
+    /// endpoints still present, so the set is reconciled again.
+    /// </summary>
+    public (AudioEntry? Entry, IReadOnlyList<AudioAbsorption> Absorptions) UnbindAudio(string endpointId)
+    {
+        if (!_audiosByEndpoint.Remove(endpointId, out var entry))
+        {
+            return (null, []);
+        }
+
+        entry.EndpointId = null;
+        return (entry, Reconcile());
     }
 
     public void RemovePod(string serial) => _pods.Remove(serial);
 
-    public void RemoveAudio(string endpointId) => _audios.Remove(endpointId);
+    public bool IsAudioPersisted(AudioEntry entry) => entry.Name is not null || _pods.Values.Any(p => p.PairedAudioId == entry.Id);
 
-    public bool IsAudioPersisted(AudioEntry entry) =>
-        entry.Name is not null || _pods.Values.Any(p => string.Equals(p.PairedEndpointId, entry.EndpointId, StringComparison.OrdinalIgnoreCase));
+    public IEnumerable<PodEntry> PodsPairedTo(Guid audioId) => _pods.Values.Where(p => p.PairedAudioId == audioId);
 
-    public IEnumerable<PodEntry> PodsPairedTo(string endpointId) =>
-        _pods.Values.Where(p => string.Equals(p.PairedEndpointId, endpointId, StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>Merges persisted entities into whatever live discovery already reported (either order is safe).</summary>
-    public void ApplyPersisted(PersistedState state)
+    /// <summary>
+    /// §7 step 3: merges persisted entities into whatever live discovery already reported. Endpoints that arrived before
+    /// persisted state was known were created as ephemeral entities; each one that now resolves to a persisted entity is
+    /// absorbed into it.
+    /// </summary>
+    public IReadOnlyList<AudioAbsorption> ApplyPersisted(PersistedState state)
     {
         foreach (var audio in state.Audios)
         {
-            if (!_audios.TryGetValue(audio.EndpointId, out var entry))
+            if (!_audios.ContainsKey(audio.Id))
             {
-                entry = new AudioEntry(audio.EndpointId, audio.FriendlyName, audio.Flow);
-                _audios.Add(audio.EndpointId, entry);
+                var slot = AudioEndpointSlot.TryParse(audio.Slot, out var parsed) ? parsed : (AudioEndpointSlot?)null;
+                var identity = new AudioIdentitySnapshot(
+                    audio.FriendlyName, audio.Flow, audio.HardwareInstanceId, audio.ContainerId, audio.EndpointName, audio.AdapterName, slot, audio.FormFactor);
+                _audios.Add(audio.Id, new AudioEntry(audio.Id, identity) { Name = audio.Name });
             }
-
-            entry.Name = audio.Name;
         }
 
         foreach (var pod in state.Pods)
         {
             var entry = GetOrAddPod(pod.Serial);
             entry.Name = pod.Name;
-            entry.PairedEndpointId = pod.PairedEndpointId;
+            entry.PairedAudioId = pod.PairedAudioId;
 
-            if (pod.PairedEndpointId is not null && !_audios.ContainsKey(pod.PairedEndpointId))
+            if (pod.PairedAudioId is { } audioId && !_audios.ContainsKey(audioId))
             {
-                _audios.Add(pod.PairedEndpointId, new AudioEntry(pod.PairedEndpointId, pod.PairedEndpointId, AudioFlow.Capture));
+                logger.LogWarning("Pod {Serial} is paired with unknown audio {AudioId}; keeping the association", pod.Serial, audioId);
+                _audios.Add(audioId, new AudioEntry(audioId, new AudioIdentitySnapshot(audioId.ToString(), AudioFlow.Capture, null, null)));
             }
         }
+
+        return Reconcile();
     }
 
     /// <summary>§6.1 — drops absent entities that carry nothing worth remembering. Returns what was removed.</summary>
-    public (IReadOnlyList<string> Pods, IReadOnlyList<string> Audios) PruneEphemeral()
+    public (IReadOnlyList<string> Pods, IReadOnlyList<Guid> Audios) PruneEphemeral()
     {
         var pods = _pods.Values.Where(p => !p.IsPresent && !p.IsPersisted).Select(p => p.Serial).ToList();
         pods.ForEach(s => _pods.Remove(s));
 
-        var audios = _audios.Values.Where(a => !a.IsPresent && !IsAudioPersisted(a)).Select(a => a.EndpointId).ToList();
+        var audios = _audios.Values.Where(a => !a.IsPresent && !IsAudioPersisted(a)).Select(a => a.Id).ToList();
         audios.ForEach(id => _audios.Remove(id));
 
         return (pods, audios);
@@ -152,9 +193,12 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory)
         new(
             PersistedState.CurrentSchemaVersion,
             _pods.Values.Where(p => p.IsPersisted).OrderBy(p => p.Serial, StringComparer.Ordinal)
-                .Select(p => new PersistedPod(p.Serial, p.Name, p.PairedEndpointId)).ToArray(),
-            _audios.Values.Where(IsAudioPersisted).OrderBy(a => a.EndpointId, StringComparer.OrdinalIgnoreCase)
-                .Select(a => new PersistedAudio(a.EndpointId, a.FriendlyName, a.Flow, a.Name)).ToArray());
+                .Select(p => new PersistedPod(p.Serial, p.Name, p.PairedAudioId)).ToArray(),
+            _audios.Values.Where(IsAudioPersisted).OrderBy(a => a.Id)
+                .Select(a => new PersistedAudio(
+                    a.Id, a.FriendlyName, a.Flow, a.Name, a.Identity.HardwareInstanceId, a.Identity.ContainerId,
+                    a.Identity.EndpointName, a.Identity.AdapterName, a.Identity.Slot?.ToString(), a.Identity.FormFactor))
+                .ToArray());
 
     public PodInfo ToInfo(PodEntry pod)
     {
@@ -166,19 +210,19 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory)
             { SessionState: PodSessionState.Incompatible } => PodStatus.Incompatible,
             { SessionState: PodSessionState.Warning } => PodStatus.Warning,
             { IsLive: false } => PodStatus.Handshaking,
-            { PairedEndpointId: null } => PodStatus.Orphaned,
-            _ when TryGetAudio(pod.PairedEndpointId!, out var audio) && audio.IsPresent => PodStatus.Paired,
+            { PairedAudioId: null } => PodStatus.Orphaned,
+            _ when TryGetAudio(pod.PairedAudioId!.Value, out var audio) && audio.IsPresent => PodStatus.Paired,
             _ => PodStatus.PairedAudioUnavailable,
         };
 
         var audioState = status == PodStatus.Paired ? pod.LastAudioState : null;
         return new PodInfo(pod.Serial, pod.Name, status, pod.IsPresent, pod.ProtocolVersion, pod.FirmwareVersion?.ToString(),
-            pod.PairedEndpointId, audioState?.Volume, audioState?.Muted);
+            pod.PairedAudioId?.ToString(), audioState?.Volume, audioState?.Muted);
     }
 
     public AudioInfo ToInfo(AudioEntry audio)
     {
-        var pairedPods = PodsPairedTo(audio.EndpointId).ToArray();
+        var pairedPods = PodsPairedTo(audio.Id).ToArray();
         var status = audio switch
         {
             { IsPresent: false } => AudioStatus.Disconnected,
@@ -187,6 +231,74 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory)
         };
 
         var paired = pairedPods.Select(p => p.Serial).Order(StringComparer.Ordinal).ToArray();
-        return new AudioInfo(audio.EndpointId, audio.FriendlyName, audio.Name, audio.Flow, status, audio.IsPresent, paired);
+        var identity = audio.Identity;
+        return new AudioInfo(audio.Id.ToString(), audio.EndpointId, audio.FriendlyName, identity.EndpointName, identity.AdapterName, audio.Name,
+            audio.Flow, status, audio.IsPresent, paired, identity.HardwareInstanceId, identity.ContainerId?.ToString(), identity.Slot?.ToString(),
+            identity.FormFactor);
+    }
+
+    /// <summary>
+    /// Runs the §17.2 cascade over every present ephemeral entity against every absent persisted one, and absorbs each
+    /// match: the persisted entity takes over the live binding and the observed snapshot, the ephemeral one ceases to exist.
+    /// An ephemeral entity carries nothing saved (§6.1) — no pairing, no name — so absorbing it loses nothing, whenever it
+    /// happens.
+    /// </summary>
+    private IReadOnlyList<AudioAbsorption> Reconcile()
+    {
+        var ephemeral = _audios.Values.Where(a => a.IsPresent && !IsAudioPersisted(a)).Select(a => (a, a.Identity)).ToArray();
+        var candidates = _audios.Values.Where(a => !a.IsPresent && IsAudioPersisted(a)).Select(a => (a, a.Identity)).ToArray();
+        if (ephemeral.Length == 0 || candidates.Length == 0)
+        {
+            return [];
+        }
+
+        var absorptions = new List<AudioAbsorption>();
+        foreach (var (live, persisted, tier) in AudioIdentityMatcher.Resolve(ephemeral, candidates))
+        {
+            var endpointId = live.EndpointId!;
+            logger.LogInformation("Audio endpoint {EndpointId} resolved to known audio {AudioId} by {Tier}", endpointId, persisted.Id, tier);
+            _audiosByEndpoint.Remove(endpointId);
+            _audios.Remove(live.Id);
+            Bind(persisted, endpointId);
+            Refresh(persisted, live.Identity);
+            absorptions.Add(new AudioAbsorption(live.Id, persisted, tier));
+        }
+
+        return absorptions;
+    }
+
+    private void Bind(AudioEntry entry, string endpointId)
+    {
+        entry.EndpointId = endpointId;
+        _audiosByEndpoint[endpointId] = entry;
+    }
+
+    /// <summary>
+    /// §17.2: a snapshot follows what is observed, so legitimate drift doesn't erode future matches. A value that could not be
+    /// read this time keeps the last known one rather than erasing it.
+    /// </summary>
+    private void Refresh(AudioEntry entry, AudioIdentitySnapshot observed)
+    {
+        var known = entry.Identity;
+        var refreshed = new AudioIdentitySnapshot(
+            observed.FriendlyName,
+            observed.Flow,
+            observed.HardwareInstanceId ?? known.HardwareInstanceId,
+            observed.ContainerId ?? known.ContainerId,
+            observed.EndpointName ?? known.EndpointName,
+            observed.AdapterName ?? known.AdapterName,
+            observed.Slot ?? known.Slot,
+            observed.FormFactor ?? known.FormFactor);
+
+        if (refreshed == entry.Identity)
+        {
+            return;
+        }
+
+        entry.Identity = refreshed;
+        if (IsAudioPersisted(entry))
+        {
+            IsDirty = true;
+        }
     }
 }

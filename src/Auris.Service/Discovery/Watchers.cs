@@ -72,7 +72,6 @@ public sealed class AudioWatcher(
     public void OnEndpointArrived(AudioEndpointInfo endpoint) => inbox.Post(new AudioEndpointArrived(endpoint));
 
     public void OnEndpointDeparted(string endpointId) => inbox.Post(new AudioEndpointDeparted(endpointId));
-
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try

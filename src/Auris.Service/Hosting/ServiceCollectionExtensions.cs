@@ -1,6 +1,7 @@
 using Auris.Service.Audio;
 using Auris.Service.Commands;
 using Auris.Service.Discovery;
+using Auris.Service.Discovery.CoreAudio;
 #if AURIS_DEBUG_BRIDGE
 using Auris.Service.Discovery.DebugBridge;
 #endif
@@ -92,6 +93,17 @@ public static class ServiceCollectionExtensions
         }
 #endif
 
+        // Audio backends: every registered source feeds the same Audio Watcher; opens are routed to whichever knows the endpoint.
+        services.AddSingleton<CompositeAudioEndpointProvider>();
+        if (options.Audio.CoreAudioEnabled && OperatingSystem.IsWindowsVersionAtLeast(10))
+        {
+            // TryAdd: the native seam can be replaced (tests) without touching the backend logic itself.
+            services.TryAddSingleton<ICoreAudioSystem, WindowsCoreAudioSystem>();
+            services.AddSingleton<CoreAudioBackend>();
+            services.AddSingleton<IAudioDiscoverySource>(sp => sp.GetRequiredService<CoreAudioBackend>());
+            services.AddSingleton<IAudioEndpointProvider>(sp => sp.GetRequiredService<CoreAudioBackend>());
+        }
+
         if (options.Simulation.Enabled)
         {
             services.AddSingleton<SimulatedPodDiscovery>();
@@ -99,11 +111,6 @@ public static class ServiceCollectionExtensions
             services.AddSingleton<SimulatedAudioSystem>();
             services.AddSingleton<IAudioDiscoverySource>(sp => sp.GetRequiredService<SimulatedAudioSystem>());
             services.AddSingleton<IAudioEndpointProvider>(sp => sp.GetRequiredService<SimulatedAudioSystem>());
-            return;
         }
-
-        services.AddSingleton<CoreAudioBackend>();
-        services.AddSingleton<IAudioDiscoverySource>(sp => sp.GetRequiredService<CoreAudioBackend>());
-        services.AddSingleton<IAudioEndpointProvider>(sp => sp.GetRequiredService<CoreAudioBackend>());
     }
 }

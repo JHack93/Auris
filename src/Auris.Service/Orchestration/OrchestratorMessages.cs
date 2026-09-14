@@ -28,7 +28,6 @@ public sealed record PodSessionChanged(
 public sealed record AudioEndpointArrived(AudioEndpointInfo Endpoint) : OrchestratorMessage;
 
 public sealed record AudioEndpointDeparted(string EndpointId) : OrchestratorMessage;
-
 public sealed record PairStateReported(string Serial, bool Operational, AudioState? Audio) : OrchestratorMessage;
 
 public sealed record CommandReceived(ParsedCommand Command, ICommandCaller Caller, TaskCompletionSource<CommandResult> Reply)

@@ -67,18 +67,19 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     public string Serial => Pod.Serial;
 
-    public string EndpointId => Audio.EndpointId;
+    public Guid AudioId => Audio.AudioId;
 
     public PodLink Pod { get; }
 
     public AudioLink Audio { get; }
 
     /// <summary>
-    /// Orchestrator → pair: current liveness of both sides and the paired endpoint's identity, always sent together as one
-    /// immutable snapshot (the registry that owns the name is not readable from this loop, §4.1).
+    /// Orchestrator → pair: current liveness of both sides and the paired audio's identity, always sent together as one
+    /// immutable snapshot (the registry that owns them is not readable from this loop, §4.1).
     /// </summary>
-    public void UpdateAvailability(bool podLive, bool audioPresent, AudioIdentity identity) =>
-        Post(new Message(MessageKind.Availability, PodLive: podLive, AudioPresent: audioPresent, Identity: identity));
+    /// <param name="endpointId">The raw endpoint the audio entity currently resolves to (§17.1); null while absent.</param>
+    public void UpdateAvailability(bool podLive, string? endpointId, AudioIdentity identity) =>
+        Post(new Message(MessageKind.Availability, PodLive: podLive, EndpointId: endpointId, Identity: identity));
 
     /// <summary>Command Router → pair: reply is completed from the pair's loop (the hub never awaits it).</summary>
     public void Submit(PairCommand command, TaskCompletionSource<CommandResult> reply)
@@ -91,7 +92,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     void IPodInputSink.OnPodInput(PodInput input) => Post(new Message(MessageKind.PodInput, Input: input));
 
-    void IAudioStateObserver.OnAudioStateChanged(AudioState state) => Post(new Message(MessageKind.AudioChanged)); // payload deliberately unused, see HandleAudioChanged
+    void IAudioStateObserver.OnAudioStateChanged(AudioChange change) => Post(new Message(MessageKind.AudioChanged)); // payload deliberately unused, see HandleAudioChanged
 
     public async ValueTask DisposeAsync()
     {
@@ -110,9 +111,15 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             {
                 Handle(in message);
             }
+            catch (AudioEndpointUnavailableException ex)
+            {
+                // AudioLink has already deactivated and asked discovery to confirm the departure.
+                SuspendAfterAudioFault(ex.EndpointId);
+                message.Reply?.TrySetResult(CommandResult.Error(CommandStatus.Conflict, $"Audio {AudioId} became unavailable."));
+            }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Pair {Serial}<->{EndpointId} failed handling {Kind}", Serial, EndpointId, message.Kind);
+                _logger.LogError(ex, "Pair {Serial}<->{AudioId} failed handling {Kind}", Serial, AudioId, message.Kind);
                 message.Reply?.TrySetResult(CommandResult.Error(CommandStatus.Failed, ex.Message));
             }
         }
@@ -126,7 +133,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         switch (message.Kind)
         {
             case MessageKind.Availability:
-                ApplyAvailability(message.PodLive, message.AudioPresent, message.Identity!.Value);
+                ApplyAvailability(message.PodLive, message.EndpointId, message.Identity!.Value);
                 break;
             case MessageKind.PodInput:
                 HandlePodInput(message.Input);
@@ -148,8 +155,9 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         }
     }
 
-    private void ApplyAvailability(bool podLive, bool audioPresent, AudioIdentity identity)
+    private void ApplyAvailability(bool podLive, string? endpointId, AudioIdentity identity)
     {
+        var audioPresent = endpointId is not null;
         if (!podLive)
         {
             _lastSent = null; // a reconnecting Pod always gets a fresh authoritative sync
@@ -166,22 +174,25 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         _audioPresent = audioPresent;
         var shouldOperate = podLive && audioPresent;
 
+        if (shouldOperate && _operational && !string.Equals(Audio.EndpointId, endpointId, StringComparison.OrdinalIgnoreCase))
+        {
+            // The audio entity now resolves to a different physical endpoint: start over on the new one.
+            _operational = false;
+            CancelSuppression();
+            Audio.Deactivate();
+        }
+
         if (shouldOperate && !_operational)
         {
-            if (Audio.TryActivate(this))
-            {
-                _operational = true;
-                _lastAudio = Audio.ReadState();
-                _logger.LogInformation("Pair {Serial}<->{EndpointId} operational", Serial, EndpointId);
-            }
+            TryOperate(endpointId!);
         }
         else if (!shouldOperate && _operational)
         {
             _operational = false;
             CancelSuppression();
             Audio.Deactivate();
-            _logger.LogInformation("Pair {Serial}<->{EndpointId} suspended (pod live: {PodLive}, audio present: {AudioPresent})",
-                Serial, EndpointId, podLive, audioPresent);
+            _logger.LogInformation("Pair {Serial}<->{AudioId} suspended (pod live: {PodLive}, audio present: {AudioPresent})",
+                Serial, AudioId, podLive, audioPresent);
         }
 
         if (_podLive)
@@ -192,6 +203,42 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 SendAudioName(identity);
             }
 
+            SendStateSync(force: true);
+        }
+
+        Report();
+    }
+
+    private void TryOperate(string endpointId)
+    {
+        try
+        {
+            if (!Audio.TryActivate(endpointId, this))
+            {
+                _audioPresent = false; // a later successful activation then counts as the audio becoming available
+                return;
+            }
+
+            _lastAudio = Audio.ReadState();
+            _operational = true;
+            _logger.LogInformation("Pair {Serial}<->{AudioId} operational on endpoint {EndpointId}", Serial, AudioId, endpointId);
+        }
+        catch (AudioEndpointUnavailableException)
+        {
+            _audioPresent = false;
+        }
+    }
+
+    /// <summary>The endpoint failed mid-operation: behave at once as if it had departed; discovery confirms the rest.</summary>
+    private void SuspendAfterAudioFault(string endpointId)
+    {
+        _logger.LogWarning("Pair {Serial}<->{AudioId} suspended: endpoint {EndpointId} became unavailable", Serial, AudioId, endpointId);
+        _operational = false;
+        _audioPresent = false;
+        CancelSuppression();
+        Audio.Deactivate();
+        if (_podLive)
+        {
             SendStateSync(force: true);
         }
 
@@ -287,7 +334,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         if (!_operational)
         {
             reply.TrySetResult(CommandResult.Error(CommandStatus.Conflict,
-                $"Pair {Serial}<->{EndpointId} is not operational (pod live: {_podLive}, audio present: {_audioPresent})."));
+                $"Pair {Serial}<->{AudioId} is not operational (pod live: {_podLive}, audio present: {_audioPresent})."));
             return;
         }
 
@@ -362,7 +409,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private PairStateInfo Snapshot() =>
         new(
             Serial,
-            EndpointId,
+            AudioId.ToString(),
             _operational ? PairChannelState.Operational : PairChannelState.Suspended,
             _suppressing,
             _operational ? _lastAudio.Volume : null,
@@ -382,7 +429,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         MessageKind Kind,
         PodInput Input = default,
         bool PodLive = false,
-        bool AudioPresent = false,
+        string? EndpointId = null,
         AudioIdentity? Identity = null,
         PairCommand? Command = null,
         TaskCompletionSource<CommandResult>? Reply = null);

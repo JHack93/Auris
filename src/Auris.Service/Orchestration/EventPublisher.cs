@@ -33,7 +33,7 @@ public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager 
 
     public void PodRemoved(string serial) => broadcaster.Broadcast(PipeEventNames.PodRemoved, new RemovedInfo(serial));
 
-    public void AudioRemoved(string endpointId) => broadcaster.Broadcast(PipeEventNames.AudioRemoved, new RemovedInfo(endpointId));
+    public void AudioRemoved(Guid audioId) => broadcaster.Broadcast(PipeEventNames.AudioRemoved, new RemovedInfo(audioId.ToString()));
 
     public void ServiceStatusChanged(ServiceStatusInfo status) => broadcaster.Broadcast(PipeEventNames.ServiceStatusChanged, status);
 
@@ -51,9 +51,9 @@ public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager 
             PodRemoved(serial);
         }
 
-        foreach (var endpointId in audios)
+        foreach (var audioId in audios)
         {
-            AudioRemoved(endpointId);
+            AudioRemoved(audioId);
         }
     }
 }

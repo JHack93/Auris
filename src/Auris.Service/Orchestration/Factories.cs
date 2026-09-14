@@ -15,15 +15,15 @@ public sealed class PodLinkFactory(IOrchestratorInbox inbox, TimeProvider timePr
 
 public sealed class AurisPairFactory(
     IOrchestratorInbox inbox,
-    IAudioEndpointProvider audioProvider,
+    CompositeAudioEndpointProvider audioProvider,
     TimeProvider timeProvider,
     IOptions<AurisOptions> options,
     ILoggerFactory loggerFactory)
 {
-    public AurisPair Create(PodLink pod, string endpointId) =>
+    public AurisPair Create(PodLink pod, Guid audioId) =>
         new(
             pod,
-            new AudioLink(endpointId, audioProvider, loggerFactory.CreateLogger<AudioLink>()),
+            new AudioLink(audioId, audioProvider, loggerFactory.CreateLogger<AudioLink>()),
             inbox,
             timeProvider,
             options.Value.Pairing.ChangeTimeout,

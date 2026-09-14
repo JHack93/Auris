@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Auris.Contracts.Pipe;
 using Auris.Service.Common;
 using Auris.Service.Hosting;
@@ -7,19 +9,78 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Service.Persistence;
 
 /// <summary>
-/// Contents of <c>state.json</c>: associations, custom names — never live volume/mute (src/Auris.Service/CLAUDE.md §3.7).
-/// Schema is provisional (open item §14).
+/// <c>state.json</c> schema version (src/Auris.Service/CLAUDE.md §3.7): a minor bump is additive and read leniently, a
+/// major bump is breaking and migrated by the installer, never by Service's own startup.
 /// </summary>
-public sealed record PersistedState(int SchemaVersion, IReadOnlyList<PersistedPod> Pods, IReadOnlyList<PersistedAudio> Audios)
+[JsonConverter(typeof(SchemaVersionJsonConverter))]
+public readonly record struct SchemaVersion(int Major, int Minor)
 {
-    public const int CurrentSchemaVersion = 1;
+    public override string ToString() => $"{Major}.{Minor}";
+
+    public static bool TryParse(string? text, out SchemaVersion version)
+    {
+        version = default;
+        var parts = text?.Split('.');
+        if (parts is not { Length: 2 }
+            || !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var major)
+            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minor))
+        {
+            return false;
+        }
+
+        version = new SchemaVersion(major, minor);
+        return true;
+    }
+}
+
+/// <summary>Writes <c>"Major.Minor"</c>; also reads the flat integer of schema 1, which predates the split, as <c>1.0</c>.</summary>
+internal sealed class SchemaVersionJsonConverter : JsonConverter<SchemaVersion>
+{
+    public override SchemaVersion Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        reader.TokenType switch
+        {
+            JsonTokenType.Number when reader.TryGetInt32(out var flat) => new SchemaVersion(flat, 0),
+            JsonTokenType.String when SchemaVersion.TryParse(reader.GetString(), out var version) => version,
+            _ => throw new JsonException("schemaVersion must be \"Major.Minor\"."),
+        };
+
+    public override void Write(Utf8JsonWriter writer, SchemaVersion value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.ToString());
+}
+
+/// <summary>
+/// Contents of <c>state.json</c>: associations, custom names and audio identity snapshots — never live volume/mute
+/// (src/Auris.Service/CLAUDE.md §3.7, §17.1).
+/// </summary>
+public sealed record PersistedState(SchemaVersion SchemaVersion, IReadOnlyList<PersistedPod> Pods, IReadOnlyList<PersistedAudio> Audios)
+{
+    /// <summary>
+    /// 2.0: audio entities keyed by a Service-generated ID with an identity snapshot (§17), instead of 1's raw endpoint ID.
+    /// 2.1 (additive): endpoint and adapter names, slot and form factor in the snapshot.
+    /// </summary>
+    public static readonly SchemaVersion CurrentSchemaVersion = new(2, 1);
 
     public static PersistedState Empty { get; } = new(CurrentSchemaVersion, [], []);
 }
 
-public sealed record PersistedPod(string Serial, string? Name, string? PairedEndpointId);
+public sealed record PersistedPod(string Serial, string? Name, Guid? PairedAudioId);
 
-public sealed record PersistedAudio(string EndpointId, string FriendlyName, AudioFlow Flow, string? Name);
+/// <summary>
+/// One audio entity (§17.1): its Service-generated ID and the identity metadata it was last seen with. The raw Core
+/// Audio endpoint ID is deliberately absent — it is a live, session-scoped fact. <c>Slot</c> is
+/// <c>"&lt;filter reference&gt;#&lt;pin&gt;"</c>, e.g. <c>"\waveout2#65536"</c>.
+/// </summary>
+public sealed record PersistedAudio(
+    Guid Id,
+    string FriendlyName,
+    AudioFlow Flow,
+    string? Name,
+    string? HardwareInstanceId,
+    Guid? ContainerId,
+    string? EndpointName = null,
+    string? AdapterName = null,
+    string? Slot = null,
+    uint? FormFactor = null);
 
 /// <summary>Called only from the Orchestrator's serialized loop, so implementations need no concurrency control.</summary>
 public interface IPersistenceManager
@@ -43,21 +104,12 @@ public sealed class JsonFilePersistenceManager(AurisPaths paths, TimeProvider ti
             return PersistedState.Empty;
         }
 
+        PersistedState state;
         try
         {
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.Asynchronous);
-            var state = await JsonSerializer.DeserializeAsync<PersistedState>(stream, FileJsonOptions, cancellationToken)
+            state = await JsonSerializer.DeserializeAsync<PersistedState>(stream, FileJsonOptions, cancellationToken)
                 ?? throw new JsonException("state.json is empty.");
-
-            if (state.SchemaVersion != PersistedState.CurrentSchemaVersion)
-            {
-                // Migration mechanism is an open item (§14); fail loudly rather than guess.
-                throw new NotSupportedException(
-                    $"state.json schema version {state.SchemaVersion} is not supported (expected {PersistedState.CurrentSchemaVersion}).");
-            }
-
-            logger.LogInformation("Loaded persisted state: {PodCount} pods, {AudioCount} audio endpoints", state.Pods.Count, state.Audios.Count);
-            return state;
         }
         catch (JsonException ex)
         {
@@ -65,6 +117,30 @@ public sealed class JsonFilePersistenceManager(AurisPaths paths, TimeProvider ti
             logger.LogError(ex, "state.json is unreadable; moved to {QuarantinePath} and starting empty", quarantined);
             return PersistedState.Empty;
         }
+
+        var expected = PersistedState.CurrentSchemaVersion;
+        if (state.SchemaVersion.Major != expected.Major)
+        {
+            // §3.7: a major change is the installer's migration to perform; never guess at it here. The file is left as is.
+            throw new NotSupportedException(
+                $"state.json has schema version {state.SchemaVersion}, but this Auris Service reads major version {expected.Major}. " +
+                "It must be migrated by the installer (or removed, on a development machine) before the service can start.");
+        }
+
+        // Minor differences are additive only: unknown fields were ignored, missing ones are defaulted here.
+        state = state with
+        {
+            Pods = state.Pods?.Where(p => p is not null).ToArray() ?? [],
+            Audios = state.Audios?.Where(a => a is not null).Select(a => a with { FriendlyName = a.FriendlyName ?? "" }).ToArray() ?? [],
+        };
+
+        if (state.SchemaVersion != expected)
+        {
+            logger.LogInformation("state.json has schema version {Found}; read as {Expected}", state.SchemaVersion, expected);
+        }
+
+        logger.LogInformation("Loaded persisted state: {PodCount} pods, {AudioCount} audio endpoints", state.Pods.Count, state.Audios.Count);
+        return state;
     }
 
     public async Task SaveAsync(PersistedState state, CancellationToken cancellationToken)

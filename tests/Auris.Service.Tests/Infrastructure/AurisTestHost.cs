@@ -65,6 +65,8 @@ public sealed class AurisTestHost : IAsyncDisposable
             ["Auris:Pairing:ChangeTimeout"] = "00:00:01",
             // Never open a physical Pod plugged into the machine running the tests; USB tests opt back in with fakes.
             ["Auris:Pod:UsbEnabled"] = "false",
+            // Likewise never touch the machine's real audio endpoints; Core Audio tests opt back in with a fake native seam.
+            ["Auris:Audio:CoreAudioEnabled"] = "false",
         };
         foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
         {

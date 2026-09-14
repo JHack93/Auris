@@ -1,24 +1,24 @@
 # Core Audio backend
 
-Real audio endpoint control + notifications — currently a no-op placeholder
-(`CoreAudioBackend` logs a warning and detects nothing; audio stays fully
-simulated, `src/Auris.Service/Simulation/SimulatedAudio.cs`).
+**Implemented (2026-09-13)** — real endpoint discovery, volume/mute control and
+change notifications, plus the GUID-keyed identity model of
+src/Auris.Service/CLAUDE.md §17. Verified against the real devices of the
+development machine under an interactive account; not yet under the service
+account. Implementation notes live in src/Auris.Service/CLAUDE.md §15.2 (Core
+Audio backend, hardware lineage, endpoint failure, bootstrap identity), the
+provisional choices it made in §15.3. Identity (§17) was rebuilt on 2026-09-14
+around the endpoint slot and non-editable facts only — see
+docs/clipboard/audio-endpoint-identity.md.
 
 **Test device** (covers both flows with one physical unit): **Logitech
 G635 / G633s** gaming headset — exposes a capture endpoint (mic) and a
-render endpoint (headphones/software surround), so both input and output
-control paths can be exercised without two separate devices. Keep this note
-for whichever session actually wires up hardware verification.
+render endpoint (headphones/software surround).
 
 See: src/Auris.Service/CLAUDE.md §3.3 (Audio Watcher), §3.5 (AudioLink), §3.14
-(deferred echo-suppression refinement), §4.1 (no blocking I/O inside a
-mailbox), §6.4 (activation asymmetry), §10.4 (soft-error handling
-precedent), §15.6 (backlog table), §17 (audio endpoint identity — the
-ratified design this file used to hold); root CLAUDE.md §4.1 (CsWin32
-interop mandate); docs/clipboard/audio-endpoint-identity.md (identity
-sub-topic, resolved — closed-questions summary only, full design in §17);
-docs/clipboard/winusb-backend.md (sibling backend — same Done/Decide/Verify
-shape, used as the template here).
+(deferred echo-suppression refinement), §4.2 (no blocking I/O inside a
+mailbox), §6.4 (activation asymmetry), §15 (implementation), §17 (audio
+endpoint identity); docs/clipboard/audio-endpoint-identity.md (identity
+sub-topic, resolved); docs/clipboard/winusb-backend.md (sibling backend).
 
 ## Scope
 
@@ -30,88 +30,62 @@ volume, app/session-level volume (`ISimpleAudioVolume`), metering
 is always to one fixed endpoint, never "whatever Windows currently calls
 default."
 
-## Implementation choices (no user decision needed)
+## Implementation choices (as built)
 
-Analogous to the WinUSB backend's own internal choices (overlapped I/O,
-thread-pool-bound handle, etc.) — technical means to an already-agreed end,
-not new architecture:
+- COM apartment: MTA, implicitly — every thread touching the COM objects is a
+  thread-pool thread, which .NET initializes as MTA; no explicit
+  `CoInitializeEx`, no STA/pump thread.
+- One shared `IMMDeviceEnumerator`, created lazily and kept until the backend
+  stops, backs discovery and per-endpoint activation.
+- `IMMNotificationClient` registered before the enumeration pass; callbacks
+  only enqueue. `OnDefaultDeviceChanged` is a no-op; `OnPropertyValueChanged`
+  is filtered natively to `PKEY_Device_FriendlyName`.
+- `IAudioEndpointVolumeCallback` registered per endpoint only while its
+  `AudioLink` is active (§6.4).
+- COM interop via CsWin32 — built-in (`[ComImport]`) COM, managed callback
+  classes work as CCWs.
+- COM faults on an opened endpoint → `AudioEndpointUnavailableException`; the
+  pair suspends at once, and the backend re-verifies before reporting a real
+  departure (CLAUDE.md §15.2 "Endpoint failure" — a refinement of the original
+  "treat as departure" note, so a still-present endpoint is never marked absent
+  forever).
+- Friendly name from the endpoint property store; hardware lineage and
+  Container ID from Configuration Manager (`CM_Locate_DevNode`,
+  `CM_Get_Parent`, `CM_Get_DevNode_Property`).
+- `AudioEndpointInfo` carries `HardwareInstanceId`/`ContainerId` raw; all
+  identity judgment is Device Registry's.
 
-- COM apartment: initialize MTA (`CoInitializeEx(COINIT_MULTITHREADED)`)
-  once per process at Audio Watcher startup — a Windows Service has no
-  message pump, and Core Audio's own guidance is MTA-safe; a dedicated STA
-  + pump thread would add complexity for no benefit here.
-- One shared `IMMDeviceEnumerator` (created once, kept for process
-  lifetime) backs both discovery (`EnumAudioEndpoints`) and per-endpoint
-  activation (`GetDevice(id).Activate<IAudioEndpointVolume>`).
-- `IMMNotificationClient` registered once (`RegisterEndpointNotificationCallback`),
-  before the bootstrap enumeration pass — mirrors the USB Watcher's own
-  register-then-enumerate rule (§7 step 2). Handles `OnDeviceAdded`/
-  `OnDeviceRemoved`/`OnDeviceStateChanged`; `OnDefaultDeviceChanged` is a
-  required interface member but a no-op, per the out-of-scope note above.
-- `IAudioEndpointVolumeCallback` registered per-endpoint only while that
-  `AudioLink` is active (§6.4) — symmetric to the existing `Subscribe`/
-  dispose shape already declared on `IAudioEndpointControl`.
-- Both callback interfaces run on an arbitrary RPC thread and must not
-  block — already reflected in the existing doc comment on
-  `IAudioEndpointControl.Subscribe`; callbacks just post into a mailbox.
-- COM interop via CsWin32 (root §2/§4.1 already mandates this for Core
-  Audio) — `Windows.Win32.Media.Audio` metadata is expected to cover
-  `IMMDeviceEnumerator`, `IMMNotificationClient`, `IAudioEndpointVolume`,
-  `IAudioEndpointVolumeCallback`. Coverage itself is a verify item below,
-  not a design choice.
-- A COM fault on a since-removed/disabled endpoint (`AUDCLNT_E_DEVICE_INVALIDATED`,
-  or a generic `COMException`) is treated as a discovery-level departure —
-  `AudioLink` surfaces it exactly as if `OnEndpointDeparted` had fired.
-  Unlike a malformed Pod frame (§10.4), an endpoint has no "still connected
-  but confused" middle state to land in.
-- Friendly name read via `PKEY_Device_FriendlyName` from the endpoint's
-  property store (`IMMDevice::OpenPropertyStore`) — the same string
-  Windows Sound settings shows.
-- `AudioEndpointInfo` (`Audio/AudioAbstractions.cs`) gains `ContainerId`
-  and `HardwareInstanceId` fields so `CoreAudioBackend` (the discovery
-  source) can report both as raw metadata — the GUID-matching logic itself,
-  including the genuine-vs-synthesized serial heuristic, belongs in Device
-  Registry (which already owns persistence/keying, §3.1), not in the
-  Watcher, same separation of concerns as everywhere else (§3.2/§3.3:
-  Watchers report presence only, never decide identity/pairing).
+## Verified (2026-09-13)
 
-## Decided (2026-09-13) — see src/Auris.Service/CLAUDE.md
+- [x] CsWin32 metadata covers `IMMDeviceEnumerator`, `IMMNotificationClient`,
+      `IAudioEndpointVolume`, `IAudioEndpointVolumeCallback` (and
+      `IPropertyStore`, `PROPVARIANT` helpers).
+- [x] `PKEY_Device_InstanceId` from the endpoint property store names only the
+      endpoint's `SWD\MMDEVAPI\…` software device; the serial needs a
+      Configuration Manager parent walk (interface → device for composite USB).
+- [x] Logitech G635/G633s: both endpoints under `USB\VID_046D&PID_0A89\00000000`
+      — a placeholder serial shared by all units — with a real Container ID.
+      Full per-device results in CLAUDE.md §17.3.
+- [x] Sibling endpoints: every endpoint has a distinct slot via Device Topology
+      (Realtek analog `\waveout2#65536` vs digital `\waveout5#65536`; G635
+      `\global#65539` out vs `\global#65538` in). A rename in Sound settings
+      changes only `PKEY_Device_DeviceDesc`; `PKEY_DeviceInterface_FriendlyName`
+      holds the adapter half. Restart test on the real exe: all four sibling
+      endpoints returned to their own IDs.
+- [x] Latency: ~0.06 ms per `GetState` (two calls), ~0.5 ms per write, change
+      callback ~2 ms after the write carrying our event-context GUID — no
+      dedicated thread needed (§4.2).
 
-All four open questions from this planning session are now ratified in the
-component doc, not just here — this file stays as the implementation/
-verification checklist, not the design record:
+## Still to verify
 
-1. **Stable identity key** — §17 (full three-tier cascade, tie-break rule,
-   genuine-vs-synthesized-serial heuristic). Also
-   docs/clipboard/audio-endpoint-identity.md for the closed-questions
-   summary.
-2. **Discovery device-state scope** — §3.3 (Active only for the live
-   signal; persisted entities survive absence per the pre-existing
-   §6.1/§6.3/§6.6, unchanged).
-3. **Live friendly-name tracking** — §3.3 (rides Audio Watcher's existing
-   system-wide `OnPropertyValueChanged`, no new per-endpoint subscription)
-   and §17.4.
-4. **Echo-suppression refinement** — §3.14 (EventContext GUID threaded
-   through as inert plumbing only; selective suppression itself deferred,
-   blocked on a wire-protocol `Kind` field that doesn't exist).
+Parked with its own checklist in docs/clipboard/audio-live-hardware-tests.md.
 
-## To verify (unknowns, not decisions)
-
-- CsWin32 metadata coverage for the four COM interfaces above.
-- Endpoint volume/mute control under the virtual service account
-  `NT SERVICE\AurisService` (§10.7) — carried over from the existing open
-  item, now finally testable with the Logitech headset.
-- Whether the Logitech G635/G633s exposes a genuine USB `iSerialNumber`
-  for its capture and/or render interface (tier 1), and if not, whether it
-  exposes distinct Container IDs for the two (tier 2) — both relevant to
-  decision 1.
-- Whether `PKEY_Device_InstanceId` is actually retrievable from an audio
-  endpoint's own property store via `IMMDevice::OpenPropertyStore`, or
-  whether reaching the underlying PnP device node requires an additional
-  SetupAPI walk (`CM_Get_Device_Interface_List` / `CM_Get_Parent` from the
-  endpoint's Container ID) — implementation-critical for tier 1.
-- Real latency of `SetMasterVolumeLevelScalar`/`GetMasterVolumeLevelScalar` —
-  the current placeholder's doc comment assumes "in-process and fast," but
-  the actual call is LRPC to the audio service process; confirm this
-  doesn't need a dedicated-thread wrapper to honor §4.2's "no blocking I/O
-  inside a mailbox" rule.
+- [ ] Endpoint volume/mute under `NT SERVICE\AurisService` (§10.7) — needs the
+      install story.
+- [ ] Live notifications with real hardware while the service runs:
+      unplug/replug the headset (departure → `paired-audio-unavailable` →
+      resume), disable/enable it in Sound settings, rename an endpoint there
+      (re-report with the new `endpoint-name` + `AudioName`).
+- [ ] Moving a serial-less USB device to another port (expected: `Model` tier
+      replacement), and a driver update on the Realtek card (expected:
+      `LocationByFormFactor`).

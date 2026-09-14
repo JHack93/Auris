@@ -65,22 +65,36 @@ public sealed record PodInfo(
     bool Connected,
     ushort? ProtocolVersion,
     string? FirmwareVersion,
-    string? PairedEndpointId,
+    string? PairedAudioId,
     double? Volume,
     bool? Muted);
 
+/// <summary>
+/// One audio entity. <c>Id</c> is the Service-generated identity that survives reconnects and renames
+/// (src/Auris.Service/CLAUDE.md §17); <c>EndpointId</c> is the raw Core Audio endpoint it currently resolves to, only while
+/// present. Names, for display: <c>FriendlyName</c> is Windows' composed name, <c>EndpointName</c> its user-editable half
+/// ("Headset G635"), <c>AdapterName</c> the product half, <c>Name</c> a name saved in Auris. The remaining fields are the
+/// identity metadata it was last seen with, surfaced for diagnostics.
+/// </summary>
 public sealed record AudioInfo(
-    string EndpointId,
+    string Id,
+    string? EndpointId,
     string FriendlyName,
+    string? EndpointName,
+    string? AdapterName,
     string? Name,
     AudioFlow Flow,
     AudioStatus Status,
     bool Present,
-    IReadOnlyList<string> PairedSerials);
+    IReadOnlyList<string> PairedSerials,
+    string? HardwareInstanceId,
+    string? ContainerId,
+    string? Slot,
+    uint? FormFactor);
 
 public sealed record PairStateInfo(
     string Serial,
-    string EndpointId,
+    string AudioId,
     PairChannelState ChannelState,
     bool IsChangeInProgress,
     double? Volume,

@@ -17,6 +17,8 @@ public sealed class AurisOptions
 
     public PodOptions Pod { get; set; } = new();
 
+    public AudioOptions Audio { get; set; } = new();
+
     public PairingOptions Pairing { get; set; } = new();
 
     public DebugBridgeOptions DebugBridge { get; set; } = new();
@@ -41,6 +43,15 @@ public sealed class AurisOptions
         /// never open a physical Pod plugged into the developer's machine.
         /// </summary>
         public bool UsbEnabled { get; set; } = true;
+    }
+
+    public sealed class AudioOptions
+    {
+        /// <summary>
+        /// Real Core Audio discovery and control (§3.3, §3.5). Always on in a deployment; switched off by the test host so a
+        /// test run never touches the developer's real audio devices. Can run alongside simulated endpoints.
+        /// </summary>
+        public bool CoreAudioEnabled { get; set; } = true;
     }
 
     public sealed class PairingOptions
@@ -68,8 +79,8 @@ public sealed class AurisOptions
     }
 
     /// <summary>
-    /// In-process simulated Pods and audio endpoints, used while the real WinUSB / Core Audio
-    /// backends do not exist yet. Not the debug bridge (§9): nothing here opens any external surface.
+    /// In-process simulated Pods and audio endpoints, for automated tests and hardware-free development. Not the debug
+    /// bridge (§9): nothing here opens any external surface.
     /// </summary>
     public sealed class SimulationOptions
     {
@@ -98,5 +109,10 @@ public sealed class AurisOptions
         public double Volume { get; set; } = 0.5;
 
         public bool Muted { get; set; }
+
+        /// <summary>Identity metadata reported with the endpoint (§17), e.g. <c>USB\VID_1234&amp;PID_5678\SERIAL</c>.</summary>
+        public string? HardwareInstanceId { get; set; }
+
+        public Guid? ContainerId { get; set; }
     }
 }
