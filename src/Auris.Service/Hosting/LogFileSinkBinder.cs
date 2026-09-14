@@ -1,6 +1,7 @@
 using Auris.Service.Settings;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -8,23 +9,31 @@ using Serilog.Events;
 namespace Auris.Service.Hosting;
 
 /// <summary>
-/// Rebuilds the whole Serilog pipeline live when <c>log-retention-days</c> or <c>log-max-file-size-mb</c> change
-/// (§3.8.1) — Serilog's file sink cannot change these on its own, so a fresh pipeline is built and swapped into
-/// <see cref="Log.Logger"/>, which the Microsoft.Extensions.Logging provider registered by
-/// <c>AddSerilog()</c> reads dynamically on every call, not just once at startup.
+/// Rebuilds the whole Serilog pipeline live when <c>log-retention-days</c>, <c>log-max-file-size-mb</c> or
+/// <c>event-log-verbosity</c> change (§3.8.1) — Serilog's file and Event Log sinks cannot change these on their
+/// own, so a fresh pipeline is built and swapped into <see cref="Log.Logger"/>, which the
+/// Microsoft.Extensions.Logging provider registered by <c>AddSerilog()</c> reads dynamically on every call, not
+/// just once at startup.
 /// </summary>
 public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwitch levelSwitch, AurisPaths paths, ILogger<LogFileSinkBinder> logger)
     : IHostedService
 {
+    /// <summary>Must match the source Auris Setup registers at install time (§11, §12) — the service name.</summary>
+    private const string EventLogSourceName = "AurisService";
+
     private int _retentionDays;
     private int _maxFileSizeMb;
+    private LogVerbosity _eventLogVerbosity;
 
     /// <summary>
     /// The one place the pipeline shape is described, used identically for the initial build (Program.cs, before
-    /// the host — and Settings Manager with it — exists) and every later rebuild here.
+    /// the host — and Settings Manager with it — exists) and every later rebuild here. The Event Log sink is added
+    /// only if its source is already registered (§11) — reading that registration needs no elevation, but creating
+    /// it does, so this never attempts to create it and never fails when it's absent (expected before install).
     /// </summary>
-    public static Serilog.ILogger BuildLogger(AurisPaths paths, LoggingLevelSwitch levelSwitch, int retentionDays, int maxFileSizeMb) =>
-        new LoggerConfiguration()
+    public static Serilog.ILogger BuildLogger(AurisPaths paths, LoggingLevelSwitch levelSwitch, int retentionDays, int maxFileSizeMb, LogVerbosity eventLogVerbosity)
+    {
+        var configuration = new LoggerConfiguration()
             .MinimumLevel.Verbose()
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
@@ -36,8 +45,46 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
                 rollingInterval: RollingInterval.Day,
                 retainedFileCountLimit: retentionDays,
                 fileSizeLimitBytes: (long)maxFileSizeMb * 1024 * 1024,
-                shared: true)
-            .CreateLogger();
+                shared: true);
+
+        var eventLogRegistered = IsEventLogSourceRegistered(EventLogSourceName);
+        if (eventLogRegistered)
+        {
+            configuration = configuration.WriteTo.EventLog(
+                EventLogSourceName,
+                manageEventSource: false,
+                restrictedToMinimumLevel: eventLogVerbosity.ToLogEventLevel());
+        }
+
+        var built = configuration.CreateLogger();
+        if (!eventLogRegistered)
+        {
+            built.Information("Windows Event Log source {Source} is not registered — Event Log sink disabled for this run (registered by Auris Setup at install time)", EventLogSourceName);
+        }
+
+        return built;
+    }
+
+    /// <summary>
+    /// <see cref="System.Diagnostics.EventLog.SourceExists(string)"/> enumerates every log on the machine and
+    /// throws <see cref="System.Security.SecurityException"/> if any one of them (e.g. Security) isn't readable
+    /// under the caller's account — which the least-privilege virtual service account (root §4.2) is not. Auris
+    /// Setup registers the source under the standard Application log (§11), so a direct registry read there is
+    /// both narrower and something the Event Log service itself keeps world-readable, and any failure to read it
+    /// — permissions, a locked-down environment — is treated the same as "not registered", never as a startup fault.
+    /// </summary>
+    private static bool IsEventLogSourceRegistered(string source)
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\EventLog\Application\{source}");
+            return key is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -46,6 +93,7 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
         var initial = new ServiceSettings();
         _retentionDays = initial.LogRetentionDays;
         _maxFileSizeMb = initial.LogMaxFileSizeMb;
+        _eventLogVerbosity = initial.EventLogVerbosity;
 
         settings.Changed += Apply;
         Apply(settings.Current);
@@ -60,18 +108,21 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
 
     private void Apply(ServiceSettings current)
     {
-        if (current.LogRetentionDays == _retentionDays && current.LogMaxFileSizeMb == _maxFileSizeMb)
+        if (current.LogRetentionDays == _retentionDays && current.LogMaxFileSizeMb == _maxFileSizeMb && current.EventLogVerbosity == _eventLogVerbosity)
         {
             return;
         }
 
         _retentionDays = current.LogRetentionDays;
         _maxFileSizeMb = current.LogMaxFileSizeMb;
+        _eventLogVerbosity = current.EventLogVerbosity;
 
-        var rebuilt = BuildLogger(paths, levelSwitch, _retentionDays, _maxFileSizeMb);
+        var rebuilt = BuildLogger(paths, levelSwitch, _retentionDays, _maxFileSizeMb, _eventLogVerbosity);
         var previous = Log.Logger;
         Log.Logger = rebuilt;
-        logger.LogInformation("Log file sink rebuilt: retention {RetentionDays}d, max size {MaxFileSizeMb}MB", _retentionDays, _maxFileSizeMb);
+        logger.LogInformation(
+            "Log sink pipeline rebuilt: retention {RetentionDays}d, max size {MaxFileSizeMb}MB, event log verbosity {EventLogVerbosity}",
+            _retentionDays, _maxFileSizeMb, _eventLogVerbosity);
         (previous as IDisposable)?.Dispose();
     }
 }

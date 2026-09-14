@@ -1,7 +1,6 @@
 using Auris.Service.Settings;
 using Microsoft.Extensions.Hosting;
 using Serilog.Core;
-using Serilog.Events;
 
 namespace Auris.Service.Hosting;
 
@@ -21,14 +20,5 @@ public sealed class LogVerbosityBinder(ISettingsManager settings, LoggingLevelSw
         return Task.CompletedTask;
     }
 
-    private void Apply(ServiceSettings current) =>
-        levelSwitch.MinimumLevel = current.LogVerbosity switch
-        {
-            LogVerbosity.Verbose => LogEventLevel.Verbose,
-            LogVerbosity.Debug => LogEventLevel.Debug,
-            LogVerbosity.Warning => LogEventLevel.Warning,
-            LogVerbosity.Error => LogEventLevel.Error,
-            LogVerbosity.Fatal => LogEventLevel.Fatal,
-            _ => LogEventLevel.Information,
-        };
+    private void Apply(ServiceSettings current) => levelSwitch.MinimumLevel = current.LogVerbosity.ToLogEventLevel();
 }

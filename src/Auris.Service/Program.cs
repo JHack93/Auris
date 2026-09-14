@@ -12,7 +12,8 @@ builder.Services.AddWindowsService(options => options.ServiceName = "AurisServic
 builder.Services.AddAurisService(builder.Configuration);
 
 // Logging (src/Auris.Service/CLAUDE.md §11): Microsoft.Extensions.Logging at call sites, Serilog behind it.
-// The file sink level follows the runtime log-verbosity setting; Windows Event Log sink is still to do.
+// Console/file levels follow log-verbosity; the Event Log sink follows event-log-verbosity and is only added
+// when its source is already registered (skipped, not a startup failure, until Auris Setup registers it).
 var paths = new AurisPaths(builder.Configuration[$"{AurisOptions.SectionName}:{nameof(AurisOptions.DataDirectory)}"]);
 
 // Single-instance guard (§7 step 0), before the host is even built: no hosted service starts, nothing
@@ -34,7 +35,7 @@ builder.Services.AddHostedService<LogFileSinkBinder>();
 // Built with the ServiceSettings record's own defaults — settings.json isn't loaded yet at this point (Settings
 // Manager hasn't started), so LogFileSinkBinder reconciles this against the real loaded values once it does.
 var initialLogSettings = new ServiceSettings();
-Log.Logger = LogFileSinkBinder.BuildLogger(paths, levelSwitch, initialLogSettings.LogRetentionDays, initialLogSettings.LogMaxFileSizeMb);
+Log.Logger = LogFileSinkBinder.BuildLogger(paths, levelSwitch, initialLogSettings.LogRetentionDays, initialLogSettings.LogMaxFileSizeMb, initialLogSettings.EventLogVerbosity);
 builder.Services.AddSerilog();
 
 builder.Build().Run();

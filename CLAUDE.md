@@ -20,10 +20,11 @@ The device must enumerate on Windows as a **USB vendor-class plug-and-play devic
 | **Auris Service** | Windows Service (C#/.NET 10) | Central orchestrator; the only component that owns real state | `src/Auris.Service/CLAUDE.md` *(draft — mid-brainstorm snapshot, see its own §14 for open items)* |
 | **Auris Nexus** | Companion app (C#/.NET 10 + Photino.NET) | Configuration/monitoring GUI | `src/Auris.Nexus/CLAUDE.md` *(not yet written)* |
 | **Auris.Contracts** | Shared C# library | Command/DTO and protocol type definitions shared by Service and Nexus | `src/Auris.Contracts/CLAUDE.md` *(not yet written, if warranted)* |
+| **Auris Setup** | Installer | Installs Auris Service and Auris Nexus, provisions `%ProgramData%\Auris` and its ACLs, the Service virtual account, and the Event Log source; migrates persisted files on upgrade | `src/Auris.Setup/CLAUDE.md` *(not yet written — technology and migration flow undesigned, §9)* |
 
-These names — **Auris Pod**, **Auris Service**, **Auris Nexus** — are the official component names and must be used consistently in code, docs, and commits. `Auris.Pod`, `Auris.Service`, `Auris.Nexus`, `Auris.Contracts` are the corresponding project folder/namespace names under `src/` (§6), following .NET dotted-namespace convention even where the component itself isn't a .NET project (Auris Pod is C/C++ firmware).
+These names — **Auris Pod**, **Auris Service**, **Auris Nexus**, **Auris Setup** — are the official component names and must be used consistently in code, docs, and commits. `Auris.Pod`, `Auris.Service`, `Auris.Nexus`, `Auris.Contracts`, `Auris.Setup` are the corresponding project folder/namespace names under `src/` (§6), following .NET dotted-namespace convention even where the component itself isn't a .NET project (Auris Pod is C/C++ firmware). Auris Setup lives under `src/`, not `tools/`, because it is a shipped deliverable an end user runs — unlike `tools/`, which holds developer-only tooling (§6).
 
-Development order: **Service → Pod → Nexus** — Service is the foundation the other two integrate against.
+Development order: **Service → Pod → Nexus**, with **Auris Setup** last — Service is the foundation the other two integrate against, and Setup packages the finished set.
 
 ## 4. Cross-Cutting Architectural Principles
 
@@ -106,7 +107,8 @@ Auris/
 │   ├── Auris.Pod/                 (firmware — own CLAUDE.md pending)
 │   ├── Auris.Service/             (Windows Service — own CLAUDE.md, draft)
 │   ├── Auris.Nexus/               (companion app — own CLAUDE.md pending)
-│   └── Auris.Contracts/           (shared C# command/DTO + generated protocol types)
+│   ├── Auris.Contracts/           (shared C# command/DTO + generated protocol types)
+│   └── Auris.Setup/               (installer — own CLAUDE.md pending; installs Service+Nexus, provisions folders/ACL/service account/Event Log source, migrates persisted files on upgrade)
 ├── tests/                         (.NET test projects, one per component, e.g. Auris.Service.Tests)
 └── tools/
     ├── debug/                     (isolated debug/test mini-projects)
@@ -141,3 +143,4 @@ Listed here so they are not silently forgotten, each with where it will actually
 - USB interface descriptor details (endpoint numbers, `bInterval`, MS OS 2.0 Descriptor content) → `src/Auris.Pod/CLAUDE.md`.
 - Firmware update flow and any future auto-update/version-negotiation policy (the Bulk data channel and `protocol_version` field, §5.3/§5.6, are reserved for this but the flow itself is undesigned) → future dedicated session.
 - Auris Nexus's own local settings and logs storage (distinct from Service's `settings.json`/rotating log — never routed through the pipe, §5.2) — expected to be its own file under its own interactive-user profile, shape not designed → `src/Auris.Nexus/CLAUDE.md` (not yet written).
+- Auris Setup itself: installer technology, exact install/upgrade/uninstall steps, and the persisted-file migration flow it owns (`src/Auris.Service/CLAUDE.md` §3.7/§15.6 already assume an installer performs any future major `state.json` migration, but the mechanism is undesigned) → `src/Auris.Setup/CLAUDE.md` (not yet written).

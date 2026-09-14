@@ -76,5 +76,23 @@ recorded in src/Auris.Service/CLAUDE.md. Full detail: §15.6 backlog table.
       the host builds; same pipe name/different directory → secondary guard
       rejects as designed).
 - [x] Fix service name to `AurisService` (§12) — done 2026-09-14, `Program.cs`
-- [ ] Install story: virtual service account registration, `%ProgramData%\Auris`
-      ACLs, Event Log source (§10.7)
+- [x] Windows Event Log sink (§11) — done 2026-09-14: `LogFileSinkBinder`
+      conditionally adds a Serilog `EventLog` sink (`manageEventSource: false`
+      — Service never creates/registers the source itself, only Auris Setup
+      does, at install time). Registration is checked via a direct registry
+      read (`HKLM\...\EventLog\Application\AurisService`), not
+      `EventLog.SourceExists` — that API enumerates every log on the machine
+      and throws `SecurityException` under a non-elevated account if any one
+      of them (Security) isn't readable, confirmed by a real-exe smoke run
+      under the interactive dev account. Missing source → one informational
+      line to the file sink, sink skipped, no startup failure. Rebuilds live
+      on `event-log-verbosity` change, same mechanism as retention/max-size.
+      `event-log-verbosity` setting description and §11/§15.6/§3.8.1 updated
+      to drop "not built yet." 220 Service tests green (one flow test,
+      `PodReconnect_ResumesPairWithFreshSync`, is flaky under full-suite
+      parallel execution — reproduced failing/passing with no code change in
+      between, unrelated to this work, not investigated further here).
+- [ ] Auris Setup (root §3/§6, new component, `src/Auris.Setup/CLAUDE.md` not
+      yet written): installs Service+Nexus, virtual service account
+      registration, `%ProgramData%\Auris` ACLs, Event Log source, migrates
+      persisted files on upgrade (§10.7, §3.7)

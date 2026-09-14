@@ -6,6 +6,7 @@ using Auris.Service.Common;
 using Auris.Service.Hosting;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Serilog.Events;
 
 namespace Auris.Service.Settings;
 
@@ -17,6 +18,20 @@ public enum LogVerbosity
     Warning,
     Error,
     Fatal,
+}
+
+public static class LogVerbosityExtensions
+{
+    /// <summary>Single conversion to Serilog's own level enum, shared by every sink binder (§11).</summary>
+    public static LogEventLevel ToLogEventLevel(this LogVerbosity verbosity) => verbosity switch
+    {
+        LogVerbosity.Verbose => LogEventLevel.Verbose,
+        LogVerbosity.Debug => LogEventLevel.Debug,
+        LogVerbosity.Warning => LogEventLevel.Warning,
+        LogVerbosity.Error => LogEventLevel.Error,
+        LogVerbosity.Fatal => LogEventLevel.Fatal,
+        _ => LogEventLevel.Information,
+    };
 }
 
 /// <summary>Contents of <c>settings.json</c> (src/Auris.Service/CLAUDE.md §3.8). Grows as settings are added.</summary>
@@ -34,7 +49,7 @@ public sealed record ServiceSettings
     /// <summary>Same live-apply note as <see cref="LogRetentionDays"/>.</summary>
     public int LogMaxFileSizeMb { get; init; } = 10;
 
-    /// <summary>Threshold for the Windows Event Log channel (§11) — declared now; that sink itself is still to build.</summary>
+    /// <summary>Threshold for the Windows Event Log channel (§11); the sink is skipped entirely when the source isn't registered.</summary>
     public LogVerbosity EventLogVerbosity { get; init; } = LogVerbosity.Warning;
 
     /// <summary>Sliding timeout of echo suppression (§3.6); applies to the next re-armed change bracket.</summary>
@@ -130,7 +145,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             Max: 1000),
         new(
             "event-log-verbosity",
-            "Minimum level written to the Windows Event Log (§11 — sink not built yet).",
+            "Minimum level written to the Windows Event Log, when its source is registered (§11).",
             SettingCategory.Logging,
             SettingValueType.Choice,
             RequiresElevation: false,
