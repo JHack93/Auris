@@ -361,6 +361,8 @@ Explicit `PipeSecurity`/DACL, never the default. Two layers, both applied:
 
 Per-invocation (not per-connection) impersonation via `NamedPipeServerStream.RunAsClient(...)`, checking membership in the local **Administrators** group (`WindowsPrincipal.IsInRole(WindowsBuiltInRole.Administrator)`) on the impersonated token — no dedicated "Auris Admins" group, plain local Administrators is sufficient.
 
+**Implemented, matches this exactly**: `PipeCommandCaller.IsElevated()` (`Pipe/PipeSecurity.cs`) does the impersonation and role check; `CommandRouter` gates both `Privileged` commands and any setting with `RequiresElevation` on it.
+
 ### 10.3 Debug Bridge Hardening
 
 Compile-time exclusion in Release (§9) is the primary control. In debug builds, the debug pipe's ACL is additionally restricted to the same user account that started the service, so another local account on a shared dev machine cannot inject fake Pod frames into someone else's debug session.
@@ -426,7 +428,7 @@ This session found and fixed a real ambiguity in the root `CLAUDE.md`, recorded 
 
 ## 14. Open Items
 
-Carried forward because the brainstorming session was deliberately frozen before reaching them. Items since decided were removed from this list and their decision written into the owning section: endpoint exclusivity (§3.1), output-mode selection and parser (§5), settings catalog and per-setting elevation (§3.8.1), log rotation/retention (§11), single-instance enforcement (§7 step 0), service account (§10.7), the Pod control-channel protocol v1 — handshake initiation, message catalog, frame format, change brackets, audio identity, service-down detection (§16) — `state.json` schema versioning (§3.7), and audio-endpoint persisted identity, including sibling endpoints, same-name devices, renames and replacement units (§17). Decided-but-unimplemented work is tracked in §15.6.
+Carried forward because the brainstorming session was deliberately frozen before reaching them. Items since decided were removed from this list and their decision written into the owning section: endpoint exclusivity (§3.1), output-mode selection and parser (§5), settings catalog and per-setting elevation (§3.8.1), log rotation/retention (§11), single-instance enforcement (§7 step 0), service account (§10.7), the Pod control-channel protocol v1 — handshake initiation, message catalog, frame format, change brackets, audio identity, service-down detection (§16) — `state.json` schema versioning (§3.7), audio-endpoint persisted identity, including sibling endpoints, same-name devices, renames and replacement units (§17), and privileged-command impersonation/elevation, implemented exactly as designed (§10.2). Decided-but-unimplemented work is tracked in §15.6.
 
 - The firmware-side "a `StateSync` must never itself trigger an outgoing Pod event" contract (§3.6) needs to actually be written down in Auris Pod's own doc once it exists — noted here so it isn't lost in the meantime.
 - Backpressure/overflow policy for an individual AurisPair's mailbox (deferred — considered AurisPair-internal, not architectural) (§4).
@@ -435,7 +437,6 @@ Carried forward because the brainstorming session was deliberately frozen before
 - Audio bundles — one Pod driving several mirrored cards (§3.13): future feature, not planned; its policy questions are listed there.
 - Selective per-property echo suppression using Core Audio's `EventContext` GUID (§3.14): future feature, not planned; blocked on a wire-protocol `Kind` field for change brackets that doesn't exist yet.
 - Service self-update/deployment story (distinct from the Pod firmware update flow, which the root document already defers — root §9) — now owned by **Auris Setup** (root §3/§6), a newly named installer component; its own design (technology, install/upgrade/uninstall steps, migration flow) is undesigned → `src/Auris.Setup/CLAUDE.md` (not yet written).
-- Exact impersonation/elevation API calls (high-level approach fixed in §10.2; line-level implementation detail belongs here later or in code).
 - Whether Virtual Pod grows a GUI (slider/mute mirroring the Pod's on-device controls) for real-time interactive testing, beyond its initial console form (§9).
 - Whether/how the debug bridge should mirror the reserved Bulk data channel (root §5.3) — paused mid-discussion, see docs/clipboard/debug-bridge-virtual-pod.md.
 - Whether it's worth also watching `settings.json` for out-of-band manual edits (`FileSystemWatcher`), on top of the already-decided in-process notification for command-driven changes (§3.8).
