@@ -538,7 +538,6 @@ Where the scaffold still differs from a decision recorded in this document. Remo
 
 | Decision | Scaffold today | Change needed |
 |---|---|---|
-| Endpoint exclusivity is a fixed rule (§3.1) | Configurable via `Auris:Pairing:ExclusiveEndpoints` | Remove the option; Arbiter always enforces |
 | Output mode: connection mode + per-command `--output` override, reserved global option; JSON envelope always answered in JSON (§5) | Only `mode --output`; envelope on a text connection gets a text reply | Session strips `--output`, applies override to that response only; envelope replies in JSON |
 | Parser with declared option schema per command (§5) | Tokenizer only; unknown options silently ignored | Option schema in each command definition; reject unknown options; typed validation; `help <verb>` |
 | Settings catalog (§3.8.1) | Only `log-verbosity`; change timeout in `appsettings.json`; log retention hard-coded | Add remaining settings with full metadata, `reset-setting`, logger rebuild for retention/size, move change timeout and console-session check to runtime settings |

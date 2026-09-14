@@ -56,9 +56,6 @@ public sealed class AurisOptions
 
     public sealed class PairingOptions
     {
-        /// <summary>Provisional default for the open exclusivity policy (src/Auris.Service/CLAUDE.md §14).</summary>
-        public bool ExclusiveEndpoints { get; set; } = true;
-
         /// <summary>
         /// Sliding timeout of echo suppression (src/Auris.Service/CLAUDE.md §3.6). Decided to become the runtime setting
         /// <c>change-timeout-ms</c> (§3.8.1); still here until the settings catalog work (§15.6).

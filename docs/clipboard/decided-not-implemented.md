@@ -3,8 +3,13 @@
 Pure implementation work — no design discussion needed, decisions are already
 recorded in src/Auris.Service/CLAUDE.md. Full detail: §15.6 backlog table.
 
-- [ ] Remove `Auris:Pairing:ExclusiveEndpoints` option — exclusivity must be
-      an unconditional rule in the Association Arbiter (§3.1)
+- [x] Remove `Auris:Pairing:ExclusiveEndpoints` option — exclusivity must be
+      an unconditional rule in the Association Arbiter (§3.1) — done
+      2026-09-14: `AssociationArbiter` no longer takes `IOptions<AurisOptions>`,
+      always rejects a second Pod claiming an already-paired endpoint; option
+      removed from `AurisOptions`/`appsettings.json`. Full suite (228 tests)
+      still green — existing exclusivity tests already exercised the
+      always-on behavior.
 - [ ] Output mode: per-command `--output` override, `--output` as a reserved
       global option, JSON envelope always answered in JSON (§5)
 - [ ] Parser: declared option schema per command, reject unknown options,

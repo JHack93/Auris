@@ -2,7 +2,6 @@ using Auris.Contracts.Protocol;
 using Auris.Service.Hosting;
 using Auris.Service.Pairing;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace Auris.Service.Orchestration;
 
@@ -98,18 +97,15 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
 }
 
 /// <summary>Isolated conflict-decision logic for associations (§3.1).</summary>
-public sealed class AssociationArbiter(DeviceRegistry registry, IOptions<AurisOptions> options)
+public sealed class AssociationArbiter(DeviceRegistry registry)
 {
     public bool TryApprove(PodEntry pod, AudioEntry audio, out string? rejection)
     {
-        if (options.Value.Pairing.ExclusiveEndpoints)
+        var claimant = registry.PodsPairedTo(audio.Id).FirstOrDefault(p => p.Serial != pod.Serial);
+        if (claimant is not null)
         {
-            var claimant = registry.PodsPairedTo(audio.Id).FirstOrDefault(p => p.Serial != pod.Serial);
-            if (claimant is not null)
-            {
-                rejection = $"Audio {audio.Id} ({audio.FriendlyName}) is already paired with Pod {claimant.Serial} (exclusive endpoints policy).";
-                return false;
-            }
+            rejection = $"Audio {audio.Id} ({audio.FriendlyName}) is already paired with Pod {claimant.Serial} (an endpoint can only be paired with one Pod at a time).";
+            return false;
         }
 
         rejection = null;
