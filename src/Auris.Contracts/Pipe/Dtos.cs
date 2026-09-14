@@ -102,6 +102,9 @@ public sealed record PairStateInfo(
 
 public sealed record SettingInfo(string Key, string Value, string Description, IReadOnlyList<string> AllowedValues, bool RequiresElevation);
 
-public sealed record CommandInfo(string Verb, string Synopsis, bool Privileged);
+/// <summary>One option a command declares (src/Auris.Service/CLAUDE.md §5), for a client to build validation/forms from.</summary>
+public sealed record CommandOptionInfo(string Name, bool Required, string Type, IReadOnlyList<string>? Choices, double? Min, double? Max);
+
+public sealed record CommandInfo(string Verb, string Synopsis, bool Privileged, IReadOnlyList<CommandOptionInfo> Options);
 
 public sealed record RemovedInfo(string Id);

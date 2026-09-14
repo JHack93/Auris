@@ -10,10 +10,24 @@ recorded in src/Auris.Service/CLAUDE.md. Full detail: §15.6 backlog table.
       removed from `AurisOptions`/`appsettings.json`. Full suite (228 tests)
       still green — existing exclusivity tests already exercised the
       always-on behavior.
-- [ ] Output mode: per-command `--output` override, `--output` as a reserved
-      global option, JSON envelope always answered in JSON (§5)
-- [ ] Parser: declared option schema per command, reject unknown options,
-      typed validation, `help <verb>` (§5)
+- [x] Output mode: per-command `--output` override, `--output` as a reserved
+      global option, JSON envelope always answered in JSON (§5) — done
+      2026-09-14: `UiPipeSession` strips `--output` before routing (never seen
+      by `mode`, which keeps its own use of the same flag name) and applies it
+      to that one response only; a JSON-enveloped request now always gets a
+      JSON reply regardless of connection mode (previously a real bug — text
+      mode + envelope got a text reply, with no `id` to correlate).
+- [x] Parser: declared option schema per command, reject unknown options,
+      typed validation, `help <verb>` (§5) — done 2026-09-14:
+      `CommandOptionDefinition`/`CommandOptionValidator` (String/Number/Choice,
+      required flag, min/max, choices); `CommandRouter` validates every command
+      against its definition before the handler runs and throws at startup if
+      any command declares the reserved `output` option; `help [--verb <verb>]`
+      returns one command's full declaration (implemented as `--verb`, not a
+      bare positional, to stay consistent with the rest of the grammar — the
+      doc's `help <verb>` phrasing was informal, not a literal syntax spec).
+      `SetVolume`/`SetMute` handlers simplified now that range/choice
+      validation happens once, generically, before they run.
 - [ ] Settings catalog: add `log-retention-days`, `log-max-file-size-mb`,
       `event-log-verbosity`, `change-timeout-ms`,
       `require-active-console-session` with full metadata; `reset-setting`;

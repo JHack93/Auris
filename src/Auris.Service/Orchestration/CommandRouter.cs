@@ -42,21 +42,43 @@ public sealed class CommandRouter
 
         _commands = new CommandDefinition[]
         {
-            new("help", "help", Help, AvailableWhileInitializing: true),
+            new("help", "help [--verb <verb>]", Help, AvailableWhileInitializing: true,
+                Options: [CommandOptionDefinition.Text("verb")]),
             new("status", "status", Status, AvailableWhileInitializing: true),
             new("list-pods", "list-pods", ListPods),
             new("list-audio", "list-audio", ListAudio),
-            new("pair", "pair --serial <serial> --endpoint <audio-id|endpoint-id>", PairAsync),
-            new("unpair", "unpair --serial <serial>", UnpairAsync),
-            new("pair-status", "pair-status --serial <serial>", PairStatus),
-            new("set-name", "set-name (--serial <serial> | --endpoint <audio-id|endpoint-id>) --name <name|\"\">", SetNameAsync),
-            new("forget", "forget --serial <serial>", ForgetAsync),
-            new("set-volume", "set-volume --serial <serial> --level <0-100>", SetVolume),
-            new("set-mute", "set-mute --serial <serial> --state <on|off|toggle>", SetMute),
-            new("get-setting", "get-setting [--key <key>]", GetSetting),
-            new("set-setting", "set-setting --key <key> --value <value>", SetSetting),
-            new("force-resync", "force-resync --serial <serial>", ForceResync, Privileged: true),
+            new("pair", "pair --serial <serial> --endpoint <audio-id|endpoint-id>", PairAsync,
+                Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.Text("endpoint", required: true)]),
+            new("unpair", "unpair --serial <serial>", UnpairAsync,
+                Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            new("pair-status", "pair-status --serial <serial>", PairStatus,
+                Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            new("set-name", "set-name (--serial <serial> | --endpoint <audio-id|endpoint-id>) --name <name|\"\">", SetNameAsync,
+                Options: [CommandOptionDefinition.Text("serial"), CommandOptionDefinition.Text("endpoint"), CommandOptionDefinition.Text("name", required: true)]),
+            new("forget", "forget --serial <serial>", ForgetAsync,
+                Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            new("set-volume", "set-volume --serial <serial> --level <0-100>", SetVolume,
+                Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.Range("level", 0, 100)]),
+            new("set-mute", "set-mute --serial <serial> --state <on|off|toggle>", SetMute,
+                Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.OneOf("state", true, "on", "off", "toggle")]),
+            new("get-setting", "get-setting [--key <key>]", GetSetting,
+                Options: [CommandOptionDefinition.Text("key")]),
+            new("set-setting", "set-setting --key <key> --value <value>", SetSetting,
+                Options: [CommandOptionDefinition.Text("key", required: true), CommandOptionDefinition.Text("value", required: true)]),
+            new("force-resync", "force-resync --serial <serial>", ForceResync, Privileged: true,
+                Options: [CommandOptionDefinition.Text("serial", required: true)]),
         }.ToDictionary(c => c.Verb, StringComparer.OrdinalIgnoreCase);
+
+        // --output is reserved globally (§5) — the UI Pipe Session consumes and strips it before routing, so no
+        // command may declare an option with that name.
+        foreach (var definition in _commands.Values)
+        {
+            if (definition.Options.Any(o => o.Name.Equals("output", StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new InvalidOperationException(
+                    $"Command '{definition.Verb}' must not declare a reserved '--output' option (src/Auris.Service/CLAUDE.md §5).");
+            }
+        }
     }
 
     public ServicePhase Phase { get; set; } = ServicePhase.Initializing;
@@ -86,6 +108,12 @@ public sealed class CommandRouter
         {
             _logger.LogWarning("Elevation denied for '{Verb}' from {Caller}", definition.Verb, message.Caller.Description);
             reply.TrySetResult(CommandResult.Error(CommandStatus.Unauthorized, $"'{definition.Verb}' requires an elevated (Administrator) session."));
+            return;
+        }
+
+        if (!CommandOptionValidator.TryValidate(definition.Verb, message.Command, definition.Options, out var validationError))
+        {
+            reply.TrySetResult(CommandResult.Error(CommandStatus.InvalidArguments, validationError!));
             return;
         }
 
@@ -121,8 +149,24 @@ public sealed class CommandRouter
 
     // ---------------------------------------------------------------- handlers
 
-    private ValueTask<CommandResult?> Help(CommandContext _) =>
-        Done(CommandResult.Ok(_commands.Values.Select(c => new CommandInfo(c.Verb, c.Synopsis, c.Privileged)).ToArray()));
+    private ValueTask<CommandResult?> Help(CommandContext ctx)
+    {
+        var verb = ctx.Command.Get("verb");
+        if (verb is null)
+        {
+            return Done(CommandResult.Ok(_commands.Values.Select(ToInfo).ToArray()));
+        }
+
+        return Done(_commands.TryGetValue(verb, out var target)
+            ? CommandResult.Ok(ToInfo(target))
+            : CommandResult.Error(CommandStatus.NotFound, $"Unknown command '{verb}'."));
+    }
+
+    private static CommandInfo ToInfo(CommandDefinition c) =>
+        new(c.Verb, c.Synopsis, c.Privileged, c.Options.Select(ToInfo).ToArray());
+
+    private static CommandOptionInfo ToInfo(CommandOptionDefinition o) =>
+        new(o.Name, o.Required, o.Type.ToString().ToLowerInvariant(), o.Choices, o.Min, o.Max);
 
     private ValueTask<CommandResult?> Status(CommandContext _) => Done(CommandResult.Ok(BuildStatus()));
 
@@ -253,23 +297,19 @@ public sealed class CommandRouter
 
     private ValueTask<CommandResult?> SetVolume(CommandContext ctx)
     {
-        var raw = ctx.Command.Require("level");
-        if (!double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var level) || level is < 0 or > 100)
-        {
-            throw new CommandArgumentException("--level must be a number between 0 and 100.");
-        }
-
+        // The router already validated --level as a number in [0, 100] against the command's schema.
+        var level = double.Parse(ctx.Command.Require("level"), NumberStyles.Float, CultureInfo.InvariantCulture);
         return ForwardToPair(ctx, new PairCommand(PairCommandKind.SetVolume, Volume: (float)(level / 100.0)));
     }
 
     private ValueTask<CommandResult?> SetMute(CommandContext ctx)
     {
+        // The router already validated --state as one of on/off/toggle against the command's schema.
         var command = ctx.Command.Require("state").ToLowerInvariant() switch
         {
-            "on" or "true" => new PairCommand(PairCommandKind.SetMute, Muted: true),
-            "off" or "false" => new PairCommand(PairCommandKind.SetMute, Muted: false),
-            "toggle" => new PairCommand(PairCommandKind.ToggleMute),
-            _ => throw new CommandArgumentException("--state must be on, off or toggle."),
+            "on" => new PairCommand(PairCommandKind.SetMute, Muted: true),
+            "off" => new PairCommand(PairCommandKind.SetMute, Muted: false),
+            _ => new PairCommand(PairCommandKind.ToggleMute),
         };
 
         return ForwardToPair(ctx, command);
@@ -413,5 +453,9 @@ public sealed class CommandRouter
         string Synopsis,
         Func<CommandContext, ValueTask<CommandResult?>> Handler,
         bool Privileged = false,
-        bool AvailableWhileInitializing = false);
+        bool AvailableWhileInitializing = false,
+        IReadOnlyList<CommandOptionDefinition>? Options = null)
+    {
+        public IReadOnlyList<CommandOptionDefinition> Options { get; } = Options ?? [];
+    }
 }

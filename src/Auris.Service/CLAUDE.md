@@ -503,9 +503,9 @@ Per §5, this grows with each implemented command. Text mode: first line `OK[: m
 
 | Command | Target | Notes |
 |---|---|---|
-| `help` | Router | Available while initializing |
+| `help [--verb <verb>]` | Router | Available while initializing. With no `--verb`, lists every command; with it, one command's declaration (synopsis, privilege, and its option schema — name/required/type/choices/range, §5) |
 | `status` | Router | Phase, versions, counts. Available while initializing |
-| `mode --output <text\|json>` | Session | Session-local, never reaches the Orchestrator. Per-command `--output` override: not implemented yet (§15.6) |
+| `mode --output <text\|json>` | Session | Session-local, never reaches the Orchestrator |
 | `exit` | Session | Closes the connection |
 | `list-pods` / `list-audio` | Device Registry | Pod `status` uses the §6.2 names (`handshaking`, `orphaned`, `incompatible`, `paired`, `paired-audio-unavailable`, `warning`, `disconnected`) plus `protocol-version`, `firmware-version` and `paired-audio-id`; audio `status` is `idle`/`active`/`disconnected` (§6.3), with `id` (Service audio ID, §17.1), `endpoint-id` (raw, only while present), the names `friendly-name`/`endpoint-name`/`adapter-name`/`name` (Windows composed, Windows endpoint half, product half, Auris), and the identity snapshot `hardware-instance-id`, `container-id`, `slot`, `form-factor` |
 | `pair --serial S --endpoint A` | Pairing Manager + Arbiter | `A` is the audio ID or a present endpoint's raw ID. Replaces a previous association of the Pod; persists |
@@ -543,8 +543,6 @@ Where the scaffold still differs from a decision recorded in this document. Remo
 
 | Decision | Scaffold today | Change needed |
 |---|---|---|
-| Output mode: connection mode + per-command `--output` override, reserved global option; JSON envelope always answered in JSON (§5) | Only `mode --output`; envelope on a text connection gets a text reply | Session strips `--output`, applies override to that response only; envelope replies in JSON |
-| Parser with declared option schema per command (§5) | Tokenizer only; unknown options silently ignored | Option schema in each command definition; reject unknown options; typed validation; `help <verb>` |
 | Settings catalog (§3.8.1) | Only `log-verbosity`; change timeout in `appsettings.json`; log retention hard-coded | Add remaining settings with full metadata, `reset-setting`, logger rebuild for retention/size, move change timeout and console-session check to runtime settings |
 | Virtual service account (§10.7) | No install story yet | Install script/doc: registration, account, `%ProgramData%\Auris` ACL, Event Log source |
 | Protocol types generated from a schema (root §5.4) | `Contracts/Protocol/ControlMessages.cs` matches §16.1 exactly but is hand-written; each message declares `PayloadSize` explicitly (an empty C# struct still has size 1) | Build `tools/protocol-gen/` (schema + generator emitting the same shape, including `PayloadSize`); the generated file replaces the hand-written one |

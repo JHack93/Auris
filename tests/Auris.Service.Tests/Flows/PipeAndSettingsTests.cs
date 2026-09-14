@@ -63,6 +63,64 @@ public class PipeAndSettingsTests
     }
 
     [Fact]
+    public async Task PerCommandOutputOverride_AppliesToThatResponseOnly()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+        await using var pipe = await host.ConnectAsync();
+        using var client = new LineClient(pipe);
+
+        // Text-mode connection (the default) — a single command can still ask for a JSON reply...
+        await client.SendAsync("list-pods --output json");
+        using (var json = await client.ReadJsonAsync())
+        {
+            Assert.Equal("ok", json.RootElement.GetProperty("status").GetString());
+        }
+
+        // ...without it sticking to the connection: the next command, with no override, is text again.
+        await client.SendAsync("status");
+        var status = await client.ReadTextResponseAsync();
+        Assert.Equal("OK", status[0]);
+    }
+
+    [Fact]
+    public async Task JsonEnvelope_AlwaysAnswersInJson_RegardlessOfConnectionMode()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+        await using var pipe = await host.ConnectAsync();
+        using var client = new LineClient(pipe);
+
+        // Connection is still in the default text mode — never switched with `mode --output json`.
+        await client.SendAsync("""{"type":"request","id":"7","command":"status"}""");
+        using var response = await client.ReadJsonAsync("response");
+        Assert.Equal("7", response.RootElement.GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task UnknownOption_IsRejected_NotSilentlyIgnored()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+
+        var result = await host.RunAsync("list-pods --bogus");
+
+        Assert.Equal(CommandStatus.InvalidArguments, result.Status);
+        Assert.Contains("Unknown option --bogus", result.Message);
+    }
+
+    [Fact]
+    public async Task HelpForOneVerb_ReturnsItsDeclaration()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+
+        var pair = await host.RunOkAsync("help --verb pair");
+        var info = Assert.IsType<Auris.Contracts.Pipe.CommandInfo>(pair.Data);
+        Assert.Equal("pair", info.Verb);
+        Assert.Contains(info.Options, o => o.Name == "serial" && o.Required);
+
+        var missing = await host.RunAsync("help --verb nope");
+        Assert.Equal(CommandStatus.NotFound, missing.Status);
+    }
+
+    [Fact]
     public async Task OverlongLine_IsRejected_AndConnectionClosed()
     {
         await using var host = await AurisTestHost.StartAsync();

@@ -102,7 +102,7 @@ public sealed class UiPipeSession : IUiPipeClient
             catch (InvalidDataException ex)
             {
                 // Framing is lost; answer once and drop the connection (§10.4).
-                await EnqueueAsync(Format(null, CommandResult.Error(CommandStatus.InvalidArguments, ex.Message)), ct);
+                await EnqueueAsync(Format(null, false, null, CommandResult.Error(CommandStatus.InvalidArguments, ex.Message)), ct);
                 return;
             }
 
@@ -116,14 +116,15 @@ public sealed class UiPipeSession : IUiPipeClient
                 continue;
             }
 
-            var (requestId, commandLine, parseError) = Unwrap(line);
+            var (requestId, commandLine, isEnvelope, parseError) = Unwrap(line);
             if (parseError is not null)
             {
-                await EnqueueAsync(Format(requestId, CommandResult.Error(CommandStatus.InvalidArguments, parseError)), ct);
+                await EnqueueAsync(Format(requestId, isEnvelope, null, CommandResult.Error(CommandStatus.InvalidArguments, parseError)), ct);
                 continue;
             }
 
-            await EnqueueAsync(Format(requestId, await ExecuteAsync(commandLine!, ct)), ct);
+            var (result, outputOverride) = await ExecuteAsync(commandLine!, ct);
+            await EnqueueAsync(Format(requestId, isEnvelope, outputOverride, result), ct);
 
             if (commandLine!.Trim().Equals("exit", StringComparison.OrdinalIgnoreCase))
             {
@@ -132,34 +133,54 @@ public sealed class UiPipeSession : IUiPipeClient
         }
     }
 
-    private async Task<CommandResult> ExecuteAsync(string commandLine, CancellationToken ct)
+    private async Task<(CommandResult Result, PipeOutputMode? OutputOverride)> ExecuteAsync(string commandLine, CancellationToken ct)
     {
         if (!CommandParser.TryParse(commandLine, out var command, out var error))
         {
-            return CommandResult.Error(CommandStatus.InvalidArguments, error);
+            return (CommandResult.Error(CommandStatus.InvalidArguments, error), null);
         }
 
-        // Session-local verbs: they concern this connection only and never reach the Orchestrator.
+        // Session-local verbs: they concern this connection only, are handled here directly, and never reach the
+        // Orchestrator — so the reserved --output override below (meant for a single routed command's response)
+        // does not apply to them; `mode` in particular already uses --output for its own, different purpose.
         switch (command.Verb)
         {
             case "exit":
-                return CommandResult.Ok(message: "Bye.");
+                return (CommandResult.Ok(message: "Bye."), null);
 
             case "mode":
-                // Provisional choice for the open negotiation item (§14): one session-level switch.
                 var requested = command.Get("output") ?? command.Get("set");
                 if (requested is not null && Enum.TryParse<PipeOutputMode>(requested, ignoreCase: true, out var mode) && Enum.IsDefined(mode))
                 {
                     _mode = (int)mode;
-                    return CommandResult.Ok(message: $"Output mode: {mode.ToString().ToLowerInvariant()}.");
+                    return (CommandResult.Ok(message: $"Output mode: {mode.ToString().ToLowerInvariant()}."), null);
                 }
 
-                return CommandResult.Error(CommandStatus.InvalidArguments, "Usage: mode --output <text|json>");
+                return (CommandResult.Error(CommandStatus.InvalidArguments, "Usage: mode --output <text|json>"), null);
+        }
+
+        // --output is a reserved global option (§5): consumed and stripped here, before routing, so no command's own
+        // parser/schema ever sees it — it governs only this single response's format, never the connection's mode.
+        PipeOutputMode? outputOverride = null;
+        if (command.Options.TryGetValue("output", out var requestedOutput))
+        {
+            if (requestedOutput is null || !Enum.TryParse<PipeOutputMode>(requestedOutput, ignoreCase: true, out var parsedOverride) || !Enum.IsDefined(parsedOverride))
+            {
+                return (CommandResult.Error(CommandStatus.InvalidArguments, "--output must be text or json."), null);
+            }
+
+            outputOverride = parsedOverride;
+            command = command with
+            {
+                Options = command.Options
+                    .Where(kv => !kv.Key.Equals("output", StringComparison.OrdinalIgnoreCase))
+                    .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.OrdinalIgnoreCase),
+            };
         }
 
         try
         {
-            return await _dispatcher.DispatchAsync(command, _caller, ct);
+            return (await _dispatcher.DispatchAsync(command, _caller, ct), outputOverride);
         }
         catch (OperationCanceledException)
         {
@@ -168,33 +189,38 @@ public sealed class UiPipeSession : IUiPipeClient
         catch (Exception ex)
         {
             _logger.LogError(ex, "Dispatch failed for '{Verb}'", command.Verb);
-            return CommandResult.Error(CommandStatus.Failed, ex.Message);
+            return (CommandResult.Error(CommandStatus.Failed, ex.Message), outputOverride);
         }
     }
 
-    private (string? RequestId, string? CommandLine, string? Error) Unwrap(string line)
+    private (string? RequestId, string? CommandLine, bool IsEnvelope, string? Error) Unwrap(string line)
     {
         var trimmed = line.TrimStart();
         if (!trimmed.StartsWith('{'))
         {
-            return (null, line, null);
+            return (null, line, false, null);
         }
 
         try
         {
             var request = JsonSerializer.Deserialize<PipeRequest>(trimmed, PipeProtocol.JsonOptions);
             return request?.Command is { Length: > 0 }
-                ? (request.Id, request.Command, null)
-                : (request?.Id, null, "Request envelope has no 'command'.");
+                ? (request.Id, request.Command, true, null)
+                : (request?.Id, null, true, "Request envelope has no 'command'.");
         }
         catch (JsonException ex)
         {
-            return (null, null, $"Malformed JSON request: {ex.Message}");
+            return (null, null, true, $"Malformed JSON request: {ex.Message}");
         }
     }
 
-    private string Format(string? requestId, CommandResult result) =>
-        Mode == PipeOutputMode.Json
+    /// <summary>
+    /// A JSON envelope request is always answered with a JSON envelope, whatever the connection mode (§5) — it needs
+    /// the response's <c>id</c> to correlate, which the text formatter has no room for. Otherwise the per-command
+    /// --output override wins if given, falling back to the connection's own negotiated mode.
+    /// </summary>
+    private string Format(string? requestId, bool isEnvelope, PipeOutputMode? outputOverride, CommandResult result) =>
+        (isEnvelope ? PipeOutputMode.Json : outputOverride ?? Mode) == PipeOutputMode.Json
             ? JsonSerializer.Serialize(new PipeResponse(requestId, result.Status, result.Message, result.Data), PipeProtocol.JsonOptions)
             : TextResponseFormatter.Format(result);
 
