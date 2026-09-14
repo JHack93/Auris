@@ -1,6 +1,7 @@
 using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
 using Auris.Service.Commands;
+using Auris.Service.Hosting;
 using Auris.Service.Persistence;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -20,6 +21,7 @@ public sealed class Orchestrator(
     CommandRouter router,
     EventPublisher publisher,
     IHostApplicationLifetime lifetime,
+    IShutdownCheckpoint checkpoint,
     ILogger<Orchestrator> logger) : BackgroundService
 {
     private ServicePhase Phase
@@ -327,6 +329,7 @@ public sealed class Orchestrator(
         Phase = ServicePhase.ShuttingDown;
 
         // Pairs first, so no StateSync can follow ServiceStopping; detaching then flushes it to every compatible Pod (§16.5).
+        checkpoint.Report(ShutdownPhaseHints.PodDetach);
         await pairing.DisposeAllAsync();
         foreach (var pod in registry.Pods)
         {
@@ -335,6 +338,7 @@ public sealed class Orchestrator(
 
         await Task.WhenAll(registry.Pods.Select(pod => pod.Link.DetachAsync().AsTask()));
 
+        checkpoint.Report(ShutdownPhaseHints.PersistenceFlush);
         try
         {
             await publisher.FlushAsync(ct);

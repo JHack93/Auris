@@ -35,6 +35,10 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IPersistenceManager, JsonFilePersistenceManager>();
         services.TryAddSingleton<IPipeClientAuthorizer, ActiveConsoleSessionAuthorizer>();
 
+        // No-op by default (dev console, tests); Program.cs replaces this with a real SCM-backed one (§8) only
+        // when actually running as a Windows Service — a process-level concern, so it stays out of this root.
+        services.TryAddSingleton<IShutdownCheckpoint, NullShutdownCheckpoint>();
+
         // Mailbox + bootstrap rendezvous (no dependencies: breaks the Orchestrator <-> PodLink cycle).
         services.AddSingleton<OrchestratorMailbox>();
         services.AddSingleton<IOrchestratorInbox>(sp => sp.GetRequiredService<OrchestratorMailbox>());

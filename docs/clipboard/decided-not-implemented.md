@@ -96,3 +96,21 @@ recorded in src/Auris.Service/CLAUDE.md. Full detail: §15.6 backlog table.
       yet written): installs Service+Nexus, virtual service account
       registration, `%ProgramData%\Auris` ACLs, Event Log source, migrates
       persisted files on upgrade (§10.7, §3.7)
+- [x] `STOP_PENDING` SCM checkpoint reporting (§8) — done 2026-09-14:
+      `IShutdownCheckpoint` (no-op `NullShutdownCheckpoint` by default in the
+      composition root; `AurisServiceLifetime`, a thin subclass of the
+      framework's own `WindowsServiceLifetime`, forwards to
+      `ServiceBase.RequestAdditionalTime` only when actually running as a
+      real Windows Service). Clarified two distinct budgets in the process:
+      `HostOptions.ShutdownTimeout` is a single flat .NET-only cap the
+      Generic Host applies internally, while the SCM's own
+      `dwCheckPoint`/`dwWaitHint` protocol is a rolling window — each report
+      renews the SCM's countdown from that moment, so `Orchestrator`,
+      `PodWatcher`, `AudioWatcher` and `PipeListener` each report at the
+      start of their own bounded shutdown phase rather than one number
+      covering the whole sequence. Every `ShutdownPhaseHints` constant is
+      **guessed from the code's own internal bounds, not measured** — no
+      real Pod or installed service exists yet to test against; §15.6 tracks
+      revisiting them once Auris Pod hardware and Auris Setup both exist.
+      220 Service + 31 VirtualPod tests green; a real-exe smoke run confirms
+      the no-op path (dev console mode) never throws.

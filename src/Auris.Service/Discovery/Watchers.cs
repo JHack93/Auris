@@ -1,4 +1,5 @@
 using Auris.Service.Audio;
+using Auris.Service.Hosting;
 using Auris.Service.Orchestration;
 using Auris.Service.Pods;
 using Microsoft.Extensions.Hosting;
@@ -14,6 +15,7 @@ public sealed class PodWatcher(
     IEnumerable<IPodDiscoverySource> sources,
     IOrchestratorInbox inbox,
     BootstrapCoordinator bootstrap,
+    IShutdownCheckpoint checkpoint,
     ILogger<PodWatcher> logger) : BackgroundService, IPodDiscoverySink
 {
     public void OnPodArrived(string serial, IPodTransport transport)
@@ -41,6 +43,7 @@ public sealed class PodWatcher(
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        checkpoint.Report(ShutdownPhaseHints.DiscoveryWatcherStop);
         await base.StopAsync(cancellationToken);
         foreach (var source in sources)
         {
@@ -67,6 +70,7 @@ public sealed class AudioWatcher(
     IEnumerable<IAudioDiscoverySource> sources,
     IOrchestratorInbox inbox,
     BootstrapCoordinator bootstrap,
+    IShutdownCheckpoint checkpoint,
     ILogger<AudioWatcher> logger) : BackgroundService, IAudioDiscoverySink
 {
     public void OnEndpointArrived(AudioEndpointInfo endpoint) => inbox.Post(new AudioEndpointArrived(endpoint));
@@ -86,6 +90,7 @@ public sealed class AudioWatcher(
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        checkpoint.Report(ShutdownPhaseHints.DiscoveryWatcherStop);
         await base.StopAsync(cancellationToken);
         foreach (var source in sources)
         {

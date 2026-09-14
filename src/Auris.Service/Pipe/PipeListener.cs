@@ -1,5 +1,6 @@
 using System.IO.Pipes;
 using Auris.Service.Commands;
+using Auris.Service.Hosting;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -16,6 +17,7 @@ public sealed class PipeListener(
     ICommandDispatcher dispatcher,
     UiPipeRegistry registry,
     IHostApplicationLifetime lifetime,
+    IShutdownCheckpoint checkpoint,
     ILoggerFactory loggerFactory) : BackgroundService
 {
     private readonly ILogger _logger = loggerFactory.CreateLogger<PipeListener>();
@@ -69,6 +71,7 @@ public sealed class PipeListener(
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
+        checkpoint.Report(ShutdownPhaseHints.PipeSessionsClose);
         await base.StopAsync(cancellationToken);
         await registry.CloseAllAsync();
 

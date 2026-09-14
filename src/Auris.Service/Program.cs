@@ -1,7 +1,9 @@
 using Auris.Service.Hosting;
 using Auris.Service.Settings;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Serilog;
 using Serilog.Core;
 using Serilog.Events;
@@ -10,6 +12,17 @@ var builder = Host.CreateApplicationBuilder(args);
 
 builder.Services.AddWindowsService(options => options.ServiceName = "AurisService");
 builder.Services.AddAurisService(builder.Configuration);
+
+// SCM checkpoint reporting (§8): only meaningful under a real Windows Service, where AddWindowsService above
+// already registered the framework's WindowsServiceLifetime as IHostLifetime — AurisServiceLifetime replaces it
+// with a subclass exposing the same instance as IShutdownCheckpoint, so callers always get one live object.
+// AddAurisService already registered a no-op IShutdownCheckpoint for every other case (dev console, tests).
+if (WindowsServiceHelpers.IsWindowsService())
+{
+    builder.Services.AddSingleton<AurisServiceLifetime>();
+    builder.Services.Replace(ServiceDescriptor.Singleton<IHostLifetime>(sp => sp.GetRequiredService<AurisServiceLifetime>()));
+    builder.Services.Replace(ServiceDescriptor.Singleton<IShutdownCheckpoint>(sp => sp.GetRequiredService<AurisServiceLifetime>()));
+}
 
 // Logging (src/Auris.Service/CLAUDE.md §11): Microsoft.Extensions.Logging at call sites, Serilog behind it.
 // Console/file levels follow log-verbosity; the Event Log sink follows event-log-verbosity and is only added
