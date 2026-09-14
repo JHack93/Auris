@@ -106,18 +106,18 @@ Everything configurable belongs to exactly one tier:
 | **Deployment configuration** | `appsettings.json` next to the binary | An administrator editing the file | Service restart |
 | **Constants** | Code | A code change | Next build |
 
-Runtime settings:
+Runtime settings — **implemented (2026-09-14)**, `SettingsManager.Definitions`:
 
-| Key | Default | Requires elevation | Notes |
-|---|---|---|---|
-| `log-verbosity` | `information` | no | Minimum level of the rotating file log |
-| `log-retention-days` | `14` | no | Serilog's file sink cannot change this live, so a change rebuilds the logger |
-| `log-max-file-size-mb` | `10` | no | Roll to a new file when exceeded; same live-apply note as above |
-| `event-log-verbosity` | `warning` | no | Threshold for the Windows Event Log channel (§11) |
-| `change-timeout-ms` | `1500` | no | Sliding timeout of echo suppression (§3.6); applies to the next bracketed change |
-| `require-active-console-session` | `true` | **yes** | Security control of §10.1 |
+| Key | Category | Default | Requires elevation | Notes |
+|---|---|---|---|---|
+| `log-verbosity` | Logging | `information` | no | Minimum level of the rotating file log |
+| `log-retention-days` | Logging | `14` | no | Serilog's file sink cannot change this live, so a change rebuilds the whole pipeline (`LogFileSinkBinder`, swapped into `Serilog.Log.Logger`) |
+| `log-max-file-size-mb` | Logging | `10` | no | Roll to a new file when exceeded; same live-rebuild note as above |
+| `event-log-verbosity` | Logging | `warning` | no | Threshold for the Windows Event Log channel (§11) — declared now, sink itself still to build |
+| `change-timeout-ms` | Protocol | `1500` | no | Sliding timeout of echo suppression (§3.6); `AurisPair` reads it live (a `Func<TimeSpan>`, not a captured value) so a change applies the next time the bracket timer is (re-)armed |
+| `require-active-console-session` | Security | `true` | **yes** | Security control of §10.1; `ActiveConsoleSessionAuthorizer` reads `ISettingsManager.Current` live, per connection |
 
-Every setting is self-describing — key, current value, default, type, allowed values or range, requires-elevation, live vs. restart — so Nexus builds its UI from that metadata instead of hard-coding it. `reset-setting --key K` restores a default.
+Every setting is self-describing over the pipe (`SettingInfo`, root CLAUDE.md §5.2) — key, current value, **default** (always `Read(new ServiceSettings())`, one source of truth: the record's own property initializers, never duplicated in the definition), description, **category** and **owner** (root §5.2 — every setting Service returns is `Owner: Service`), **type** (`string`/`number`/`choice`) with its constraint (allowed values or min/max), requires-elevation, requires-restart (all six settings above are live; the field exists for a future one that isn't) — so a client builds its settings UI from this instead of hard-coding anything. `reset-setting --key K` restores the default through the same validated apply path.
 
 Deployment configuration (deliberately **not** runtime-changeable): pipe name (changing it live would drop every client and move a security boundary), data directory, handshake timeout, shutdown timeout, simulation switch.
 
@@ -515,7 +515,7 @@ Per §5, this grows with each implemented command. Text mode: first line `OK[: m
 | `forget --serial S` | Pairing Manager + Registry | Drops every saved attribute; absent Pod disappears |
 | `set-volume --serial S --level 0-100` | AurisPair | Requires an operational pair |
 | `set-mute --serial S --state on\|off\|toggle` | AurisPair | Requires an operational pair |
-| `get-setting [--key K]` / `set-setting --key K --value V` | Settings Manager | Forwarded; `set-setting` broadcasts `setting-changed` |
+| `get-setting [--key K]` / `set-setting --key K --value V` / `reset-setting --key K` | Settings Manager | Forwarded; `set-setting`/`reset-setting` broadcast `setting-changed` |
 | `force-resync --serial S` | AurisPair | **Privileged** — sends an authoritative StateSync |
 
 Events: `service-status-changed`, `service-stopping`, `pod-changed`, `pod-removed`, `audio-changed`, `audio-removed`, `setting-changed`.
@@ -543,10 +543,8 @@ Where the scaffold still differs from a decision recorded in this document. Remo
 
 | Decision | Scaffold today | Change needed |
 |---|---|---|
-| Settings catalog (§3.8.1) | Only `log-verbosity`; change timeout in `appsettings.json`; log retention hard-coded | Add remaining settings with full metadata, `reset-setting`, logger rebuild for retention/size, move change timeout and console-session check to runtime settings |
 | Virtual service account (§10.7) | No install story yet | Install script/doc: registration, account, `%ProgramData%\Auris` ACL, Event Log source |
 | Protocol types generated from a schema (root §5.4) | `Contracts/Protocol/ControlMessages.cs` matches §16.1 exactly but is hand-written; each message declares `PayloadSize` explicitly (an empty C# struct still has size 1) | Build `tools/protocol-gen/` (schema + generator emitting the same shape, including `PayloadSize`); the generated file replaces the hand-written one |
-| `change-timeout-ms` runtime setting (§3.8.1) | Renamed to `Auris:Pairing:ChangeTimeout` but still deployment configuration | Part of the settings catalog row above |
 | Installer-owned schema migration (§3.7) | No installer exists yet. `state.json` is at `2.1` (2.0: audio identity, §17; 2.1, additive: slot, form factor and name halves in the snapshot) and Service fails fast on any other major, including the flat `1` it replaced — which only ever existed in development data directories | Build as part of the same install script/doc already tracked above (virtual service account row); a 1→2 migration step only if a deployment on schema 1 turns out to exist |
 
 Also still to do (from earlier sections, not new decisions): Windows Event Log sink (§11), `STOP_PENDING` checkpoints (§8 step 2 — currently bounded by `HostOptions.ShutdownTimeout` = 15 s), manual verification of live Core Audio behavior with real hardware (unplug/replug, rename while running, port move, driver update — the logic is covered by tests over the native seam, the real callbacks only for volume changes; deliberately postponed, docs/clipboard/audio-live-hardware-tests.md), hardware bring-up verification of the WinUSB backend (docs/clipboard/winusb-backend.md), and test coverage for a Pod disconnecting mid-handshake, mid-change-bracket or mid-send (a known gap, not a design question — docs/clipboard/pod-disconnect-race-tests.md).

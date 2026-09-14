@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Threading.Channels;
 using Auris.Contracts.Pipe;
@@ -26,6 +27,21 @@ public sealed record ServiceSettings
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
 
     public LogVerbosity LogVerbosity { get; init; } = LogVerbosity.Information;
+
+    /// <summary>Serilog's file sink can't change this live on its own; a change rebuilds it (see LogFileSinkBinder).</summary>
+    public int LogRetentionDays { get; init; } = 14;
+
+    /// <summary>Same live-apply note as <see cref="LogRetentionDays"/>.</summary>
+    public int LogMaxFileSizeMb { get; init; } = 10;
+
+    /// <summary>Threshold for the Windows Event Log channel (§11) — declared now; that sink itself is still to build.</summary>
+    public LogVerbosity EventLogVerbosity { get; init; } = LogVerbosity.Warning;
+
+    /// <summary>Sliding timeout of echo suppression (§3.6); applies to the next re-armed change bracket.</summary>
+    public int ChangeTimeoutMs { get; init; } = 1500;
+
+    /// <summary>Security control of §10.1 — reject pipe clients outside the active console session.</summary>
+    public bool RequireActiveConsoleSession { get; init; } = true;
 }
 
 public interface ISettingsManager
@@ -41,37 +57,120 @@ public interface ISettingsManager
     Task<IReadOnlyList<SettingInfo>> GetAsync(string? key, CancellationToken cancellationToken);
 
     Task<SettingInfo> SetAsync(string key, string value, CancellationToken cancellationToken);
+
+    /// <summary>Restores one setting to its <see cref="ServiceSettings"/> record default (§3.8.1).</summary>
+    Task<SettingInfo> ResetAsync(string key, CancellationToken cancellationToken);
+}
+
+/// <summary>How a setting's value is validated (mirrors <c>CommandOptionType</c>, src/Auris.Service/Commands) — the
+/// same small vocabulary, applied here to runtime settings instead of pipe command options.</summary>
+public enum SettingValueType
+{
+    String,
+    Number,
+    Choice,
 }
 
 /// <summary>
 /// One runtime setting. <see cref="RequiresElevation"/> is per setting because which settings need the privileged
-/// gate is still open (§14) — the router already enforces whatever each definition says.
+/// gate is still open (§14) — the router already enforces whatever each definition says. <see cref="Category"/> groups
+/// it for display (root CLAUDE.md §5.2); the default shown to a client is always <c>Read(new ServiceSettings())</c> —
+/// one source of truth (the record's own property initializers), never duplicated here.
 /// </summary>
 public sealed record SettingDefinition(
     string Key,
     string Description,
-    IReadOnlyList<string> AllowedValues,
+    SettingCategory Category,
+    SettingValueType Type,
     bool RequiresElevation,
     Func<ServiceSettings, string> Read,
-    Func<ServiceSettings, string, ServiceSettings?> TryApply);
+    Func<ServiceSettings, string, ServiceSettings?> TryApply,
+    IReadOnlyList<string>? AllowedValues = null,
+    double? Min = null,
+    double? Max = null,
+    bool RequiresRestart = false);
 
 /// <summary>Owns service configuration with its own serialized mailbox (§3.8, §4).</summary>
 public sealed class SettingsManager : BackgroundService, ISettingsManager
 {
     private static readonly JsonSerializerOptions FileJsonOptions = new(PipeProtocol.JsonOptions) { WriteIndented = true };
 
+    private static readonly IReadOnlyList<string> VerbosityNames = Enum.GetNames<LogVerbosity>().Select(n => n.ToLowerInvariant()).ToArray();
+
     private static readonly Dictionary<string, SettingDefinition> Definitions = new SettingDefinition[]
     {
         new(
             "log-verbosity",
             "Minimum level written to the rotating file log.",
-            Enum.GetNames<LogVerbosity>().Select(n => n.ToLowerInvariant()).ToArray(),
+            SettingCategory.Logging,
+            SettingValueType.Choice,
             RequiresElevation: false,
             s => s.LogVerbosity.ToString().ToLowerInvariant(),
-            (s, v) => Enum.TryParse<LogVerbosity>(v, ignoreCase: true, out var level) && Enum.IsDefined(level) && !int.TryParse(v, out _)
-                ? s with { LogVerbosity = level }
-                : null),
+            (s, v) => TryParseVerbosity(v, out var level) ? s with { LogVerbosity = level } : null,
+            AllowedValues: VerbosityNames),
+        new(
+            "log-retention-days",
+            "How many rolled-over log files to keep.",
+            SettingCategory.Logging,
+            SettingValueType.Number,
+            RequiresElevation: false,
+            s => s.LogRetentionDays.ToString(CultureInfo.InvariantCulture),
+            (s, v) => TryParseInRange(v, 1, 365, out var days) ? s with { LogRetentionDays = days } : null,
+            Min: 1,
+            Max: 365),
+        new(
+            "log-max-file-size-mb",
+            "Roll to a new log file once the current one exceeds this size.",
+            SettingCategory.Logging,
+            SettingValueType.Number,
+            RequiresElevation: false,
+            s => s.LogMaxFileSizeMb.ToString(CultureInfo.InvariantCulture),
+            (s, v) => TryParseInRange(v, 1, 1000, out var mb) ? s with { LogMaxFileSizeMb = mb } : null,
+            Min: 1,
+            Max: 1000),
+        new(
+            "event-log-verbosity",
+            "Minimum level written to the Windows Event Log (§11 — sink not built yet).",
+            SettingCategory.Logging,
+            SettingValueType.Choice,
+            RequiresElevation: false,
+            s => s.EventLogVerbosity.ToString().ToLowerInvariant(),
+            (s, v) => TryParseVerbosity(v, out var level) ? s with { EventLogVerbosity = level } : null,
+            AllowedValues: VerbosityNames),
+        new(
+            "change-timeout-ms",
+            "Sliding timeout of echo suppression during a Pod-driven drag or tap (§3.6).",
+            SettingCategory.Protocol,
+            SettingValueType.Number,
+            RequiresElevation: false,
+            s => s.ChangeTimeoutMs.ToString(CultureInfo.InvariantCulture),
+            (s, v) => TryParseInRange(v, 100, 30_000, out var ms) ? s with { ChangeTimeoutMs = ms } : null,
+            Min: 100,
+            Max: 30_000),
+        new(
+            "require-active-console-session",
+            "Reject pipe clients that are not in the active console session (§10.1).",
+            SettingCategory.Security,
+            SettingValueType.Choice,
+            RequiresElevation: true,
+            s => s.RequireActiveConsoleSession ? "true" : "false",
+            (s, v) => bool.TryParse(v, out var enabled) ? s with { RequireActiveConsoleSession = enabled } : null,
+            AllowedValues: ["true", "false"]),
     }.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
+
+    private static bool TryParseVerbosity(string value, out LogVerbosity level) =>
+        Enum.TryParse(value, ignoreCase: true, out level) && Enum.IsDefined(level) && !int.TryParse(value, out _);
+
+    private static bool TryParseInRange(string value, int min, int max, out int result)
+    {
+        if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out result) && result >= min && result <= max)
+        {
+            return true;
+        }
+
+        result = 0;
+        return false;
+    }
 
     private readonly Channel<Func<Task>> _mailbox = Channel.CreateUnbounded<Func<Task>>(new UnboundedChannelOptions { SingleReader = true });
     private readonly AurisPaths _paths;
@@ -122,7 +221,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             }
 
             var updated = definition.TryApply(_current, value)
-                ?? throw new ArgumentException($"Invalid value '{value}' for {definition.Key}. Allowed: {string.Join(", ", definition.AllowedValues)}.");
+                ?? throw new ArgumentException($"Invalid value '{value}' for {definition.Key}. Must be {DescribeConstraint(definition)}.");
 
             await AtomicFile.WriteAllTextAsync(_paths.SettingsFile, JsonSerializer.Serialize(updated, FileJsonOptions), cancellationToken);
             _current = updated;
@@ -130,6 +229,33 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             Changed?.Invoke(updated);
             return ToInfo(definition, updated);
         });
+
+    public Task<SettingInfo> ResetAsync(string key, CancellationToken cancellationToken) =>
+        Enqueue(async () =>
+        {
+            if (!Definitions.TryGetValue(key, out var definition))
+            {
+                throw new KeyNotFoundException($"Unknown setting '{key}'.");
+            }
+
+            // The record's own property initializer is the one source of truth for "the default" (never duplicated
+            // in the definition itself), so resetting is just re-applying that default value through the normal path.
+            var defaultValue = definition.Read(new ServiceSettings());
+            var updated = definition.TryApply(_current, defaultValue)!; // a default always validates against its own definition
+
+            await AtomicFile.WriteAllTextAsync(_paths.SettingsFile, JsonSerializer.Serialize(updated, FileJsonOptions), cancellationToken);
+            _current = updated;
+            _logger.LogInformation("Setting {Key} reset to default {Value}", definition.Key, defaultValue);
+            Changed?.Invoke(updated);
+            return ToInfo(definition, updated);
+        });
+
+    private static string DescribeConstraint(SettingDefinition definition) => definition.Type switch
+    {
+        SettingValueType.Choice => $"one of: {string.Join(", ", definition.AllowedValues ?? [])}",
+        SettingValueType.Number => $"a number between {definition.Min} and {definition.Max}",
+        _ => "a valid value",
+    };
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -190,5 +316,17 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
     }
 
     private static SettingInfo ToInfo(SettingDefinition definition, ServiceSettings settings) =>
-        new(definition.Key, definition.Read(settings), definition.Description, definition.AllowedValues, definition.RequiresElevation);
+        new(
+            definition.Key,
+            definition.Read(settings),
+            definition.Read(new ServiceSettings()),
+            definition.Description,
+            definition.Category,
+            SettingOwner.Service,
+            definition.Type.ToString().ToLowerInvariant(),
+            definition.AllowedValues,
+            definition.Min,
+            definition.Max,
+            definition.RequiresElevation,
+            definition.RequiresRestart);
 }

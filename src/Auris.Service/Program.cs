@@ -1,4 +1,5 @@
 using Auris.Service.Hosting;
+using Auris.Service.Settings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Serilog;
@@ -28,17 +29,12 @@ builder.Services.AddSingleton(lockHandle!);
 var levelSwitch = new LoggingLevelSwitch(LogEventLevel.Information);
 builder.Services.AddSingleton(levelSwitch);
 builder.Services.AddHostedService<LogVerbosityBinder>();
-builder.Services.AddSerilog(logger => logger
-    .MinimumLevel.Verbose()
-    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-    .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
-    .Enrich.FromLogContext()
-    .WriteTo.Console(levelSwitch: levelSwitch)
-    .WriteTo.File(
-        Path.Combine(paths.LogsDirectory, "service-.log"),
-        levelSwitch: levelSwitch,
-        rollingInterval: RollingInterval.Day,
-        retainedFileCountLimit: 14, // provisional — retention is an open item (§14)
-        shared: true));
+builder.Services.AddHostedService<LogFileSinkBinder>();
+
+// Built with the ServiceSettings record's own defaults — settings.json isn't loaded yet at this point (Settings
+// Manager hasn't started), so LogFileSinkBinder reconciles this against the real loaded values once it does.
+var initialLogSettings = new ServiceSettings();
+Log.Logger = LogFileSinkBinder.BuildLogger(paths, levelSwitch, initialLogSettings.LogRetentionDays, initialLogSettings.LogMaxFileSizeMb);
+builder.Services.AddSerilog();
 
 builder.Build().Run();

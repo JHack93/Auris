@@ -100,7 +100,48 @@ public sealed record PairStateInfo(
     double? Volume,
     bool? Muted);
 
-public sealed record SettingInfo(string Key, string Value, string Description, IReadOnlyList<string> AllowedValues, bool RequiresElevation);
+/// <summary>
+/// Groups settings for display, shared across every component that has a settings UI (root CLAUDE.md §5.2) — not a
+/// free string, so two independently-authored components can never invent overlapping-but-differently-spelled
+/// category names that fail to merge in a UI. Declaration order is the canonical display order everywhere.
+/// </summary>
+public enum SettingCategory
+{
+    Logging,
+    Protocol,
+    Security,
+}
+
+/// <summary>
+/// Which component owns and persists a setting (root CLAUDE.md §5.2). Every <see cref="SettingInfo"/> Auris Service
+/// returns is <see cref="Service"/>; a client (e.g. Auris Nexus) merging its own local settings into the same list for
+/// display tags them <see cref="Nexus"/> so it knows how to apply a change to the right one — never through Service's
+/// pipe, which owns and mutates real-world state only (root §4.2), not another component's own local preferences.
+/// </summary>
+public enum SettingOwner
+{
+    Service,
+    Nexus,
+}
+
+/// <summary>
+/// One self-describing setting (src/Auris.Service/CLAUDE.md §3.8.1) — key, current value, default, description, type
+/// and its constraint (allowed values or numeric range), whether changing it needs elevation or a restart. A client
+/// builds its settings UI from this instead of hard-coding anything about a specific setting.
+/// </summary>
+public sealed record SettingInfo(
+    string Key,
+    string Value,
+    string Default,
+    string Description,
+    SettingCategory Category,
+    SettingOwner Owner,
+    string Type,
+    IReadOnlyList<string>? AllowedValues,
+    double? Min,
+    double? Max,
+    bool RequiresElevation,
+    bool RequiresRestart);
 
 /// <summary>One option a command declares (src/Auris.Service/CLAUDE.md §5), for a client to build validation/forms from.</summary>
 public sealed record CommandOptionInfo(string Name, bool Required, string Type, IReadOnlyList<string>? Choices, double? Min, double? Max);

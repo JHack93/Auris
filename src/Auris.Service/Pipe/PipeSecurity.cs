@@ -3,6 +3,7 @@ using System.Security.AccessControl;
 using System.Security.Principal;
 using Auris.Service.Commands;
 using Auris.Service.Hosting;
+using Auris.Service.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Windows.Win32;
@@ -65,12 +66,12 @@ public interface IPipeClientAuthorizer
     bool IsAllowed(NamedPipeServerStream pipe, out string? reason);
 }
 
-public sealed class ActiveConsoleSessionAuthorizer(IOptions<AurisOptions> options, ILogger<ActiveConsoleSessionAuthorizer> logger)
+public sealed class ActiveConsoleSessionAuthorizer(ISettingsManager settings, ILogger<ActiveConsoleSessionAuthorizer> logger)
     : IPipeClientAuthorizer
 {
     public bool IsAllowed(NamedPipeServerStream pipe, out string? reason)
     {
-        if (!options.Value.Pipe.RequireActiveConsoleSession)
+        if (!settings.Current.RequireActiveConsoleSession)
         {
             reason = null;
             return true;

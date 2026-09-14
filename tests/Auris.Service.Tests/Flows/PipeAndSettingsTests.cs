@@ -162,6 +162,72 @@ public class PipeAndSettingsTests
         Assert.Single((IReadOnlyList<SettingInfo>)(await host.RunOkAsync("get-setting --key log-verbosity")).Data!);
     }
 
+    [Fact]
+    public async Task GetSetting_ExposesFullSelfDescribingMetadata()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+
+        var all = (IReadOnlyList<SettingInfo>)(await host.RunOkAsync("get-setting")).Data!;
+        Assert.Equal(6, all.Count);
+
+        var logVerbosity = Assert.Single(all, s => s.Key == "log-verbosity");
+        Assert.Equal(SettingCategory.Logging, logVerbosity.Category);
+        Assert.Equal(SettingOwner.Service, logVerbosity.Owner);
+        Assert.Equal("choice", logVerbosity.Type);
+        Assert.Equal("information", logVerbosity.Default);
+        Assert.Contains("debug", logVerbosity.AllowedValues!);
+        Assert.False(logVerbosity.RequiresElevation);
+
+        var retention = Assert.Single(all, s => s.Key == "log-retention-days");
+        Assert.Equal(SettingCategory.Logging, retention.Category);
+        Assert.Equal("number", retention.Type);
+        Assert.Equal(1, retention.Min);
+        Assert.Equal(365, retention.Max);
+        Assert.Equal("14", retention.Default);
+
+        var changeTimeout = Assert.Single(all, s => s.Key == "change-timeout-ms");
+        Assert.Equal(SettingCategory.Protocol, changeTimeout.Category);
+
+        var console = Assert.Single(all, s => s.Key == "require-active-console-session");
+        Assert.Equal(SettingCategory.Security, console.Category);
+        Assert.True(console.RequiresElevation);
+    }
+
+    [Theory]
+    [InlineData("log-retention-days", "0")]
+    [InlineData("log-retention-days", "366")]
+    [InlineData("log-retention-days", "abc")]
+    [InlineData("change-timeout-ms", "50")]
+    [InlineData("change-timeout-ms", "999999")]
+    [InlineData("require-active-console-session", "yes")]
+    public async Task SetSetting_RejectsOutOfRangeOrInvalidValues(string key, string value)
+    {
+        await using var host = await AurisTestHost.StartAsync();
+
+        // elevated: true so an elevation-gated setting (require-active-console-session) still reaches value
+        // validation instead of failing earlier on Unauthorized — elevation is harmless for the other settings here.
+        var result = await host.RunAsync($"set-setting --key {key} --value {value}", elevated: true);
+
+        Assert.Equal(CommandStatus.InvalidArguments, result.Status);
+    }
+
+    [Fact]
+    public async Task ResetSetting_RestoresTheRecordDefault()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+
+        await host.RunOkAsync("set-setting --key log-max-file-size-mb --value 500");
+        var listed = (IReadOnlyList<SettingInfo>)(await host.RunOkAsync("get-setting --key log-max-file-size-mb")).Data!;
+        Assert.Equal("500", listed[0].Value);
+
+        var reset = await host.RunOkAsync("reset-setting --key log-max-file-size-mb");
+        var info = (SettingInfo)reset.Data!;
+        Assert.Equal("10", info.Value);
+        Assert.Equal(info.Default, info.Value);
+
+        Assert.Equal(CommandStatus.NotFound, (await host.RunAsync("reset-setting --key nope")).Status);
+    }
+
     private sealed class LineClient(Stream stream) : IDisposable
     {
         private readonly StreamReader _reader = new(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);

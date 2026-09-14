@@ -65,6 +65,8 @@ public sealed class CommandRouter
                 Options: [CommandOptionDefinition.Text("key")]),
             new("set-setting", "set-setting --key <key> --value <value>", SetSetting,
                 Options: [CommandOptionDefinition.Text("key", required: true), CommandOptionDefinition.Text("value", required: true)]),
+            new("reset-setting", "reset-setting --key <key>", ResetSetting,
+                Options: [CommandOptionDefinition.Text("key", required: true)]),
             new("force-resync", "force-resync --serial <serial>", ForceResync, Privileged: true,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
         }.ToDictionary(c => c.Verb, StringComparer.OrdinalIgnoreCase);
@@ -343,6 +345,28 @@ public sealed class CommandRouter
         {
             var info = await _settings.SetAsync(key, value, ctx.CancellationToken);
             _publisher.SettingChanged(info); // broadcaster is thread-safe; no registry access involved
+            return CommandResult.Ok(info);
+        });
+    }
+
+    private ValueTask<CommandResult?> ResetSetting(CommandContext ctx)
+    {
+        var key = ctx.Command.Require("key");
+
+        if (!_settings.TryGetDefinition(key, out var definition))
+        {
+            return Done(CommandResult.Error(CommandStatus.NotFound, $"Unknown setting '{key}'."));
+        }
+
+        if (definition.RequiresElevation && !IsElevated(ctx.Caller))
+        {
+            return Done(CommandResult.Error(CommandStatus.Unauthorized, $"Setting '{key}' requires an elevated (Administrator) session."));
+        }
+
+        return Forward(ctx, async () =>
+        {
+            var info = await _settings.ResetAsync(key, ctx.CancellationToken);
+            _publisher.SettingChanged(info);
             return CommandResult.Ok(info);
         });
     }

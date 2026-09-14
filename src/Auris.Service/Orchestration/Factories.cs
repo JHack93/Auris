@@ -1,9 +1,8 @@
 using Auris.Service.Audio;
-using Auris.Service.Hosting;
 using Auris.Service.Pairing;
 using Auris.Service.Pods;
+using Auris.Service.Settings;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace Auris.Service.Orchestration;
 
@@ -17,7 +16,7 @@ public sealed class AurisPairFactory(
     IOrchestratorInbox inbox,
     CompositeAudioEndpointProvider audioProvider,
     TimeProvider timeProvider,
-    IOptions<AurisOptions> options,
+    ISettingsManager settings,
     ILoggerFactory loggerFactory)
 {
     public AurisPair Create(PodLink pod, Guid audioId) =>
@@ -26,6 +25,6 @@ public sealed class AurisPairFactory(
             new AudioLink(audioId, audioProvider, loggerFactory.CreateLogger<AudioLink>()),
             inbox,
             timeProvider,
-            options.Value.Pairing.ChangeTimeout,
+            () => TimeSpan.FromMilliseconds(settings.Current.ChangeTimeoutMs),
             loggerFactory.CreateLogger<AurisPair>());
 }

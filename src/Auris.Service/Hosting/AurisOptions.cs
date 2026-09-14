@@ -19,8 +19,6 @@ public sealed class AurisOptions
 
     public AudioOptions Audio { get; set; } = new();
 
-    public PairingOptions Pairing { get; set; } = new();
-
     public DebugBridgeOptions DebugBridge { get; set; } = new();
 
     public SimulationOptions Simulation { get; set; } = new();
@@ -28,9 +26,6 @@ public sealed class AurisOptions
     public sealed class PipeOptions
     {
         public string Name { get; set; } = PipeProtocol.DefaultPipeName;
-
-        /// <summary>src/Auris.Service/CLAUDE.md §10.1 — reject clients not in the active console session.</summary>
-        public bool RequireActiveConsoleSession { get; set; } = true;
     }
 
     public sealed class PodOptions
@@ -52,15 +47,6 @@ public sealed class AurisOptions
         /// test run never touches the developer's real audio devices. Can run alongside simulated endpoints.
         /// </summary>
         public bool CoreAudioEnabled { get; set; } = true;
-    }
-
-    public sealed class PairingOptions
-    {
-        /// <summary>
-        /// Sliding timeout of echo suppression (src/Auris.Service/CLAUDE.md §3.6). Decided to become the runtime setting
-        /// <c>change-timeout-ms</c> (§3.8.1); still here until the settings catalog work (§15.6).
-        /// </summary>
-        public TimeSpan ChangeTimeout { get; set; } = TimeSpan.FromMilliseconds(1500);
     }
 
     /// <summary>

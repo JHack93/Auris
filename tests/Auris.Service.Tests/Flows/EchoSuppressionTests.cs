@@ -9,7 +9,7 @@ namespace Auris.Service.Tests.Flows;
 /// <summary>src/Auris.Service/CLAUDE.md §3.6 — echo suppression during Pod-driven changes.</summary>
 public class EchoSuppressionTests
 {
-    private static readonly TimeSpan ChangeTimeout = TimeSpan.FromSeconds(1); // AurisTestHost configuration
+    private static readonly TimeSpan ChangeTimeout = TimeSpan.FromSeconds(1); // AurisTestHost seeds change-timeout-ms=1000 into settings.json
 
     private static async Task<(AurisTestHost Host, SimulatedPodDevice Pod, SimulatedAudioEndpoint Mic)> StartPairedAsync(TimeProvider? time = null)
     {
@@ -111,6 +111,26 @@ public class EchoSuppressionTests
         Assert.False(await ChangeInProgressAsync(host));
 
         Sync.AssertVolume(0.4f, await pod.NextStateSyncAsync());
+    }
+
+    [Fact]
+    public async Task ChangeTimeoutMsSetting_AppliesLiveToTheNextArmedBracket()
+    {
+        var time = new FakeTimeProvider();
+        var (host, pod, mic) = await StartPairedAsync(time);
+        await using var owned = host;
+
+        var shorter = TimeSpan.FromMilliseconds(300);
+        await host.RunOkAsync($"set-setting --key change-timeout-ms --value {(int)shorter.TotalMilliseconds}");
+
+        pod.BeginChange();
+        pod.TouchVolume(0.3f);
+        await mic.WaitForStateAsync(s => Near(s.Volume, 0.3f));
+
+        // Past the new, shorter setting but still well within the old 1s default — proves the live value is what's used.
+        time.Advance(shorter * 1.5);
+        Assert.False(await ChangeInProgressAsync(host));
+        Sync.AssertVolume(0.3f, await pod.NextStateSyncAsync());
     }
 
     [Fact]

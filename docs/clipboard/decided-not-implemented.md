@@ -28,10 +28,44 @@ recorded in src/Auris.Service/CLAUDE.md. Full detail: §15.6 backlog table.
       doc's `help <verb>` phrasing was informal, not a literal syntax spec).
       `SetVolume`/`SetMute` handlers simplified now that range/choice
       validation happens once, generically, before they run.
-- [ ] Settings catalog: add `log-retention-days`, `log-max-file-size-mb`,
+- [x] Settings catalog: add `log-retention-days`, `log-max-file-size-mb`,
       `event-log-verbosity`, `change-timeout-ms`,
       `require-active-console-session` with full metadata; `reset-setting`;
-      logger rebuild on retention/size change (§3.8.1)
+      logger rebuild on retention/size change (§3.8.1) — done 2026-09-14, built
+      out further than originally scoped after discussing Nexus's future needs
+      (nothing about that discussion is left open at the Service layer, so
+      it's recorded here rather than in its own clipboard note):
+      - `SettingInfo`/`SettingDefinition` gained `Category` (`SettingCategory`:
+        Logging/Protocol/Security, shared enum in `Auris.Contracts` — root
+        CLAUDE.md §5.2), `Owner` (`SettingOwner`: Service/Nexus, same shared
+        location), `Default` (always `Read(new ServiceSettings())`, one source
+        of truth), `Type` (string/number/choice) and `Min`/`Max`.
+      - All five missing settings added to `ServiceSettings`/`Definitions`
+        with full metadata; `reset-setting --key K` implemented, reapplying
+        the default through the normal validated path.
+      - `change-timeout-ms` and `require-active-console-session` actually
+        moved off deployment configuration to live runtime settings:
+        `AurisPair` now takes a `Func<TimeSpan>` (reads `ISettingsManager`
+        live, applies to the next re-armed bracket, not just at pair
+        construction) and `ActiveConsoleSessionAuthorizer` reads
+        `ISettingsManager.Current` per connection instead of `IOptions`.
+        `AurisOptions.PairingOptions`/`PipeOptions.RequireActiveConsoleSession`
+        removed along with their `appsettings.json` entries.
+      - `LogFileSinkBinder` (new): rebuilds the whole Serilog pipeline and
+        swaps it into `Serilog.Log.Logger` when retention/size change — the
+        file sink can't change those live on its own. `Program.cs`'s initial
+        pipeline now goes through the same `BuildLogger` the binder uses, no
+        duplicated pipeline description.
+      - Verified: 220 automated tests (new: metadata/range/reset coverage,
+        a live change-timeout-ms echo-suppression test with `FakeTimeProvider`)
+        plus a manual smoke test against the real service exercising every
+        setting over the real pipe and confirming the log-sink rebuild
+        actually happens (log lines, files on disk, no exceptions) — the one
+        path nothing automated reaches, since `LogFileSinkBinder` isn't part
+        of the test host's composition (Serilog isn't wired there at all).
+      - Root CLAUDE.md §5.2 gained the cross-cutting `SettingInfo`/
+        `Category`/`Owner` note and §9 a new deferred item for Nexus's own
+        (never pipe-routed) local settings/logs storage.
 - [x] Single-instance lock file in `Program.cs`, non-zero exit on conflict
       (§7 step 0) — done 2026-09-14: `SingleInstanceGuard` exclusively locks
       `<dataDirectory>\.lock` before the host is built; non-zero exit + a

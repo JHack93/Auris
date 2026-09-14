@@ -1,10 +1,12 @@
 using System.IO.Pipes;
+using System.Text.Json;
 using Auris.Contracts.Pipe;
 using Auris.Service.Commands;
 using Auris.Service.Hosting;
 using Auris.Service.Orchestration;
 using Auris.Service.Persistence;
 using Auris.Service.Pipe;
+using Auris.Service.Settings;
 using Auris.Service.Simulation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,7 +64,6 @@ public sealed class AurisTestHost : IAsyncDisposable
             ["Auris:DataDirectory"] = dataDirectory,
             ["Auris:Pipe:Name"] = pipeName,
             ["Auris:Simulation:Enabled"] = "true",
-            ["Auris:Pairing:ChangeTimeout"] = "00:00:01",
             // Never open a physical Pod plugged into the machine running the tests; USB tests opt back in with fakes.
             ["Auris:Pod:UsbEnabled"] = "false",
             // Likewise never touch the machine's real audio endpoints; Core Audio tests opt back in with a fake native seam.
@@ -74,6 +75,12 @@ public sealed class AurisTestHost : IAsyncDisposable
         }
 
         builder.Configuration.AddInMemoryCollection(configuration);
+
+        // change-timeout-ms is now a runtime setting (§3.8.1), not deployment configuration — seed settings.json
+        // directly so SettingsManager picks up a short, deterministic timeout on its own startup load.
+        var paths = new AurisPaths(dataDirectory);
+        Directory.CreateDirectory(paths.Root);
+        await File.WriteAllTextAsync(paths.SettingsFile, JsonSerializer.Serialize(new ServiceSettings { ChangeTimeoutMs = 1000 }, PipeProtocol.JsonOptions));
 
         // Registered before AddAurisService, which only TryAdds these.
         services?.Invoke(builder.Services);

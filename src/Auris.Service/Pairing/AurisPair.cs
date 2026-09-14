@@ -34,7 +34,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private readonly Channel<Message> _mailbox = Channel.CreateUnbounded<Message>(new UnboundedChannelOptions { SingleReader = true });
     private readonly IOrchestratorInbox _inbox;
     private readonly TimeProvider _timeProvider;
-    private readonly TimeSpan _changeTimeout;
+    private readonly Func<TimeSpan> _changeTimeout;
     private readonly ILogger _logger;
     private readonly ITimer _changeTimer;
     private readonly Task _loop;
@@ -49,7 +49,11 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private AudioState _lastAudio;
     private AudioIdentity? _identity;
 
-    public AurisPair(PodLink pod, AudioLink audio, IOrchestratorInbox inbox, TimeProvider timeProvider, TimeSpan changeTimeout, ILogger logger)
+    /// <summary>
+    /// <paramref name="changeTimeout"/> is read live rather than captured once, so a runtime change to the
+    /// <c>change-timeout-ms</c> setting (§3.8.1) applies to the next re-armed bracket without recreating the pair.
+    /// </summary>
+    public AurisPair(PodLink pod, AudioLink audio, IOrchestratorInbox inbox, TimeProvider timeProvider, Func<TimeSpan> changeTimeout, ILogger logger)
     {
         Pod = pod;
         Audio = audio;
@@ -142,7 +146,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 HandleAudioChanged();
                 break;
             case MessageKind.ChangeTimeout:
-                if (_suppressing && _timeProvider.GetElapsedTime(_lastChangePacket) >= _changeTimeout)
+                if (_suppressing && _timeProvider.GetElapsedTime(_lastChangePacket) >= _changeTimeout())
                 {
                     _logger.LogDebug("Pair {Serial}: change timed out without ChangeEnd", Serial);
                     EndSuppression();
@@ -359,7 +363,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private void MarkChangePacket()
     {
         _lastChangePacket = _timeProvider.GetTimestamp();
-        _changeTimer.Change(_changeTimeout, Timeout.InfiniteTimeSpan);
+        _changeTimer.Change(_changeTimeout(), Timeout.InfiniteTimeSpan);
     }
 
     private void EndSuppression()
