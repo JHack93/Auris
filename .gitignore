@@ -66,5 +66,6 @@ appsettings.*.local.json
 .env
 .env.*
 
-# Claude Code internal state
-.claude/
+# Claude Code internal state (commands are project-shared, tracked deliberately)
+.claude/*
+!.claude/commands/
