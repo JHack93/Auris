@@ -13,8 +13,15 @@ recorded in src/Auris.Service/CLAUDE.md. Full detail: §15.6 backlog table.
       `event-log-verbosity`, `change-timeout-ms`,
       `require-active-console-session` with full metadata; `reset-setting`;
       logger rebuild on retention/size change (§3.8.1)
-- [ ] Single-instance lock file in `Program.cs`, non-zero exit on conflict
-      (today only the weaker pipe `FirstPipeInstance` guard exists) (§7 step 0)
-- [ ] Fix service name to `AurisService` (currently `"Auris Service"`) (§12)
+- [x] Single-instance lock file in `Program.cs`, non-zero exit on conflict
+      (§7 step 0) — done 2026-09-14: `SingleInstanceGuard` exclusively locks
+      `<dataDirectory>\.lock` before the host is built; non-zero exit + a
+      precise message on conflict; the pipe `FirstPipeInstance` check remains
+      as the secondary guard, its message corrected too (no longer guesses).
+      Verified with unit tests (`SingleInstanceGuardTests`) and a manual
+      two-process smoke test (same directory → primary guard rejects before
+      the host builds; same pipe name/different directory → secondary guard
+      rejects as designed).
+- [x] Fix service name to `AurisService` (§12) — done 2026-09-14, `Program.cs`
 - [ ] Install story: virtual service account registration, `%ProgramData%\Auris`
       ACLs, Event Log source (§10.7)

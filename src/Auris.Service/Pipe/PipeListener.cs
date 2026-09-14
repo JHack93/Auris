@@ -35,7 +35,7 @@ public sealed class PipeListener(
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _logger.LogCritical(ex, "Cannot create pipe '{PipeName}' — is another Auris Service instance running?", serverFactory.PipeName);
+                _logger.LogCritical(ex, "Cannot create pipe '{PipeName}': the name is already owned by another process", serverFactory.PipeName);
                 lifetime.StopApplication();
                 return;
             }

@@ -2,8 +2,9 @@
 
 Lets Pod-handling logic be developed/tested before real firmware exists.
 **Built (2026-09-13)** — see src/Auris.Service/CLAUDE.md §15.1/§15.2/§15.5 for
-where it lives and how to run it, §15.3 for the choices it made that are not
-agreed yet.
+where it lives and how to run it. Its three provisional choices (§15.3) were
+confirmed as-is on 2026-09-14 — see below; only the deprioritized Bulk-channel
+question remains genuinely open.
 
 See: src/Auris.Service/CLAUDE.md §6.2/§6.3/§6.6 (state model), §9/§9.1
 (debug bridge + Virtual Pod command catalog), §16.1/§16.2 (Handshake payload
@@ -68,21 +69,33 @@ Built (2026-09-13):
       src/Auris.Service/CLAUDE.md §15.2 ("Echo suppression"); not specific to
       the debug bridge, would have affected the real WinUSB path too.
 
-To discuss (made provisionally so the code could exist — src/Auris.Service/CLAUDE.md §15.3):
-- [ ] Preamble byte layout (`VID u16 LE, PID u16 LE, len u8, serial UTF-8`)
-- [ ] Debug pipe name as a fixed suffix of the command pipe name
-      (`<pipe>.VirtualPod`) rather than one global constant — a single name
-      would collide between a dev instance, the installed service and
-      parallel tests
-- [ ] `VolumeChanged <level>` takes the raw wire value (basis points), per
-      the "literal 1:1" rule — confirm that is what you want to type
+Confirmed (2026-09-14), moving these out of provisional status in
+src/Auris.Service/CLAUDE.md §15.3:
+- [x] Preamble byte layout (`VID u16 LE, PID u16 LE, len u8, serial UTF-8`) —
+      confirmed as-is, no concrete problem with it
+- [x] Debug pipe name as a fixed suffix of the command pipe name
+      (`<pipe>.VirtualPod`) rather than one global constant — confirmed as-is;
+      it's dev/debug-compile-only tooling, excluded from Release, so the
+      collision-avoidance reasoning is enough on its own
+- [x] `VolumeChanged <level>` takes the raw wire value (basis points), per
+      the "literal 1:1" rule — confirmed as-is. Reasoning: translation from a
+      human-facing percentage to wire units belongs wherever a person actually
+      touches the control — the Pod's touchscreen firmware today, potentially
+      Nexus later — never in the debug bridge itself, which exists to exercise
+      the wire protocol directly and should send exactly what real firmware
+      would send. The REPL is effectively developer-only tooling, which favors
+      raw units over ergonomics anyway.
 
 Still open:
 - [ ] Whether/how to mirror the reserved Bulk data channel (root §5.3) on the
-      debug pipe — **paused, explicitly deferred mid-discussion**, do not
-      decide without revisiting
+      debug pipe. **Explicitly deprioritized (2026-09-14)**: it needs to be a
+      fully parallel channel mirroring the real USB Bulk pipe, not a detail to
+      decide in passing — a dedicated discussion when Bulk-channel work
+      actually starts, not before. Nothing about the current debug-bridge code
+      blocks adding it later (it would be a separate pipe/interface pair, not
+      threaded through the existing Interrupt-channel logic).
 - [ ] Whether Virtual Pod grows a GUI beyond the console REPL (§14/§9) — not
-      decided
+      decided, not urgent
 - [ ] Actual `VendorId`/`ProductId` values for Auris Pod — hardware bring-up
       decision; placeholder `0x1209:0x0001` for now, see
       docs/clipboard/winusb-backend.md
