@@ -1,0 +1,144 @@
+# Pod code/execution optimization — brainstorm
+
+Independent brainstorm (2026-09-15), not a decision. Where this overlaps
+`pod-multicore-interop.md` and `pod-display-rendering.md` I've tried not to
+duplicate — this file is specifically the "how do we spend CPU/flash/SRAM
+cycles carefully" angle, given the resource budget those two files already
+established (520 KB SRAM total, no PSRAM, ~75 MB/s display bus that turns
+out not to be the bottleneck).
+
+Per the user's own coding-style preference: this is exactly the kind of
+target (resource-constrained MCU) where **maximum optimization beats
+abstraction** — the opposite default from the Blazor/microservice work. The
+notes below lean into that.
+
+## Flash execution (XIP) and where code should actually live
+
+RP2350 executes from external QSPI flash via XIP (execute-in-place) with a
+cache in front of it. A cache miss during flash execution stalls the CPU —
+and it's already visible in the vendor code that this matters: the DMA
+flush-done callback in `libraries/bsp/bsp_cd5300.c` is deliberately marked
+`__no_inline_not_in_flash_func(flush_dma_done_cb)`, i.e. WaveShare placed a
+time-critical ISR body in SRAM on purpose rather than leaving it in flash.
+That's a real, working precedent to extend, not a technique to introduce
+from scratch:
+
+- Anything on a true hot path — both cores' ISRs (DMA-done, GPIO/touch IRQ,
+  doorbell IRQ), the cross-core ring-buffer push/pop, `tud_task()`'s
+  innermost dispatch if it turns out to matter — is a candidate for
+  `__not_in_flash_func`/`__no_inline_not_in_flash_func`.
+- Don't blanket-apply it: SRAM is the scarcer resource here (520 KB total,
+  already tight per the display buffer math), flash is comparatively
+  abundant. Move only what's actually measured to matter (ISRs, tight
+  inner loops), not whole subsystems, or the optimization inverts into a
+  regression.
+- LVGL's own draw/rasterization code is large and not a realistic
+  candidate to move wholesale into SRAM — it should stay XIP and rely on
+  the flash cache behaving reasonably for sequential-ish access patterns
+  during a draw call. Worth profiling rather than assuming either way once
+  there's real UI to measure.
+
+## Compiler/linker
+
+- `-O2` as the default target; reserve `-Os` for anything genuinely
+  flash-space-constrained (unlikely to bind here — this isn't the
+  microcontroller-as-cost-optimized-mass-production case, it's "make the
+  one device feel fast") and `-O3`/`-Ofast` only for isolated, measured
+  hot loops (rasterization inner loops, if profiling shows LVGL's software
+  renderer is the bottleneck) — `-Ofast` in particular relaxes IEEE FP
+  semantics, fine for UI math, not something to apply globally without
+  checking it doesn't break anything relying on exact FP behavior.
+- LTO (`-flto`): real payoff for a project this size (BSP + LVGL + TinyUSB +
+  protocol + application code all linked together) — cross-TU inlining and
+  dead-code elimination both matter more here than in a typical desktop
+  build. Cheap to turn on, worth doing from day one rather than bolting on
+  later.
+- Link-time dead code stripping (`--gc-sections`, `-ffunction-sections
+  -fdata-sections`) — LVGL and TinyUSB both ship far more than Auris Pod
+  will use (full widget library, full USB class support); make sure
+  unused widgets/classes actually get stripped rather than assumed to be.
+
+## PIO and DMA — what's already spoken for, what's free
+
+- RP2350 has **3 PIO blocks × 4 state machines = 12 total** (up from
+  RP2040's 2×4=8). The display path uses exactly one SM on one PIO block
+  (`libraries/bsp/pio_qspi.c`). That leaves 11 SMs across the other two
+  blocks with no claim on them yet — real headroom, but I don't have a
+  concrete second use for this specific device right now (touch and I2C
+  already use the hardware I2C peripheral, not bit-banged; USB uses the
+  hardware USB controller via TinyUSB, not PIO). Noting the headroom exists
+  rather than inventing a use for it.
+- DMA: already used for the display flush (PIO-fed) — extend the same
+  "kick a transfer, get an IRQ when done, never busy-wait" pattern to
+  anything else that becomes bandwidth-heavy, rather than adding blocking
+  transfers as shortcuts under time pressure later.
+- RP2350's 10 independent SRAM banks mean concurrent accesses from
+  different bus masters (CPU0, CPU1, the display DMA, USB's own DMA) don't
+  necessarily contend if they land in different banks — but I don't have
+  confirmed, precise knowledge of how address-to-bank striping works on
+  this chip or how much manual control the linker/allocator actually gives
+  over it. Flagging as a "worth researching/measuring before assuming a
+  benefit" item rather than asserting a technique that may not pan out.
+
+## Memory: static allocation and LVGL's own heap
+
+- WaveShare's vendored `lv_conf.h` sets `LV_MEM_SIZE (48*1024)` — LVGL's
+  own internal heap for object/style/animation allocations, separate from
+  the display draw buffers (`pod-display-rendering.md`). That number was
+  tuned for WaveShare's own demo UI, not Auris Pod's — needs re-measuring
+  once the real widget tree (mute toggle + arc + whatever connection-state
+  indicator) exists, but it's a sane starting point rather than a guess
+  from zero.
+- Favor static/pool allocation over ad hoc `malloc` outside LVGL's own
+  arena wherever the object count is fixed and known (which it mostly is
+  here — a small, fixed UI, not a dynamic document/list). Avoids heap
+  fragmentation risk on a device that's meant to run indefinitely without
+  reboot (aside from the watchdog-driven reboot path in
+  `pod-multicore-interop.md`, which is a deliberate recovery mechanism, not
+  something to rely on for routine fragmentation cleanup).
+- Both cores' stacks, the two render buffers (~54 KB each per the vendor
+  precedent), LVGL's heap (~48 KB+), USB buffers, and protocol/state structs
+  all draw from the same 520 KB. Worth keeping a running budget table once
+  real numbers exist rather than discovering the overrun at link time —
+  cheap to set up now as a spreadsheet/comment block, saves a scramble
+  later.
+
+## Fixed-point vs FPU
+
+Cortex-M33 has a hardware single-precision FPU, so float isn't free-but-
+software-emulated the way it would be on a plain M0/M0+ — LVGL's animation
+easing and arc math using `float` internally is not the obvious problem it
+would be on a cheaper core. Not worth pre-emptively converting to
+fixed-point without a profiler pointing at it. If profiling later shows a
+specific hot loop (e.g. a custom draw callback doing per-pixel math) is
+FPU-bound, fixed-point is the fallback — but starting from "trust the FPU,
+measure before optimizing" fits the actual hardware here better than
+applying microcontroller-general folklore that assumes no FPU.
+
+## Profiling and logging without disrupting timing
+
+Covered in more depth in `pod-multicore-interop.md`'s debugging section
+(RTT/UART over `printf`-via-USB, since there's no CDC serial in this
+protocol). The optimization-specific angle: use the Cortex-M33's cycle
+counter (DWT) for actual hot-path measurement rather than guessing from
+code inspection — cheap, non-intrusive, and the only way the buffer-size
+and band-height tuning questions raised in `pod-display-rendering.md` get
+answered with real numbers instead of vendor-precedent guesses.
+
+## Flash/binary size budget
+
+Not urgent architecturally, but worth deciding early which RP2350
+flash-size module variant the board actually carries (varies by SKU) so
+LVGL's asset budget (fonts, icons) has a known ceiling rather than being
+discovered at `.uf2` build time. Low priority relative to the SRAM/CPU
+questions above, listed for completeness.
+
+## Open questions to discuss
+
+- Concrete SRAM budget table once the widget tree and buffer sizes are
+  real — currently only bounded qualitatively ("tight, watch it").
+- Whether the RP2350 SRAM-banking behavior is worth designing around
+  deliberately, or is a "nice if it falls out naturally, not worth chasing"
+  item — I don't have enough confirmed detail to recommend either way yet.
+- Re-tune `LV_MEM_SIZE` once real widgets exist instead of keeping the
+  vendor demo's 48 KB by default.
