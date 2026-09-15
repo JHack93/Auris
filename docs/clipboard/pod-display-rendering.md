@@ -176,6 +176,21 @@ tearing with no error anywhere — worth taking seriously as a plausible
 explanation for past trouble getting this device to look right, not
 filed as low-stakes.
 
+**Update (2026-09-15) — tearing confirmed on real hardware**, in
+`tools/debug/pod-display-lvgl/` (the LVGL partial-buffer brick built after
+this file was first written). Dragging `lv_demo_widgets()`'s slider
+horizontally, at only moderate speed, produced clearly visible tearing —
+unambiguous, not a widget-border artifact. This isn't a new finding about
+the mechanism (the TEON-enabled-but-never-read gap described above was
+already correctly diagnosed from the vendor source before any hardware
+existed to test it), but it upgrades the claim from "a plausible
+explanation for past trouble" to "a reproduced, hardware-observed defect"
+— see that brick's `README.md` ("Result: tearing confirmed on real
+hardware") for the full writeup, including a plausible (not yet verified)
+explanation for why horizontal drag specifically triggers it more readily
+than other interactions (likely higher `flush_dma` call frequency from
+repeated full-width, short-height invalidated regions).
+
 **One concrete next step, not yet done**: `bsp_co5300.h`'s pin table skips
 GPIO **18** — defined pins go 10–16 then jump to 19, leaving 18
 unexplained. That's a real candidate for a TE line that's physically
@@ -188,7 +203,8 @@ programmatically to settle this immediately but this environment has no
 PDF text-extraction tooling available (`pdftotext`/`pdftoppm` missing, a
 `pip install` to fix that timed out over the network) — flagging as a
 concrete to-do for the next session with either the physical board or
-working PDF tooling in hand, not something resolved here.
+working PDF tooling in hand, not something resolved here. Now confirmed
+worth doing, not just theoretically motivated.
 
 **Mitigation worth pursuing even before TE is confirmed available**,
 since a real fix may take a hardware bring-up session to nail down:
@@ -204,6 +220,12 @@ since a real fix may take a hardware bring-up session to nail down:
   (`pod-touch-interaction.md`) also helps here for a different reason than
   originally noted: fewer, less-frequent writes mean fewer opportunities
   to collide with an in-progress scan.
+
+**Next step planned (2026-09-15), not yet built**: a dedicated brick to
+actually probe GPIO 18 and try a real mitigation, rather than leave this at
+"confirmed broken, ideas listed" — full plan in
+`docs/clipboard/pod-antitear-test-plan.md`, placeholder at
+`tools/debug/pod-display-antitear/`.
 - If GPIO 18 (or whatever pin) does turn out to be TE, the fix is
   structurally the same IRQ-driven pattern already used for touch and
   DMA-done: a GPIO edge IRQ sets a flag/rings a doorbell, and the band

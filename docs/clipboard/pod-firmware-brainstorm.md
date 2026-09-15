@@ -135,6 +135,20 @@ the previous attempt — yes, it does. (The brightness pattern is a sawtooth
 — ramp 0→95 then snap to 0 — by the vendor code's own design
 (`brightness += 5; if (brightness >= 100) brightness = 0;`), not a bug.)
 
+**Second brick, `tools/debug/pod-display-lvgl/` — also PASSED (rendering/
+touch) and simultaneously surfaced a real defect (2026-09-15).** Near-
+verbatim port of the vendor's `lv_port`/`lvgl_example` LVGL integration
+(partial-buffer, `enabled_direct_mode=false`, `lv_demo_widgets()`, touch
+wired in), built and flashed the same way as P0. Widgets render and
+respond to touch correctly. But dragging the demo's slider **horizontally**,
+at only moderate speed, produces clearly visible tearing — a real,
+hardware-confirmed instance of the TE/tearing gap this file's
+`pod-display-rendering.md` companion had already diagnosed from source
+alone (TEON enabled at init, never read). Full writeup:
+`tools/debug/pod-display-lvgl/README.md` ("Result: tearing confirmed on
+real hardware") and the update at the end of `pod-display-rendering.md`'s
+"Frame cadence" section.
+
 **P1, deferred to real hardware, not blocking P0**: the TE/tearing gap
 (`pod-display-rendering.md`, "Frame cadence" section) — probe GPIO 18 for
 a TE pulse, or get working PDF tooling to read the two datasheet pin
@@ -198,28 +212,27 @@ risk the same "too many new variables at once" failure mode P0 was created
 to avoid. Multicore is not dropped — it's next after this brick, per the
 original order.
 
-**Concrete next actions, in order, for whoever (or whichever session)
-continues this:**
-1. Scaffold a new brick (name not yet chosen — e.g.
-   `tools/debug/pod-display-lvgl`) that ports the vendor's `lv_port`/
-   `lvgl_example` LVGL integration for this board (`libraries/lv_port/`,
-   `examples/lvgl_example/` in `auris-demo-materials`) rather than the raw
-   `amoled_flush_rgb` path — single core, no Auris-specific protocol/state,
-   just LVGL driving the panel through the vendor's own porting layer.
-2. Configure the partial-buffer double-buffering the vendor's `lv_port_disp.c`
-   already sets up (`enabled_direct_mode = false`, two buffers sized
-   `width*height*2/8` per `pod-display-rendering.md`) rather than
-   reinventing buffer sizing from scratch — start from the vendor's own
-   1/8-screen precedent, per that file's "Buffer band height" open
-   question.
-3. Observe on real hardware: does the banded pipeline render without
-   visible tearing? This is also the practical way to finally answer the
-   TE/tearing question (`pod-display-rendering.md`, "Frame cadence") — if
-   tearing shows up, that's evidence GPIO 18 (or whichever pin) really is
-   an unread TE line worth wiring up; if it doesn't, the interim
-   mitigations already listed there (small per-band writes, delta
-   coalescing) may already be sufficient for v1 without solving TE at all.
-4. Only after this brick passes: multicore split (Core 0 I/O, Core 1
-   render), per the original order — see `pod-multicore-interop.md` for the
-   already-settled design (SPSC ring buffers, doorbells vs. spinlocks,
-   shared-watchdog liveness) to build against, not reinvent.
+**Update (2026-09-15) — the above 4 steps are done.** `pod-display-lvgl`
+exists, passed on rendering/touch, and step 3's question got a real answer:
+tearing does show up, confirmed on hardware, not just theoretically likely.
+See the brick summary above and `pod-display-lvgl/README.md`.
+
+**Next brick, planned but not yet built: a custom-authored anti-tearing
+test**, full plan in `docs/clipboard/pod-antitear-test-plan.md`. Explicitly
+different in kind from P0 and `pod-display-lvgl` — both of those were
+vendor-demo ports, which prove this board behaves like WaveShare's own
+reference hardware but don't demonstrate original Auris firmware work. This
+next brick has to: a custom (non-vendor-copied) on-screen test scene
+designed to reproduce the confirmed tearing deterministically, a real
+attempt at probing whether GPIO 18 is the panel's TE line (using the
+RP2350 itself as the only available instrument — no SWD, no scope), and
+either a real TE-gated flush mitigation or a fallback interim mitigation
+depending on what that probe finds. The plan doc lays out milestones meant
+to be checked in on with the user one at a time (flash → user reports what
+they see → next step), since that visual feedback loop is the only
+debugging tool available for this one.
+
+Multicore split remains next **after** the anti-tearing brick, per the
+original order — see `pod-multicore-interop.md` for the already-settled
+design (SPSC ring buffers, doorbells vs. spinlocks, shared-watchdog
+liveness) to build against when that time comes, not reinvent.
