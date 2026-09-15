@@ -99,34 +99,37 @@ volume of material above create false confidence about the first problem —
 none of it has been run on real hardware, all of it is paper analysis
 against vendor reference code and datasheets.
 
+**Update (2026-09-15, same-day follow-up session) — the "what happened
+last time" question is now answered.** The previous attempt was built with
+a different AI assistant (a general-purpose web chat, files pasted in per
+session, no access to this repo's own tooling), which generated the *whole*
+architecture — multicore, LVGL, custom protocol — in large, mostly
+unreviewed chunks, guessing at this specific hardware from general
+knowledge rather than working from the vendored datasheets/demo. Build
+succeeded, firmware flashed successfully, **but the panel stayed
+completely black** — not garbled, not backlight-on-with-no-image, just
+black, and the cause was never isolated because too many untested variables
+(display init, LVGL, multicore, buffer sizing) were introduced at once with
+no working baseline to fall back to. This directly confirms the P0
+rationale below rather than changing it: a from-scratch verbatim vendor
+demo is exactly the right first move, since it isolates the one thing that
+was never actually proven to work on this physical unit.
+
 **P0 — before any of the architecture above gets built**: reproduce
 WaveShare's own `amoled_flush_rgb.c` (full framebuffer, no LVGL, no
 multicore, no custom buffer sizing, nothing Auris-specific) close to
 verbatim on the real board. The goal is narrowly to prove the vendor's own
 known-working path actually works on this physical hardware/wiring, before
 introducing any Auris-specific variable that could obscure a
-hardware-level problem as a design problem or vice versa. This was
-proposed mid-session and not yet acted on.
-
-**Open and unresolved — needed to even scope P0 properly**: what did "no
-image appeared" actually look like last time — dead/black panel, backlight
-on with no image, garbled or scrolling garbage, something else? This
-wasn't answered in this round. It matters a lot: a dead panel points at
-power sequencing/reset timing/pinout, garbled output points at the QSPI
-clock/PIO program/init command table, and either changes where P0's
-debugging should actually start.
+hardware-level problem as a design problem or vice versa. **Not yet
+started** — this is the next fresh session's first concrete task, see
+"Where the next session picks up" below.
 
 **P1, deferred to real hardware, not blocking P0**: the TE/tearing gap
 (`pod-display-rendering.md`, "Frame cadence" section) — probe GPIO 18 for
 a TE pulse, or get working PDF tooling to read the two datasheet pin
 tables directly (this session's sandbox had neither `pdftotext`/`pdftoppm`
 nor working network access to install a Python PDF library).
-
-**Not yet captured anywhere in this round, worth building before/during a
-build session**: toolchain and build setup specifics — exact Pico SDK
-version to pin (WaveShare's CMake requires ≥2.1.0), CMake toolchain/preset
-setup, and the flashing/debugging method (UF2 drag-drop vs. SWD/picoprobe)
-— none of the six files above touch this at all.
 
 **Explicitly the user's call, not mine, carried forward from the files
 above rather than repeated in full here**: the pending/optimistic-state
@@ -138,9 +141,63 @@ driver for Interrupt endpoints, and the suspend-current compliance
 approach (`pod-usb-stack.md`) — both need a source-level TinyUSB check or
 a product decision, not something settled by reading vendor demo code.
 
-**Recommendation for the fresh session, in order**: (1) get the "what
-happened last time" answer if it's still available; (2) run P0 on real
-hardware before writing a line of Auris-specific firmware code; (3) only
-once P0 is proven, start layering in the architecture this round actually
-designed — multicore split first (it's the foundation everything else
-assumes), then the display buffer/pipeline strategy, then touch, then USB.
+## Where the next session picks up (2026-09-15 follow-up, dev-environment now ready)
+
+Toolchain/build setup — previously flagged as "not yet captured
+anywhere" — is now done and verified working on this machine:
+
+- **pico-sdk 2.3.1** at `<ProgramFiles>\RaspberryPi\pico-sdk` (meets
+  WaveShare's CMake floor of ≥2.1.0). No PICO_SDK_PATH env var set yet —
+  the first project's CMake setup needs to either set it or reference the
+  path directly.
+- **picotool 2.3.1** (official prebuilt, matches the SDK version exactly)
+  installed at `<ProgramFiles>\RaspberryPi\picotool-2.3.1`, on the user
+  PATH. The earlier from-source build attempt in
+  `<ProgramFiles>\RaspberryPi\picotool` (broken — MSVC `rc.exe`/Windows
+  SDK not found) is untouched but unused/dead; safe to delete later.
+- **ARM GNU Toolchain 15.2.1** (xPack build) at
+  `<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1`, now the **active**
+  one on PATH. The prior 12.2.MPACBTI-Rel1 install is kept as a fallback at
+  `<ProgramFiles>\ArmGnuToolchain` (removed from PATH, not deleted) —
+  switch back only if 15.2.1 causes an unexpected build issue with this SDK
+  version; nothing has actually validated 15.2.1 against pico-sdk 2.3.1
+  yet, first real build is the test.
+- CMake 4.4.3, Ninja 1.13.2, OpenOCD 0.12.0 (xPack) — all already current,
+  no action taken.
+- Still no SWD debug probe and no UART wiring (user's call, revisit only if
+  bring-up gets stuck again). Debug logging plan for the isolated
+  `tools/debug/` demos: `pico_stdio_usb` (SDK's built-in USB-CDC stdio) —
+  no extra hardware needed, rides the same USB cable already used for
+  flashing/power. This is *only* viable for these throwaway demos, not the
+  real Pod firmware — it's a different USB class (CDC) than the decided
+  single vendor-class Interrupt interface (ecosystem `CLAUDE.md` §4.3), so
+  it needs to come out (or become a compile-time-optional composite
+  interface) once real protocol work starts. Not a concern for P0 itself,
+  which may not even need logging to show a pass/fail result.
+
+Repo-structure decision made, not yet acted on: demo "bricks" live in
+**`tools/debug/`** (already reserved for this in ecosystem `CLAUDE.md` §6),
+one folder per topic, each a standalone CMake target with its own short
+`README.md` stating what it proves and its pass/fail criteria — not a
+separate repo. First folder to create: **`tools/debug/pod-display-bringup`**
+for P0. None of this exists on disk yet.
+
+**Concrete next actions, in order, for whoever (or whichever session)
+continues this:**
+1. Scaffold `tools/debug/pod-display-bringup/` — `CMakeLists.txt` pinned to
+   the D:\ pico-sdk 2.3.1, a close-to-verbatim port of
+   `examples/amoled/amoled_flush_rgb/amoled_flush_rgb.c` from
+   `auris-demo-materials`.
+2. Build it, flash via BOOTSEL drag-and-drop `.uf2` (no picotool-based
+   auto-deploy set up yet — if that's added later, confirm it works before
+   relying on it; BOOTSEL drag-drop is the known-good fallback either way).
+3. Observe the real result against the "what happened last time" baseline
+   above (black screen). Any outcome other than a match to the vendor's
+   known-good pattern narrows down power/reset vs. QSPI/init-sequence vs.
+   something else, per the categories already laid out earlier in this
+   file.
+4. Only once P0 passes: layer in the architecture this round already
+   designed, in the order previously recommended — multicore split first
+   (foundation), then the display buffer/pipeline strategy, then touch,
+   then USB — each ideally getting its own `tools/debug/` brick rather than
+   going straight into the real firmware.
