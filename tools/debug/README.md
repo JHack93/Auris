@@ -11,5 +11,6 @@ Esempi di utilizzo previsto:
 Progetti presenti:
 
 - `Auris.VirtualPod/` + `Auris.VirtualPod.Client/` — un Pod virtuale che parla il protocollo reale con Auris Service tramite il debug bridge (vedi il README del progetto)
+- `pod-display-bringup/` — porting quasi verbatim della demo vendor `amoled_flush_rgb` (Pico SDK/CMake, RP2350), per verificare che il pannello AMOLED funzioni sull'hardware fisico prima di costruirci sopra l'architettura firmware Auris-specific (vedi il README del progetto e `docs/clipboard/pod-firmware-brainstorm.md`)
 
 Ogni mini-progetto vive nella propria sottocartella con un proprio README che ne spiega lo scopo. Questi progetti sono strumenti di sviluppo e non fanno parte della release dell'ecosistema.

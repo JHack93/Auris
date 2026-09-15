@@ -121,9 +121,19 @@ multicore, no custom buffer sizing, nothing Auris-specific) close to
 verbatim on the real board. The goal is narrowly to prove the vendor's own
 known-working path actually works on this physical hardware/wiring, before
 introducing any Auris-specific variable that could obscure a
-hardware-level problem as a design problem or vice versa. **Not yet
-started** — this is the next fresh session's first concrete task, see
-"Where the next session picks up" below.
+hardware-level problem as a design problem or vice versa.
+
+**PASSED (2026-09-15), on real hardware.** Scaffolded at
+`tools/debug/pod-display-bringup/`, built end-to-end (see that brick's
+`README.md` for the toolchain gotchas hit and resolved along the way —
+also recorded in memory so they don't need rediscovering), flashed via
+BOOTSEL drag-and-drop. Observed: color cycling (red → green → blue,
+full-screen, once per second) and brightness control both correct, no
+black screen, no garbling. This directly answers the "does the
+display/QSPI/PIO/DMA path work on this physical unit at all" question from
+the previous attempt — yes, it does. (The brightness pattern is a sawtooth
+— ramp 0→95 then snap to 0 — by the vendor code's own design
+(`brightness += 5; if (brightness >= 100) brightness = 0;`), not a bug.)
 
 **P1, deferred to real hardware, not blocking P0**: the TE/tearing gap
 (`pod-display-rendering.md`, "Frame cadence" section) — probe GPIO 18 for
@@ -141,63 +151,75 @@ driver for Interrupt endpoints, and the suspend-current compliance
 approach (`pod-usb-stack.md`) — both need a source-level TinyUSB check or
 a product decision, not something settled by reading vendor demo code.
 
-## Where the next session picks up (2026-09-15 follow-up, dev-environment now ready)
+## Toolchain/build setup (2026-09-15, verified working end-to-end)
 
-Toolchain/build setup — previously flagged as "not yet captured
-anywhere" — is now done and verified working on this machine:
+Full pico-sdk build on this machine — configure *and* build, not just
+configure — is now proven working. Three real gotchas were hit and
+resolved; full detail lives in `tools/debug/pod-display-bringup/README.md`
+("Build" section) and in this session's persisted memory, not repeated
+here in full:
 
-- **pico-sdk 2.3.1** at `<ProgramFiles>\RaspberryPi\pico-sdk` (meets
-  WaveShare's CMake floor of ≥2.1.0). No PICO_SDK_PATH env var set yet —
-  the first project's CMake setup needs to either set it or reference the
-  path directly.
-- **picotool 2.3.1** (official prebuilt, matches the SDK version exactly)
-  installed at `<ProgramFiles>\RaspberryPi\picotool-2.3.1`, on the user
-  PATH. The earlier from-source build attempt in
-  `<ProgramFiles>\RaspberryPi\picotool` (broken — MSVC `rc.exe`/Windows
-  SDK not found) is untouched but unused/dead; safe to delete later.
-- **ARM GNU Toolchain 15.2.1** (xPack build) at
-  `<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1`, now the **active**
-  one on PATH. The prior 12.2.MPACBTI-Rel1 install is kept as a fallback at
-  `<ProgramFiles>\ArmGnuToolchain` (removed from PATH, not deleted) —
-  switch back only if 15.2.1 causes an unexpected build issue with this SDK
-  version; nothing has actually validated 15.2.1 against pico-sdk 2.3.1
-  yet, first real build is the test.
-- CMake 4.4.3, Ninja 1.13.2, OpenOCD 0.12.0 (xPack) — all already current,
-  no action taken.
+- **pico-sdk 2.3.1** at `<ProgramFiles>\RaspberryPi\pico-sdk`, **picotool
+  2.3.1** at `<ProgramFiles>\RaspberryPi\picotool-2.3.1` (its CMake
+  package hardcodes the binary path as a sibling unversioned `picotool\`
+  folder — fixed by copying `picotool.exe` there), **ARM GNU Toolchain
+  15.2.1** (xPack) at `<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1`
+  now validated against pico-sdk 2.3.1 (a from-scratch build, not just
+  configure).
+- **The Windows SDK (for `rc.exe`, needed by pico-sdk's host-side
+  `pioasm`/`elf2uf2` tools) was already installed**, at `<WindowsKits>\10\`
+  — not the default `<WindowsKits>\10\`. No install
+  was actually needed; the fix was building via a real multi-line
+  `vcvarsall.bat`-based script rather than hand-assembling `PATH`.
 - Still no SWD debug probe and no UART wiring (user's call, revisit only if
-  bring-up gets stuck again). Debug logging plan for the isolated
-  `tools/debug/` demos: `pico_stdio_usb` (SDK's built-in USB-CDC stdio) —
-  no extra hardware needed, rides the same USB cable already used for
-  flashing/power. This is *only* viable for these throwaway demos, not the
-  real Pod firmware — it's a different USB class (CDC) than the decided
-  single vendor-class Interrupt interface (ecosystem `CLAUDE.md` §4.3), so
-  it needs to come out (or become a compile-time-optional composite
-  interface) once real protocol work starts. Not a concern for P0 itself,
-  which may not even need logging to show a pass/fail result.
+  bring-up gets stuck again). `pico_stdio_usb` remains the debug-logging
+  plan for `tools/debug/` bricks only, per the earlier note in this file —
+  unchanged, not needed for P0's pass/fail result in the end.
 
-Repo-structure decision made, not yet acted on: demo "bricks" live in
-**`tools/debug/`** (already reserved for this in ecosystem `CLAUDE.md` §6),
-one folder per topic, each a standalone CMake target with its own short
-`README.md` stating what it proves and its pass/fail criteria — not a
-separate repo. First folder to create: **`tools/debug/pod-display-bringup`**
-for P0. None of this exists on disk yet.
+Repo-structure decision (acted on): demo "bricks" live in **`tools/debug/`**
+(ecosystem `CLAUDE.md` §6), one folder per topic, each a standalone CMake
+target with its own short `README.md` stating what it proves and its
+pass/fail criteria. First brick, `tools/debug/pod-display-bringup` (P0),
+exists and passed — see above.
+
+## Where the next session picks up
+
+**Deliberate deviation from the order this file originally recommended**
+(multicore split first, "foundation", then display buffer/pipeline, then
+touch, then USB): the next brick is the **LVGL partial-buffer/banded
+pipeline, single-core, before multicore** — not because multicore stopped
+mattering, but because the banded double-buffer technique
+(`pod-display-rendering.md`, "How the band pipeline actually overlaps") and
+the TE/tearing gap it's meant to interact with are both genuinely novel,
+untested-on-hardware design with no vendor precedent, exactly like P0's own
+rationale for isolating one unproven variable at a time. Combining that
+with multicore's own untested IPC/ring-buffer design in one next step would
+risk the same "too many new variables at once" failure mode P0 was created
+to avoid. Multicore is not dropped — it's next after this brick, per the
+original order.
 
 **Concrete next actions, in order, for whoever (or whichever session)
 continues this:**
-1. Scaffold `tools/debug/pod-display-bringup/` — `CMakeLists.txt` pinned to
-   the D:\ pico-sdk 2.3.1, a close-to-verbatim port of
-   `examples/amoled/amoled_flush_rgb/amoled_flush_rgb.c` from
-   `auris-demo-materials`.
-2. Build it, flash via BOOTSEL drag-and-drop `.uf2` (no picotool-based
-   auto-deploy set up yet — if that's added later, confirm it works before
-   relying on it; BOOTSEL drag-drop is the known-good fallback either way).
-3. Observe the real result against the "what happened last time" baseline
-   above (black screen). Any outcome other than a match to the vendor's
-   known-good pattern narrows down power/reset vs. QSPI/init-sequence vs.
-   something else, per the categories already laid out earlier in this
-   file.
-4. Only once P0 passes: layer in the architecture this round already
-   designed, in the order previously recommended — multicore split first
-   (foundation), then the display buffer/pipeline strategy, then touch,
-   then USB — each ideally getting its own `tools/debug/` brick rather than
-   going straight into the real firmware.
+1. Scaffold a new brick (name not yet chosen — e.g.
+   `tools/debug/pod-display-lvgl`) that ports the vendor's `lv_port`/
+   `lvgl_example` LVGL integration for this board (`libraries/lv_port/`,
+   `examples/lvgl_example/` in `auris-demo-materials`) rather than the raw
+   `amoled_flush_rgb` path — single core, no Auris-specific protocol/state,
+   just LVGL driving the panel through the vendor's own porting layer.
+2. Configure the partial-buffer double-buffering the vendor's `lv_port_disp.c`
+   already sets up (`enabled_direct_mode = false`, two buffers sized
+   `width*height*2/8` per `pod-display-rendering.md`) rather than
+   reinventing buffer sizing from scratch — start from the vendor's own
+   1/8-screen precedent, per that file's "Buffer band height" open
+   question.
+3. Observe on real hardware: does the banded pipeline render without
+   visible tearing? This is also the practical way to finally answer the
+   TE/tearing question (`pod-display-rendering.md`, "Frame cadence") — if
+   tearing shows up, that's evidence GPIO 18 (or whichever pin) really is
+   an unread TE line worth wiring up; if it doesn't, the interim
+   mitigations already listed there (small per-band writes, delta
+   coalescing) may already be sufficient for v1 without solving TE at all.
+4. Only after this brick passes: multicore split (Core 0 I/O, Core 1
+   render), per the original order — see `pod-multicore-interop.md` for the
+   already-settled design (SPSC ring buffers, doorbells vs. spinlocks,
+   shared-watchdog liveness) to build against, not reinvent.
