@@ -64,17 +64,19 @@ both — nothing below touches them. Touch (FT6146) stayed in scope.
   user rather than picked unilaterally: the pending/optimistic-state
   visual treatment, whether long-press/swipe get assigned meaning in v1,
   and the no-polling judgment call on LVGL's timer-invoked touch read.
-- **The TE/tearing gap is flagged by the user as a plausible source of
-  past trouble with this device**, not just an abstract completeness
-  check — the panel's init sequence turns on TE output (DCS `0x35`) and
-  the reference firmware silently never reads it. Concrete next action,
-  not yet done: probe GPIO 18 on real hardware (the one unexplained gap in
-  `bsp_co5300.h`'s pin table) for a TE pulse, and/or get working PDF
-  tooling to read the two datasheet pin tables directly — this session's
-  environment couldn't (`pdftotext`/`pdftoppm` unavailable, a `pip
-  install` fix timed out over the network). Full detail and interim
-  mitigation ideas in `pod-display-rendering.md`'s "Frame cadence"
-  section.
+- **The TE/tearing gap, resolved (2026-09-16).** The panel's init sequence
+  turns on TE output (DCS `0x35`) and the reference firmware silently
+  never reads it — confirmed as a real, reproducible defect on hardware,
+  then fully investigated: GPIO 18 (the one unexplained gap in
+  `bsp_co5300.h`'s pin table) is not a usable TE signal (zero edges,
+  confirmed over a long continuously-rendering window), and PDF tooling
+  was eventually gotten working (`pypdf`, since `pdftotext`/`pdftoppm`
+  aren't available on this machine) to confirm the panel's native 60 Hz
+  refresh rate directly from `AMOLED Display datasheet.pdf` rather than
+  guessing it. No parameter-tuning mitigation fixes tearing without a
+  real sync signal. Full detail, mechanism analysis, and the resulting
+  UI-design constraint in `pod-display-rendering.md`'s "Frame cadence"
+  and "Widget/component design" sections.
 
 ## Things intentionally not covered here
 
@@ -124,10 +126,10 @@ introducing any Auris-specific variable that could obscure a
 hardware-level problem as a design problem or vice versa.
 
 **PASSED (2026-09-15), on real hardware.** Scaffolded at
-`tools/debug/pod-display-bringup/`, built end-to-end (see that brick's
-`README.md` for the toolchain gotchas hit and resolved along the way —
-also recorded in memory so they don't need rediscovering), flashed via
-BOOTSEL drag-and-drop. Observed: color cycling (red → green → blue,
+`tools/debug/pod-display-bringup/` (removed 2026-09-16 once this finding
+was captured — see the toolchain gotchas above, hit and resolved during
+this brick's build), flashed via BOOTSEL drag-and-drop. Observed: color
+cycling (red → green → blue,
 full-screen, once per second) and brightness control both correct, no
 black screen, no garbling. This directly answers the "does the
 display/QSPI/PIO/DMA path work on this physical unit at all" question from
@@ -136,24 +138,25 @@ the previous attempt — yes, it does. (The brightness pattern is a sawtooth
 (`brightness += 5; if (brightness >= 100) brightness = 0;`), not a bug.)
 
 **Second brick, `tools/debug/pod-display-lvgl/` — also PASSED (rendering/
-touch) and simultaneously surfaced a real defect (2026-09-15).** Near-
-verbatim port of the vendor's `lv_port`/`lvgl_example` LVGL integration
-(partial-buffer, `enabled_direct_mode=false`, `lv_demo_widgets()`, touch
-wired in), built and flashed the same way as P0. Widgets render and
-respond to touch correctly. But dragging the demo's slider **horizontally**,
-at only moderate speed, produces clearly visible tearing — a real,
+touch) and simultaneously surfaced a real defect (2026-09-15, brick
+removed 2026-09-16 once its finding was captured).** Near-verbatim port
+of the vendor's `lv_port`/`lvgl_example` LVGL integration (partial-buffer,
+`enabled_direct_mode=false`, `lv_demo_widgets()`, touch wired in), built
+and flashed the same way as P0. Widgets render and respond to touch
+correctly. But dragging the demo's slider **horizontally**, at only
+moderate speed, produced clearly visible tearing — a real,
 hardware-confirmed instance of the TE/tearing gap this file's
 `pod-display-rendering.md` companion had already diagnosed from source
-alone (TEON enabled at init, never read). Full writeup:
-`tools/debug/pod-display-lvgl/README.md` ("Result: tearing confirmed on
-real hardware") and the update at the end of `pod-display-rendering.md`'s
-"Frame cadence" section.
+alone (TEON enabled at init, never read). Full writeup in
+`pod-display-rendering.md`'s "Frame cadence" section.
 
-**P1, deferred to real hardware, not blocking P0**: the TE/tearing gap
-(`pod-display-rendering.md`, "Frame cadence" section) — probe GPIO 18 for
-a TE pulse, or get working PDF tooling to read the two datasheet pin
-tables directly (this session's sandbox had neither `pdftotext`/`pdftoppm`
-nor working network access to install a Python PDF library).
+**P1, resolved (2026-09-16) — see below.** The TE/tearing gap
+(`pod-display-rendering.md`, "Frame cadence" section) was fully
+investigated in a third, dedicated brick and concluded — GPIO 18 is not
+a usable TE signal on this board, and no amount of buffer-size/cadence
+tuning fixes tearing without one. Not a dead end: the actionable outcome
+is a UI-design constraint (keep animated regions small, within one
+partial-flush band), also folded into `pod-display-rendering.md`.
 
 **Explicitly the user's call, not mine, carried forward from the files
 above rather than repeated in full here**: the pending/optimistic-state
@@ -168,33 +171,60 @@ a product decision, not something settled by reading vendor demo code.
 ## Toolchain/build setup (2026-09-15, verified working end-to-end)
 
 Full pico-sdk build on this machine — configure *and* build, not just
-configure — is now proven working. Three real gotchas were hit and
-resolved; full detail lives in `tools/debug/pod-display-bringup/README.md`
-("Build" section) and in this session's persisted memory, not repeated
-here in full:
+configure — is proven working. Three real gotchas were hit and resolved
+(also recorded in this session's persisted memory); full detail inlined
+here since the throwaway `tools/debug/` bricks that originally hosted this
+writeup have since been removed once their findings were captured
+(2026-09-16 cleanup — see "Where the next session picks up" below):
 
 - **pico-sdk 2.3.1** at `<ProgramFiles>\RaspberryPi\pico-sdk`, **picotool
   2.3.1** at `<ProgramFiles>\RaspberryPi\picotool-2.3.1` (its CMake
   package hardcodes the binary path as a sibling unversioned `picotool\`
   folder — fixed by copying `picotool.exe` there), **ARM GNU Toolchain
   15.2.1** (xPack) at `<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1`
-  now validated against pico-sdk 2.3.1 (a from-scratch build, not just
+  validated against pico-sdk 2.3.1 (a from-scratch build, not just
   configure).
 - **The Windows SDK (for `rc.exe`, needed by pico-sdk's host-side
   `pioasm`/`elf2uf2` tools) was already installed**, at `<WindowsKits>\10\`
   — not the default `<WindowsKits>\10\`. No install
   was actually needed; the fix was building via a real multi-line
   `vcvarsall.bat`-based script rather than hand-assembling `PATH`.
+- **Any RP2350/pico-sdk CMake build on this machine needs a real Developer
+  Command Prompt environment (`vcvarsall.bat`), not just `cl.exe`'s folder
+  added to `PATH` by hand** — `vcvarsall.bat` wires up
+  `rc.exe`/`link.exe`/`INCLUDE`/`LIB` together for the *host*-side tools
+  pico-sdk builds for itself (`pioasm`, `elf2uf2` — these run on the PC, not
+  the RP2350, a separate requirement from the ARM cross-compiler). Skip it
+  and host-tool sub-builds fail with "No CMAKE_CXX_COMPILER could be found"
+  even though `cl.exe` itself is reachable. Must run as a real **multi-line
+  script**, not one `cmd /c "A && B && C"` one-liner — `%PATH%` inside a
+  single command line is expanded once, up front, so `vcvarsall.bat`'s
+  additions get silently discarded if the ARM toolchain is layered on top
+  in the same line:
+
+  ```bat
+  @echo off
+  call "<ProgramFiles>\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat" x64
+  set PATH=<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1\bin;<ProgramFiles>\RaspberryPi\picotool-2.3.1;%PATH%
+  cmake -G Ninja -S "<project dir>" -B "<project dir>\build"
+  cmake --build "<project dir>\build"
+  ```
 - Still no SWD debug probe and no UART wiring (user's call, revisit only if
   bring-up gets stuck again). `pico_stdio_usb` remains the debug-logging
-  plan for `tools/debug/` bricks only, per the earlier note in this file —
-  unchanged, not needed for P0's pass/fail result in the end.
+  plan for throwaway bricks only — real Pod firmware needs a different
+  approach once the actual USB vendor-class protocol is in place (ecosystem
+  `CLAUDE.md` §4.3), since CDC and the decided single vendor-class
+  Interrupt interface aren't the same USB class.
 
-Repo-structure decision (acted on): demo "bricks" live in **`tools/debug/`**
-(ecosystem `CLAUDE.md` §6), one folder per topic, each a standalone CMake
-target with its own short `README.md` stating what it proves and its
-pass/fail criteria. First brick, `tools/debug/pod-display-bringup` (P0),
-exists and passed — see above.
+Repo-structure decision (acted on, still current): demo "bricks" for
+hardware-bring-up questions live in **`tools/debug/`** (ecosystem
+`CLAUDE.md` §6), one folder per topic, each a standalone CMake target with
+its own short `README.md` stating what it proves and its pass/fail
+criteria — **while the question is still open**. Once a brick's finding is
+folded back into the relevant clipboard doc (as all three display bricks'
+findings now are, in `pod-display-rendering.md` and this file), the brick
+itself is disposable — per-topic decision, not an automatic rule, but the
+pattern followed for all three bricks below.
 
 ## Where the next session picks up
 
@@ -213,26 +243,35 @@ to avoid. Multicore is not dropped — it's next after this brick, per the
 original order.
 
 **Update (2026-09-15) — the above 4 steps are done.** `pod-display-lvgl`
-exists, passed on rendering/touch, and step 3's question got a real answer:
+passed on rendering/touch, and step 3's question got a real answer:
 tearing does show up, confirmed on hardware, not just theoretically likely.
-See the brick summary above and `pod-display-lvgl/README.md`.
 
-**Next brick, planned but not yet built: a custom-authored anti-tearing
-test**, full plan in `docs/clipboard/pod-antitear-test-plan.md`. Explicitly
-different in kind from P0 and `pod-display-lvgl` — both of those were
-vendor-demo ports, which prove this board behaves like WaveShare's own
-reference hardware but don't demonstrate original Auris firmware work. This
-next brick has to: a custom (non-vendor-copied) on-screen test scene
-designed to reproduce the confirmed tearing deterministically, a real
-attempt at probing whether GPIO 18 is the panel's TE line (using the
-RP2350 itself as the only available instrument — no SWD, no scope), and
-either a real TE-gated flush mitigation or a fallback interim mitigation
-depending on what that probe finds. The plan doc lays out milestones meant
-to be checked in on with the user one at a time (flash → user reports what
-they see → next step), since that visual feedback loop is the only
-debugging tool available for this one.
+**Update (2026-09-16) — the anti-tearing investigation is also done,
+concluded, and its brick removed.** Full plan was
+`docs/clipboard/pod-antitear-test-plan.md` (kept for the methodology —
+milestone-by-milestone hardware check-ins — even though its specific
+technical predictions are now superseded by the actual result). Built a
+custom (non-vendor-copied) deterministic tear-provoking scene, probed
+GPIO 18 directly on hardware, and tried both a real TE-gated flush and
+several fallback mitigations (buffer size in both directions, invalidation
+coalescing, precise 60 Hz-matched cadence). **Result: GPIO 18 is not a
+usable TE signal on this board (clean negative — zero edges over many
+seconds of confirmed-live rendering), and no parameter-tuning mitigation
+fixes tearing without a real sync signal** — cadence-matching visibly
+changed the tear's *appearance* (smear → slowly-drifting single line) but
+never stopped it occurring. Full technical writeup, including the
+mechanism analysis for why buffer-size/coalescing don't help a
+full-height animated element, is in `pod-display-rendering.md`'s "Frame
+cadence" and "Widget/component design" sections — that's now the
+authoritative source, not this file or the brick (removed once its
+finding was captured, 2026-09-16 cleanup, same pattern as P0/`pod-display-lvgl`).
 
-Multicore split remains next **after** the anti-tearing brick, per the
+The actionable outcome is a **real UI/content-design constraint**: keep
+Auris Pod's animated regions small enough to plausibly fit inside one
+partial-flush band, rather than trying to fix tearing in the rendering
+pipeline. This applies directly to whatever widget work comes next.
+
+Multicore split remains next **after** the anti-tearing question, per the
 original order — see `pod-multicore-interop.md` for the already-settled
 design (SPSC ring buffers, doorbells vs. spinlocks, shared-watchdog
 liveness) to build against when that time comes, not reinvent.

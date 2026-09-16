@@ -191,47 +191,77 @@ explanation for why horizontal drag specifically triggers it more readily
 than other interactions (likely higher `flush_dma` call frequency from
 repeated full-width, short-height invalidated regions).
 
-**One concrete next step, not yet done**: `bsp_co5300.h`'s pin table skips
-GPIO **18** — defined pins go 10–16 then jump to 19, leaving 18
-unexplained. That's a real candidate for a TE line that's physically
-routed on the board but simply unused by this demo's software. Needs
-confirming on real hardware (probe GPIO 18 during a write — a TE pulse
-would show as a periodic edge independent of QSPI activity) or against
-`AMOLED Display datasheet.pdf`'s / `WaveShare RP2350 Touch AMOLED
-datasheet.pdf`'s pin tables directly — I tried to pull those pin tables
-programmatically to settle this immediately but this environment has no
-PDF text-extraction tooling available (`pdftotext`/`pdftoppm` missing, a
-`pip install` to fix that timed out over the network) — flagging as a
-concrete to-do for the next session with either the physical board or
-working PDF tooling in hand, not something resolved here. Now confirmed
-worth doing, not just theoretically motivated.
+**Resolved (2026-09-16), on real hardware — GPIO 18 is not a usable TE
+signal.** `tools/debug/pod-display-antitear/` probed it directly: GPIO
+18 configured as input, no pull, edge IRQ on both edges, continuously
+monitored over many seconds of active rendering (confirmed alive via an
+independent flush counter, not just inferred). **Zero edges, ever.**
+Not noisy, not intermittent — flatly absent. Per that brick's own
+decision gate, this is treated as a clean negative result, not
+re-litigated with further pull-config permutations (a real TE output
+would be actively driven regardless of pull; the signal's total absence
+over a long window doesn't fit "wrong pull," it fits "not physically
+connected here"). Confirmed against `AMOLED Display datasheet.pdf`
+(pulled via the `auris-rp2350-reference` skill; no `pdftoppm`/`poppler`
+on that machine either, worked around with `pypdf` instead of the PDF
+tooling this section originally flagged as missing) that the vendor's
+own init sequence deliberately configures TE Mode 3 (register `0x44`
+STESL, N=471 — a single ~35 µs pulse per frame, positioned just past the
+454-line active area, squarely in V-blank) — a sane, intentional setup,
+which makes "not wired to this pin on this board" the more likely
+reading than "misconfigured." If a future session wants to keep
+chasing a real TE line, it's probably on a pin this document hasn't
+considered yet, not a pull/edge tweak on GPIO 18.
 
-**Mitigation worth pursuing even before TE is confirmed available**,
-since a real fix may take a hardware bring-up session to nail down:
-- Keep the TEON command in the init sequence regardless (already there,
-  harmless if the pin turns out unrouted, free if it isn't).
-- The banded partial-flush design already planned (see the pipeline
-  section above) is a real, if partial, mitigation on its own: each write
-  is small and fast relative to a full-frame write, which shrinks both the
-  probability and the visible extent of a tear even with zero
-  synchronization — a torn band shows as a thin seam within one ~58-row
-  strip, not a seam across the whole panel.
-- The delta-coalescing already planned for touch drags
-  (`pod-touch-interaction.md`) also helps here for a different reason than
-  originally noted: fewer, less-frequent writes mean fewer opportunities
-  to collide with an in-progress scan.
+**Tested on real hardware (2026-09-16, `tools/debug/pod-display-antitear/`)
+and found NOT to meaningfully help, for a full-height/full-screen-spanning
+animated element** — worth recording precisely, since the earlier
+reasoning above ("shrinks both the probability and extent of a tear") was
+plausible but untested when written, and turned out to be incomplete:
+- **TE-gated flush (real sync)**: implemented, gated on GPIO 18 with a
+  bounded timeout so a non-toggling pin degrades to slow rather than
+  hanging. Moot given the GPIO 18 result above — every flush timed out,
+  adding latency with zero synchronization benefit. Confirmed on hardware
+  that tearing was unchanged from the ungated baseline, exactly as the
+  mechanism predicts (a wait that always times out can't correlate flush
+  timing to scan position).
+- **Smaller partial-flush buffers** (vendor's 1/8 screen → 1/16): no
+  visible change on hardware. The reasoning wasn't wrong in isolation
+  (smaller writes are individually faster), but it doesn't help *this*
+  test scene, because of the point below.
+- **Delta-coalescing the invalidation rate**, including a follow-up
+  attempt using the panel's *datasheet-confirmed* 60 Hz native refresh
+  rate (not a guess — "AC characteristics of Tearing Effect Signal
+  (Frame Rate = 60Hz)" and "Vertical Frame rate VFR = 60 Hz", both in
+  `AMOLED Display datasheet.pdf`) to precisely cadence-match the redraw
+  rate to it: **did** produce a qualitative change — tearing went from a
+  smeared, homogeneous pattern to "0 or 1 torn row per frame, slowly
+  drifting position" (the expected signature of closing a phase-mismatch
+  from ~4% down to near-zero, with only the residual, unavoidable drift
+  from the panel's own free-running ~22 MHz oscillator against the
+  RP2350's clock — no shared reference exists without a real TE line).
+  **But this changes the tear's *appearance*, not whether it happens.**
+- **Why buffer size and coalescing don't fix the fundamental problem
+  here**: the test scene's own geometry defeats the "smaller/less
+  frequent writes" theory before either lever gets a chance — a
+  full-height (or near-full-height) animated element invalidates most of
+  the panel's bands on *every* frame, regardless of how small an
+  individual buffer/DMA burst is or how the update rate is tuned. There's
+  no quiet moment where only one band is dirty for this kind of content.
 
-**Next step planned (2026-09-15), not yet built**: a dedicated brick to
-actually probe GPIO 18 and try a real mitigation, rather than leave this at
-"confirmed broken, ideas listed" — full plan in
-`docs/clipboard/pod-antitear-test-plan.md`, placeholder at
-`tools/debug/pod-display-antitear/`.
-- If GPIO 18 (or whatever pin) does turn out to be TE, the fix is
-  structurally the same IRQ-driven pattern already used for touch and
-  DMA-done: a GPIO edge IRQ sets a flag/rings a doorbell, and the band
-  pipeline only *starts* a new logical frame's worth of flushes right
-  after a TE edge, rather than immediately on render completion — keeps
-  the whole thing event-driven rather than adding a wait/poll loop.
+**Conclusion (2026-09-16): parameter tuning cannot fix tearing without a
+real TE signal, and this hardware doesn't expose one on the pin this
+project checked.** The actionable mitigation is at the **content/UI
+design level, not the rendering pipeline**: real Auris Pod UI should
+avoid full-screen or full-height animated elements that sweep across
+most of the panel every frame. A widget whose invalidated region reliably
+fits inside a *single* partial-buffer band (e.g. the volume arc's changed
+segment, the mute icon toggling) may simply never trigger a visible tear
+in the first place, because there's no cross-band motion to catch the
+scan-out mid-transit the way this brick's deliberately-tall test bar did.
+This is now a **real constraint on the widget/component design section
+below**, not just a rendering-pipeline tuning question — see "Widget/
+component design".
 
 One concrete hardware constraint already baked into the vendor port:
 `example_lvgl_rounder_cb` snaps every flush rectangle to **even x1/y1,
@@ -239,6 +269,29 @@ odd x2/y2** (2-pixel alignment). That's not arbitrary LVGL boilerplate —
 it's a real requirement of the CO5300 write-window addressing at this bit
 width, and any custom rounder/partial-refresh logic Auris Pod writes needs
 to preserve it.
+
+**LVGL v8 gotcha, hit and confirmed by reading `lv_anim.c` directly (2026-09-16,
+`tools/debug/pod-display-antitear/`, now removed): `lv_anim`'s `ready_cb` and
+`start_cb` do NOT fire per-repetition with `LV_ANIM_REPEAT_INFINITE` + playback.**
+`anim_ready_handler()` only calls `ready_cb` when the animation is actually deleted
+from LVGL's internal list, and an infinite-repeat animation's `repeat_cnt` never
+reaches 0, so it's never deleted — `ready_cb` never fires, full stop. `start_cb` has
+the mirror problem (`start_cb_called` is a one-shot latch, never reset between legs).
+Any future firmware logic that needs to run once per leg/repetition of an infinite,
+playback-enabled animation (a counter, a sound cue, a haptic tick) must hook this into
+`exec_cb` instead (which does run on every value change, unconditionally) with
+whatever edge-detection the use case needs — not `ready_cb`/`start_cb`, which silently
+never fire in this combination.
+
+**Round-panel UI-text gotcha, also from the same removed brick: on-screen text/labels
+placed away from vertical center get cut off fast.** The general "corners are wasted"
+point above is about content placement; this is specifically about how narrow the
+*usable width for a line of text* gets near the top/bottom of a 466 px round panel —
+at the panel's very top edge the visible chord is only ~130-150 px wide, versus the
+full 466 px at vertical center. Any debug overlay, status text, or real-UI label that
+isn't near vertical center needs to budget for that chord width, not the panel's full
+diameter, or it'll be silently clipped by the physical bezel with no software-visible
+error.
 
 ## LVGL v8 vs v9
 
@@ -303,6 +356,21 @@ Options, not mutually exclusive:
 
 ## Widget/component design
 
+- **Real constraint, not a preference, confirmed on hardware
+  (2026-09-16, see "Frame cadence" above): keep every widget's animated/
+  changing region small enough to plausibly fit inside one partial-flush
+  band.** No anti-aliasing pattern of buffer size or update-rate tuning
+  fixed tearing for a full-height sweeping test element, because with no
+  real TE sync there's no way to avoid a cross-band write catching the
+  scan-out mid-transit — the only lever that actually worked was never
+  triggering that shape of invalidation at all. A central mute icon
+  toggling and an arc slider's changed segment are both naturally
+  small/localized already (see "Round-display-specific waste" above),
+  which is the main reason to expect this UI to avoid the problem largely
+  by construction — but any future widget idea that sweeps, scrolls, or
+  animates across most of the screen height/width at once should be
+  treated as a real tearing risk, not just a performance one, until
+  proven otherwise on hardware.
 - Mute toggle: central icon/button. LVGL button or a custom `lv_obj` with a
   draw-event callback — a custom draw is worth it here since it's the most
   frequently-interacted element and a hand-tuned icon (crisp at 1x, no

@@ -25,6 +25,17 @@ also exposes those peripherals. Companion to `pod-multicore-interop.md`
   it's likely unaffected, but worth a note if the A2 vs A4 silicon stepping
   on the actual board ever needs checking for other, currently-unused
   floating GPIOs.
+- **Real SDK constraint, confirmed while building `tools/debug/pod-display-antitear/`
+  (2026-09-16, now removed — see `pod-display-rendering.md`'s "Frame cadence" for the
+  outcome): `gpio_set_irq_enabled_with_callback()` installs ONE shared callback for
+  ALL GPIO IRQs on the chip, not one per pin.** Calling it a second time (e.g. to add a
+  GPIO IRQ for anything else — a future TE line, another sensor) silently replaces the
+  first registration; whichever call happened last is the only one whose callback
+  actually runs, and it receives every pin's events (dispatch by checking the `gpio`
+  parameter is the caller's job, not the SDK's). Any future firmware work adding a
+  second GPIO-IRQ source alongside touch must dispatch through one shared handler
+  function that checks `gpio` and routes to touch's logic or the new source — not call
+  `gpio_set_irq_enabled_with_callback()` again and assume it composes.
 - **The read path is already IRQ-gated, not raw-polled**: `bsp_ft6146_read()`
   checks a flag set by the GPIO ISR and returns immediately with
   `points = 0` (no I2C traffic at all) if the flag isn't set. The I2C

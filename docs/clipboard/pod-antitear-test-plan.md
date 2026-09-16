@@ -1,8 +1,17 @@
-# Pod anti-tearing test — plan for the next brick (not yet implemented)
+# Pod anti-tearing test — plan for the next brick (concluded)
 
-Written 2026-09-15, for a fresh session to implement. This is a **plan
-document, not code** — nothing in `tools/debug/pod-display-antitear/` exists
-yet beyond a placeholder `README.md` pointing back here.
+Written 2026-09-15. **Concluded 2026-09-16 — see `pod-display-rendering.md`'s
+"Frame cadence" and "Widget/component design" sections for the actual
+outcome**, which superseded most of this plan's specific technical
+predictions (M3a's real-TE-sync branch turned out to be moot; M3b's
+buffer-size lever didn't help; the brick itself and its findings were
+folded back and the throwaway code removed, 2026-09-16 cleanup). Kept here
+as-is for the **methodology** — the milestone-by-milestone, check-in-with-
+real-hardware-at-each-step approach below is still a reasonable pattern for
+future hardware-in-the-loop debugging, even though the milestones' own
+technical content is no longer current. Read `pod-display-rendering.md`
+first for what's actually true; read below for how the investigation was
+structured.
 
 ## Why this brick is different from P0 and `pod-display-lvgl`
 
