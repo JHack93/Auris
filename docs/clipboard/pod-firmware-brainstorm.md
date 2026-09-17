@@ -1,5 +1,14 @@
 # Auris Pod firmware architecture — brainstorm index
 
+**Folded into `src/Auris.Pod/CLAUDE.md` (2026-09-17, first broad version)** —
+every topic below now has a corresponding section there (§2 USB, §3
+multicore, §4 display, §5 touch, §6 execution budget, §7 toolchain, §8
+consolidated open product decisions). That file states the current
+decisions/hardware-confirmed facts and is what to read first; these files
+remain the detailed investigation record (full reasoning, rejected
+alternatives, exact numbers) that the CLAUDE.md sections cite rather than
+repeat — not superseded, just no longer the first stop.
+
 Wraps the individual Pod firmware clipboard topics below, same role for Pod
 that `todo.md` plays for Service topics. The first four were produced in one
 independent brainstorm session (2026-09-15); `pod-usb-stack.md` and several

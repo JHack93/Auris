@@ -1,0 +1,257 @@
+# Auris Pod — Component CLAUDE.md
+
+> Status: draft, first broad version. §2–§6 fold in every hardware-confirmed finding and settled design decision produced so far; each section's own header states its confirmation status precisely (decided-and-hardware-confirmed vs. leaning-but-open vs. genuinely undecided) rather than implying the whole file is equally solid. The full investigation trails, rejected alternatives, and exploratory reasoning behind all of this live in `docs/clipboard/pod-*.md` (index: `docs/clipboard/pod-firmware-brainstorm.md`) — this file states outcomes and cites those for depth, per root `CLAUDE.md` §8's own convention, rather than re-deriving them. §7 (toolchain) and §8 (cross-cutting open product decisions) round out the practical and decision-tracking pictures. Nothing here has an actual widget tree, protocol implementation, or `main.c` behind it yet outside the throwaway debug bricks the findings were extracted from (all now deleted once captured, per the established pattern in `pod-firmware-brainstorm.md`) — this is architecture-before-implementation, same caveat that document's own "Closing thoughts" section raises.
+
+## 1. Scope
+
+Auris Pod's role, responsibilities, and its place in the ecosystem are defined in root `CLAUDE.md` §3 (component table) and §5.1/§5.3 (interoperability role) — not restated here. This document owns only Pod-specific implementation detail that root `CLAUDE.md` explicitly defers to it. IMU (QMI8658) and RTC (PCF85063) are explicitly out of scope throughout this file (user call, 2026-09-15) even though the board exposes both.
+
+## 2. USB Transport & Enumeration
+
+Decided and hardware-confirmed (2026-09-17) against real hardware on a real Windows install, via a rigorous one-variable-at-a-time bisection. Full investigation log, including every rejected alternative and the exact PowerShell diagnostics used: `docs/clipboard/pod-usb-stack.md` ("Real finding, hardware-tested" and "Composite retest" sections). This section states the resulting decision and the reasoning that generalizes; it does not repeat the bisection trail.
+
+### 2.1 Device shape: composite, two interfaces, no IAD
+
+Auris Pod enumerates as a **composite USB device with two independent vendor-class interfaces**, not the single-interface device root `CLAUDE.md` §5.3 originally sketched:
+
+- **Interface 0 — Control** (`MI_00`): Interrupt IN/OUT, the control channel described in root `CLAUDE.md` §5.3.
+- **Interface 1 — Data** (`MI_01`): Bulk IN/OUT, the reserved-for-later data channel (root `CLAUDE.md` §5.3) — enumerated and WinUSB-bound now, but functionally inert in v1 (no application logic behind it).
+- **No Interface Association Descriptor.** `bDeviceClass = 0x00` at the device level; Control and Data are declared as two ungrouped functions. An IAD-grouped variant (`bDeviceClass = TUSB_CLASS_MISC`/IAD, one Function Subset Header covering both interfaces) was tried first and got Windows to select `usbccgp`/match `USB\COMPOSITE`, but `usbccgp` itself then failed to start (Device Manager `Code 10`, event log `STATUS_UNSUCCESSFUL`) before any child device was created. The no-IAD shape does not hit this. IAD is not required for `usbccgp`/`USB\COMPOSITE` routing — only `bNumInterfaces > 1` is — so the simpler, more standard shape is what Pod uses.
+
+**Why composite at all**: MS OS 2.0's `USB\MS_COMP_WINUSB` compatible-ID injection — the mechanism that lets Windows auto-select `winusb.sys` with zero manual driver install (root `CLAUDE.md` §2) — is only consulted for a genuinely composite (2+ interface) device on this Windows install. A single vendor-class interface never gets it, regardless of `bDeviceClass`, endpoint type, BOS capability count, or MS OS 2.0 descriptor shape (Function Subset Header vs. Configuration Subset Header) — every one of those variables was tested independently and made no difference. Interface count is the one variable that does. This directly superseded the single-interface design in root `CLAUDE.md` §5.3, which has been updated to match.
+
+### 2.2 MS OS 2.0 descriptor set
+
+One descriptor set under a single Configuration Subset Header, with **two independent Function Subset Headers** (one per interface — not one shared header, since there's no IAD tying them together):
+
+- **Control (itf 0)**: full grant — `WINUSB` compatible ID *and* a `DeviceInterfaceGUIDs` registry property, set to `PodIdentity.DeviceInterfaceGuid` (`src/Auris.Contracts/Protocol/PodIdentity.cs`, currently a placeholder — real value still open, `docs/clipboard/winusb-backend.md`). This is the GUID Auris Service discovers the Pod by (`CM_Get_Device_Interface_List`/`CM_Register_Notification`).
+- **Data (itf 1)**: bare `WINUSB` compatible ID only, no registry property, no `DeviceInterfaceGUIDs` of its own. It still needs a driver binding so Windows doesn't leave it orphaned, but nothing needs to discover it independently while it carries no traffic.
+
+**Consequence for Auris Service, by construction, not by extra code**: because only Control publishes a `DeviceInterfaceGUIDs` property, Windows only ever creates a discoverable device-interface path for `MI_00`. Service's discovery-by-GUID (`src/Auris.Service/CLAUDE.md` §9, `UsbPodDiscovery`) naturally sees and opens only the Control interface and is never offered a path to Data at all — no filtering logic needed on the Service side to ignore the Bulk channel in v1. If/when the Data channel is implemented, it gets its own `DeviceInterfaceGUIDs` grant at that point, and Service picks it up the same way, deliberately, when that work starts.
+
+### 2.3 Endpoint layout
+
+| Interface | Endpoint | Direction | Type | Max packet | Interval |
+|---|---|---|---|---|---|
+| Control (itf 0) | 0x01 | OUT | Interrupt | 64 bytes | 1 ms |
+| Control (itf 0) | 0x81 | IN | Interrupt | 64 bytes | 1 ms |
+| Data (itf 1) | 0x02 | OUT | Bulk | 64 bytes | — |
+| Data (itf 1) | 0x82 | IN | Bulk | 64 bytes | — |
+
+64 bytes is the Full-Speed max packet size for both Interrupt and Bulk — not an independent choice, and not a coincidence relative to the already-decided 64-byte control-channel frame (`src/Auris.Service/CLAUDE.md` §16.1): the RP2350's on-chip USB PHY is Full Speed only (12 Mbps, no High Speed), so 64 bytes is the ceiling either way. 1 ms is TinyUSB's lowest-latency Interrupt polling interval.
+
+### 2.4 TinyUSB implementation notes
+
+- **TinyUSB's built-in vendor class (`CFG_TUD_VENDOR`, `tud_vendor_*` API) is confirmed endpoint-type-agnostic** — read directly from source (`vendord_open()` in TinyUSB's `vendor_device.c`), not assumed: it parses whatever endpoint descriptor is present and forwards to the generic `usbd_edpt_open()`/`dcd_edpt_open()` path. No custom class driver is needed to get real Interrupt semantics; `TUD_VENDOR_DESCRIPTOR()`'s convenience macro just happens to hardcode Bulk, so the interface+endpoint descriptor bytes are hand-written instead of using that macro.
+- `CFG_TUD_VENDOR = 2` (one instance per interface); application code uses the explicit `tud_vendor_n_*()` per-instance API rather than the instance-implicit convenience calls, since there are now two vendor-class instances to address separately.
+- Per-Pod USB serial number comes from the boot flash chip's 64-bit unique ID (`pico_get_unique_board_id_string()`, `pico_unique_id` SDK library), hex-formatted — cached at boot, no EEPROM or manual per-unit provisioning step. RP2350 itself has no unique per-chip silicon ID; the flash chip's ID is the practical source. Well inside `PodIdentityPolicy.MaxSerialLength` (126 UTF-16 code units).
+- `bcdUSB = 0x0210` (≥ 2.1 required for BOS/MS OS 2.0 support). No WebUSB BOS platform capability — Auris only needs native Windows WinUSB access, not a browser, so the BOS descriptor carries exactly one platform capability (MS OS 2.0).
+- Windows caches its driver-search verdict per hardware ID (`idVendor`+`idProduct`+`bcdDevice`) and does **not** re-run MS OS 2.0 negotiation on a same-`bcdDevice` reflash/replug — bump `bcdDevice` whenever the descriptor set changes during bring-up/testing, or a stale verdict will look like "no change" even when the firmware did change.
+
+### 2.5 The USB stack is genuinely, not just nominally, interrupt-driven — with one necessary exception
+
+TinyUSB already splits ISR-level work (the hardware USB IRQ, `dcd_int_handler`, wired up automatically) from process-level work (`tud_task()`, which drains what the ISR queued) — this split exists because most USB operations aren't safe to run directly inside the ISR. The gotcha: most TinyUSB example code calls `tud_task()` in a tight, unconditional `while(true)` loop, which is polling-shaped even though the underlying hardware access is IRQ-driven — the CPU never rests. Core 0's real loop (§3.2) should instead have the USB ISR set a flag/signal a semaphore, sleep via `__wfe()` until woken, then call `tud_task()` exactly once per wake — genuinely event-driven end to end, consistent with root `CLAUDE.md` §4.1. LVGL's own render tick (§4) is the one acknowledged exception to "no periodic anything," and it's a different category of thing (a render clock, not a re-query of external state) — see §4.3.
+
+### 2.6 Open, not yet decided
+
+- Real `VendorId`/`ProductId`/`DeviceInterfaceGuid` values — still the pid.codes Test PID placeholder in `PodIdentity.cs`, tracked in `docs/clipboard/winusb-backend.md`.
+- Suspend-current USB compliance (bus-power spec requires a suspended device draw under ~2.5 mA unless self-powered; an active AMOLED panel + RP2350 likely can't hit that from a do-nothing `tud_suspend_cb`). Real product/compliance question, not picked here — options and tradeoffs in `docs/clipboard/pod-usb-stack.md`, "Open questions to discuss", and §8 below.
+- Whether this composite-requires-2-interfaces finding is specific to the Windows build/version it was tested on, or generalizes — only tested on one machine so far.
+
+## 3. Multicore Architecture & Cross-Core Interop
+
+Core split proposed 2026-09-15, built close to verbatim and **hardware-confirmed 2026-09-16** (`tools/debug/pod-multicore-bench/`, since deleted, findings captured here and in `docs/clipboard/pod-multicore-interop.md`). No vendor precedent exists for any of this — WaveShare's own demo firmware never launches Core 1.
+
+### 3.1 Hardware facts this is built on
+
+- RP2350: dual Cortex-M33 @ 150 MHz (build-time choice over the Hazard3 RISC-V option — TinyUSB/LVGL/the vendor BSP all assume Arm). 520 KB SRAM in 10 independent banks, no PSRAM — the entire budget for both cores' stacks, LVGL's heap, USB buffers, display buffers, and all protocol state (see §6.4).
+- Cross-core primitives, by use: **SIO mailbox FIFO** (2× hardware FIFO, one per direction) for rare control-plane messages only (boot rendezvous, liveness pings) — not the steady-state transport, since it's one shared resource per direction; **hardware spinlocks** (32) for anything both cores touch directly; **hardware doorbells** (RP2350-only, 8 available) as the wake signal for the steady-state ring buffers below — lets the receiving core `__wfe()`-sleep between doorbells instead of spinning, keeping cross-core signaling event-driven per root `CLAUDE.md` §4.1.
+- No data cache on SRAM access for the M33 here, so both cores see uniform-latency SRAM — no cache-coherency design problem, just the ordinary two-masters-one-memory race conditions.
+
+### 3.2 The split: Core 0 = I/O, Core 1 = Render
+
+**Core 0 ("I/O core")**: TinyUSB device stack (`tud_task()` + all `tud_*` calls, per the sleep-until-signaled loop in §2.5), the control-channel protocol state machine (`Handshake`/`StateSync`/`ChangeStart`/delta/`ChangeEnd`), and the single local *mirror* of Service's last-confirmed state — a read cache the renderer draws from, never an independent source of truth (root `CLAUDE.md` §4.2/§5.1).
+
+**Core 1 ("Render core")**: LVGL entirely — tick, `lv_timer_handler()`, every `lv_*` call — plus the FT6146 touch driver and all touch interpretation (§5), and the QSPI/PIO/DMA flush pipeline (§4).
+
+Why this split, not the reverse: LVGL is not thread-safe — every `lv_*` call must happen from exactly one core, a hard constraint. Software rasterization has variable per-frame cost; pairing the more variable-latency workload with USB risks jitter on exactly what users perceive as "does mute respond instantly." A hang or bug in the much larger UI/graphics surface also can't reach into USB/protocol code this way — a discipline argument (RP2350 has no MMU-grade cross-core isolation, TrustZone is a security boundary not a robustness one), not a hard guarantee, worth stating plainly.
+
+Touch belongs entirely on Core 1, not split to Core 0 — this was an explicit self-correction during the original brainstorm, worth keeping since it's a real trap: LVGL's `indev.read_cb` must run on whichever core owns LVGL. Core 0 doesn't need raw `(x, y)` at all, it needs the *semantic* result (`ChangeStart`/delta/`ChangeEnd`), which LVGL's own widget event callbacks already produce on Core 1.
+
+### 3.3 Cross-core data flow
+
+- **Core 0 → Core 1** (Service-confirmed state to render): lock-free SPSC ring buffer of fixed-size `RenderStateEvent` structs in shared SRAM (`volatile` + `__dmb()` barriers, no spinlock needed — single-producer/single-consumer). Core 0 rings a doorbell after pushing; Core 1 `__wfe()`s between LVGL ticks rather than polling the buffer.
+- **Core 1 → Core 0** (user intent: `ChangeStart`/delta/`ChangeEnd`): symmetric SPSC ring the other direction + doorbell. This path's latency matters more for "feels instant" than render latency does — it's what turns into a USB Interrupt OUT frame.
+- SIO FIFO reserved for rare control-plane use only: initial `multicore_launch_core1` rendezvous, a "core1 alive" liveness ping (§3.4).
+- Ring overflow/backpressure policy is still open (§3.5) — the light interactive load tested so far (~10 touch-drag gestures) never filled the 16-entry ring, so this remains genuinely untested, not just theoretically fine.
+
+### 3.4 Boot, stack safety, watchdog
+
+- Core 0 boots, does clock/peripheral init, `multicore_launch_core1(...)`, then `tud_init()` and its event loop. Core 1 does display/touch/LVGL init and enters the tick loop.
+- Core 1's stack should be sized deliberately (not left at the SDK default) — LVGL's rasterizer and custom draw callbacks (arcs, anti-aliasing) can be stack-hungry. Cortex-M33 has a real MPU; using it for a no-access guard region below each core's stack (so overflow hard-faults instead of silently corrupting one of the 10 SRAM banks) is the intended approach — exact SDK helper API not yet confirmed, genuinely open (§3.5).
+- RP2350 has **one shared hardware watchdog**, not one per core — a naive pet from Core 0 alone would mask a Core 1 hang. Pattern: each core writes its own liveness counter every loop iteration; the watchdog pet only fires if *both* counters have advanced since the last check. A resulting reboot is cheap to recover from at the protocol level — it's just a fresh USB re-enumeration + `Handshake` (root `CLAUDE.md` §5.6 already handles this), so "reboot and resync" is the deliberate recovery story rather than trying to recover a wedged core in place.
+
+### 3.5 Hardware-confirmed (2026-09-16) and what's still open
+
+**Confirmed working**, under real interactive load (~10 touch-drag gestures over ~90s, continuous USB traffic) and two follow-up synthetic-load tests:
+
+- The Core 0/Core 1 split holds in practice — no cross-talk or corruption observed; Core 0 never touched `lv_*`, Core 1 never touched TinyUSB/stdio.
+- SPSC ring buffers + doorbells work correctly both directions, no loss or reordering observed under the tested load.
+- SIO FIFO boot rendezvous worked with no observed race across multiple flash/reset cycles.
+- Core 0/USB genuinely doesn't notice Core 1 being busy: `STRESS 800` (synthetic Core 1 load) — worst-case Core 0 `PING` round trip **0.5 ms**.
+- Isolation holds under a real wedge, not just heavy load: `HANG 150` (Core 1 fully frozen, under the 500 ms watchdog window) — Core 0 answered a `PING` in **0.0 ms** while Core 1 was still frozen.
+- The full watchdog chain is hardware-confirmed end to end: `HANG 600` (over the window) — USB dropped ~503 ms after the ack, board reset, reboot banner read `BOOT reason=watchdog core1_ready=1`.
+- Reboot-and-resync is the correct mental model, with one caveat specific to this throwaway bench (not the real Pod): after the watchdog reboot, the test arc reset to its hardcoded initial value rather than restoring prior state, because the bench has no Service-equivalent to resync *to*. The real Pod's `Handshake` → `StateSync` flow (root `CLAUDE.md` §5.6) exists specifically to restore actual last-known-good state after a reconnect — the bench's gap doesn't apply to real firmware.
+
+**Still open, not attempted in any hardware test yet**:
+
+- Ring buffer overflow policy (drop oldest? drop newest? assert?) under genuinely heavy load — the interactive sessions tested never filled the 16-entry ring.
+- Exact MPU stack-guard mechanism/API.
+- Whether Core-0-hang detection needs an independent backstop beyond the dual-liveness watchdog check (Core 0 hanging arguably matters more — it drops USB entirely).
+- RP2350 dual-core SWD debugging differs from RP2040 (dual-core-aware OpenOCD/probe-rs support, a debug mux) — not yet confirmed for this toolchain. No SWD probe or UART wiring exists on this bench (user's call, revisit only if bring-up gets stuck); `pico_stdio_usb`'s CDC path was the debug-logging mechanism for throwaway bricks only and isn't available to real Pod firmware (no CDC in the real vendor-class-only descriptor set, §2) — UART or RTT is the real plan, not yet built.
+
+### 3.6 Host-side gotcha worth keeping (not firmware-side)
+
+A plain .NET `System.IO.Ports.SerialPort` (not `pyserial`) needs `DtrEnable`/`RtsEnable` asserted before writes to a `pico_stdio_usb` CDC port succeed — without them, writes silently block until `WriteTimeout` and throw, which looks exactly like a firmware hang but isn't one. Relevant only to CDC-based debug bricks, not the real Pod's vendor-class-only descriptor set, but worth remembering if a future debug tool hits it.
+
+## 4. Display Rendering
+
+Brainstormed 2026-09-15, with the tearing question fully investigated and resolved on real hardware 2026-09-16. Full detail and worked numbers: `docs/clipboard/pod-display-rendering.md`.
+
+### 4.1 Hardware ground truth
+
+- Panel: CO5300 round AMOLED, 466×466, RGB565.
+- Bus: not a hardware QSPI peripheral — a PIO state machine bit-bangs 4-bit-wide QSPI, DMA-fed, with a DMA-IRQ1 completion callback. The vendor's own flush call is already fire-and-forget (kicks DMA, returns immediately) — matches LVGL's expected async-flush model already, nothing to redesign there.
+- Bus rate ≈75 MB/s at the vendor's own PIO clock target → a full 466×466×16bpp frame (434,312 bytes) takes ≈5.8 ms, comfortably inside a 16.6 ms (60 fps) budget. **This means the bus is not the bottleneck** — SRAM budget and CPU-side rasterization time are, which should drive buffer-size decisions, not bus throughput.
+- I2C (touch) at 100 kHz standard mode — not a real constraint since touch is IRQ-gated, not polled (§5.1).
+
+### 4.2 Buffer strategy: partial, double-buffered — not full-framebuffer
+
+WaveShare's raw demo allocates one static full-screen buffer (434 KB of 520 KB total SRAM) — a "does the panel light up" test, not a pattern to copy for a product also running TinyUSB and a second core. The vendor's own LVGL port already demonstrates, and Pod should start from, **partial-render, double-buffered**: two buffers of ~54 KB each (≈108.6 KB total, the vendor's 1/8-screen-height default), LVGL rasterizing into one while DMA flushes the other. Per the bus math above, this makes DMA transfer time fully hideable behind the next band's render — the effective frame time becomes "however long the CPU takes to rasterize the dirty region," not bus-bound at all. Band height (1/8 vendor default, LVGL v9 docs recommend ≥1/10) is a real tuning knob to measure on hardware once real UI/animation load exists, not something to fix on paper — target keeping total buffer budget under ~60–80 KB combined, leaving headroom in the ~86 KB "everything else" pool a full-frame approach would consume entirely.
+
+"Only send a frame when something changed" is already true, not a gap to close: `lv_timer_handler()` only rasterizes/flushes when its invalidated-area list is non-empty; the only unconditionally-periodic thing is the 1 ms tick counter (`lv_tick_inc`), which is genuinely cheap.
+
+### 4.3 Tearing — resolved as a UI-design constraint, not fixable in the rendering pipeline
+
+**Root cause, confirmed from vendor source before any hardware existed to test it**: the panel's own init sequence explicitly enables MIPI DCS Tearing-Effect output (register `0x35`/TEON, mode 3 — one ~35 µs pulse per frame in V-blank, per `AMOLED Display datasheet.pdf`), but the reference firmware never wires up a GPIO to read it — a real synchronization gap, not theoretical.
+
+**Confirmed on real hardware, 2026-09-15/16**: dragging a demo slider horizontally produced clearly visible tearing. GPIO 18 (the one unexplained pin in the BSP's pin table) was probed directly as a candidate TE line — **zero edges, ever**, over many seconds of confirmed-live rendering — a clean negative, not physically connected to TE on this board.
+
+**Mitigations tried and found NOT to meaningfully help a full-height animated test element**: TE-gated flush (moot given GPIO 18's result — every wait timed out); smaller partial-flush buffers (1/8 → 1/16, no visible change); delta-coalescing/cadence-matching to the panel's datasheet-confirmed 60 Hz native refresh rate (changed the tear's *appearance* — smear → a slowly-drifting single row — but not whether it occurs). **Conclusion: no parameter tuning fixes tearing without a real TE signal, and this board doesn't expose a usable one on the pin investigated.**
+
+**The actionable outcome is a real UI/content-design constraint, hardware-confirmed, not a preference**: keep every widget's animated/changing region small enough to plausibly fit inside a single partial-flush band. A full-height/full-width sweeping animated element invalidates most bands every frame regardless of buffer size or update-rate tuning — there's no quiet moment for such content. A central mute icon toggling and an arc slider's changed segment are both naturally small/localized already (§4.5), which is the main reason this specific UI is expected to avoid the problem largely by construction — any future widget that sweeps, scrolls, or animates across most of the panel should be treated as a real tearing risk until proven otherwise on hardware, not just a performance question.
+
+One concrete, load-bearing hardware constraint from the vendor port: flush rectangles must snap to even x1/y1, odd x2/y2 (2-pixel alignment) — a real CO5300 write-window addressing requirement, not arbitrary LVGL boilerplate; any custom rounder/partial-refresh logic must preserve it.
+
+### 4.4 LVGL version: v8 for v1
+
+The vendored library is LVGL v8. Leaning toward staying on v8 for v1 (proven with this exact BSP, least risk, fastest to a working demo) rather than porting to v9 (better buffer abstraction, first-class partial-render mode, parallel software draw units — relevant only if Core 0 ever needs to share rasterization work, which the I/O-core-stays-USB-only split in §3.2 rules out for v1 anyway) — flagged as a leaning, not a closed decision (§8).
+
+### 4.5 Round-display layout and widget design
+
+- ~21.5% of the bounding square is outside the physical circle — pure waste if content is drawn there. For this UI specifically (central mute icon + surrounding arc), there's no content in the corners by construction if the background is solid, so this is expected to be a non-issue rather than something the rendering pipeline needs to solve — and on AMOLED, "wasted" background at true black (`0x0000`) costs near-zero power, since AMOLED sub-pixels are literally off at black.
+- Text/labels placed away from vertical center get cut off fast on this round panel — usable chord width shrinks from the full 466 px at center to only ~130–150 px near the top/bottom edge. Any off-center label needs to budget for chord width, not panel diameter.
+- Mute toggle: central icon/button, worth a custom draw callback rather than a generic themed button (most frequently-interacted element).
+- Volume: `lv_arc` around the mute toggle — the natural LVGL match for a round display, and its built-in knob-dragging maps directly onto `ChangeStart` (press) → delta (value changed) → `ChangeEnd` (release), which is also exactly where the Core 1→Core 0 semantic event ring (§3.3) should hook in.
+- **Pending-state visualization is a real, unresolved product decision** (§8), not plumbing: root `CLAUDE.md` §5.1 requires Pod to never assume its intent has taken effect until Service confirms it, so the arc's value is provisional between `ChangeEnd` and Service's `StateSync` confirmation. Options on the table: optimistic display with silent reconciliation, a visible in-flight indicator until confirmed, or a hybrid with a timeout-driven "reverted" cue tied to the already-decided `change-timeout-ms` setting (`src/Auris.Service/CLAUDE.md` §3.8.1).
+- Whether Pod's UI needs its own reduced connection-state visual machine (mirroring some subset of Nexus's saved-but-disconnected/unassociated/incompatible-firmware states, root `CLAUDE.md` §5.6) is an open scope question, not decided here.
+
+### 4.6 Icons and assets
+
+RGB565 throughout (matches panel packing, no conversion pass needed). Leaning toward **image-based icons for the fixed set** (matches the vendor's own config: `LV_USE_IMG`/`LV_USE_IMGBTN` enabled, no custom icon-font tooling in evidence) **and procedural/vector drawing for the mute-state transition itself** (e.g. an animated slash line over a static speaker image, rather than swapping between two full image states) — a taste/effort tradeoff, not a hardware constraint, genuinely open (§8). Icon fonts were considered and set aside: reusable rasterization pipeline, but would need new font-generation tooling for a handful of fixed icons that image assets already cover simply.
+
+### 4.7 Two LVGL v8 gotchas worth keeping for whoever writes the real widget code
+
+- `lv_anim`'s `ready_cb`/`start_cb` do **not** fire per-repetition with `LV_ANIM_REPEAT_INFINITE` + playback (confirmed by reading `lv_anim.c` directly) — any per-leg logic (counter, haptic tick) must hook `exec_cb` instead, which does run on every value change unconditionally.
+- `gpio_set_irq_enabled_with_callback()` installs **one shared callback for all GPIO IRQs on the chip**, not one per pin — calling it again for a second IRQ source silently replaces the first registration. Any future second GPIO-IRQ source (a real TE line, another sensor) alongside touch (§5) must dispatch through one shared handler that checks the `gpio` parameter, not a second call to this function.
+
+### 4.8 Open items
+
+- Buffer band height — start from the vendor's 1/8-screen precedent, tune on hardware once real UI/animation load exists.
+- v8 vs v9 — leaning v8, not closed.
+- Pending/optimistic-state visualization — needs the user's call (§8).
+- Whether Pod needs a reduced connection-state visual machine at all.
+- Icon technique (image + procedural transition, leaning not closed) — §8.
+
+## 5. Touch-Driven Interaction
+
+Brainstormed 2026-09-15, with two real SDK-level gotchas confirmed during later hardware bricks. Full detail: `docs/clipboard/pod-touch-interaction.md`.
+
+### 5.1 Hardware facts
+
+- Controller: FT6146, I2C address `0x38`, shared 100 kHz I2C bus.
+- **Single-touch only** — `FT6146_LCD_TOUCH_MAX_POINTS = 1` in the vendor BSP, even though the generic touch-data struct has room for 5. No pinch/rotate/multi-finger gestures are physically possible; gesture design is built entirely from single-touch primitives (tap, long-press, drag, swipe-by-velocity).
+- IRQ pin GPIO 20, edge-fall, pulled up. The read path is already IRQ-gated, not raw-polled: the driver checks a flag set by the GPIO ISR and does zero I2C traffic if it isn't set — the *bus* is never polled. LVGL's input-device model still calls the read callback on its own ~30 ms timer regardless (v8 default), so the *function call* is periodic even though the expensive operation isn't. Leaning toward accepting this as compliant in spirit with root `CLAUDE.md` §4.1 (which is really about not re-querying *state* on a timer) rather than replacing it with a fully IRQ-driven `lv_indev_read()` call — genuinely a judgment call on intent, not a hardware fact, flagged for confirmation (§8).
+- **Real SDK gotcha, confirmed while building a since-deleted display brick**: see §4.7's second bullet — `gpio_set_irq_enabled_with_callback()`'s one-shared-callback-for-the-whole-chip behavior applies here directly, since touch is the first (and currently only) consumer of a GPIO IRQ.
+
+### 5.2 Interaction model
+
+- **Tap on mute icon** → `LV_EVENT_CLICKED` → immediate `ChangeStart` followed by `ChangeEnd` (a toggle is a discrete change, not a bracketed drag) — the already-decided bracket model (`src/Auris.Service/CLAUDE.md` §16.3) already covers this cleanly, nothing new needed.
+- **Drag on the arc** → `LV_EVENT_PRESSED` → `ChangeStart`; repeated `LV_EVENT_VALUE_CHANGED` during the drag → delta events, rate-limited/coalesced (§5.3) before crossing to Core 0; `LV_EVENT_RELEASED` → `ChangeEnd`.
+- **Long-press and swipe** are available single-touch primitives with **no assigned function yet** — genuinely open, not implicitly "later" (§8).
+
+### 5.3 Delta coalescing
+
+LVGL can emit a `LV_EVENT_VALUE_CHANGED` on essentially every rendered frame during a drag; naively forwarding every one to Core 0 (and from there to a fixed 64-byte USB Interrupt frame, root `CLAUDE.md` §5.3) risks flooding both the cross-core ring buffer and the USB endpoint well past what's perceptible. Coalescing belongs on Core 1, before the semantic event reaches the Core 0 ring buffer (§3.3) — Core 0's protocol logic stays simple (forwards whatever arrives, at whatever rate Core 1 decided), rather than duplicating rate-limiting logic on both cores. Exact coalescing rate is not yet decided (§8).
+
+## 6. Execution & Resource Budget
+
+Brainstormed 2026-09-15, not yet measured on real UI/workload — this section is deliberately more "how to think about it" than "the final numbers," since those need real widgets and a profiler to be honest. Full detail: `docs/clipboard/pod-execution-optimization.md`.
+
+### 6.1 Flash execution (XIP) placement
+
+RP2350 executes from external QSPI flash via XIP with a cache in front of it; a cache miss during execution stalls the CPU. The vendor BSP already marks its DMA-done ISR `__no_inline_not_in_flash_func` — a real, working precedent to extend, not a new technique. Candidates: both cores' ISRs (DMA-done, GPIO/touch IRQ, doorbell IRQ), the cross-core ring-buffer push/pop, `tud_task()`'s innermost dispatch if profiling shows it matters. Don't blanket-apply — SRAM is the scarcer resource here (§6.4), so only measured hot paths move, not whole subsystems (LVGL's own draw code should stay XIP; it's too large to be a realistic SRAM candidate).
+
+### 6.2 Compiler/linker defaults
+
+`-O2` as the default target; `-Os` reserved for anything genuinely flash-constrained (unlikely to bind here); `-O3`/`-Ofast` only for isolated, measured hot loops. LTO (`-flto`) on from day one — real payoff given BSP + LVGL + TinyUSB + protocol + application code all linking together. `--gc-sections`/`-ffunction-sections`/`-fdata-sections` on, and worth confirming LVGL's/TinyUSB's unused widgets/classes actually get stripped rather than assumed to be.
+
+### 6.3 PIO/DMA headroom
+
+RP2350 has 12 PIO state machines total (3 blocks × 4); the display path uses exactly one. 11 remain unclaimed with no concrete second use identified yet — noted as headroom, not a reason to invent a use. DMA is already used for display flush with the "kick a transfer, get an IRQ, never busy-wait" pattern — worth extending to any future bandwidth-heavy need rather than adding blocking transfers under time pressure later. Whether RP2350's SRAM-bank striping is worth designing around deliberately is unconfirmed and not recommended either way yet (§8).
+
+### 6.4 Memory budget
+
+The vendor's `LV_MEM_SIZE` (48 KB, LVGL's own internal heap, separate from display draw buffers) was tuned for the vendor's demo UI, not Auris Pod's real widget tree — a sane starting point, needs re-measuring once the mute+arc+connection-state widget tree is real. Favor static/pool allocation over ad hoc `malloc` outside LVGL's own arena wherever the object count is fixed (mostly true here) — avoids fragmentation risk on a device meant to run indefinitely. Both cores' stacks, the two ~54 KB render buffers, LVGL's heap, USB buffers, and protocol/state structs all draw from the same 520 KB total — a running budget table is worth keeping once real numbers exist rather than discovering an overrun at link time.
+
+### 6.5 FPU vs. fixed-point
+
+Cortex-M33 has a real hardware single-precision FPU — LVGL's `float`-based easing/arc math is not the obvious problem it would be on a plain M0/M0+, and pre-emptive fixed-point conversion isn't worth it without a profiler pointing at a specific hot loop. "Trust the FPU, measure before optimizing" fits this hardware better than generic no-FPU MCU folklore.
+
+### 6.6 Profiling approach
+
+Use the Cortex-M33's DWT cycle counter for actual hot-path measurement (buffer-size/band-height tuning in §4.2, any future fixed-point question in §6.5) rather than guessing from code inspection — the only way those tuning questions get answered with real numbers instead of vendor-precedent guesses. Logging without disrupting timing: UART or RTT, not `printf`-via-USB-CDC, since the real descriptor set (§2) has no CDC interface at all (unlike the throwaway debug bricks, which used `pico_stdio_usb` for exactly this reason and can't be a model for the real firmware's logging path).
+
+## 7. Toolchain & Build Environment
+
+Verified working end-to-end (configure *and* build, not just configure) as of 2026-09-15, across every debug brick built since. Root `CLAUDE.md` §7's `D:\` install-location constraint applies; this is the Pod-specific detail that constraint defers here.
+
+- **pico-sdk 2.3.1** at `<ProgramFiles>\RaspberryPi\pico-sdk`; **picotool 2.3.1** at `<ProgramFiles>\RaspberryPi\picotool-2.3.1` (its CMake package hardcodes the binary path as a sibling unversioned `picotool\` folder — fixed by copying `picotool.exe` there); **ARM GNU Toolchain 15.2.1** (xPack) at `<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1`, validated against pico-sdk 2.3.1 from a real from-scratch build.
+- The Windows SDK (for `rc.exe`, needed by pico-sdk's host-side `pioasm`/`elf2uf2` tools) lives at `<WindowsKits>\10\`, not the default `C:\...` location — already installed, no new install needed.
+- **Any RP2350/pico-sdk CMake build on this machine needs a real Developer Command Prompt environment (`vcvarsall.bat`)**, not just `cl.exe` on `PATH` — `vcvarsall.bat` wires up `rc.exe`/`link.exe`/`INCLUDE`/`LIB` for the *host*-side tools pico-sdk builds for itself (`pioasm`, `elf2uf2` — these run on the PC, a separate requirement from the ARM cross-compiler). Must run as a real multi-line script, not a one-line `cmd /c "A && B && C"` — `%PATH%` inside a single command line expands once, up front, silently discarding `vcvarsall.bat`'s additions if the ARM toolchain is layered on in the same line:
+
+  ```bat
+  @echo off
+  call "<ProgramFiles>\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat" x64
+  set PATH=<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1\bin;<ProgramFiles>\RaspberryPi\picotool-2.3.1;%PATH%
+  cmake -G Ninja -S "<project dir>" -B "<project dir>\build"
+  cmake --build "<project dir>\build"
+  ```
+
+- Flashing: BOOTSEL drag-and-drop (`.uf2`) throughout — no SWD probe, no UART wiring exists yet (user's call, revisit only if bring-up genuinely gets stuck without it; §3.5 already flags this blocks proper dual-core SWD debugging).
+- Repo convention: throwaway hardware-bring-up "bricks" live under `tools/debug/`, one folder per topic, each a standalone CMake target with its own `README.md` stating what it proves and its pass/fail criteria while the question is open. Once a brick's finding is folded back into the owning clipboard doc (or, now, this file), the brick itself is deleted — the pattern every brick referenced throughout this file followed.
+
+## 8. Cross-Cutting Open Product Decisions
+
+Consolidated from every section above — genuinely undecided items that need the user's call, not something to pick unilaterally, per this repo's standing rule that protocol/design decisions get proposed with pros/cons rather than decided solo. Each links back to its section for the full reasoning.
+
+- **Pending/optimistic-state visualization** (§4.5) — what the arc/mute icon shows between `ChangeEnd` and Service's confirming `StateSync`: optimistic, a visible in-flight indicator, or a timeout-driven hybrid.
+- **Long-press and swipe** (§5.2) — currently unassigned single-touch gestures; whether they get a function in v1 or stay reserved.
+- **Exact delta-coalescing rate** (§5.3) — tied to the LVGL render tick, or a fixed independent interval; currently "needs one," no number chosen.
+- **Touch's IRQ-flag-gated-but-still-timer-invoked read pattern** (§5.1) — whether accepting it as compliant with root `CLAUDE.md` §4.1 matches the user's actual intent, or whether a fully IRQ-driven `lv_indev_read()` (more plumbing, marginal real benefit) is wanted instead.
+- **LVGL v8 vs. v9** (§4.4) — currently leaning v8 for v1.
+- **Icon technique** (§4.6) — currently leaning image-based assets + procedural mute-transition animation.
+- **Suspend-current USB compliance** (§2.6) — real low-power suspend state (dim/blank the display) vs. declaring the device self-powered.
+- **Whether the composite-device WinUSB finding (§2.1) generalizes** beyond the one Windows build/machine it was tested on.
+- **Pod's own connection-state visual machine** (§4.5) — whether it needs one at all, or defers entirely to "show last-known state, dim if stale."
+- **Ring buffer overflow policy** (§3.5) — drop-oldest, drop-newest, or assert, under load heavier than anything tested so far.

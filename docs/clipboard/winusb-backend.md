@@ -50,3 +50,13 @@ Decisions still needed:
       discovery registers for exactly that GUID. Placeholder today: a random
       GUID in the same file. Belongs with the Pod's descriptor design
       (root §9, src/Auris.Pod/CLAUDE.md).
+
+**Resolved (2026-09-17): Pod's descriptor is now composite, two interfaces
+(`src/Auris.Pod/CLAUDE.md` §2) — confirmed this needs no change on this
+side.** Only the Control interface (`MI_00`) publishes a
+`DeviceInterfaceGUIDs` registry property; Data (`MI_01`) gets a bare
+`WINUSB` grant with no GUID of its own. So `CM_Get_Device_Interface_List`/
+`CM_Register_Notification` registered against `PodIdentityPolicy.
+DeviceInterfaceGuid` naturally only ever sees Control — `UsbPodDiscovery`
+and `WinUsbPodTransport` above don't need to know Pod is composite at all,
+by construction, not by added filtering logic.

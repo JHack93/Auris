@@ -134,13 +134,17 @@ conclusion: within the single-interface constraint, no descriptor-shape
 variation tested changes the outcome. On this machine, interface count
 specifically - not a shape mistake - is the actual requirement.
 
-**This directly contradicts the ecosystem's current single-vendor-
-interface, no-CDC design** (CLAUDE.md §4.3/§5.3) if this finding holds
-generally - a real product/protocol decision, not something to silently
-work around. See `pod-usb-winusb-bench/README.md`'s "Status" for the raw
-bisection log and `docs/clipboard/pod-firmware-brainstorm.md` for where
-this is tracked as an open item requiring discussion before any firmware
-commits to one direction.
+**This directly contradicted the ecosystem's then-current single-vendor-
+interface, no-CDC design** (CLAUDE.md §4.3/§5.3) — a real product/protocol
+decision, not something to silently work around, which is why the
+composite retest below was treated as a proposal to validate rather than
+picked and shipped unilaterally. **Resolved 2026-09-17** — see "Composite
+retest" below and "Open questions to discuss" at the end of this file;
+root `CLAUDE.md` §5.3 and `src/Auris.Pod/CLAUDE.md` §2 now reflect the
+working composite shape. (The raw bisection log this paragraph used to
+point at, `pod-usb-winusb-bench/README.md`, has been deleted along with
+the brick — its findings are fully captured in this file and
+`src/Auris.Pod/CLAUDE.md` §2.)
 
 ### Composite retest: giving Pod a real second interface (2026-09-17, same day)
 
@@ -168,39 +172,39 @@ neither confirmed working yet:
    would've shown up). Real, novel data point: this is the first attempt
    in the whole investigation to get *past* the original `Code 28` wall
    into a different failure mode.
-10. **Two independent interfaces, no IAD** (built, **not yet flashed -
-    this is where the next session picks up**): back to `bDeviceClass=
-    0x00`, Control and Data as two separate (ungrouped) functions rather
-    than one IAD-grouped pair. Rationale: IAD grouping two interfaces of
-    the *identical* class (both `0xFF` vendor-specific) is less common in
-    the wild than IAD grouping *different*-class interfaces (like CDC's
-    own control+data, or HID+vendor); IAD isn't actually required for
+10. **Two independent interfaces, no IAD** (built and flashed same-day
+    follow-up, 2026-09-17 evening): back to `bDeviceClass=0x00`, Control
+    and Data as two separate (ungrouped) functions rather than one
+    IAD-grouped pair. Rationale: IAD grouping two interfaces of the
+    *identical* class (both `0xFF` vendor-specific) is less common in the
+    wild than IAD grouping *different*-class interfaces (like CDC's own
+    control+data, or HID+vendor); IAD isn't actually required for
     `usbccgp`/`USB\COMPOSITE` routing at all, only `bNumInterfaces > 1`
     is, so this tests the simpler, more standard shape instead of
     guessing why grouping same-class interfaces under one IAD specifically
     misbehaves. Control keeps its full grant (WINUSB + `DeviceInterfaceGuid`);
     Data gets only a bare WINUSB compatible-ID grant (no registry
     property/GUID of its own - nothing needs to discover it independently
-    while unused). Built cleanly (`bcdDevice=0x0109`), firmware sitting at
-    `tools/debug/pod-usb-winusb-bench/build/pod_usb_winusb_bench.uf2`.
+    while unused). **Result: works.** `Get-PnpDevice -PresentOnly` shows
+    the composite parent, `Auris Control` (`MI_00`), and `Auris Data`
+    (`MI_01`), all `Status: OK`, `ProblemCode: 0`. Kernel-PnP event log
+    confirms both interfaces matched `USB\MS_COMP_WINUSB` and bound
+    `winusb.inf`/`WINUSB` cleanly (event 400/410, no problem events),
+    distinct from step 9's `usbccgp` `Code 10`/`STATUS_UNSUCCESSFUL`
+    failure at the same point in the log.
 
-**Where the next session picks up**: flash that build, check Device
-Manager (`Get-PnpDevice`/`Get-PnpDeviceProperty DEVPKEY_Device_ProblemCode`
-- see the PowerShell one-liners used throughout this investigation,
-reusable as-is) and the Kernel-PnP event log
-(`Get-WinEvent -LogName "Microsoft-Windows-Kernel-PnP/Configuration"`) for
-the same signals used at every step above: does `usbccgp` get selected,
-does it actually start, do child interface devices (`MI_00`/`MI_01`)
-appear, does the product name show up. If step 10 also fails with
-`Code 10`/`STATUS_UNSUCCESSFUL`, the problem is upstream of the IAD
-question entirely (something about declaring 2 vendor-class interfaces
-at all, regardless of grouping) and warrants checking the firmware side
-more carefully (does `tud_vendor_rx_cb`/the CFG_TUD_VENDOR=2 runtime path
-actually behave correctly for 2 simultaneous instances, not just the
-descriptor bytes) rather than more BOS/IAD permutations. If it works,
-loopback/heartbeat testing (this brick's original, still-unmet purpose)
-finally becomes possible - see the brick's own README "Design notes" for
-the wire protocol to test against.
+**Resolution: this closes the composite/WinUSB open question.** The
+no-IAD, two-independent-interface shape is hardware-confirmed working end
+to end. The decision and its rationale now live in `src/Auris.Pod/CLAUDE.md`
+§2 (the authoritative, current source going forward) and root `CLAUDE.md`
+§5.3 has been updated to match (previously described a single shared
+interface). This file's bisection log above remains the detailed
+investigation record but is no longer the place to look for the current
+design. Loopback/heartbeat testing - the brick's original, still-unmet
+purpose - is unblocked but was not run this session; the brick itself has
+been deleted (findings fully captured, same cleanup pattern as every
+other resolved bring-up brick in `pod-firmware-brainstorm.md`) rather than
+kept around for that still-pending test.
 - **Suspend/resume compliance is an open question, not just an event
   handler.** Ecosystem protocol design already leans on USB suspend/resume
   for Service-down detection (`docs/clipboard/protocol-design.md`: "no
@@ -296,30 +300,25 @@ things worth recording from actually running it:
 
 ## Open questions to discuss
 
-- **High-priority (2026-09-17): the single-vendor-interface, no-CDC
-  design (§4.3/§5.3) is not compatible with driverless WinUSB
-  auto-binding on this machine**, per the hardware-confirmed finding
-  above - now including a disproven alternative theory (descriptor shape
-  wasn't it; interface count is). Needs a real product decision among
-  (not decided here, not to be picked unilaterally): (a) give Pod a real
-  second interface — ecosystem §5.3 already describes a reserved-but-
-  unimplemented Bulk data channel for future firmware-update/config
-  transfers, currently specified as sharing the vendor interface; making
-  that its own interface would satisfy WinUSB's requirement while
-  implementing already-planned work, not adding a gimmick; (b) abandon
-  driverless install for a bundled/signed INF install step via Auris
-  Setup instead — a bigger architectural change, works against ecosystem
-  §2's "no manual driver installation" goal as currently stated; (c)
-  confirm whether this is Windows-version-specific (only tested on one
-  machine/build so far) before committing to any structural change, in
-  case it doesn't generalize. **Option (a) is being actively prototyped**
-  (not yet confirmed working) - see "Composite retest" above for the
-  in-progress attempt and exactly where the next session resumes it.
+- ~~The single-vendor-interface, no-CDC design (§4.3/§5.3) is not
+  compatible with driverless WinUSB auto-binding on this machine~~ —
+  **resolved 2026-09-17**: option (a) below (give Pod a real second
+  interface, mapped onto the already-planned Bulk data channel) is
+  hardware-confirmed working, see "Composite retest" above. Decision and
+  rationale now live in `src/Auris.Pod/CLAUDE.md` §2; root `CLAUDE.md`
+  §5.3 updated to match. Kept here for the discarded alternatives'
+  reasoning: (b) a bundled/signed INF install via Auris Setup instead of
+  driverless binding, which would have worked against ecosystem §2's
+  "no manual driver installation" goal — not needed, not pursued; (c)
+  whether the finding is Windows-version-specific — still only tested on
+  one machine/build (`src/Auris.Pod/CLAUDE.md` §2.5), a real caveat on
+  how far this generalizes, but not blocking since the working shape has
+  no real downside over the originally-sketched one.
 - ~~Whether TinyUSB's vendor class supports Interrupt endpoints natively or
-  needs a custom class driver~~ — resolved, see "A real, previously-open
-  question now answered" in `pod-usb-winusb-bench/README.md`: confirmed
-  agnostic by reading `vendord_open()`/`usbd_edpt_open()` directly, no
-  custom class driver needed.
+  needs a custom class driver~~ — resolved, confirmed agnostic by reading
+  `vendord_open()`/`usbd_edpt_open()` directly, no custom class driver
+  needed; now recorded in `src/Auris.Pod/CLAUDE.md` §2.4 (the brick whose
+  README this used to cite has been deleted, findings captured).
 - Suspend-current compliance approach: real low-power suspend state vs.
   self-powered declaration.
 - Real VID/PID/GUID values (already tracked as open in

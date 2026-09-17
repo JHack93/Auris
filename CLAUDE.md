@@ -16,7 +16,7 @@ The device must enumerate on Windows as a **USB vendor-class plug-and-play devic
 
 | Component | Type | Role | Detailed doc |
 |---|---|---|---|
-| **Auris Pod** | RP2350 firmware (Pico SDK, C/C++, TinyUSB) | On-device quick interface: touch-driven mute toggle and volume slider | `src/Auris.Pod/CLAUDE.md` *(not yet written)* |
+| **Auris Pod** | RP2350 firmware (Pico SDK, C/C++, TinyUSB) | On-device quick interface: touch-driven mute toggle and volume slider | `src/Auris.Pod/CLAUDE.md` *(draft, first broad version — USB transport (§2) and the multicore split (§3) decided and hardware-confirmed; display, touch, and execution budget (§4–§6) architected but not yet implemented; see its own §8 for open product decisions)* |
 | **Auris Service** | Windows Service (C#/.NET 10) | Central orchestrator; the only component that owns real state | `src/Auris.Service/CLAUDE.md` *(draft — mid-brainstorm snapshot, see its own §14 for open items)* |
 | **Auris Nexus** | Companion app (C#/.NET 10 + Photino.NET) | Configuration/monitoring GUI | `src/Auris.Nexus/CLAUDE.md` *(not yet written)* |
 | **Auris.Contracts** | Shared C# library | Command/DTO and protocol type definitions shared by Service and Nexus | `src/Auris.Contracts/CLAUDE.md` *(not yet written, if warranted)* |
@@ -68,10 +68,10 @@ This is the core of this document: the contracts between components. Byte-level 
 
 ### 5.3 Pod ↔ Service Interface
 
-- **Transport**: USB, vendor-class interface associated with `winusb.sys` via Microsoft OS 2.0 Descriptors (no driver install — §2). Descriptor-level detail is owned by `src/Auris.Pod/CLAUDE.md`.
-- **Two logical channels on the same interface**, chosen because Pod↔Service traffic has two genuinely different shapes that shouldn't share one framing scheme:
+- **Transport**: USB, a composite vendor-class device — two interfaces, both binding `winusb.sys` via Microsoft OS 2.0 Descriptors (no driver install — §2). Composite (not single-interface) specifically because Windows only consults the MS OS 2.0 → `USB\MS_COMP_WINUSB` compatible-ID injection for a genuinely composite (`bNumInterfaces > 1`) device — hardware-confirmed by isolated bisection, not assumed; a single vendor-class interface never gets driverless WinUSB binding at all, regardless of `bDeviceClass` or descriptor shape. Descriptor-level detail is owned by `src/Auris.Pod/CLAUDE.md` §2.
+- **Two logical channels, each its own USB interface** (Control + Data, no Interface Association Descriptor grouping them — IAD isn't required for composite routing, only `bNumInterfaces > 1` is, and IAD-grouping two same-class interfaces was tried and hardware-confirmed broken, `src/Auris.Pod/CLAUDE.md` §2), chosen because Pod↔Service traffic has two genuinely different shapes that shouldn't share one framing scheme:
   - **Control channel (Interrupt IN/OUT)** — realtime traffic, fixed-size frames, low latency. Carries: commands Service→Pod (`SetVolume`, `SetMute`, full `StateSync`), events Pod→Service (`VolumeChanged`, `MuteToggled`, both user-touch-originated), and the initial `Handshake` (protocol version and firmware version — §5.6; the serial itself is a USB-descriptor-level fact Service reads at discovery, before the handshake, not a handshake field — see `src/Auris.Service/CLAUDE.md` §16.2). This is the only channel implemented in v1.
-  - **Data channel (Bulk IN/OUT)** — reserved in the interface descriptor now, **not implemented in v1**. Earmarked for future large/occasional transfers (firmware update, theme/config payloads — both already flagged as future work) specifically so the USB interface doesn't need a breaking redesign when that work starts.
+  - **Data channel (Bulk IN/OUT)** — its own interface, enumerated and WinUSB-bound now but **not implemented in v1** (no application logic behind it). Earmarked for future large/occasional transfers (firmware update, theme/config payloads — both already flagged as future work); giving it a real interface today, rather than bolting one on later, is also what makes the composite shape above possible in the first place.
 - **Exact frame layout, full message catalog, and endpoint numbers**: owned jointly by `src/Auris.Pod/CLAUDE.md` and `src/Auris.Service/CLAUDE.md`; the schema described in §5.4 is the actual source of truth for the wire format, not either doc's prose.
 
 ### 5.4 Cross-Language Protocol Consistency (Pod ↔ Contracts)
@@ -104,7 +104,7 @@ Auris/
 │   └── claude-md-context.md       (background/history — not a substitute for this file)
 ├── Auris.slnx                     (.NET solution; Directory.Build.props / Directory.Packages.props alongside)
 ├── src/
-│   ├── Auris.Pod/                 (firmware — own CLAUDE.md pending)
+│   ├── Auris.Pod/                 (firmware — own CLAUDE.md, draft: USB + multicore decided, rest architected)
 │   ├── Auris.Service/             (Windows Service — own CLAUDE.md, draft)
 │   ├── Auris.Nexus/               (companion app — own CLAUDE.md pending)
 │   ├── Auris.Contracts/           (shared C# command/DTO + generated protocol types)
@@ -140,7 +140,6 @@ Listed here so they are not silently forgotten, each with where it will actually
 
 - Full control-channel message catalog beyond the v1 set in §5.3 (the v1 set itself, with exact field types, is decided — `src/Auris.Service/CLAUDE.md` §16.1) → `tools/protocol-gen/` schema (not yet built) + `src/Auris.Pod/CLAUDE.md` / `src/Auris.Service/CLAUDE.md`.
 - Exact elevation/impersonation mechanism for privileged commands over the pipe → `src/Auris.Service/CLAUDE.md`.
-- USB interface descriptor details (endpoint numbers, `bInterval`, MS OS 2.0 Descriptor content) → `src/Auris.Pod/CLAUDE.md`.
 - Firmware update flow and any future auto-update/version-negotiation policy (the Bulk data channel and `protocol_version` field, §5.3/§5.6, are reserved for this but the flow itself is undesigned) → future dedicated session.
 - Auris Nexus's own local settings and logs storage (distinct from Service's `settings.json`/rotating log — never routed through the pipe, §5.2) — expected to be its own file under its own interactive-user profile, shape not designed → `src/Auris.Nexus/CLAUDE.md` (not yet written).
 - Auris Setup itself: installer technology, exact install/upgrade/uninstall steps, and the persisted-file migration flow it owns (`src/Auris.Service/CLAUDE.md` §3.7/§15.6 already assume an installer performs any future major `state.json` migration, but the mechanism is undesigned) → `src/Auris.Setup/CLAUDE.md` (not yet written).
