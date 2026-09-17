@@ -1,22 +1,12 @@
 # Auris Nexus
 
-Companion app (C#/.NET 10 + Photino.NET, UI web HTML/CSS) — pannello di gestione dell'ecosistema Auris, in stile Logitech G HUB.
+Companion app — configuration/monitoring GUI for the Auris ecosystem (root `CLAUDE.md` §3).
 
-## Responsabilità
+Full architecture, screens, visual language, and open items: **[`CLAUDE.md`](CLAUDE.md)** — this file is
+intentionally just a pointer, not a second source of truth.
 
-- Gestione di N Pod: associazione Pod ↔ scheda audio, nomi custom, profili/temi
-- Dashboard di stato in tempo reale (Pod connesso/scollegato, scheda associata presente/assente, associazioni mancanti, ecc.)
-- Espone la GUI che Auris Service, essendo headless, non possiede
-- **Non** gestisce operazioni rapide di volume/mute (competenza del Pod stesso o dell'OS)
-- Nessuna logica di gestione device: delega tutto al servizio tramite la superficie di comandi che espone
-- Predisposizione (non implementata ora) per l'aggiornamento firmware dei Pod
+## Status
 
-## Stack
-
-- .NET 10
-- Photino.NET (shell nativa leggera su WebView2)
-- UI: HTML/CSS/JS
-
-## Stato
-
-In sviluppo — terzo componente dell'ecosistema, successivo a Service e Pod.
+Pre-implementation — architecture and design fully brainstormed (`CLAUDE.md`), no code written yet. Fourth
+component of the ecosystem to be built (Service → Pod → Nexus, root §3), though its own design work has run ahead
+of that order in parallel with the Pod firmware bring-up branch.
