@@ -37,11 +37,11 @@ both — nothing below touches them. Touch (FT6146) stayed in scope.
 
 | Topic | Covers |
 |---|---|
-| [pod-multicore-interop](pod-multicore-interop.md) | Core 0/Core 1 split (I/O core vs. render core) and why; SIO FIFO vs. hardware spinlocks vs. RP2350's new doorbells; the lock-free SPSC ring buffers carrying state-down/intent-up across cores; why touch ended up entirely on the render core; boot sequence, stack-guard, shared-watchdog liveness pattern; debugging story; points at `pod-usb-stack.md` for the interrupt-vs-polling honesty check rather than duplicating it |
+| [pod-multicore-interop](pod-multicore-interop.md) | Core 0/Core 1 split (I/O core vs. render core) and why; SIO FIFO vs. hardware spinlocks vs. RP2350's new doorbells; the lock-free SPSC ring buffers carrying state-down/intent-up across cores; why touch ended up entirely on the render core; boot sequence, stack-guard, shared-watchdog liveness pattern; debugging story; points at `pod-usb-stack.md` for the interrupt-vs-polling honesty check rather than duplicating it. **Fully hardware-confirmed 2026-09-16 (`tools/debug/pod-multicore-bench/`, removed) — core split, IPC, boot rendezvous, STRESS-load isolation, and the watchdog dual-liveness reboot-and-report all verified on real hardware, see that file's "Validated on real hardware" section. Still open: MPU stack-guard, ring overflow under genuinely heavy load** |
 | [pod-display-rendering](pod-display-rendering.md) | Confirmed CO5300/QSPI/PIO/DMA bus facts and a worked throughput number (bus turns out not to be the bottleneck — SRAM and CPU are), including a worked band-by-band pipeline example with real overlap numbers; why full-framebuffer is a non-starter and what the vendor's own partial-buffer LVGL port already gets right; LVGL v8-vs-v9 trade; round-display waste (mostly solved by the UI's own shape + AMOLED true-black); widget design for mute+arc; a full icon-technique comparison (image/font/procedural); confirmation that LVGL already only sends a frame when something's dirty; **the panel's init sequence explicitly enables MIPI DCS Tearing-Effect output (register `0x35`/TEON) that the reference firmware never wires up or reads** — real evidence of a synchronization gap, not just a theoretical one, plus a concrete unexplained GPIO (18) worth probing on hardware; interim tearing mitigations that don't depend on resolving it; the **pending/optimistic-state visualization problem**, which is a real product decision, not just plumbing |
 | [pod-execution-optimization](pod-execution-optimization.md) | Flash-XIP-vs-SRAM placement (extending a pattern the vendor code already uses); compiler/LTO defaults; what PIO/DMA headroom exists vs. what's already spoken for; static allocation and LVGL's own heap sizing; why fixed-point-over-FPU folklore doesn't obviously apply here (Cortex-M33 has a real FPU); profiling approach |
 | [pod-touch-interaction](pod-touch-interaction.md) | FT6146 is single-touch only, hardware fact, not a design choice; the tap/drag/long-press/swipe primitive set this implies; mapping drag/tap onto the already-decided `ChangeStart`/delta/`ChangeEnd` bracket model; the delta-coalescing problem (LVGL emits far more events than a 64-byte Interrupt frame cadence should carry); a judgment call on whether the vendor's IRQ-gated-but-timer-invoked read pattern satisfies §4.1's no-polling rule |
-| [pod-usb-stack](pod-usb-stack.md) | The topic the first pass under-covered, added in a follow-up round. RP2350 USB is Full Speed only (confirms the 64-byte frame size isn't arbitrary); per-Pod serial from the boot flash chip's unique ID via `pico_unique_id`; what's already fixed at the Contracts level (`PodIdentity.cs` placeholders) vs. open firmware work (whether TinyUSB's vendor class supports Interrupt endpoints, real MS OS 2.0 implementation, suspend-current compliance); the fullest version of the "is this actually interrupt-driven" honesty check |
+| [pod-usb-stack](pod-usb-stack.md) | The topic the first pass under-covered, added in a follow-up round. RP2350 USB is Full Speed only (confirms the 64-byte frame size isn't arbitrary); per-Pod serial from the boot flash chip's unique ID via `pico_unique_id`; what's already fixed at the Contracts level (`PodIdentity.cs` placeholders) vs. open firmware work (real MS OS 2.0 implementation, suspend-current compliance); the fullest version of the "is this actually interrupt-driven" honesty check. **TinyUSB vendor class confirmed Interrupt-endpoint-agnostic (no custom class driver needed) AND a serious, hardware-confirmed problem found 2026-09-17: driverless WinUSB auto-binding requires a composite (2+ interface) device on this Windows install — directly conflicts with the single-vendor-interface, no-CDC design in ecosystem CLAUDE.md §4.3/§5.3. A composite retest is in progress (not yet working): an IAD-grouped attempt got past the original wall into a new failure (`usbccgp` selected but won't start, Code 10); a no-IAD two-interface build is queued to flash next session. See `pod-usb-winusb-bench/README.md`'s bisection table (10 steps) — that's where the next session resumes** |
 
 ## Threads that cut across more than one file
 
@@ -275,3 +275,106 @@ Multicore split remains next **after** the anti-tearing question, per the
 original order — see `pod-multicore-interop.md` for the already-settled
 design (SPSC ring buffers, doorbells vs. spinlocks, shared-watchdog
 liveness) to build against when that time comes, not reinvent.
+
+**Update (2026-09-16) — multicore built and partially validated on
+hardware, brick removed.** `tools/debug/pod-multicore-bench/` — original
+firmware (not a vendor port; the vendor demo material has no multicore
+example at all, confirmed above), purpose-built to genuinely *need* two
+cores rather than a display-bring-up brick multicore got bolted onto: Core
+0 runs a USB CDC debug console, Core 1 runs an interactive LVGL arc
+widget, connected by the SPSC-ring-plus-doorbell IPC and shared-watchdog
+liveness pattern `pod-multicore-interop.md` had already proposed. Flashed
+and run on the real board for an extended interactive session (~10 touch
+drags over ~90s, live-monitored from the PC the whole time, including a
+heartbeat ping that never missed and a watch for an unexpected `BOOT`
+line that never fired). **Core split, cross-core IPC (both directions),
+and the SIO FIFO boot rendezvous are now hardware-confirmed, not just
+designed.** The watchdog dual-liveness catch and the
+Core-0-stays-responsive-under-Core-1-load claim are implemented exactly
+as designed but were **not** exercised this session (the brick's own
+`STRESS`/`HANG` test commands, built specifically to prove them, were
+never sent) — still open, not to be treated as validated. Full detail,
+including a real host-side gotcha (.NET `SerialPort` needs
+`DtrEnable`/`RtsEnable` against this CDC port, `pyserial` doesn't), is in
+`pod-multicore-interop.md`'s new "Validated on real hardware" section and
+`pod-usb-stack.md`'s CDC note. Brick removed (2026-09-16) once these
+findings were captured, same pattern as the three display bricks above —
+recoverable from git history at commit `9a9471b^`'s sibling
+`pod-display-lvgl` brick if the vendored `bsp/`/`lv_port/` copies are
+needed again (that's where this brick's own copies came from, rather than
+re-fetching them).
+
+**Update (2026-09-16, same-day follow-up) — `STRESS`/`HANG` run against
+the still-flashed binary, no rebuild needed.** The compiled `.uf2` still
+on the device already had both commands; reconnecting over USB and
+sending them directly was enough. `STRESS 800`: Core 0 answered `PING`
+in ≤0.5ms throughout. `HANG 150` (under the 500ms watchdog): Core 0
+answered in 0.0ms while Core 1 was genuinely frozen. `HANG 600` (over the
+window): the USB connection dropped ~503ms after the ack, and on
+reconnect the boot banner read `BOOT reason=watchdog core1_ready=1` —
+the dual-liveness watchdog catch is now hardware-confirmed, not just
+implemented. (One test-harness gotcha, not a firmware bug: the very
+first `HANG 600` attempt appeared to do nothing because the *test
+script's* reconnect logic was broken, not because the command failed —
+a clean rerun reproduced the reboot immediately. See
+`pod-multicore-interop.md`'s "Validated on real hardware" section for
+full detail.) The user was also dragging the arc concurrently with these
+commands, unscripted, adding real touch load on top of the synthetic
+one.
+
+**What's still open**: the MPU stack-guard question — not attempted in
+any brick so far. Ring buffer overflow behavior under genuinely heavy
+load (the interactive sessions so far never filled the 16-entry ring).
+
+**Update (2026-09-17) — USB vendor-class/WinUSB transport tested,
+firmware works but surfaced a real architecture conflict.**
+`tools/debug/pod-usb-winusb-bench/` (original firmware, not a vendor
+port; scope deliberately narrow — transport only, no protocol logic) set
+out to prove exactly the shape ecosystem CLAUDE.md §4.3/§5.3 already
+commits to: one vendor-class interface, Interrupt endpoints, MS OS
+2.0/WinUSB driverless binding. First read TinyUSB's actual vendor-class
+source before writing anything (not a guess) and confirmed it's
+endpoint-type-agnostic — closes that half of `pod-usb-stack.md`'s open
+question cleanly. But the single-interface device itself **never
+enumerates as WinUSB on real Windows** — `Code 28`, no driver, every
+time. A rigorous one-variable-at-a-time bisection (7 steps, full table in
+`pod-usb-stack.md`'s "Real finding, hardware-tested" section and the
+brick's own README) isolated the cause precisely: **MS OS 2.0's
+compatible-ID injection is only consulted for composite (2+ interface)
+devices** on this Windows install — confirmed by literally subtracting
+just the CDC interface from an otherwise-proven-working reference
+firmware and watching it break. VID/PID, device-class byte, BOS
+capability count, and endpoint type were each tested both ways with zero
+effect — interface count is the one variable that matters.
+
+**This is a real conflict with the ecosystem's current single-vendor-
+interface, no-CDC design, not a firmware bug to fix** — flagged as a
+high-priority open item in `pod-usb-stack.md` rather than picked
+unilaterally (per this repo's standing rule that protocol/wire-level
+design decisions get proposed with pros/cons, not decided solo). A
+same-day follow-up closed off the obvious alternative theory too: MS OS
+2.0's Function Subset Header is documented as being specifically for
+composite devices, so a single-interface device using the *correct*
+single-function shape (no Function Subset Header) was tested directly —
+**still fails identically.** Interface count, not descriptor shape, is
+confirmed as the actual requirement.
+
+**Update, same day — giving Pod a real second interface is now in
+progress, not just proposed.** Rather than a gimmick, Data was mapped
+onto ecosystem §5.3's already-planned, reserved Bulk channel (firmware
+update/config payloads), promoted to its own interface. First attempt
+(IAD-grouped Control+Data as one function) got further than anything
+before it — Windows selected `usbccgp`/matched `USB\COMPOSITE`, clearing
+the composite-routing wall — but `usbccgp` itself then failed to start
+(`Code 10`/`STATUS_UNSUCCESSFUL`), a new and different failure from the
+`Code 28` seen everywhere else. Second attempt (no IAD, two independent
+interfaces instead — simpler and more common than grouping two
+identical-class interfaces under one IAD) is built (`bcdDevice=0x0109`)
+but **not yet flashed — this is exactly where the next session should
+pick up.** Full bisection log (10 steps now) in `pod-usb-stack.md`'s
+"Real finding"/"Composite retest" sections and the brick's own README —
+both include the exact PowerShell diagnostics used throughout (Device
+Manager problem codes, Kernel-PnP event log queries) so the next session
+doesn't have to rediscover that tooling. Loopback/heartbeat testing —
+this brick's actual original purpose — still hasn't been reached, since
+enumeration itself is still what's blocked.

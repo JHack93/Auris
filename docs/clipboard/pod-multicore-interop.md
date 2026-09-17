@@ -178,11 +178,114 @@ has no USB path — pick UART or RTT for bring-up logging from both cores
 without disturbing the protocol traffic, before writing much firmware code
 that assumes `printf` works.
 
+## Validated on real hardware (2026-09-16, `tools/debug/pod-multicore-bench/`)
+
+This brainstorm's core proposal was built close to verbatim (not just
+similar in spirit) and run on the physical board, via a brick purpose-built
+to need two cores rather than a display-bring-up brick multicore got bolted
+onto. Brick since removed per the established pattern (findings folded
+back here) — see "Where the next session picks up" in
+`pod-firmware-brainstorm.md` for the removal note and provenance.
+
+**Confirmed working, under real interactive load (~10 touch-drag gestures
+over ~90s, continuous USB traffic throughout)**:
+- **The I/O-core/render-core split holds up in practice.** Core 0 never
+  touched `lv_*`, Core 1 never touched TinyUSB/stdio; no cross-talk or
+  corruption observed.
+- **SPSC ring buffers + hardware doorbells work correctly both
+  directions.** Core 1 → Core 0 (touch-driven `DRAG_START`/`DRAG`/
+  `DRAG_END`, matching the exact bracket model proposed above) and
+  Core 0 → Core 1 (a `SET VALUE` command visibly moved the arc
+  programmatically) both delivered every event with no loss or
+  reordering across the whole session. The 16-entry ring was never
+  observed to fill under this load — real, but light, interactive
+  traffic; doesn't settle the overflow-policy question below for a
+  genuinely heavy-load case, since none was induced.
+- **SIO FIFO boot rendezvous worked** (Core 0 waits for Core 1's
+  ready-ping before routing real commands) — no observed race or stall
+  at boot across multiple flash/reset cycles.
+- **Core 1's render-loop liveness counter advanced steadily and
+  continuously** (~17 ticks per 250ms, i.e. ~15ms/iteration, matching the
+  loop's own sleep clamp) with no stalls or gaps during active dragging —
+  good evidence the render loop stayed healthy under real touch load, not
+  just synthetic.
+
+**Follow-up session, same day (2026-09-16) — the two deliberately-deferred
+tests above were also run, closing both out:**
+- **`STRESS 800`**: fired 6 `PING`s at Core 0 while Core 1 was under
+  artificial load the whole window. Worst round trip: **0.5 ms**. `STAT`
+  showed `stress=1` throughout, `stress=0` once the window ended on its
+  own. Core 0/USB genuinely doesn't notice Core 1 being busy — confirmed,
+  not just plausible.
+- **`HANG 150`** (Core 1 truly blocked — no ticking, no LVGL — for 150ms,
+  under the 500ms watchdog window): Core 0 answered a `PING` in **0.0 ms**
+  *while Core 1 was still frozen*. Proves the isolation claim under a real
+  wedge, not just heavy load.
+- **`HANG 600`** (over the watchdog window): the USB connection dropped
+  **~503ms after the ack** — the board actually reset. Reconnecting caught
+  the boot banner directly: `BOOT reason=watchdog core1_ready=1`. The full
+  chain — dual-liveness gating skips the pet while Core 1 is frozen, the
+  watchdog fires, `watchdog_caused_reboot()` correctly reports why, Core 1
+  comes back up clean — is now hardware-confirmed end to end, not just
+  implemented.
+- **One methodology gotcha worth recording, not a firmware bug**: the
+  first `HANG 600` attempt in this follow-up appeared to do nothing (no
+  drop, no reboot, tick counter kept climbing) — traced to the *test
+  script* getting its own connection into a bad state (a botched
+  reconnect-race loop threw repeated exceptions instead of cleanly
+  detecting the disconnect), not to the command failing to reach Core 1.
+  A clean, isolated re-run reproduced the reboot immediately and
+  consistently on the next two attempts. If a future session sees a
+  `HANG` seemingly do nothing, suspect the test harness's own connection
+  handling before the firmware.
+
+**After the watchdog reboot, the arc visibly reset to 0** (confirmed by
+the user watching the panel) — expected, not a bug: this brick has no
+Service-equivalent to resync *to*, so `build_scene()` re-running on boot
+just sets the arc back to its hardcoded initial value, discarding
+whatever it was showing before the `HANG`. This is the one place this
+bench's "reboot and resync" story is narrower than the real Pod's: the
+real protocol's `Handshake` → `StateSync` flow (ecosystem CLAUDE.md §5.6)
+exists specifically to restore *actual* last-known-good state from
+Service after a reconnect, which this throwaway brick has no equivalent
+of — here, "resync" is really just "re-initialize," a gap that's fine for
+a bench with no real state to protect but would matter for the real Pod.
+
+**Additionally stress-tested by the user dragging the arc concurrently
+with `STRESS`/`HANG`** (not scripted — the user was interacting with the
+physical panel while these commands were in flight, on top of the
+synthetic load), which the passive `EVT`/`STAT` log from the earlier
+extended session already showed handling touch cleanly throughout.
+Expected behavior for this combination, worth stating explicitly rather
+than leaving implicit: during `STRESS`, touch still works normally (Core
+1's loop still calls `lv_timer_handler()` every iteration, the extra load
+is additional CPU work after it, not instead of it); during `HANG`, touch
+is fully unresponsive for the hang's duration (Core 1's busy-wait calls
+neither `lv_timer_handler()` nor reads touch at all) and any drag
+attempted in that window is simply lost, not queued — matching the design
+(§ above: "reboot and resync" is the recovery story, not preserving
+in-flight input across a wedge).
+
+Ring buffer behavior when genuinely overflowed (vs. the light interactive
+load above that never filled it) remains unexercised — see "Open
+questions" below.
+
+**A real, previously-unknown finding, worth keeping for any future
+Windows-host tooling against a USB CDC-based brick**: connecting from a
+plain .NET `System.IO.Ports.SerialPort` (not `pyserial`) needs
+`DtrEnable`/`RtsEnable` asserted before writes succeed — without them,
+`Write`/`WriteLine` silently blocks until `WriteTimeout` and throws "the
+semaphore timeout period has expired," which looks like a firmware hang
+but is a host-side USB CDC ACM quirk. `pyserial` (the brick's own
+`host/bench_console.py`) doesn't hit this — it asserts these by default.
+
 ## Open questions to discuss
 
-- Ring buffer depth and overflow policy (drop oldest? drop newest? assert?)
-  for both directions.
-- Exact MPU stack-guard mechanism/API to use.
+- Ring buffer overflow policy (drop oldest? drop newest? assert?) under a
+  genuinely heavy load, not just the light interactive load exercised
+  above.
+- Exact MPU stack-guard mechanism/API to use — not attempted in the
+  hardware brick above, still fully open.
 - Whether the "core1 alive" liveness check should also gate the watchdog on
   a similar Core-0-hang check (Core 0 hanging is arguably worse — it drops
   USB entirely — so this may need to be checked from an independent

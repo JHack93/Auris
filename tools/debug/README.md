@@ -11,7 +11,10 @@ Esempi di utilizzo previsto:
 Progetti presenti:
 
 - `Auris.VirtualPod/` + `Auris.VirtualPod.Client/` — un Pod virtuale che parla il protocollo reale con Auris Service tramite il debug bridge (vedi il README del progetto)
+- `pod-usb-winusb-bench/` — firmware RP2350 originale (non porting di demo vendor) per testare il *trasporto* USB: enumerazione vendor-class con MS OS 2.0/WinUSB driverless, loopback bidirezionale sugli endpoint Interrupt, traffico IN non sollecitato dal device. Nessun protocollo reale, solo la tecnologia sotto. Include un client host C# (`host/Auris.UsbWinUsbBench/`) che parla WinUSB via P/Invoke diretto (vedi il README del progetto)
 
 Ogni mini-progetto vive nella propria sottocartella con un proprio README che ne spiega lo scopo. Questi progetti sono strumenti di sviluppo e non fanno parte della release dell'ecosistema.
 
 I bricks RP2350 per il bring-up del display Pod (`pod-display-bringup`, `pod-display-lvgl`, `pod-display-antitear`) sono stati rimossi (2026-09-16) una volta che i risultati sono stati riportati in `docs/clipboard/pod-firmware-brainstorm.md` e `docs/clipboard/pod-display-rendering.md` — erano porting quasi verbatim di demo vendor senza valore proprio una volta estratto l'apprendimento, non codice da mantenere.
+
+Stesso giorno, anche `pod-multicore-bench/` (firmware originale, non porting vendor, per imparare il multicore su questa scheda) è stato rimosso una volta riportati i risultati in `docs/clipboard/pod-multicore-interop.md` ("Validated on real hardware") e `docs/clipboard/pod-usb-stack.md`. I `bsp/`/`lv_port/` che vendorizzava restano recuperabili da git history al commit `9a9471b^` (lo stesso da cui erano stati presi, via `git archive`, invece di essere rivendorizzati da zero).

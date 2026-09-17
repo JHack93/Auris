@@ -68,6 +68,139 @@ Genuinely open, firmware-side:
   needs to actually be built and tested against real Windows enumeration —
   matches the already-known-blocked status of `docs/clipboard/winusb-backend.md`
   ("implemented, unverified without firmware").
+
+## Real finding, hardware-tested (2026-09-17): single-interface WinUSB auto-binding fails
+
+`tools/debug/pod-usb-winusb-bench/` set out to prove the vendor-class/MS OS
+2.0/WinUSB transport works with exactly the shape the ecosystem doc commits
+to: **a single vendor-class interface, no CDC** (§4.3/§5.3). It doesn't -
+confirmed on real hardware, not inferred from documentation, via a rigorous
+isolated bisection (each step below changed exactly one variable from either
+a broken or a proven-working baseline):
+
+1. Single vendor interface, `bDeviceClass=0x00` (textbook-correct for a
+   single-interface device), Interrupt endpoints, MS OS 2.0 capability
+   only → **`Code 28` (no driver), `USB\MS_COMP_WINUSB` never appears in
+   Windows' compatible-ID list.**
+2. Same, but Bulk endpoints instead of Interrupt (re-tested with a bumped
+   `bcdDevice` after discovering Windows caches the driver-search verdict
+   per hardware ID and won't re-evaluate a same-REV reflash) → **still
+   Code 28.** Endpoint type is not the cause.
+3. Same, plus the WebUSB BOS capability added back (2 capabilities,
+   matching TinyUSB's own reference example's shape) → **still Code 28.**
+   Capability count is not the cause.
+4. Same, but `bDeviceClass=TUSB_CLASS_MISC`/IAD instead of `0x00` (still
+   only one interface - not spec-conformant IAD usage, but cheap to test)
+   → **still Code 28.** The device-class byte alone is not the cause.
+5. **Control test**: TinyUSB's own unmodified `webusb_serial` example
+   (composite CDC+Vendor, 2 interfaces, `bDeviceClass=MISC`/IAD, Bulk,
+   both BOS capabilities, TinyUSB's own VID/PID/GUID) → **works
+   perfectly**, no warnings, Windows notification, WinUSB bound
+   automatically. Confirms the mechanism genuinely works on this machine -
+   nothing about the Windows install itself is blocking it.
+6. Same control firmware, VID/PID/GUID swapped to Auris's own placeholders
+   (`PodIdentity.cs`), composite structure otherwise untouched → **still
+   works.** Rules out VID/PID as the differentiator (disproves a "Windows
+   has a device whitelist" theory floated mid-investigation).
+7. **Decisive step**: same working firmware from (6), with *only* the CDC
+   interface deleted (2 interfaces → 1, `bDeviceClass`/IAD left
+   unchanged, bumped `bcdDevice` again) → **breaks, same `Code 28`, same
+   missing compatible ID.** This is the one variable that, subtracted from
+   an otherwise-proven-working baseline, reproduces the failure.
+
+**Conclusion**: on this Windows installation, the MS OS 2.0 →
+`USB\MS_COMP_WINUSB` compatible-ID injection that lets Windows auto-select
+`winusb.sys` is only consulted for genuinely composite (2+ interface)
+devices - plausibly because that path is what routes enumeration through
+`usbccgp.sys` (the USB Generic Parent driver), and a single-interface
+device never reaches it regardless of what `bDeviceClass` claims. Every
+other candidate variable (VID/PID, device class byte, BOS capability
+count, endpoint type) was tested both ways with no effect - this is the
+one that matters.
+
+**Step 8, same day - the "wrong descriptor shape" alternative theory was
+also tested and disproven.** MS OS 2.0's own spec distinguishes a
+Function Subset Header (explicitly for composite/multi-function devices,
+scoping features to one interface among several) from placing feature
+descriptors directly under the Configuration Subset Header (the
+documented shape for a genuinely single-function device). Every failing
+test above used a Function Subset Header even while single-interface -
+raising a real possibility that the *shape*, not the interface count
+itself, was the bug. Rebuilt with the documented single-function shape
+(no Function Subset Header, `bDeviceClass` back to `0x00`, single BOS
+capability) → **still Code 28, still no `MS_COMP_WINUSB`.** This
+strengthens rather than contradicts the composite-devices-only
+conclusion: within the single-interface constraint, no descriptor-shape
+variation tested changes the outcome. On this machine, interface count
+specifically - not a shape mistake - is the actual requirement.
+
+**This directly contradicts the ecosystem's current single-vendor-
+interface, no-CDC design** (CLAUDE.md §4.3/§5.3) if this finding holds
+generally - a real product/protocol decision, not something to silently
+work around. See `pod-usb-winusb-bench/README.md`'s "Status" for the raw
+bisection log and `docs/clipboard/pod-firmware-brainstorm.md` for where
+this is tracked as an open item requiring discussion before any firmware
+commits to one direction.
+
+### Composite retest: giving Pod a real second interface (2026-09-17, same day)
+
+Rather than add a dummy interface purely to satisfy Windows, Data was
+mapped onto ecosystem §5.3's already-planned, reserved-but-unimplemented
+Bulk channel (firmware update/config payloads) - promoted from "shares
+Control's interface" to "its own interface," which is what being
+composite actually requires. Two designs tried so far, both real,
+neither confirmed working yet:
+
+9. **IAD-grouped single function**: Control (Interrupt, itf 0) + Data
+   (Bulk, itf 1) grouped under one real Interface Association Descriptor,
+   `bDeviceClass=TUSB_CLASS_MISC`/IAD at the device level, ONE Function
+   Subset Header (scoped to itf 0, implicitly covering both interfaces
+   via the IAD), Auris's `DeviceInterfaceGuid` on that one grant. Result:
+   **progress, but still broken, in a new way.** Windows *did* select
+   `usbccgp`/`Composite.Dev.NT` this time (`Corrispondente ID
+   dispositivo: USB\COMPOSITE` in the Kernel-PnP event log) - the
+   composite-routing wall from steps 1-8 is confirmed cleared. But
+   `usbccgp` itself then failed to start: Device Manager `Code 10`,
+   event log `Problema: 0xA, Stato problema: 0xC0000001`
+   (`STATUS_UNSUCCESSFUL`) - a generic failure, before any per-interface
+   child device (`MI_00`/`MI_01`) ever got created, which is also why the
+   product name never appeared (child devices are where `iProduct`
+   would've shown up). Real, novel data point: this is the first attempt
+   in the whole investigation to get *past* the original `Code 28` wall
+   into a different failure mode.
+10. **Two independent interfaces, no IAD** (built, **not yet flashed -
+    this is where the next session picks up**): back to `bDeviceClass=
+    0x00`, Control and Data as two separate (ungrouped) functions rather
+    than one IAD-grouped pair. Rationale: IAD grouping two interfaces of
+    the *identical* class (both `0xFF` vendor-specific) is less common in
+    the wild than IAD grouping *different*-class interfaces (like CDC's
+    own control+data, or HID+vendor); IAD isn't actually required for
+    `usbccgp`/`USB\COMPOSITE` routing at all, only `bNumInterfaces > 1`
+    is, so this tests the simpler, more standard shape instead of
+    guessing why grouping same-class interfaces under one IAD specifically
+    misbehaves. Control keeps its full grant (WINUSB + `DeviceInterfaceGuid`);
+    Data gets only a bare WINUSB compatible-ID grant (no registry
+    property/GUID of its own - nothing needs to discover it independently
+    while unused). Built cleanly (`bcdDevice=0x0109`), firmware sitting at
+    `tools/debug/pod-usb-winusb-bench/build/pod_usb_winusb_bench.uf2`.
+
+**Where the next session picks up**: flash that build, check Device
+Manager (`Get-PnpDevice`/`Get-PnpDeviceProperty DEVPKEY_Device_ProblemCode`
+- see the PowerShell one-liners used throughout this investigation,
+reusable as-is) and the Kernel-PnP event log
+(`Get-WinEvent -LogName "Microsoft-Windows-Kernel-PnP/Configuration"`) for
+the same signals used at every step above: does `usbccgp` get selected,
+does it actually start, do child interface devices (`MI_00`/`MI_01`)
+appear, does the product name show up. If step 10 also fails with
+`Code 10`/`STATUS_UNSUCCESSFUL`, the problem is upstream of the IAD
+question entirely (something about declaring 2 vendor-class interfaces
+at all, regardless of grouping) and warrants checking the firmware side
+more carefully (does `tud_vendor_rx_cb`/the CFG_TUD_VENDOR=2 runtime path
+actually behave correctly for 2 simultaneous instances, not just the
+descriptor bytes) rather than more BOS/IAD permutations. If it works,
+loopback/heartbeat testing (this brick's original, still-unmet purpose)
+finally becomes possible - see the brick's own README "Design notes" for
+the wire protocol to test against.
 - **Suspend/resume compliance is an open question, not just an event
   handler.** Ecosystem protocol design already leans on USB suspend/resume
   for Service-down detection (`docs/clipboard/protocol-design.md`: "no
@@ -134,10 +267,59 @@ This came up directly in the follow-up question, and the honest answer is
   — it doesn't get there by default. LVGL's render tick is periodic by
   necessity and that's fine.
 
+## `pico_stdio_usb`'s CDC path confirmed working on hardware (2026-09-16, `tools/debug/pod-multicore-bench/`)
+
+Doesn't touch the vendor-class questions below at all — this used
+`pico_enable_stdio_usb`'s CDC ACM path (same debug-only mechanism prior
+bricks used for `printf`), deliberately, specifically to avoid gating
+multicore/IPC learning on the still-open vendor-class risk above. Two
+things worth recording from actually running it:
+
+- **The "genuinely interrupt-driven, no app-level `tud_task()` polling
+  loop" claim in the honesty-check section above held up in practice** —
+  the brick's own Core 0 loop never calls `tud_task()` at all, and USB
+  read/write worked correctly throughout an extended interactive session.
+  This is consistent with, not new proof of, the claim already made above
+  (`pico_stdio_usb`'s background low-priority IRQ handles it) — noted here
+  because it's the first time that claim was actually exercised rather
+  than read from SDK source.
+- **New finding, host-side, not firmware-side**: a plain .NET
+  `System.IO.Ports.SerialPort` needs `DtrEnable`/`RtsEnable` asserted
+  before writes to a `pico_stdio_usb` CDC port succeed — without them,
+  `Write`/`WriteLine` blocks until `WriteTimeout` and throws "the
+  semaphore timeout period has expired," which reads exactly like a
+  firmware hang but isn't one. `pyserial` doesn't hit this (asserts both
+  by default). Worth checking first, before suspecting firmware, if a
+  future Windows-host tool against any USB CDC brick sees writes silently
+  fail. Full detail in `pod-multicore-interop.md`'s hardware-validation
+  section.
+
 ## Open questions to discuss
 
-- Whether TinyUSB's vendor class supports Interrupt endpoints natively or
-  needs a custom class driver — needs a source-level check, not a guess.
+- **High-priority (2026-09-17): the single-vendor-interface, no-CDC
+  design (§4.3/§5.3) is not compatible with driverless WinUSB
+  auto-binding on this machine**, per the hardware-confirmed finding
+  above - now including a disproven alternative theory (descriptor shape
+  wasn't it; interface count is). Needs a real product decision among
+  (not decided here, not to be picked unilaterally): (a) give Pod a real
+  second interface — ecosystem §5.3 already describes a reserved-but-
+  unimplemented Bulk data channel for future firmware-update/config
+  transfers, currently specified as sharing the vendor interface; making
+  that its own interface would satisfy WinUSB's requirement while
+  implementing already-planned work, not adding a gimmick; (b) abandon
+  driverless install for a bundled/signed INF install step via Auris
+  Setup instead — a bigger architectural change, works against ecosystem
+  §2's "no manual driver installation" goal as currently stated; (c)
+  confirm whether this is Windows-version-specific (only tested on one
+  machine/build so far) before committing to any structural change, in
+  case it doesn't generalize. **Option (a) is being actively prototyped**
+  (not yet confirmed working) - see "Composite retest" above for the
+  in-progress attempt and exactly where the next session resumes it.
+- ~~Whether TinyUSB's vendor class supports Interrupt endpoints natively or
+  needs a custom class driver~~ — resolved, see "A real, previously-open
+  question now answered" in `pod-usb-winusb-bench/README.md`: confirmed
+  agnostic by reading `vendord_open()`/`usbd_edpt_open()` directly, no
+  custom class driver needed.
 - Suspend-current compliance approach: real low-power suspend state vs.
   self-powered declaration.
 - Real VID/PID/GUID values (already tracked as open in
