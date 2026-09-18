@@ -1,0 +1,262 @@
+// Custom TinyUSB class driver: ONE vendor-class interface owning FOUR endpoints.
+//
+// This is firmware running on the RP2350. It is NOT a Windows driver: no INF, no signing, no
+// install step. Windows still binds its own in-box winusb.sys. "Class driver" is TinyUSB's term
+// for an endpoint handler inside the device stack (Pod CLAUDE.md §2.4).
+//
+// Why a custom one is needed: TinyUSB's stock vendor class keeps exactly ONE tx stream and ONE rx
+// stream per instance. Given four endpoints on a single interface, vendord_open() opens all four
+// at hardware level, but each additional IN endpoint overwrites the previous one's stream, so
+// only the last IN/OUT pair stays reachable through the tud_vendor_n_* API — the other pair is
+// open and unusable. Hence CFG_TUD_VENDOR = 0 and this file.
+//
+// Reference implementation this is adapted from: single-interface-dual-channel/src/auris_link.c
+// in JHack93/rp2350-winusb-composite (hardware-confirmed 2026-09-18). That one loops packets
+// back; this one carries Auris' Control channel and parks the Data channel.
+
+#include <string.h>
+
+#include "tusb.h"
+#include "device/usbd_pvt.h"
+
+#include "auris_link.h"
+#include "usb_descriptors.h"
+
+//--------------------------------------------------------------------+
+// State
+//--------------------------------------------------------------------+
+
+// Control channel. TX is queued rather than sent straight to the endpoint: only one transfer can
+// be in flight at a time, but the protocol legitimately produces bursts (a ChangeStart, several
+// volume deltas and a ChangeEnd can all be drained from the intent ring in one pass).
+#define TX_QUEUE_DEPTH 16
+
+typedef struct
+{
+    uint8_t data[EP_SIZE];
+    uint16_t len;
+} tx_slot_t;
+
+CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static tx_slot_t s_tx_queue[TX_QUEUE_DEPTH];
+static uint8_t s_tx_head; // slot currently in flight, or the next to send
+static uint8_t s_tx_count;
+static bool s_tx_busy;
+static uint32_t s_tx_dropped;
+
+CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_control_rx[EP_SIZE];
+
+// Data channel (Bulk). Enumerated and WinUSB-bound, but no application logic in v1
+// (Pod CLAUDE.md §2.3). Its OUT endpoint is armed anyway, so a host write completes and is
+// discarded rather than stalling or timing out; nothing is ever sent on its IN endpoint.
+CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_data_rx[EP_SIZE];
+
+static uint8_t s_rhport;
+
+static auris_link_rx_fn s_rx_handler;
+static void *s_rx_ctx;
+
+//--------------------------------------------------------------------+
+// TX queue
+//--------------------------------------------------------------------+
+
+static void tx_kick(void)
+{
+    if (s_tx_busy || s_tx_count == 0 || !tud_ready())
+    {
+        return;
+    }
+
+    tx_slot_t *slot = &s_tx_queue[s_tx_head];
+    if (usbd_edpt_xfer(s_rhport, EPNUM_CONTROL_IN, slot->data, slot->len))
+    {
+        s_tx_busy = true;
+    }
+}
+
+void auris_link_set_rx_handler(auris_link_rx_fn handler, void *ctx)
+{
+    s_rx_handler = handler;
+    s_rx_ctx = ctx;
+}
+
+bool auris_link_send(const void *frame, uint16_t len)
+{
+    if (len == 0 || len > EP_SIZE || !tud_ready())
+    {
+        return false;
+    }
+
+    // Drop the NEWEST frame when the queue is full, not the oldest: everything already queued has
+    // been accepted and may be a bracket boundary other frames depend on. A dropped ChangeEnd is
+    // recovered by Service's change-timeout (src/Auris.Service/CLAUDE.md §16.3); a dropped
+    // ChangeStart would leave later deltas unbracketed, which is worse.
+    if (s_tx_count >= TX_QUEUE_DEPTH)
+    {
+        s_tx_dropped++;
+        return false;
+    }
+
+    uint8_t tail = (uint8_t)((s_tx_head + s_tx_count) % TX_QUEUE_DEPTH);
+    memcpy(s_tx_queue[tail].data, frame, len);
+    s_tx_queue[tail].len = len;
+    s_tx_count++;
+
+    tx_kick();
+    return true;
+}
+
+void auris_link_flush_tx(void)
+{
+    // Keep only the slot currently in flight: its buffer is still referenced by the hardware.
+    s_tx_count = s_tx_busy ? 1 : 0;
+}
+
+uint32_t auris_link_tx_dropped(void)
+{
+    return s_tx_dropped;
+}
+
+//--------------------------------------------------------------------+
+// Class driver callbacks
+//--------------------------------------------------------------------+
+
+static void link_reset_transport(void)
+{
+    s_tx_head = 0;
+    s_tx_count = 0;
+    s_tx_busy = false;
+}
+
+static void auris_init(void)
+{
+    link_reset_transport();
+    s_tx_dropped = 0;
+}
+
+static bool auris_deinit(void)
+{
+    return true;
+}
+
+static void auris_reset(uint8_t rhport)
+{
+    (void)rhport;
+    // Queued frames describe a link that no longer exists. Service re-initiates with
+    // HandshakeRequest on the next enumeration (src/Auris.Service/CLAUDE.md §16.2), so anything
+    // still pending here would only arrive as stale traffic against a fresh session.
+    link_reset_transport();
+}
+
+// Opens every endpoint the interface declares rather than a fixed pair — that generality is the
+// whole reason this driver exists. Returns the number of descriptor bytes consumed.
+static uint16_t auris_open(uint8_t rhport, tusb_desc_interface_t const *desc_itf, uint16_t max_len)
+{
+    TU_VERIFY(TUSB_CLASS_VENDOR_SPECIFIC == desc_itf->bInterfaceClass, 0);
+
+    uint8_t const *p_desc = tu_desc_next(desc_itf);
+    uint8_t const *desc_end = (uint8_t const *)desc_itf + max_len;
+
+    s_rhport = rhport;
+
+    uint8_t opened = 0;
+    while (opened < desc_itf->bNumEndpoints && p_desc < desc_end)
+    {
+        if (TUSB_DESC_ENDPOINT == tu_desc_type(p_desc))
+        {
+            tusb_desc_endpoint_t const *desc_ep = (tusb_desc_endpoint_t const *)p_desc;
+            TU_ASSERT(usbd_edpt_open(rhport, desc_ep), 0);
+            opened++;
+        }
+        p_desc = tu_desc_next(p_desc);
+    }
+
+    TU_ASSERT(opened == 4, 0);
+
+    // Arm both OUT endpoints so the host can send on either channel immediately — Service sends
+    // HandshakeRequest the instant it obtains a transport, with no prompting from Pod.
+    TU_ASSERT(usbd_edpt_xfer(rhport, EPNUM_CONTROL_OUT, s_control_rx, EP_SIZE), 0);
+    TU_ASSERT(usbd_edpt_xfer(rhport, EPNUM_DATA_OUT, s_data_rx, EP_SIZE), 0);
+
+    return (uint16_t)((uintptr_t)p_desc - (uintptr_t)desc_itf);
+}
+
+// Vendor control requests (including Windows' MS OS 2.0 fetch) never reach here: usbd.c routes
+// every TUSB_REQ_TYPE_VENDOR request to the weak tud_vendor_control_xfer_cb at device level,
+// before any class driver is consulted, and usb_descriptors.c overrides that. Anything arriving
+// here is an interface-targeted class request, which this device does not define.
+static bool auris_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *request)
+{
+    (void)rhport;
+    (void)stage;
+    (void)request;
+    return false; // stall
+}
+
+static bool auris_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint32_t xferred_bytes)
+{
+    switch (ep_addr)
+    {
+    case EPNUM_CONTROL_OUT:
+        if (result == XFER_RESULT_SUCCESS && xferred_bytes > 0 && s_rx_handler != NULL)
+        {
+            s_rx_handler(s_control_rx, xferred_bytes, s_rx_ctx);
+        }
+        // Re-armed only after the handler has returned, so the buffer is never reused while its
+        // contents are still being read.
+        TU_ASSERT(usbd_edpt_xfer(rhport, EPNUM_CONTROL_OUT, s_control_rx, EP_SIZE));
+        break;
+
+    case EPNUM_CONTROL_IN:
+        // The head slot is only released here, so its buffer stayed valid for the whole transfer.
+        if (s_tx_count > 0)
+        {
+            s_tx_head = (uint8_t)((s_tx_head + 1) % TX_QUEUE_DEPTH);
+            s_tx_count--;
+        }
+        s_tx_busy = false;
+        tx_kick();
+        break;
+
+    case EPNUM_DATA_OUT:
+        // Nothing consumes the Data channel in v1 — accept and discard, so a host write completes
+        // predictably instead of hanging on an unarmed endpoint.
+        TU_ASSERT(usbd_edpt_xfer(rhport, EPNUM_DATA_OUT, s_data_rx, EP_SIZE));
+        break;
+
+    case EPNUM_DATA_IN:
+        break; // never transmitted on in v1
+
+    default:
+        return false;
+    }
+
+    return true;
+}
+
+//--------------------------------------------------------------------+
+// Registration
+//--------------------------------------------------------------------+
+
+// TinyUSB requires this array to stay valid for the lifetime of the stack — hence static const.
+static usbd_class_driver_t const s_auris_driver[] = {
+    {
+#if CFG_TUSB_DEBUG >= 2
+        .name = "AURIS",
+#endif
+        .init = auris_init,
+        .deinit = auris_deinit,
+        .reset = auris_reset,
+        .open = auris_open,
+        .control_xfer_cb = auris_control_xfer_cb,
+        .xfer_cb = auris_xfer_cb,
+        .sof = NULL,
+    },
+};
+
+// Weak hook TinyUSB calls while initialising the device stack, to pick up application class
+// drivers.
+usbd_class_driver_t const *usbd_app_driver_get_cb(uint8_t *driver_count)
+{
+    *driver_count = TU_ARRAY_SIZE(s_auris_driver);
+    return s_auris_driver;
+}
