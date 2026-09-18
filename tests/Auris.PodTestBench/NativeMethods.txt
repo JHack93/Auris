@@ -1,0 +1,17 @@
+CM_Register_Notification
+CM_Unregister_Notification
+CM_Get_Device_Interface_List_Size
+CM_Get_Device_Interface_List
+CM_NOTIFY_FILTER
+CM_NOTIFY_EVENT_DATA
+CreateFile
+CancelIoEx
+CloseHandle
+WinUsb_Initialize
+WinUsb_Free
+WinUsb_GetDescriptor
+WinUsb_QueryInterfaceSettings
+WinUsb_QueryPipe
+WinUsb_ReadPipe
+WinUsb_WritePipe
+WIN32_ERROR
