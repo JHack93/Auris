@@ -3,7 +3,7 @@
 Real hardware transport + discovery. **Implemented (2026-09-13), not yet
 verified against a physical Pod.** Firmware now exists to test with
 (`src/Auris.Pod/`, first draft 2026-09-17) but this Service-side backend
-itself hasn't been run against real hardware yet — `tools/debug/Auris.PodTestBench/`
+itself hasn't been run against real hardware yet — `tests/Auris.PodTestBench/`
 did that verification directly over WinUSB instead, bypassing Service
 entirely; the "to verify at hardware bring-up" list below is still open.
 
