@@ -1,6 +1,6 @@
 # Auris Pod — Component CLAUDE.md
 
-> Status: draft, first broad version. §2–§6 fold in every hardware-confirmed finding and settled design decision produced so far; each section's own header states its confirmation status precisely (decided-and-hardware-confirmed vs. leaning-but-open vs. genuinely undecided) rather than implying the whole file is equally solid. The full investigation trails, rejected alternatives, and exploratory reasoning behind all of this live in `docs/clipboard/pod-*.md` (index: `docs/clipboard/pod-firmware-brainstorm.md`) — this file states outcomes and cites those for depth, per root `CLAUDE.md` §8's own convention, rather than re-deriving them. §7 (toolchain) and §8 (cross-cutting open product decisions) round out the practical and decision-tracking pictures. Nothing here has an actual widget tree, protocol implementation, or `main.c` behind it yet outside the throwaway debug bricks the findings were extracted from (all now deleted once captured, per the established pattern in `pod-firmware-brainstorm.md`) — this is architecture-before-implementation, same caveat that document's own "Closing thoughts" section raises.
+> Status: draft, first broad version. §2–§6 fold in every hardware-confirmed finding and settled design decision produced so far; each section's own header states its confirmation status precisely (decided-and-hardware-confirmed vs. leaning-but-open vs. genuinely undecided) rather than implying the whole file is equally solid. The full investigation trails, rejected alternatives, and exploratory reasoning behind all of this live in `docs/clipboard/pod-*.md` (index: `docs/clipboard/pod-firmware-brainstorm.md`) — this file states outcomes and cites those for depth, per root `CLAUDE.md` §8's own convention, rather than re-deriving them. §7 (toolchain) and §8 (cross-cutting open product decisions) round out the practical and decision-tracking pictures. As of 2026-09-17, `src/Auris.Pod/` is a real, standing project (not a brick) implementing §3 (multicore) end to end — see its own `README.md`. **Its USB layer does NOT match §2 and does not work**: it carries the superseded composite shape *and* a descriptor-length defect that makes Windows refuse to start it. Replacing it against §2 is a known outstanding task, deliberately left for a dedicated session (2026-09-18); do not patch it incrementally. Display/touch/LVGL (§4/§5) are still deliberately deferred: no widget tree exists yet, and Core 1 runs a self-driving interaction simulator in their place rather than real touch input.
 
 ## 1. Scope
 
@@ -8,45 +8,116 @@ Auris Pod's role, responsibilities, and its place in the ecosystem are defined i
 
 ## 2. USB Transport & Enumeration
 
-Decided and hardware-confirmed (2026-09-17) against real hardware on a real Windows install, via a rigorous one-variable-at-a-time bisection. Full investigation log, including every rejected alternative and the exact PowerShell diagnostics used: `docs/clipboard/pod-usb-stack.md` ("Real finding, hardware-tested" and "Composite retest" sections). This section states the resulting decision and the reasoning that generalizes; it does not repeat the bisection trail.
+Decided and hardware-confirmed **2026-09-18**, superseding the composite design this section carried on 2026-09-17. Every claim below was verified on real hardware against a real Windows install, one variable at a time, and each shape is preserved as a runnable project in `JHack93/rp2350-winusb-composite` — a working reference implementation rather than only a description of one, specifically because the previous round of knowledge was lost when a working brick was deleted after being "written up".
 
-### 2.1 Device shape: composite, two interfaces, no IAD
+Session record and the full working checklist (including diagnosis technique and the parts that are about debugging rather than specifying): `docs/clipboard/pod-usb-composite-template.md`. Historical bisection trail, now carrying corrections: `docs/clipboard/pod-usb-stack.md`. This section states the decision and the reasoning that generalizes; it does not repeat those trails.
 
-Auris Pod enumerates as a **composite USB device with two independent vendor-class interfaces**, not the single-interface device root `CLAUDE.md` §5.3 originally sketched:
+### 2.1 Device shape: ONE vendor-class interface carrying FOUR endpoints
 
-- **Interface 0 — Control** (`MI_00`): Interrupt IN/OUT, the control channel described in root `CLAUDE.md` §5.3.
-- **Interface 1 — Data** (`MI_01`): Bulk IN/OUT, the reserved-for-later data channel (root `CLAUDE.md` §5.3) — enumerated and WinUSB-bound now, but functionally inert in v1 (no application logic behind it).
-- **No Interface Association Descriptor.** `bDeviceClass = 0x00` at the device level; Control and Data are declared as two ungrouped functions. An IAD-grouped variant (`bDeviceClass = TUSB_CLASS_MISC`/IAD, one Function Subset Header covering both interfaces) was tried first and got Windows to select `usbccgp`/match `USB\COMPOSITE`, but `usbccgp` itself then failed to start (Device Manager `Code 10`, event log `STATUS_UNSUCCESSFUL`) before any child device was created. The no-IAD shape does not hit this. IAD is not required for `usbccgp`/`USB\COMPOSITE` routing — only `bNumInterfaces > 1` is — so the simpler, more standard shape is what Pod uses.
+**Decided 2026-09-18, hardware-confirmed end to end.** Auris Pod enumerates as a **single, non-composite vendor-class interface with four endpoints** — an Interrupt pair (Control) and a Bulk pair (Data) — presenting as **one device node** in Device Manager. No composite parent, no `MI_00`/`MI_01` children, no `usbccgp`, no IAD.
 
-**Why composite at all**: MS OS 2.0's `USB\MS_COMP_WINUSB` compatible-ID injection — the mechanism that lets Windows auto-select `winusb.sys` with zero manual driver install (root `CLAUDE.md` §2) — is only consulted for a genuinely composite (2+ interface) device on this Windows install. A single vendor-class interface never gets it, regardless of `bDeviceClass`, endpoint type, BOS capability count, or MS OS 2.0 descriptor shape (Function Subset Header vs. Configuration Subset Header) — every one of those variables was tested independently and made no difference. Interface count is the one variable that does. This directly superseded the single-interface design in root `CLAUDE.md` §5.3, which has been updated to match.
+This supersedes both earlier designs: the single-interface/single-channel sketch in root `CLAUDE.md` §5.3, *and* the composite two-interface shape this section previously specified. The reference implementation is `single-interface-dual-channel/` in `JHack93/rp2350-winusb-composite` — confirmed with all four pipes enumerated and both channels round-tripping data. Full session record: `docs/clipboard/pod-usb-composite-template.md`.
 
-### 2.2 MS OS 2.0 descriptor set
+**Device-level descriptor fields that are load-bearing**:
 
-One descriptor set under a single Configuration Subset Header, with **two independent Function Subset Headers** (one per interface — not one shared header, since there's no IAD tying them together):
+- `bcdUSB = 0x0210`. Below `0x0210` Windows never requests the BOS descriptor, so the MS OS 2.0 path is never even attempted. This is a hard gate, not a nicety.
+- `bDeviceClass = 0xFF`, subclass and protocol `0x00`. A single vendor-defined function. (The composite shape used `0x00` instead; that value is what routes a multi-interface device to `usbccgp`.)
+- `bNumInterfaces = 1`, `bNumEndpoints = 4` on the one interface descriptor.
+- `iSerialNumber` must resolve to a real string — see §2.4. Windows falls back to a hub/port-derived instance ID when it can't get one, which is itself a useful failure signal (§2.2).
 
-- **Control (itf 0)**: full grant — `WINUSB` compatible ID *and* a `DeviceInterfaceGUIDs` registry property, set to `PodIdentity.DeviceInterfaceGuid` (`src/Auris.Contracts/Protocol/PodIdentity.cs`, currently a placeholder — real value still open, `docs/clipboard/winusb-backend.md`). This is the GUID Auris Service discovers the Pod by (`CM_Get_Device_Interface_List`/`CM_Register_Notification`).
-- **Data (itf 1)**: bare `WINUSB` compatible ID only, no registry property, no `DeviceInterfaceGUIDs` of its own. It still needs a driver binding so Windows doesn't leave it orphaned, but nothing needs to discover it independently while it carries no traffic.
+**Two things that were believed to be requirements and are not** (both disproven on hardware 2026-09-18, after driving a real architecture decision for a day):
 
-**Consequence for Auris Service, by construction, not by extra code**: because only Control publishes a `DeviceInterfaceGUIDs` property, Windows only ever creates a discoverable device-interface path for `MI_00`. Service's discovery-by-GUID (`src/Auris.Service/CLAUDE.md` §9, `UsbPodDiscovery`) naturally sees and opens only the Control interface and is never offered a path to Data at all — no filtering logic needed on the Service side to ignore the Bulk channel in v1. If/when the Data channel is implemented, it gets its own `DeviceInterfaceGUIDs` grant at that point, and Service picks it up the same way, deliberately, when that work starts.
+1. **Composite is not required for driverless WinUSB binding.** The deciding variable is the MS OS 2.0 descriptor *shape*, not interface count (§2.2).
+2. **Composite is not required for multiple channels.** A single interface may carry as many endpoints as the hardware allows, and WinUSB exposes every one of them as a pipe on one handle. A host calls `WinUsb_Initialize` once and addresses pipes by id.
+
+**Why this shape rather than composite, given both work.** One device node is the visible outcome the user wanted. The deciding technical argument is asymmetric future cost: adding *endpoints* to an existing interface is invisible to the host and keeps one node, whereas adding an *interface* later makes the device composite — more nodes, a different MS OS 2.0 shape, and a changed hardware-ID footprint on every already-deployed Pod. Declaring both channels now costs nothing at runtime (unused endpoints sit idle) and means the descriptor set never has to change again. Composite remains a valid fallback and is still documented in that repo's `composite/` project, but choose it only if separate child devices are actually wanted.
+
+**On the earlier IAD finding**: an IAD-grouped composite variant (`bDeviceClass = TUSB_CLASS_MISC`, one Function Subset Header covering both interfaces) got Windows to select `usbccgp`/match `USB\COMPOSITE`, but `usbccgp` then failed to start (`Code 10`, `STATUS_UNSUCCESSFUL`) before any child device was created. That result stands, but its interpretation never separated the IAD from the descriptor-shape difference that accompanied it, and it is now moot for Pod. Do not cite "IAD is broken on this machine" as established.
+
+### 2.2 MS OS 2.0 descriptor set — the shape rule, and the length rule
+
+Two independent traps live here. Both fail *silently*: the firmware builds, the device enumerates, and Windows simply declines to grant WinUSB.
+
+#### The shape must match the device
+
+Feature descriptors (`WINUSB` compatible ID, `DeviceInterfaceGUIDs` registry property) can nest at three depths in an MS OS 2.0 set. Only one is correct per device type — hardware-confirmed with byte-identical features, correct lengths, one `bcdDevice` and a cleared driver cache between each, so nesting was the only variable:
+
+| Device | Feature descriptors under | Result |
+|---|---|---|
+| **Single interface (Pod's shape)** | **Set Header** | **works** |
+| Single interface | Configuration Subset Header | `Code 28` |
+| Single interface | Function Subset Header | `Code 28` |
+| Composite, 2 interfaces | Function Subset Header, one per interface | works |
+
+Function Subset Headers are the *composite* construct and are rejected on a non-composite device. **Pod therefore has no Configuration Subset Header and no Function Subset Header at all** — the compatible ID and registry property sit directly under the Set Header. Pod's set is:
+
+```
+Set Header                                         10 bytes
+  Compatible ID "WINUSB"                           20 bytes
+  Registry Property DeviceInterfaceGUIDs          132 bytes
+                                                 ---------
+  Set Header wTotalLength                         162 bytes
+```
+
+#### Nested lengths include their own header
+
+Every `wSubsetLength`/`wTotalLength` counts its own header bytes as well as its children's. Pod's current shape has no nested subsets, which removes most of the exposure — but the rule must survive in this document, because the 2026-09-17 composite firmware was destroyed by it: three of four lengths omitted their own headers while the outermost total stayed correct, so the file's `TU_VERIFY_STATIC` on total size still passed and the build looked clean. Windows fetched the set, rejected it, and the device showed `Code 10`.
+
+**Compute every length from named constants; never write a literal.** A total-size assert structurally cannot catch inner lengths that are wrong in compensating ways — that is exactly how this class of bug hides. (For the record, the composite shape's correct values were: Control function subset `160` = 8 + 20 + 132, Data function subset `28` = 8 + 20, configuration subset `196` = 8 + 160 + 28, set header `206` = 10 + 196.)
+
+#### Byte-level details that are easy to get wrong
+
+- **`dwWindowsVersion = 0x06030000`** (Windows 8.1). This is the *minimum* version the set applies to, not a target.
+- **Registry property name length is 42** — `"DeviceInterfaceGUIDs\0"` is 21 UTF-16 code units × 2 bytes. The trailing NUL is counted.
+- **`wPropertyDataType = 7` (`REG_MULTI_SZ`)**, so the data needs **two** terminators: one NUL ending the GUID string, one NUL ending the list. Pod's data length is 80 = 76 (38-char GUID × 2) + 2 + 2.
+- **The GUID string includes braces and is UTF-16LE**: `{C8DDAAA3-A0C3-4218-BA77-56904F1DAAF7}`, matching `PodIdentity.DeviceInterfaceGuid` (`src/Auris.Contracts/Protocol/PodIdentity.cs`).
+- **If a Configuration Subset Header is ever used** (it is not, in Pod's shape), its `bConfigurationValue` field is a **zero-based index** — `0` for the first configuration, *not* the configuration descriptor's own `bConfigurationValue` of `1`.
+
+#### Diagnosing a rejection
+
+The decisive signal is **whether `USB\MS_COMP_WINUSB` appears in the device's `CompatibleIds`** (`Get-PnpDeviceProperty -KeyName DEVPKEY_Device_CompatibleIds`). Present means Windows accepted the set and injected the compatible ID; absent means it fetched and *rejected* it, which points at the descriptor's own contents. The error code alone does not distinguish "rejected the descriptor" from "never looked". A secondary tell: a serial-derived instance ID (`USB\VID_1209&PID_4155\716F4DA814D79F65`) means the serial string descriptor was read and accepted, whereas a port-derived one (`...\A&2648020B&0&8`) means Windows fell back to hub topology and enumeration broke early.
+
+Ready-made tooling for both checks lives in the reference repo: `tools/show-usb-state.ps1` (device nodes, problem codes, compatible IDs), `tools/PipeProbe` (opens the device via WinUSB and lists its real pipes, with an optional loopback), and `tools/clean-usb-cache.ps1`.
+
+#### Consequence for Auris Service: none
+
+The single interface publishes `DeviceInterfaceGUIDs`, so Windows registers exactly one device-interface path per Pod under that GUID. Service's discovery-by-GUID (`src/Auris.Service/CLAUDE.md` §9, `UsbPodDiscovery`) sees one path per Pod and opens it — the same code that worked against the composite shape, unchanged. Multi-Pod (root `CLAUDE.md` §4.5) is unaffected: `winusb.sys` binds per device instance, so N Pods produce N nodes and N interface paths under the shared GUID, distinguished by serial. Nothing is installed per Pod, ever.
+
+**Both channels are reached through that one handle.** `WinUsb_QueryPipe` enumerates all four pipes; Service selects by endpoint id and type rather than by opening a second device. The existing "first Interrupt IN/OUT pair" selection in `WinUsbPodTransport` (`docs/clipboard/winusb-backend.md`) already does the right thing here. Device access also works **unelevated**, confirmed by running the loopbacks from an ordinary shell — relevant because Service runs as a least-privilege virtual account (`src/Auris.Service/CLAUDE.md` §10.7).
 
 ### 2.3 Endpoint layout
 
-| Interface | Endpoint | Direction | Type | Max packet | Interval |
-|---|---|---|---|---|---|
-| Control (itf 0) | 0x01 | OUT | Interrupt | 64 bytes | 1 ms |
-| Control (itf 0) | 0x81 | IN | Interrupt | 64 bytes | 1 ms |
-| Data (itf 1) | 0x02 | OUT | Bulk | 64 bytes | — |
-| Data (itf 1) | 0x82 | IN | Bulk | 64 bytes | — |
+One interface, `bNumEndpoints = 4`:
 
-64 bytes is the Full-Speed max packet size for both Interrupt and Bulk — not an independent choice, and not a coincidence relative to the already-decided 64-byte control-channel frame (`src/Auris.Service/CLAUDE.md` §16.1): the RP2350's on-chip USB PHY is Full Speed only (12 Mbps, no High Speed), so 64 bytes is the ceiling either way. 1 ms is TinyUSB's lowest-latency Interrupt polling interval.
+| Channel | Endpoint | Direction | Type | Max packet | Interval |
+|---|---|---|---|---|---|
+| Control | 0x01 | OUT | Interrupt | 64 bytes | 1 ms |
+| Control | 0x81 | IN | Interrupt | 64 bytes | 1 ms |
+| Data | 0x02 | OUT | Bulk | 64 bytes | 0 (ignored for Bulk) |
+| Data | 0x82 | IN | Bulk | 64 bytes | 0 (ignored for Bulk) |
+
+64 bytes is the Full-Speed maximum for both Interrupt and Bulk — not an independent choice, and not a coincidence relative to the 64-byte control-channel frame (`src/Auris.Service/CLAUDE.md` §16.1): the RP2350's on-chip USB PHY is Full Speed only (12 Mbps, no High Speed), so 64 bytes is the ceiling either way. 1 ms is TinyUSB's lowest-latency Interrupt polling interval.
+
+**Channel exclusivity is a deliberate design rule, not a limitation**: when the Data channel is in use (firmware update, bulk config payloads), Pod holds off other functionality until it completes (user's decision, 2026-09-18). That removes any concurrent-channel design problem — the two pairs are never active at once.
 
 ### 2.4 TinyUSB implementation notes
 
-- **TinyUSB's built-in vendor class (`CFG_TUD_VENDOR`, `tud_vendor_*` API) is confirmed endpoint-type-agnostic** — read directly from source (`vendord_open()` in TinyUSB's `vendor_device.c`), not assumed: it parses whatever endpoint descriptor is present and forwards to the generic `usbd_edpt_open()`/`dcd_edpt_open()` path. No custom class driver is needed to get real Interrupt semantics; `TUD_VENDOR_DESCRIPTOR()`'s convenience macro just happens to hardcode Bulk, so the interface+endpoint descriptor bytes are hand-written instead of using that macro.
-- `CFG_TUD_VENDOR = 2` (one instance per interface); application code uses the explicit `tud_vendor_n_*()` per-instance API rather than the instance-implicit convenience calls, since there are now two vendor-class instances to address separately.
+**Pod needs its own TinyUSB class driver — `CFG_TUD_VENDOR = 0`.** This is the one structural consequence of the four-endpoint shape, and the reason is specific: TinyUSB's stock vendor class keeps exactly **one** tx stream and **one** rx stream per instance. Given four endpoints on one interface, `vendord_open()` opens all four at hardware level, but each additional IN endpoint *overwrites* the previous one's stream (`tu_edpt_stream_open(&p_vendor->tx.stream, desc_ep)` inside its endpoint loop) — so only the last IN/OUT pair stays reachable through the `tud_vendor_n_*` API, and the other pair is open but unusable. Read from source, not assumed.
+
+The replacement is a ~140-line class driver registered through the weak `usbd_app_driver_get_cb` hook, driving both pairs with `usbd_edpt_xfer()` directly. Reference implementation: `single-interface-dual-channel/src/auris_link.c` in `JHack93/rp2350-winusb-composite`. Points that matter when writing the real one:
+
+- **This is firmware, not a Windows driver.** TinyUSB calls its internal endpoint handlers "class drivers". Windows still binds its own in-box `winusb.sys` — nothing is installed, signed or INF-described on the host. Writing an actual Windows driver would mean an INF, an EV code-signing certificate, Partner Center attestation signing and an admin install step, for no benefit WinUSB doesn't already provide. Never do it for this device.
+- **The driver array must stay valid for the lifetime of the stack** — `static const`, as TinyUSB's own comment on the hook requires.
+- **`open()` must return the number of descriptor bytes it consumed**, and should open every endpoint the interface declares rather than a fixed pair — that generality is the whole point.
+- **Arm both OUT endpoints in `open()`**, so the host can send on either channel immediately.
+- **Re-arm an OUT endpoint only after its reply has been handed off**, so a buffer is never reused while a transfer still references it.
+- **The MS OS 2.0 descriptor is still served with the stock vendor class compiled out.** `usbd.c` routes *every* `TUSB_REQ_TYPE_VENDOR` control request to the weak `tud_vendor_control_xfer_cb` at device level, before any class driver is consulted — so overriding that hook works regardless of `CFG_TUD_VENDOR`. Verified in source; it is not obvious and is easy to assume otherwise.
+- **`tud_vendor_control_xfer_cb` must be implemented at all.** TinyUSB's default weak version stalls every vendor request, including Windows' fetch of the MS OS 2.0 set, which makes the descriptor bytes dead data. Match on `bRequest == <the value the BOS descriptor advertises>` and `wIndex == 7` (`MS_OS_20_DESCRIPTOR_INDEX`).
+- **`TUD_VENDOR_DESCRIPTOR()` hardcodes Bulk endpoints**, so the interface and endpoint descriptor bytes are hand-written. (The stock vendor class itself is endpoint-type-agnostic — `vendord_open()` forwards whatever descriptor it parses to `usbd_edpt_open()` — so Interrupt semantics never needed a custom driver; four endpoints did.)
+- **`tusb_init()`'s no-argument form does not compile against pico-sdk 2.3.1's TinyUSB** — it static-asserts that `CFG_TUSB_RHPORT0_MODE` is defined, which pico-sdk does not define. Use `tud_init(BOARD_TUD_RHPORT)`.
 - Per-Pod USB serial number comes from the boot flash chip's 64-bit unique ID (`pico_get_unique_board_id_string()`, `pico_unique_id` SDK library), hex-formatted — cached at boot, no EEPROM or manual per-unit provisioning step. RP2350 itself has no unique per-chip silicon ID; the flash chip's ID is the practical source. Well inside `PodIdentityPolicy.MaxSerialLength` (126 UTF-16 code units).
-- `bcdUSB = 0x0210` (≥ 2.1 required for BOS/MS OS 2.0 support). No WebUSB BOS platform capability — Auris only needs native Windows WinUSB access, not a browser, so the BOS descriptor carries exactly one platform capability (MS OS 2.0).
-- Windows caches its driver-search verdict per hardware ID (`idVendor`+`idProduct`+`bcdDevice`) and does **not** re-run MS OS 2.0 negotiation on a same-`bcdDevice` reflash/replug — bump `bcdDevice` whenever the descriptor set changes during bring-up/testing, or a stale verdict will look like "no change" even when the firmware did change.
+- No WebUSB BOS platform capability — Auris needs native Windows WinUSB access, not a browser, so the BOS descriptor carries exactly one platform capability (MS OS 2.0). (`bcdUSB = 0x0210` is covered in §2.1; it is a hard requirement for BOS to be requested at all.)
+- Windows caches its driver-search verdict per hardware ID (`idVendor`+`idProduct`+`bcdDevice`). Bumping `bcdDevice` when the descriptor set changes during bring-up sidesteps a stale verdict — but note this was an assumption, never demonstrated: the successful 2026-09-17 composite test reused already-burnt IDs without trouble, and the 2026-09-18 template reproduced both the failure and the fix under one fixed `bcdDevice`. Treat it as a convenience, not a requirement, and prefer clearing the cache deliberately (`tools/clean-usb-cache.ps1` in the reference-implementation repo) over rotating IDs — each bumped value leaves its own `usbflags` registry entry behind.
 
 ### 2.5 The USB stack is genuinely, not just nominally, interrupt-driven — with one necessary exception
 
@@ -54,9 +125,9 @@ TinyUSB already splits ISR-level work (the hardware USB IRQ, `dcd_int_handler`, 
 
 ### 2.6 Open, not yet decided
 
-- Real `VendorId`/`ProductId`/`DeviceInterfaceGuid` values — still the pid.codes Test PID placeholder in `PodIdentity.cs`, tracked in `docs/clipboard/winusb-backend.md`.
 - Suspend-current USB compliance (bus-power spec requires a suspended device draw under ~2.5 mA unless self-powered; an active AMOLED panel + RP2350 likely can't hit that from a do-nothing `tud_suspend_cb`). Real product/compliance question, not picked here — options and tradeoffs in `docs/clipboard/pod-usb-stack.md`, "Open questions to discuss", and §8 below.
-- Whether this composite-requires-2-interfaces finding is specific to the Windows build/version it was tested on, or generalizes — only tested on one machine so far.
+- ~~Composite vs. single interface~~ — **decided 2026-09-18**: single interface, four endpoints (§2.1). Both channels exist from day one; the Data pair is enumerated but carries no application logic in v1.
+- Whether the shape-must-match-the-device rule (§2.1) is specific to the Windows build it was tested on — all of this has only ever been tested on one machine.
 
 ## 3. Multicore Architecture & Cross-Core Interop
 
@@ -240,6 +311,7 @@ Verified working end-to-end (configure *and* build, not just configure) as of 20
 
 - Flashing: BOOTSEL drag-and-drop (`.uf2`) throughout — no SWD probe, no UART wiring exists yet (user's call, revisit only if bring-up genuinely gets stuck without it; §3.5 already flags this blocks proper dual-core SWD debugging).
 - Repo convention: throwaway hardware-bring-up "bricks" live under `tools/debug/`, one folder per topic, each a standalone CMake target with its own `README.md` stating what it proves and its pass/fail criteria while the question is open. Once a brick's finding is folded back into the owning clipboard doc (or, now, this file), the brick itself is deleted — the pattern every brick referenced throughout this file followed.
+- **The real project** lives at `src/Auris.Pod/` (not a brick — this one stays). It builds and links, and its multicore architecture (§3) is sound — but **its USB layer is broken and superseded**: it implements the old composite shape and carries a descriptor-length defect that makes Windows refuse to start it (§2, and `docs/clipboard/pod-usb-composite-template.md`). Replacing it against §2 is queued for a dedicated session; its own `README.md` still describes the old composite shape and is stale until then. Display/touch/LVGL are deliberately deferred, with Core 1 running a self-driving interaction simulator in their place. Protocol types (`generated/auris_protocol.h`) are generated by `tools/protocol-gen/`, not hand-written (root §5.4) — see that tool's own `README.md`. A standalone WinUSB test bench to drive/observe real hardware lives at `tools/debug/Auris.PodTestBench/`.
 
 ## 8. Cross-Cutting Open Product Decisions
 
@@ -252,6 +324,6 @@ Consolidated from every section above — genuinely undecided items that need th
 - **LVGL v8 vs. v9** (§4.4) — currently leaning v8 for v1.
 - **Icon technique** (§4.6) — currently leaning image-based assets + procedural mute-transition animation.
 - **Suspend-current USB compliance** (§2.6) — real low-power suspend state (dim/blank the display) vs. declaring the device self-powered.
-- **Whether the composite-device WinUSB finding (§2.1) generalizes** beyond the one Windows build/machine it was tested on.
+- **Whether the shape-must-match-the-device rule (§2.2) generalizes** beyond the one Windows build/machine everything here was tested on.
 - **Pod's own connection-state visual machine** (§4.5) — whether it needs one at all, or defers entirely to "show last-known state, dim if stale."
 - **Ring buffer overflow policy** (§3.5) — drop-oldest, drop-newest, or assert, under load heavier than anything tested so far.

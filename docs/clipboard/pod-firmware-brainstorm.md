@@ -350,7 +350,11 @@ time. A rigorous one-variable-at-a-time bisection (7 steps, full table in
 `pod-usb-stack.md`'s "Real finding, hardware-tested" section and the
 brick's own README) isolated the cause precisely: **MS OS 2.0's
 compatible-ID injection is only consulted for composite (2+ interface)
-devices** on this Windows install — confirmed by literally subtracting
+devices** on this Windows install — **[DISPROVEN 2026-09-18: a single
+interface works too, if the feature descriptors sit directly under the MS
+OS 2.0 Set Header instead of a Function Subset Header. See
+`pod-usb-composite-template.md`. The bisection's own results were sound;
+this generalization from them was not.]** — confirmed by literally subtracting
 just the CDC interface from an otherwise-proven-working reference
 firmware and watching it break. VID/PID, device-class byte, BOS
 capability count, and endpoint type were each tested both ways with zero

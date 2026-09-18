@@ -1,7 +1,11 @@
 # WinUSB Pod backend
 
 Real hardware transport + discovery. **Implemented (2026-09-13), not yet
-verified against a physical Pod** — no firmware exists to test with.
+verified against a physical Pod.** Firmware now exists to test with
+(`src/Auris.Pod/`, first draft 2026-09-17) but this Service-side backend
+itself hasn't been run against real hardware yet — `tools/debug/Auris.PodTestBench/`
+did that verification directly over WinUSB instead, bypassing Service
+entirely; the "to verify at hardware bring-up" list below is still open.
 
 See: src/Auris.Service/CLAUDE.md §3.2 (USB Watcher), §9 (IPodTransport /
 IPodDiscoverySource boundary), §15.1/§15.2 (where it lives, how it is wired),
@@ -40,23 +44,46 @@ To verify at hardware bring-up:
       "disable device" in Device Manager (query-remove) is not honored by
       closing the handle first — it may ask for a reboot. Unplug is fine.
 
-Decisions still needed:
-- [ ] **Choose the actual `VendorId`/`ProductId` values.** Placeholder today:
-      `0x1209:0x0001`, the pid.codes Test PID
-      (`Contracts/Protocol/PodIdentity.cs`). Options: buying a registered USB
-      VID (expensive), a shared open-source allocation (pid.codes), or
-      reusing the Raspberry Pi VID with a distinct PID (check their terms).
-- [ ] **The MS OS 2.0 `DeviceInterfaceGUIDs` value** Auris Pod will publish —
-      discovery registers for exactly that GUID. Placeholder today: a random
-      GUID in the same file. Belongs with the Pod's descriptor design
-      (root §9, src/Auris.Pod/CLAUDE.md).
+**Resolved (2026-09-17): real `VendorId`/`ProductId`/`DeviceInterfaceGuid`
+chosen** (`Contracts/Protocol/PodIdentity.cs`), user delegated the exact
+choice ("invent VID and PID based [on what's] available for the community
+and feel free"): `VendorId = 0x1209` (pid.codes shared, no-cost VID for
+open/hobbyist hardware), `ProductId = 0x4155` (chosen freely under it — spells 'A'/'U' in ASCII —
+confirmed unassigned against pid.codes' public registry at the time of
+choosing; not yet formally reserved via a PR to pid.codes, which their own
+process only requires before public distribution, not for private/dev use).
+`DeviceInterfaceGuid = c8ddaaa3-a0c3-4218-ba77-56904f1daaf7`, freshly
+generated, matching Auris Pod's MS OS 2.0 descriptor (`src/Auris.Pod/CLAUDE.md`
+§2.2).
 
-**Resolved (2026-09-17): Pod's descriptor is now composite, two interfaces
-(`src/Auris.Pod/CLAUDE.md` §2) — confirmed this needs no change on this
-side.** Only the Control interface (`MI_00`) publishes a
-`DeviceInterfaceGUIDs` registry property; Data (`MI_01`) gets a bare
-`WINUSB` grant with no GUID of its own. So `CM_Get_Device_Interface_List`/
-`CM_Register_Notification` registered against `PodIdentityPolicy.
-DeviceInterfaceGuid` naturally only ever sees Control — `UsbPodDiscovery`
-and `WinUsbPodTransport` above don't need to know Pod is composite at all,
-by construction, not by added filtering logic.
+**Superseded (2026-09-18): Pod is no longer composite.** The 2026-09-17 note
+here said Pod's descriptor was composite with two interfaces, and that only
+Control (`MI_00`) published a `DeviceInterfaceGUIDs` property so Data (`MI_01`)
+was invisible to discovery by construction. **Pod's final shape is a single
+non-composite interface carrying four endpoints** — Interrupt pair (Control) plus
+Bulk pair (Data) — presenting as one device node
+(`src/Auris.Pod/CLAUDE.md` §2, hardware-confirmed).
+
+**Discovery: still no change on this side.** The one interface publishes
+`DeviceInterfaceGUIDs`, so `CM_Get_Device_Interface_List` /
+`CM_Register_Notification` against `PodIdentityPolicy.DeviceInterfaceGuid`
+returns exactly one path per Pod, as before. Multi-Pod is unaffected —
+`winusb.sys` binds per device instance, so N Pods give N paths under the shared
+GUID, distinguished by serial.
+
+**Pipe selection: one real consequence.** Data is no longer a separate interface
+hidden behind its own missing GUID — it is *on the same handle*, because WinUSB
+exposes every endpoint of an interface as a pipe. `WinUsb_QueryPipe` will now
+report **four** pipes, not two. The existing rule ("the interface's first
+Interrupt IN/OUT pair") still selects Control correctly and still ignores Bulk,
+so this is not a behaviour change — but it must now be an explicit *selection by
+endpoint type*, not an assumption that only two pipes exist. Any code or test
+asserting a two-pipe interface needs revisiting.
+
+**Upside for the future**: when the Data channel is implemented, Service reaches
+it through the same handle by pipe id, with no second device to discover, open or
+correlate. Confirmed working end to end (both channels round-trip) in
+`single-interface-dual-channel/` of `JHack93/rp2350-winusb-composite`, which also
+ships `tools/PipeProbe` for inspecting the live pipe list. Device access works
+unelevated, which is the relevant precedent for the virtual service account
+question still open above.

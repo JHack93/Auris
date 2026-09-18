@@ -71,6 +71,35 @@ Genuinely open, firmware-side:
 
 ## Real finding, hardware-tested (2026-09-17): single-interface WinUSB auto-binding fails
 
+> **⚠ DISPROVEN 2026-09-18 — this section's conclusion is wrong, though its
+> individual test results are correct.** A single vendor-class interface *does*
+> get driverless WinUSB binding: hardware-confirmed, one device node, no
+> composite parent, interface GUID registered and discoverable. See
+> `pod-usb-composite-template.md` and the `single-interface/` project in
+> `JHack93/rp2350-winusb-composite`.
+>
+> **The actual rule is that the MS OS 2.0 descriptor-set shape must match the
+> device.** Feature descriptors (`WINUSB` compatible ID, `DeviceInterfaceGUIDs`)
+> can be nested at three depths, and only one is right per device type:
+>
+> | Device | Features under | Result |
+> |---|---|---|
+> | Single interface | Set Header | **works** |
+> | Single interface | Configuration Subset Header | `Code 28` |
+> | Single interface | Function Subset Header | `Code 28` |
+> | Composite, 2 interfaces | Function Subset Header (one per interface) | **works** |
+>
+> Function Subset Headers are the composite construct and are rejected on a
+> non-composite device. **Why this section reached the wrong conclusion**: steps
+> 1–4 and 7 used the Function Subset shape, step 8 used the Configuration Subset
+> shape — both genuinely fail on a single-interface device — and the
+> set-header-level shape was never tried. So the failures are real; the
+> generalization from them is not. (An earlier note here suspected these steps
+> were confounded by the nested-length defect below. They were not: all three
+> shapes were retested with provably correct lengths and the outcomes stand. The
+> length defect was a separate bug affecting only the composite firmware written
+> afterwards.)
+
 `tools/debug/pod-usb-winusb-bench/` set out to prove the vendor-class/MS OS
 2.0/WinUSB transport works with exactly the shape the ecosystem doc commits
 to: **a single vendor-class interface, no CDC** (§4.3/§5.3). It doesn't -
@@ -83,9 +112,10 @@ a broken or a proven-working baseline):
    only → **`Code 28` (no driver), `USB\MS_COMP_WINUSB` never appears in
    Windows' compatible-ID list.**
 2. Same, but Bulk endpoints instead of Interrupt (re-tested with a bumped
-   `bcdDevice` after discovering Windows caches the driver-search verdict
-   per hardware ID and won't re-evaluate a same-REV reflash) → **still
-   Code 28.** Endpoint type is not the cause.
+   `bcdDevice`, on the belief that Windows caches the driver-search verdict
+   per hardware ID and won't re-evaluate a same-REV reflash — **this belief
+   was never demonstrated; see the correction at the end of this file**) →
+   **still Code 28.** Endpoint type is not the cause.
 3. Same, plus the WebUSB BOS capability added back (2 capabilities,
    matching TinyUSB's own reference example's shape) → **still Code 28.**
    Capability count is not the cause.
@@ -108,7 +138,9 @@ a broken or a proven-working baseline):
    missing compatible ID.** This is the one variable that, subtracted from
    an otherwise-proven-working baseline, reproduces the failure.
 
-**Conclusion**: on this Windows installation, the MS OS 2.0 →
+**Conclusion** *(disproven 2026-09-18 — see the banner at the top of this
+section; the shape of the descriptor set, not the interface count, is what
+these tests were actually varying)*: on this Windows installation, the MS OS 2.0 →
 `USB\MS_COMP_WINUSB` compatible-ID injection that lets Windows auto-select
 `winusb.sys` is only consulted for genuinely composite (2+ interface)
 devices - plausibly because that path is what routes enumeration through
@@ -205,6 +237,60 @@ purpose - is unblocked but was not run this session; the brick itself has
 been deleted (findings fully captured, same cleanup pattern as every
 other resolved bring-up brick in `pod-firmware-brainstorm.md`) rather than
 kept around for that still-pending test.
+
+### What the above did NOT capture, and what it cost (2026-09-18)
+
+The record above states the composite/WinUSB *structure* correctly but never
+recorded the MS OS 2.0 descriptor's **nested length arithmetic**. When
+`src/Auris.Pod/` was written from this prose rather than from the (deleted)
+brick's source, all three inner lengths came out wrong, and the device failed
+with `Code 10` despite following the docs exactly.
+
+**The rule, which nothing above states**: every `wSubsetLength` /
+`wTotalLength` in an MS OS 2.0 descriptor set counts **its own header bytes**
+as well as its children's. What the first draft of
+`src/Auris.Pod/src/usb_descriptors.c` wrote, versus what is correct:
+
+| Field | Written | Correct | Error |
+|---|---|---|---|
+| Function Subset #0 (Control) `wSubsetLength` | `0x98` (152) | `0xA0` (160) | omits its own 8-byte header |
+| Function Subset #1 (Data) `wSubsetLength` | `0x14` (20) | `0x1C` (28) | same |
+| Configuration Subset `wTotalLength` | `0xBC` (188) | `0xC4` (196) | same |
+| Set Header `wTotalLength` | `0xCE` (206) | `0xCE` (206) | — correct |
+
+**Why it survived review**: only the *outermost* total was right, so
+`TU_VERIFY_STATIC(sizeof(desc_ms_os_20) == MS_OS_20_DESC_LEN)` passed and the
+build looked clean. A total-size assert cannot catch inner lengths that are
+wrong in compensating ways — which is precisely how this class of bug hides.
+The fix is not a better assert but computing every length from named constants
+so a wrong literal is unrepresentable.
+
+**The decisive diagnostic**, more useful than the error code: check whether
+`USB\MS_COMP_WINUSB` appears in each child's `CompatibleIds`
+(`Get-PnpDeviceProperty ... DEVPKEY_Device_CompatibleIds`). Its absence means
+Windows fetched the MS OS 2.0 set and **rejected** it. Critically, the composite
+parent still reports `usbccgp` / `USB\COMPOSITE` and looks healthy while this is
+wrong: composite routing and the WinUSB grant are independent mechanisms and
+only the second reads MS OS 2.0. A secondary tell: a port-derived parent
+instance ID (`...\A&2648020B&0&8`) rather than a serial-derived one
+(`...\716F4DA814D79F65`) means Windows never got a usable serial string.
+
+**Standing reference implementation**: rather than rely on prose again, a
+minimal, hardware-confirmed, descriptors-only firmware is kept as its own
+repository — `JHack93/rp2350-winusb-composite`. It carries no application logic
+at all, so it stays a valid control experiment: if a future descriptor change
+breaks enumeration, flash the template to confirm the host/machine is fine and
+bisect from there. Confirmed working 2026-09-18 (all three nodes `Status: OK`,
+both children `USB\MS_COMP_WINUSB` + `WINUSB`). It also ships
+`tools/clean-usb-cache.ps1` and `tools/show-usb-state.ps1`.
+
+**On the driver cache**: the earlier assumption that a stale cache *causes*
+false failures was never demonstrated — the successful test reused already-burnt
+IDs without trouble. Bumping `bcdDevice` per attempt is therefore a convenience,
+not a requirement, and it leaves a `usbflags` entry behind per value (three had
+accumulated by 2026-09-18). Prefer clearing the cache deliberately with the
+template's script over rotating IDs to dodge it.
+
 - **Suspend/resume compliance is an open question, not just an event
   handler.** Ecosystem protocol design already leans on USB suspend/resume
   for Service-down detection (`docs/clipboard/protocol-design.md`: "no
