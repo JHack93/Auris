@@ -1,0 +1,156 @@
+# Pod duplex testing — phase plan for the next sessions
+
+Written 2026-09-19, after the USB layer rebuild was hardware-confirmed
+(`pod-usb-composite-template.md`, `src/Auris.Pod/CLAUDE.md` §2). One phase per
+session-sized chunk, each with its own pass criteria, so progress doesn't depend
+on remembering where the last one stopped.
+
+## What this is actually testing
+
+Everything confirmed so far is **half-duplex in practice**: the Pod talks, the
+bench listens, and the bench only ever speaks when a human types a command. The
+Pod has never seen a Service that produces traffic of its own.
+
+Two distinct generators are missing from `tests/Auris.PodTestBench/`, and they
+are *not* the same mechanism — they exercise different branches of
+`src/Auris.Service/CLAUDE.md` §3.6:
+
+- **Generator A — external-change feed.** Simulates the audio endpoint being
+  manipulated by *something else* (another app, Windows' own mixer). Unsolicited
+  `StateSync`, on its own schedule, unrelated to anything the Pod is doing. This
+  is §3.6's "normally, Windows-side changes flow straight through" path.
+- **Generator B — post-`ChangeEnd` resync.** The single authoritative `StateSync`
+  Service sends the moment echo suppression lifts, read from the settled real
+  value. This is the closing half of a Pod-driven edit.
+
+A faithful bench must also model the **suppression window** between them: during
+a bracket, real Service sends the Pod nothing at all, and an external change
+landing in that window only becomes visible at the final resync (§3.6, an
+explicitly accepted tradeoff). So Generator A must go quiet while a bracket is
+open and fold its pending value into Generator B's resync — otherwise the bench
+is testing a Service that doesn't exist.
+
+## The observability constraint — read before planning any phase
+
+The Pod is close to opaque. No display, no UI, no logging: the vendor-class
+descriptor set has no CDC (`src/Auris.Pod/CLAUDE.md` §2), and UART/RTT is not
+wired (§6.6, §7). There are exactly two windows into firmware state:
+
+1. **The inference channel.** The interaction simulator steps from the
+   *Service-confirmed* mirror, so the starting value of the next bracket reveals
+   what the Pod's mirror holds. Cheap, needs no new code, and enough to answer
+   "was that `StateSync` applied?" — but it only reports after the next 3-second
+   cycle, and only reports volume/mute, nothing else.
+2. **Frame traffic itself** — what the Pod sends, and whether it sends anything
+   it shouldn't.
+
+Not observable today: link state, ring occupancy, and the TX drop counter
+(`auris_link_tx_dropped()`, §2.4) — which matters, because the one firmware bug
+found on hardware so far *was* a dropped frame, diagnosed by inference rather
+than seen. Phases 1–4 are designed to need nothing beyond the two channels
+above. Phase 5 is where that stops being true.
+
+## Phase 1 — External-change feed, outside brackets
+
+**Adds to the bench**: Generator A. A command like `external on <interval-ms>`
+that pushes a `StateSync` with a changing value on a timer, suppressed while a
+bracket is open.
+
+**Pass criteria**:
+- The Pod's mirror tracks the fed value — the next bracket starts from it, not
+  from the Pod's own last position.
+- **The Pod emits nothing in response.** Not a `VolumeChanged`, not a bracket,
+  nothing. `src/Auris.Service/CLAUDE.md` §3.6 calls this non-negotiable: "relax
+  it even slightly and the echo loop this whole mechanism exists to prevent
+  simply reforms one level up." Nothing tests it today, it is cheap to check,
+  and it is expensive to get wrong.
+
+**Can't reveal**: anything about timing or contention — this is the quiet case
+by construction.
+
+## Phase 2 — Post-`ChangeEnd` resync, matching value
+
+**Adds to the bench**: Generator B, confirming the value the Pod actually asked
+for. Silence during the bracket, one `StateSync` on `ChangeEnd`.
+
+**Pass criteria**: the loop closes and stays closed — the mirror equals the
+confirmed value, the next bracket continues from there, and no oscillation or
+drift appears over several cycles.
+
+**Why it matters even though it looks trivial**: it is the first time the Pod
+has seen its own intent come back as truth, which is the whole premise of root
+`CLAUDE.md` §5.1.
+
+## Phase 3 — Post-`ChangeEnd` resync, divergent value
+
+**Adds to the bench**: a mode where Generator B deliberately confirms something
+*other* than what the Pod asked — as though Service clamped it, or another app
+moved the endpoint during the gesture.
+
+**Pass criteria**: the Pod adopts Service's value and discards its own. If it
+keeps its own, root `CLAUDE.md` §5.1 is violated in firmware, not just in
+theory.
+
+**Why this is the highest-value phase**: pending-state visualization is still an
+open product decision (`src/Auris.Pod/CLAUDE.md` §4.5/§8 — optimistic, in-flight
+indicator, or timeout-driven hybrid). Right now that decision would be made on
+taste. This phase produces the behavioural evidence to make it on fact: how
+often divergence actually happens, how large it is, and how visible a correction
+would be.
+
+## Phase 4 — External change *during* a bracket
+
+**Adds to the bench**: Generator A firing while a bracket is open — held back,
+then folded into Generator B's resync, exactly as §3.6 specifies.
+
+**Pass criteria**: the Pod shows no sign of the external change until
+`ChangeEnd`, then adopts the merged outcome in one step. No intermediate value
+ever appears.
+
+**Why separately from Phase 1**: this is the case §3.6 explicitly accepts a
+tradeoff on, and the accepted behaviour is "invisible until the resync." Worth
+confirming the Pod side actually looks acceptable rather than assuming the
+tradeoff reads well in practice — and this is the first phase where the answer
+could reasonably change a product decision rather than just pass or fail.
+
+## Phase 5 — Duplex under sustained load *(needs observability first)*
+
+**Adds to the bench**: a continuous external feed plus continuous Pod brackets,
+both running hard, for long enough to stress the TX queue (16 slots), the
+cross-core rings (16 entries), and the 1 ms Interrupt endpoint in both
+directions at once.
+
+**Blocked on**: an observability channel. The interesting failures here are
+dropped frames and ring overflow, and neither is visible today — the drop
+counter can't be read, and ring overflow policy is still open
+(`src/Auris.Pod/CLAUDE.md` §3.5). Running this phase blind would produce
+"seemed fine", which is what the descriptor work already demonstrated is worth
+very little.
+
+**Decide first, as its own small step**: how the Pod reports internal counters.
+Two candidate shapes, neither chosen —
+- a diagnostics message in the control-channel catalog (cheap, but permanently
+  widens a wire protocol for a debug need), or
+- UART or RTT (§6.6's stated real plan; keeps the protocol clean, needs wiring
+  that doesn't exist yet).
+
+## Phase 6 — Negative and lifecycle paths
+
+Individually small, worth one pass together. None are exercised today:
+
+- `ServiceStopping` → Pod returns to `WAITING_HANDSHAKE`, stops emitting.
+- `HandshakeRejected` → Pod stops emitting and stays stopped until a fresh
+  `HandshakeRequest` re-arms it.
+- Mid-session `HandshakeRequest` → the TX-queue flush path added after the
+  2026-09-18 hardware bug (§2.4). Currently only ever hit at session start.
+- `AudioName` → accepted and discarded without disturbing anything (no UI yet).
+- Unplug/replug and host-process kill → the case where the Pod cannot tell the
+  host is gone (§2.4). Confirm the backlog-then-flush behaviour holds, since
+  that is exactly how the dropped-handshake bug originally surfaced.
+
+## Ordering
+
+1 → 2 → 3 → 4 in that order: each needs the previous generator working, and 3 is
+where the product decision gets its evidence. Phase 6 can be slotted in
+anywhere — it shares no machinery with the others. Phase 5 last, and only after
+the observability question is decided, not before.

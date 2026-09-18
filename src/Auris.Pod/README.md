@@ -17,9 +17,13 @@ Firmware per il dispositivo custom **Auris Pod**, basato su Waveshare RP2350 Tou
 
 ## Stato
 
-Primo progetto reale (non più un brick usa-e-getta). Architettura multicore funzionante end-to-end; display/touch/LVGL reali rimandati (vedi `CLAUDE.md` §1). Al posto del tocco, Core 1 esegue un generatore di interazioni simulate che produce periodicamente le stesse sequenze semantiche (`ChangeStart`/delta/`ChangeEnd`) che produrrebbe un tocco reale, per esercitare l'intero percorso protocollo già ora. Dettagli architetturali completi: `CLAUDE.md` (in particolare §2 USB, §3 multicore).
+Primo progetto reale (non più un brick usa-e-getta). Architettura multicore confermata su hardware (2026-09-16); display/touch/LVGL reali rimandati (vedi `CLAUDE.md` §1). Al posto del tocco, Core 1 esegue un generatore di interazioni simulate che produce periodicamente le stesse sequenze semantiche (`ChangeStart`/delta/`ChangeEnd`) che produrrebbe un tocco reale, per esercitare l'intero percorso protocollo già ora. Dettagli architetturali completi: `CLAUDE.md` (in particolare §2 USB, §3 multicore).
 
-> ⚠️ **Il livello USB di questo progetto è rotto e superato (2026-09-18).** Implementa la vecchia forma composita a due interfacce *e* contiene un difetto nelle lunghezze annidate del descriptor MS OS 2.0: Windows enumera il dispositivo ma si rifiuta di avviarlo (`Code 10`). La forma corretta — **una sola interfaccia vendor-class con quattro endpoint**, una coppia Interrupt (Control) e una Bulk (Data), un solo nodo in Gestione dispositivi — è specificata in `CLAUDE.md` §2 e confermata su hardware reale. La sostituzione è un lavoro pianificato per una sessione dedicata: va riscritto contro §2, non corretto a pezzi. Implementazioni di riferimento funzionanti: repository `JHack93/rp2350-winusb-composite`.
+**Livello USB riscritto da zero il 2026-09-18** contro `CLAUDE.md` §2, sostituendo la vecchia forma composita a due interfacce (che Windows si rifiutava di avviare, `Code 10`): ora **una sola interfaccia vendor-class con quattro endpoint** — coppia Interrupt `0x01`/`0x81` (Control) e coppia Bulk `0x02`/`0x82` (Data, enumerata ma senza logica in v1) — un solo nodo in Gestione dispositivi. Il descriptor set MS OS 2.0 usa la forma *device* (feature direttamente sotto il Set Header) e calcola ogni lunghezza da costanti, mai da letterali. Implementazione di riferimento: `single-interface-dual-channel/` nel repository `JHack93/rp2350-winusb-composite`.
+
+Poiché la classe vendor stock di TinyUSB raggiunge una sola coppia di endpoint per interfaccia, `CFG_TUD_VENDOR` è `0` e il firmware porta il proprio class driver, `src/auris_link.c` (`CLAUDE.md` §2.4).
+
+> **Confermato su hardware reale il 2026-09-18**: un solo nodo con `USB\MS_COMP_WINUSB` e senza `USB\COMPOSITE`, instance ID derivato dal serial, quattro pipe su un unico handle WinUSB, handshake e traffico bracketed in entrambe le direzioni contro `tests/Auris.PodTestBench/`.
 
 I tipi del protocollo (`generated/auris_protocol.h`) sono generati da `tools/protocol-gen/` — non modificarli a mano, rigenerare con `python tools/protocol-gen/generate.py` dopo aver cambiato lo schema.
 
@@ -38,9 +42,9 @@ Produce `build\auris_pod.uf2`. Flash: tenere premuto BOOTSEL, collegare via USB,
 
 ### Verifica
 
-Non verificabile allo stato attuale: il firmware non supera l'avvio su Windows (vedi l'avviso in "Stato"). Una volta riscritto il livello USB contro `CLAUDE.md` §2, la verifica attesa è:
+Windows mette in cache il verdetto della ricerca driver per `(VID, PID, bcdDevice)`. `bcdDevice` è legato alla versione firmware (`src/pod_version.h`), quindi una build con versione nuova non eredita il verdetto di una vecchia — ma se si sta iterando sulla *stessa* versione, **svuotare la cache prima di riflashare** (`tools/clean-usb-cache.ps1 -Apply`, elevato, a dispositivo scollegato, nel repository di riferimento) invece di ruotare gli ID: ogni valore bruciato lascia dietro la propria voce in `usbflags` (`CLAUDE.md` §2.4).
 
-1. Gestione dispositivi: **un solo nodo**, `Status: OK`, servizio `WINUSB`, con `USB\MS_COMP_WINUSB` fra i `CompatibleIds` — nessun parent composito e nessun figlio `MI_00`/`MI_01`.
-2. `dotnet run --project tests/Auris.PodTestBench` — vedi il suo `README.md`: conferma l'handshake e osserva il traffico simulato in arrivo.
+1. Gestione dispositivi / `tools/show-usb-state.ps1`: **un solo nodo**, `Status: OK`, servizio `WINUSB`, con `USB\MS_COMP_WINUSB` fra i `CompatibleIds` e **senza** `USB\COMPOSITE` — nessun parent composito, nessun figlio `MI_00`/`MI_01`. L'instance ID deve derivare dal serial (`USB\VID_1209&PID_4155\<serial>`), non dalla topologia hub: un ID derivato dalla porta significa che l'enumerazione si è rotta prima di leggere il serial (`CLAUDE.md` §2.2).
+2. `dotnet run --project tests/Auris.PodTestBench` — vedi il suo `README.md`: elenca i **quattro** pipe, conferma l'handshake e osserva il traffico simulato in arrivo.
 
 Materiale di riferimento (datasheet, demo ufficiale Waveshare) mantenuto fuori dal repository in `<reference folder>`.

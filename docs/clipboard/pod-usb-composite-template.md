@@ -29,24 +29,38 @@ projects, each flagged in its own README as a good reference or a
 counter-example.
 
 **Two pieces of code were deliberately left untouched this session**, both for a
-fresh session:
+fresh session. **Both were done on 2026-09-18 in that follow-up session** — kept
+here with their outcomes, since the diagnosis below is what the work was aimed at:
 
-1. **The firmware.** `src/Auris.Pod/src/usb_descriptors.c` still carries the three
-   wrong lengths *and* the now-superseded composite shape. Replace it wholesale
-   against `src/Auris.Pod/CLAUDE.md` §2, don't patch it.
-2. **The test bench** (`tests/Auris.PodTestBench/`) **must be checked and
+1. **The firmware.** `src/Auris.Pod/src/usb_descriptors.c` still carried the three
+   wrong lengths *and* the now-superseded composite shape. **Rebuilt wholesale**
+   against `src/Auris.Pod/CLAUDE.md` §2, not patched: new `usb_descriptors.c`
+   (DEVICE shape, every length computed), a new custom class driver
+   `src/auris_link.c` (`CFG_TUD_VENDOR = 0`), `src/control_link.c` reworked onto
+   it, and `src/pod_version.h` tying `bcdDevice` to the firmware version. The
+   §3 multicore code was kept — it is the one part with a passing hardware
+   result. Builds; descriptor bytes verified in the linked binary with
+   `arm-none-eabi-objdump`, *not* left to the static assert, which is exactly
+   what the original defect defeated. **Confirmed on hardware the same day**,
+   including the full handshake round trip; the run surfaced one firmware bug
+   (the `HandshakeRequest` TX-queue flush, `src/Auris.Pod/CLAUDE.md` §2.4) and
+   two host-side WinUSB P/Invoke traps in the bench, none of which any amount of
+   building or descriptor inspection could have caught.
+2. **The test bench** (`tests/Auris.PodTestBench/`) **had to be checked and
    synchronised with the new decisions.** It was also left half-rebuilt by an
-   interrupted session, so treat its current state as unverified in general, not
-   only on the points below. Two things are already known:
-   - It *compiles clean* — its problem is not build breakage, so a green build
-     proves nothing here.
-   - Its pipe selection (`PodDevice.cs`, the `WinUsb_QueryPipe` loop) keeps the
-     **last** IN and **last** OUT endpoint it sees and never checks pipe *type*.
+   interrupted session, so its state was treated as unverified in general, not
+   only on the points below. Two things were already known, both since fixed:
+   - It *compiles clean* — its problem was not build breakage, so a green build
+     proved nothing here.
+   - Its pipe selection (`PodDevice.cs`, the `WinUsb_QueryPipe` loop) kept the
+     **last** IN and **last** OUT endpoint it saw and never checked pipe *type*.
      That worked when the interface had exactly two endpoints. Against the new
-     four-endpoint interface it silently selects the **Bulk** pair instead of
-     Interrupt — wrong channel, no error. It must select by endpoint type.
-   - Its `README.md` still describes "enumerazione composita" as what it
-     validates.
+     four-endpoint interface it would silently select the **Bulk** pair instead
+     of Interrupt — wrong channel, no error. **Now selects by endpoint type**,
+     and prints all four pipes at startup so a descriptor fault localises before
+     any protocol traffic runs.
+   - Its `README.md` still described "enumerazione composita" as what it
+     validates. **Rewritten.**
 
 ## Phases
 
@@ -108,7 +122,9 @@ loop, making it functionally identical to the working template except for
 descriptor bytes — and it still failed. So the descriptors fully explain the
 failure. Also verified and found sound: Core 1 does pet the watchdog
 (`interaction_sim.c`), so the dual-core condition in `watchdog.c` is satisfiable;
-`control_link.c` correctly uses the per-instance `tud_vendor_n_*` API. Still
+`control_link.c` correctly uses the per-instance `tud_vendor_n_*` API (true of the
+composite firmware as it stood; the 2026-09-18 rebuild sets `CFG_TUD_VENDOR = 0`
+and drives the endpoints itself, so that API is gone). Still
 untested with working descriptors: the `__wfe()` sleep loop (the template used a
 tight loop) and any actual traffic (the template moved zero bytes).
 

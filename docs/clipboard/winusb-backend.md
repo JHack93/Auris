@@ -79,13 +79,33 @@ Interrupt IN/OUT pair") still selects Control correctly and still ignores Bulk,
 so this is not a behaviour change — but it must now be an explicit *selection by
 endpoint type*, not an assumption that only two pipes exist.
 
-**Known to be affected: `tests/Auris.PodTestBench/`.** Its `PodDevice.cs`
-`WinUsb_QueryPipe` loop keeps the last IN and last OUT endpoint and never checks
-pipe type, so against the four-endpoint interface it silently picks the **Bulk**
-pair instead of Interrupt — wrong channel, no error, and it still compiles
-cleanly. The bench needs a broader check-and-sync against the current decisions
-(its README still advertises composite enumeration, and it was left half-rebuilt
-by an interrupted session), tracked in `pod-usb-composite-template.md`.
+**Was affected: `tests/Auris.PodTestBench/` — fixed 2026-09-18.** Its
+`PodDevice.cs` `WinUsb_QueryPipe` loop kept the last IN and last OUT endpoint and
+never checked pipe type, so against the four-endpoint interface it would silently
+pick the **Bulk** pair instead of Interrupt — wrong channel, no error, and it
+still compiled cleanly. It now selects by endpoint type and prints all four pipes
+at startup; its README was rewritten. Auris Service was never affected: its own
+pipe selection (`Discovery/Usb/UsbDescriptors.cs`) already skips anything that
+isn't `UsbPipeType.Interrupt`.
+
+## Two WinUSB P/Invoke traps, both hit for real (2026-09-18)
+
+Found by running `tests/Auris.PodTestBench/` against real hardware for the first
+time. Both had compiled cleanly for as long as the bench existed — neither is
+catchable without an actual device.
+
+1. **`CreateFile` must pass `FILE_FLAG_OVERLAPPED`.** WinUSB uses overlapped I/O
+   internally, and `WinUsb_Initialize` rejects a synchronous handle with
+   `ERROR_INVALID_HANDLE` (6) — which reads like broken handle plumbing in the
+   caller, not a missing flag, and sends you looking in the wrong place. Blocking
+   `WinUsb_ReadPipe`/`WritePipe` calls stay legal on such a handle: a null
+   `Overlapped` makes WinUSB allocate and wait on its own, per call, so different
+   pipes remain independent. `WinUsbPodDeviceOpener` in Auris Service already had
+   the flag; the bench did not.
+2. **`LengthTransferred` may only be null when `Overlapped` is not.** Passing
+   null for *both* does not return an error — `winusb.dll` dereferences it anyway
+   and takes the process down with an access violation (`0xC0000005`) from inside
+   the P/Invoke, with no managed exception to catch.
 
 **Upside for the future**: when the Data channel is implemented, Service reaches
 it through the same handle by pipe id, with no second device to discover, open or

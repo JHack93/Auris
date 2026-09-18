@@ -452,7 +452,7 @@ The architecture in §2–§11 is implemented as a compiling, tested skeleton. P
 | Path | Contents |
 |---|---|
 | `Auris.slnx`, `Directory.Build.props`, `Directory.Build.targets`, `Directory.Packages.props` (repo root) | Solution; shared build settings (nullable warnings as errors); the `AURIS_DEBUG_BRIDGE` compile gate (§15.2); central package versions |
-| `src/Auris.Contracts/Protocol/` | v1 control-channel types matching §16.1 — **hand-written** until `tools/protocol-gen/` exists (root §5.4) — the `ControlFrame` codec, and `PodIdentityPolicy` (the shared VID/PID/serial check of §9) |
+| `src/Auris.Contracts/Protocol/` | v1 control-channel types matching §16.1 — **generated** by `tools/protocol-gen/` (root §5.4) from `tools/protocol-gen/schema/control_protocol.yaml` into `ControlMessages.g.cs` — the hand-written `ControlFrame` codec, `IControlMessage` marker interface, and `PodIdentityPolicy` (the shared VID/PID/serial check of §9, real values since 2026-09-17) |
 | `src/Auris.Contracts/DebugBridge/` | Debug pipe name derivation and the preamble codec (§9) — shared by Service and Virtual Pod, not part of the control-channel catalog |
 | `src/Auris.Contracts/Pipe/` | Pipe envelopes (`request`/`response`/`event`), status enums, DTOs, event names, shared JSON options |
 | `src/Auris.Service/Orchestration/` | Orchestrator (§3.1), its mailbox and messages, Device Registry, Pairing Manager, Association Arbiter, Command Router, Event Publisher |
@@ -497,8 +497,7 @@ Only choices still tied to an open §14 item, or filling a gap a decided section
 
 | Choice made | Where | Open question it stands in for |
 |---|---|---|
-| Placeholder `VendorId`/`ProductId` `0x1209:0x0001` (pid.codes Test PID) and a random `DeviceInterfaceGUID` | `Contracts/Protocol/PodIdentity.cs` | Real VID/PID and MS OS 2.0 interface GUID (docs/clipboard/winusb-backend.md, src/Auris.Pod/CLAUDE.md) |
-| `AudioName.Alias` is UTF-8, truncated on a character boundary; `Flow` uses Core Audio `EDataFlow` values (Render 0, Capture 1) | `ControlMessages.cs` | §16.1/§16.4 give the widths, not the encodings; the Pod's font may argue for ASCII |
+| `AudioName.Alias` is UTF-8, truncated on a character boundary; `Flow` uses Core Audio `EDataFlow` values (Render 0, Capture 1) | `ControlMessages.g.cs` | §16.1/§16.4 give the widths, not the encodings; the Pod's font may argue for ASCII |
 | A handshake timeout yields `Warning`; a late compatible `Handshake` still completes the session | `PodLink` | §16.2 says the Pod must leave `Handshaking`, not where to, nor whether it can recover |
 | `Idle` also covers "present, paired, but the Pod is not live" | `DeviceRegistry.ToInfo` | §6.3's table has no row for that combination |
 | `SetVolume`/`SetMute` exist in the catalog but Service never sends them — `StateSync` carries everything | — | §16.1 lists them without a use |
@@ -552,7 +551,6 @@ Where the scaffold still differs from a decision recorded in this document. Remo
 | Decision | Scaffold today | Change needed |
 |---|---|---|
 | Virtual service account (§10.7) | No install story yet | **Auris Setup** (root §3/§6, `src/Auris.Setup/CLAUDE.md` not yet written): registration, account, `%ProgramData%\Auris` ACL, Event Log source |
-| Protocol types generated from a schema (root §5.4) | `Contracts/Protocol/ControlMessages.cs` matches §16.1 exactly but is hand-written; each message declares `PayloadSize` explicitly (an empty C# struct still has size 1) | Build `tools/protocol-gen/` (schema + generator emitting the same shape, including `PayloadSize`); the generated file replaces the hand-written one — planned in tandem with the Auris Pod firmware project |
 | Installer-owned schema migration (§3.7) | No installer exists yet. `state.json` is at `2.1` (2.0: audio identity, §17; 2.1, additive: slot, form factor and name halves in the snapshot) and Service fails fast on any other major, including the flat `1` it replaced — which only ever existed in development data directories | Owned by **Auris Setup** (same component as the virtual-service-account row above); a 1→2 migration step only if a deployment on schema 1 turns out to exist |
 | `STOP_PENDING` checkpoint hint values (§8) | Implemented and wired at every real shutdown-phase boundary, but every `ShutdownPhaseHints` constant is guessed from the code's own internal bounds — never measured against a real Pod or an installed service | Validate (and adjust) each hint once Auris Pod hardware and Auris Setup both exist — watch Event Viewer's System log for an overrun during a real stop, ideally with more than one Pod attached |
 
@@ -560,9 +558,11 @@ Also still to do (from earlier sections, not new decisions): manual verification
 
 ## 16. Pod Control-Channel Protocol (v1, decided)
 
-Consolidates every decision made about the Service↔Pod wire protocol (root §5.3/§5.4/§5.6) that doesn't already have a natural home elsewhere in this document. Bilateral with Auris Pod's own doc (root §8) — once that doc exists, this section's content must be mirrored there, not left implicit in firmware behavior alone. `Contracts/Protocol/ControlMessages.cs` (§15.1) implements this catalog exactly; it is still hand-written rather than generated (§15.6), and the encodings §16 leaves open are listed as provisional in §15.3.
+Consolidates every decision made about the Service↔Pod wire protocol (root §5.3/§5.4/§5.6) that doesn't already have a natural home elsewhere in this document. Bilateral with Auris Pod's own doc (`src/Auris.Pod/CLAUDE.md` §2/§3) — kept mirrored there, not left implicit in firmware behavior alone. `Contracts/Protocol/ControlMessages.g.cs` (§15.1) implements this catalog exactly, generated from `tools/protocol-gen/schema/control_protocol.yaml` (root §5.4) since 2026-09-17; the encodings §16 leaves open are listed as provisional in §15.3.
 
 ### 16.1 Message Catalog and Frame Format
+
+**One USB transfer carries one or more whole frames; a frame never spans two transfers** (decided 2026-09-18, bilateral — mirrored in `src/Auris.Pod/CLAUDE.md` §2.3, where the firmware-side reasoning lives). USB preserves transfer boundaries end to end and the largest frame below is 26 bytes against a 64-byte max packet, so a frame cannot be split; neither side buffers across transfers. Service sends exactly one frame per write today, and Pod tolerates coalescing anyway.
 
 `FrameSize = 64` bytes (unchanged from the placeholder), but frames are **never zero-padded** — the actual USB transfer is always exactly `HeaderSize (1) + sizeof(payload)` bytes. USB interrupt transfers support short packets natively, so this costs nothing to do and is the real throughput lever during a rapid drag (§3.6); the *declared* max packet size mostly bounds MCU buffer footprint and host bandwidth reservation, both negligible for a single low-rate device on the RP2350's 520KB SRAM — so there was no benefit to shrinking it below 64, only headroom lost.
 
