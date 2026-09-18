@@ -28,10 +28,25 @@ monorepo — these are control experiments, not components). It holds three
 projects, each flagged in its own README as a good reference or a
 counter-example.
 
-**The firmware itself was deliberately not rewritten this session** — that is a
-fresh session's work. `src/Auris.Pod/src/usb_descriptors.c` still carries the
-three wrong lengths *and* the now-superseded composite shape; it should be
-replaced wholesale against §2, not patched.
+**Two pieces of code were deliberately left untouched this session**, both for a
+fresh session:
+
+1. **The firmware.** `src/Auris.Pod/src/usb_descriptors.c` still carries the three
+   wrong lengths *and* the now-superseded composite shape. Replace it wholesale
+   against `src/Auris.Pod/CLAUDE.md` §2, don't patch it.
+2. **The test bench** (`tests/Auris.PodTestBench/`) **must be checked and
+   synchronised with the new decisions.** It was also left half-rebuilt by an
+   interrupted session, so treat its current state as unverified in general, not
+   only on the points below. Two things are already known:
+   - It *compiles clean* — its problem is not build breakage, so a green build
+     proves nothing here.
+   - Its pipe selection (`PodDevice.cs`, the `WinUsb_QueryPipe` loop) keeps the
+     **last** IN and **last** OUT endpoint it sees and never checks pipe *type*.
+     That worked when the interface had exactly two endpoints. Against the new
+     four-endpoint interface it silently selects the **Bulk** pair instead of
+     Interrupt — wrong channel, no error. It must select by endpoint type.
+   - Its `README.md` still describes "enumerazione composita" as what it
+     validates.
 
 ## Phases
 

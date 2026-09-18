@@ -77,8 +77,15 @@ exposes every endpoint of an interface as a pipe. `WinUsb_QueryPipe` will now
 report **four** pipes, not two. The existing rule ("the interface's first
 Interrupt IN/OUT pair") still selects Control correctly and still ignores Bulk,
 so this is not a behaviour change — but it must now be an explicit *selection by
-endpoint type*, not an assumption that only two pipes exist. Any code or test
-asserting a two-pipe interface needs revisiting.
+endpoint type*, not an assumption that only two pipes exist.
+
+**Known to be affected: `tests/Auris.PodTestBench/`.** Its `PodDevice.cs`
+`WinUsb_QueryPipe` loop keeps the last IN and last OUT endpoint and never checks
+pipe type, so against the four-endpoint interface it silently picks the **Bulk**
+pair instead of Interrupt — wrong channel, no error, and it still compiles
+cleanly. The bench needs a broader check-and-sync against the current decisions
+(its README still advertises composite enumeration, and it was left half-rebuilt
+by an interrupted session), tracked in `pod-usb-composite-template.md`.
 
 **Upside for the future**: when the Data channel is implemented, Service reaches
 it through the same handle by pipe id, with no second device to discover, open or
