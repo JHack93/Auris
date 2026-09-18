@@ -1,0 +1,140 @@
+# Auris Pod <-> Auris Service control-channel protocol — single source of truth.
+#
+# Root CLAUDE.md §5.4: this schema is the only place the message catalog is authored. Both
+# src/Auris.Contracts/Protocol/ControlMessages.g.cs (C#, Service + Nexus) and
+# src/Auris.Pod/generated/auris_protocol.h (C, firmware) are generated from this file by
+# tools/protocol-gen/generate.py — never hand-edit either output.
+#
+# Transcribes the already-decided v1 catalog exactly: src/Auris.Service/CLAUDE.md §16.1
+# (message table), §16.2 (Handshake/HandshakeRequest/HandshakeRejected pinning rule),
+# §16.3 (change brackets), §16.4 (AudioName).
+
+protocol_version: 1
+
+# Declared max USB transfer size (src/Auris.Service/CLAUDE.md §16.1). Frames are never
+# padded to it — always exactly header_size + payload size.
+max_frame_size: 64
+
+# Frame header: 1 byte message ID.
+header_size: 1
+
+constants:
+  # Volume on the wire is basis points of the Core Audio scalar (0..10000 <=> 0.0..1.0).
+  volume_full_scale: 10000
+  # AudioName.Alias capacity in bytes (§16.4) — a display constraint, not a wire one.
+  audio_alias_length: 24
+
+# Reusable field types beyond the primitive u8/u16/u32.
+types:
+  FirmwareVersion:
+    kind: struct
+    fields:
+      - { name: Major, type: u8 }
+      - { name: Minor, type: u8 }
+      - { name: Patch, type: u8 }
+
+  AudioAlias:
+    kind: bytes
+    # UTF-8, null-padded; truncated on a character boundary so no partial code point is
+    # ever sent (enforced by the encoder, not by this schema).
+    length: audio_alias_length
+
+enums:
+  StateSyncFlags:
+    underlying: u8
+    flags: true
+    doc: "src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear."
+    values:
+      - { name: Paired, value: 1 }
+      - { name: AudioAvailable, value: 2 }
+
+  AudioNameFlow:
+    underlying: u8
+    doc: "Audio endpoint direction carried by AudioName. Values mirror Core Audio's EDataFlow."
+    values:
+      - { name: Render, value: 0 }
+      - { name: Capture, value: 1 }
+
+# Service -> Pod uses 0x01-0x7F, Pod -> Service uses 0x81-0xFF; allocation is append-only
+# (src/Auris.Service/CLAUDE.md §16.1) — a retired ID is never reused.
+#
+# `pinned: true` marks HandshakeRequest/Handshake/HandshakeRejected (§16.2): their IDs are
+# reserved forever and their fields are append-only/fixed-offset forever, never renumbered,
+# reordered or inserted-before. Every other message stays free to evolve.
+messages:
+  # ---------------------------------------------------------------- Service -> Pod
+  - id: 0x01
+    name: HandshakeRequest
+    direction: S2P
+    pinned: true
+    fields: []
+
+  - id: 0x02
+    name: StateSync
+    direction: S2P
+    fields:
+      - { name: Volume, type: u16 }
+      - { name: Muted, type: u8 }
+      - { name: Flags, type: StateSyncFlags }
+
+  - id: 0x03
+    name: SetVolume
+    direction: S2P
+    fields:
+      - { name: Volume, type: u16 }
+
+  - id: 0x04
+    name: SetMute
+    direction: S2P
+    fields:
+      - { name: Muted, type: u8 }
+
+  - id: 0x05
+    name: HandshakeRejected
+    direction: S2P
+    pinned: true
+    fields:
+      - { name: ExpectedProtocolVersion, type: u16 }
+
+  - id: 0x06
+    name: AudioName
+    direction: S2P
+    fields:
+      - { name: Flow, type: AudioNameFlow }
+      - { name: Alias, type: AudioAlias }
+
+  - id: 0x07
+    name: ServiceStopping
+    direction: S2P
+    fields: []
+
+  # ---------------------------------------------------------------- Pod -> Service
+  - id: 0x81
+    name: Handshake
+    direction: P2S
+    pinned: true
+    fields:
+      - { name: ProtocolVersion, type: u16 }
+      - { name: FirmwareVersion, type: FirmwareVersion }
+
+  - id: 0x82
+    name: VolumeChanged
+    direction: P2S
+    fields:
+      - { name: Volume, type: u16 }
+
+  - id: 0x83
+    name: MuteToggled
+    direction: P2S
+    fields:
+      - { name: Muted, type: u8 }
+
+  - id: 0x84
+    name: ChangeStart
+    direction: P2S
+    fields: []
+
+  - id: 0x85
+    name: ChangeEnd
+    direction: P2S
+    fields: []

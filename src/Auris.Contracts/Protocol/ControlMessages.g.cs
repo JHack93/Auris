@@ -1,14 +1,9 @@
-// ============================================================================
-// HAND-WRITTEN stand-in for tools/protocol-gen output.
+// ================================================================================================
+// GENERATED — DO NOT EDIT. Source: tools/protocol-gen/schema/control_protocol.yaml
+// Regenerate with: python tools/protocol-gen/generate.py
 //
-// Root CLAUDE.md §5.4: these types must eventually be GENERATED from the YAML
-// schema under tools/protocol-gen/, never authored by hand. The generator does
-// not exist yet; this file mirrors the decided v1 catalog in
-// src/Auris.Service/CLAUDE.md §16.1 exactly (IDs, field order, field widths),
-// so the generated file can replace it without any behavioral change.
-// Shape the generator is expected to emit: blittable, Pack = 1, little-endian,
-// one struct per message, static abstract Id.
-// ============================================================================
+// Shape: blittable, Pack = 1, little-endian, one struct per message, static abstract Id.
+// ================================================================================================
 
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -57,25 +52,16 @@ public enum ControlMessageId : byte
     ChangeEnd = 0x85,
 }
 
-/// <summary>Implemented by every control-channel message struct.</summary>
-public interface IControlMessage
-{
-    static abstract ControlMessageId Id { get; }
-
-    /// <summary>Payload bytes after the header — explicit, because an empty C# struct still has a size of 1.</summary>
-    static abstract int PayloadSize { get; }
-}
-
+/// <summary>src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.</summary>
 [Flags]
 public enum StateSyncFlags : byte
 {
     None = 0,
-    Paired = 1 << 0,
-    /// <summary>src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when clear.</summary>
-    AudioAvailable = 1 << 1,
+    Paired = 1,
+    AudioAvailable = 2,
 }
 
-/// <summary>Audio endpoint direction carried by <see cref="AudioName"/>. Values mirror Core Audio's <c>EDataFlow</c>.</summary>
+/// <summary>Audio endpoint direction carried by AudioName. Values mirror Core Audio's EDataFlow.</summary>
 public enum AudioNameFlow : byte
 {
     Render = 0,
@@ -99,24 +85,24 @@ public struct FirmwareVersion
     public override readonly string ToString() => $"{Major}.{Minor}.{Patch}";
 }
 
-[InlineArray(ProtocolInfo.AudioAliasLength)]
+[InlineArray(24)]
 public struct AudioAlias
 {
     private byte _element0;
 
     /// <summary>UTF-8, null-padded; truncated on a character boundary so no partial code point is ever sent.</summary>
-    public static AudioAlias FromString(string alias)
+    public static AudioAlias FromString(string value)
     {
         var result = default(AudioAlias);
         Span<byte> span = result;
         var encoder = Encoding.UTF8.GetEncoder();
-        encoder.Convert(alias, span, flush: true, out _, out _, out _);
+        encoder.Convert(value, span, flush: true, out _, out _, out _);
         return result;
     }
 
-    public static string ToString(in AudioAlias alias)
+    public static string ToString(in AudioAlias value)
     {
-        ReadOnlySpan<byte> span = alias;
+        ReadOnlySpan<byte> span = value;
         var length = span.IndexOf((byte)0);
         return Encoding.UTF8.GetString(length < 0 ? span : span[..length]);
     }

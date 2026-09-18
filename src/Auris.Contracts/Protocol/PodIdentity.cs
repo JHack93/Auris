@@ -13,16 +13,18 @@ public readonly record struct PodIdentity(ushort VendorId, ushort ProductId, str
 public static class PodIdentityPolicy
 {
     // ------------------------------------------------------------------------
-    // PLACEHOLDER VALUES — NOT DECIDED (docs/clipboard/winusb-backend.md).
-    // 0x1209:0x0001 is the pid.codes "Test PID", reserved for private testing,
-    // so it cannot collide with a real product while the real VID/PID choice
-    // is still open. The interface GUID must match the DeviceInterfaceGUIDs
-    // value Auris Pod's MS OS 2.0 descriptor will publish (root §5.3) — also a
-    // placeholder until src/Auris.Pod/CLAUDE.md fixes it.
+    // Real values (2026-09-17, docs/clipboard/winusb-backend.md, src/Auris.Pod/CLAUDE.md §2).
+    // VendorId 0x1209 is the pid.codes shared, no-cost VID for open/hobbyist hardware.
+    // ProductId 0x4155 was chosen freely under it (spells 'A'/'U' in ASCII) and confirmed
+    // unassigned against pid.codes' public registry at the time of choosing — not yet
+    // formally reserved via a PR to pid.codes (their own process only requires that before
+    // public distribution, not for private/dev use). DeviceInterfaceGuid matches the
+    // DeviceInterfaceGUIDs value Auris Pod's MS OS 2.0 descriptor publishes on its Control
+    // interface (root §5.3, src/Auris.Pod/CLAUDE.md §2.2).
     // ------------------------------------------------------------------------
     public const ushort VendorId = 0x1209;
-    public const ushort ProductId = 0x0001;
-    public static readonly Guid DeviceInterfaceGuid = new("6f1a3c52-0b8e-4d7a-9c41-2e5d8b7a90f3");
+    public const ushort ProductId = 0x4155;
+    public static readonly Guid DeviceInterfaceGuid = new("c8ddaaa3-a0c3-4218-ba77-56904f1daaf7");
 
     /// <summary>USB string descriptors hold at most 126 UTF-16 code units.</summary>
     public const int MaxSerialLength = 126;
