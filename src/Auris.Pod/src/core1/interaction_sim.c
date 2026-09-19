@@ -12,9 +12,15 @@
 // Test-only pacing — NOT a claim about the real touch coalescing rate, which is still an open
 // product decision (Pod CLAUDE.md §5.3/§8). Just enough to exercise both bracket shapes
 // (discrete toggle, coalesced drag) and prove the ring/doorbell/USB path end to end.
-// Kept *above* the 2000 ms resync wait (§2.7) so an unanswered ChangeEnd actually reaches that
-// deadline and the Pod asks. Dropping it below 2000 is how the opposite path was tested — a new
-// ChangeStart cancelling a still-pending request — confirmed on hardware 2026-09-19 at 1000.
+// Reaching a particular path deliberately means moving these, and which one to move is not
+// obvious — both were got wrong once each on 2026-09-19:
+//   - A new ChangeStart cancelling a pending ResyncRequest needs CYCLE_GAP_MS below the resync
+//     wait (tested at 1000 against the 2000 ms wait of the time).
+//   - The UNANSWERED force-close needs a LONG bracket open when the verdict lands. Lengthening
+//     the drag does nothing on its own: the gap decides whether any bracket is open at all, and
+//     because brackets alternate, the one following an unconfirmed ChangeEnd is the 200 ms
+//     discrete one, which closed 2 ms before the verdict. It took gap 300 + 12 steps + pinning
+//     discrete_turn to false to get there.
 #define CYCLE_GAP_MS 3000
 #define CONTINUOUS_STEP_MS 400
 #define CONTINUOUS_STEPS 5
@@ -27,6 +33,28 @@
 // staring at a spinner does not tap it five times a second.
 #define RETRY_TAP_MS 5000
 
+// Sleeps while keeping Core 1's liveness counter advancing. A plain sleep_ms() inside a bracket
+// is a trap: the shared watchdog (§3.4) only pets when BOTH cores have advanced since the last
+// check, and it cannot tell a core asleep in a long synchronous routine from a wedged one. A
+// 4.9 s drag built from plain sleeps rebooted the Pod mid-gesture on hardware 2026-09-19, about
+// 3 s in — the watchdog working exactly as designed. A real Core 1 running LVGL beats
+// continuously, so these synchronous sleeps are the simulator's artifact and the simulator
+// carries the fix.
+//
+// The rule generalises past this file: any long-running synchronous work on either core must keep
+// beating, or it is indistinguishable from a hang.
+static void sim_sleep_ms(uint32_t ms)
+{
+    const uint32_t slice_ms = 50;
+    while (ms > 0)
+    {
+        uint32_t chunk = ms < slice_ms ? ms : slice_ms;
+        sleep_ms(chunk);
+        pod_watchdog_pet_core1();
+        ms -= chunk;
+    }
+}
+
 static void push_intent(pod_intent_kind_t kind, uint16_t value)
 {
     pod_intent_event_t intent = {.kind = (uint8_t)kind, .value = value};
@@ -36,12 +64,12 @@ static void push_intent(pod_intent_kind_t kind, uint16_t value)
 static void run_discrete_bracket(uint8_t *last_muted)
 {
     push_intent(POD_INTENT_CHANGE_START, 0);
-    sleep_ms(100);
+    sim_sleep_ms(100);
 
     uint8_t new_muted = (uint8_t)(*last_muted ? 0 : 1);
     push_intent(POD_INTENT_MUTE_DELTA, new_muted);
     *last_muted = new_muted;
-    sleep_ms(100);
+    sim_sleep_ms(100);
 
     push_intent(POD_INTENT_CHANGE_END, 0);
 }
@@ -53,16 +81,16 @@ static void run_discrete_bracket(uint8_t *last_muted)
 static void run_injected_bracket(pod_intent_kind_t kind, uint16_t value)
 {
     push_intent(POD_INTENT_CHANGE_START, 0);
-    sleep_ms(100);
+    sim_sleep_ms(100);
     push_intent(kind, value);
-    sleep_ms(100);
+    sim_sleep_ms(100);
     push_intent(POD_INTENT_CHANGE_END, 0);
 }
 
 static void run_continuous_bracket(uint16_t *last_volume)
 {
     push_intent(POD_INTENT_CHANGE_START, 0);
-    sleep_ms(80);
+    sim_sleep_ms(80);
 
     // Reverse direction near either end so the simulated drag doesn't pin at 0 or 10000 forever.
     int32_t direction = (*last_volume >= 8000) ? -1 : 1;
@@ -90,7 +118,7 @@ static void run_continuous_bracket(uint16_t *last_volume)
         *last_volume = (uint16_t)next;
 
         push_intent(POD_INTENT_VOLUME_DELTA, *last_volume);
-        sleep_ms(CONTINUOUS_STEP_MS);
+        sim_sleep_ms(CONTINUOUS_STEP_MS);
     }
 
     push_intent(POD_INTENT_CHANGE_END, 0);

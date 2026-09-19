@@ -176,6 +176,24 @@ three runs. What each showed:
   confirmed 0 every time. This is the flick, gone.
 - **Force-close**: a bracket still open when the verdict landed was cut short by a `ChangeEnd` the
   Pod emitted itself, remaining deltas swallowed, so Service's bracket machine is never stranded.
+  Re-confirmed under the delivery-keyed timing, where it took real effort to reach: a 12-step drag
+  was truncated after one delta at exactly +502 ms, and the ~11 further deltas plus Core 1's own
+  `ChangeEnd` over the next 4.7 s were all swallowed — one `ChangeEnd` on the wire, no delta after
+  it.
+
+**Reaching that path is itself worth writing down**, since two plausible moves failed first.
+Lengthening the bracket does nothing on its own: `CYCLE_GAP_MS` decides whether any bracket is open
+when the verdict lands, and with the normal 3000 ms gap it never is. Shortening the gap is also not
+enough, because brackets *alternate* — the one following an unconfirmed `ChangeEnd` is the 200 ms
+discrete one, which closed **2 ms** before the verdict. It took a 300 ms gap, a 12-step drag, and
+pinning the simulator to drags only.
+
+**And the failure in between was the most reusable result of the day**: a drag built from plain
+`sleep_ms()` calls totalling 4.9 s rebooted the Pod ~3 s in. Core 1's liveness counter only
+advances at the top of its tick loop, and the shared watchdog pets only when *both* cores have
+advanced (§3.4) — a core asleep in a long routine is indistinguishable from a wedged one. Any long
+synchronous work has to beat while it runs; the flash-write path (§9.1) is the next place this will
+bite.
 - **Recovery**: with Service answering again, the *next touch* was answered, `UNANSWERED` cleared,
   brackets resumed after one idle gap, and volume continued from the confirmed value.
 
