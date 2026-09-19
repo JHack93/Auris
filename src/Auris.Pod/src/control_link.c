@@ -206,6 +206,12 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         // Hardware-confirmed failure, 2026-09-18.
         auris_link_flush_tx();
 
+        // Same boundary, same reasoning as the flush: drops charged to the session that produced
+        // them. The since-boot total deliberately keeps running underneath (auris_link.h) — a
+        // dying host's drops are only ever read after the next session opens, so zeroing the only
+        // copy here would erase them at the moment someone finally looks.
+        auris_link_tx_dropped_begin_session();
+
         // A HandshakeRequest is evidence that the session any gesture in flight was addressed to
         // is OVER. The only realistic way one arrives mid-bracket is that the previous Service
         // died, the Pod has not noticed yet (detection is lazy, §16.5), and a new Service has
@@ -474,10 +480,17 @@ static void publish_diag(void)
 
     diag.rx_count = s_rx_count;
     diag.tx_dropped = auris_link_tx_dropped();
+    diag.tx_dropped_session = auris_link_tx_dropped_session();
     diag.tx_stall_ms = auris_link_tx_stall_ms();
     diag.intent_used = event_ring_used(&g_intent_ring);
     diag.inject_used = event_ring_used(&g_inject_ring);
     diag.ring_capacity = g_intent_ring.capacity;
+    diag.intent_peak = g_intent_ring.peak_used;
+    diag.inject_peak = g_inject_ring.peak_used;
+    // Summed with a saturating add for the same reason each term saturates: the sum of two
+    // near-maximum counters must not wrap back through zero on its way to the panel.
+    const uint32_t dropped = (uint32_t)g_intent_ring.push_dropped + (uint32_t)g_inject_ring.push_dropped;
+    diag.ring_dropped = (uint16_t)(dropped > UINT16_MAX ? UINT16_MAX : dropped);
     diag.last_rx_id = s_last_rx_id;
     diag.tx_pending = auris_link_tx_pending();
     diag.bracket_open = s_bracket_open ? 1u : 0u;

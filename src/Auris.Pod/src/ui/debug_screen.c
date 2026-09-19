@@ -167,7 +167,10 @@ void debug_screen_tick(void)
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "SEQ ");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, state.confirm_seq);
     n = text_append_str(line, n, TEXT_PANEL_COLS, " UP ");
-    n = text_append_u32(line, n, TEXT_PANEL_COLS, to_ms_since_boot(get_absolute_time()) / 1000u);
+    // From the 64-bit microsecond clock, not to_ms_since_boot(): that returns uint32_t and wraps
+    // at ~49.7 days, which on this row would read as a reboot that never happened - the precise
+    // thing the row exists to detect. 64 bits pushes the wrap past any plausible service life.
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, (uint32_t)(to_us_since_boot(get_absolute_time()) / 1000000u));
     line[n] = '\0';
     text_panel_set_row(4, line, TEXT_GREY);
 
@@ -182,10 +185,22 @@ void debug_screen_tick(void)
     // by inference because nothing could read this value. Red the moment it leaves zero.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "RXN ");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.rx_count);
+    // "DRP <this session>/<since boot>". Two numbers because they answer different questions and
+    // Phase 5 needed both at once: a fresh session inherits the previous one's total, so the
+    // since-boot figure alone cannot say whether THIS session is healthy - a new session opened
+    // reading DRP 135 during the campaign. Resetting it instead would have been worse: those 135
+    // were a dying host's, read only after reconnecting, and they are what showed the dead-host
+    // budget to be a frame budget rather than a time one. Red keys on the session count; a stale
+    // inherited total is history, not an alarm.
     n = text_append_str(line, n, TEXT_PANEL_COLS, " DRP ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.tx_dropped_session);
+    n = text_append_char(line, n, TEXT_PANEL_COLS, '/');
     n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.tx_dropped);
     line[n] = '\0';
-    text_panel_set_row(6, line, diag.tx_dropped ? TEXT_RED : TEXT_WHITE);
+    text_panel_set_row(6, line,
+                       diag.tx_dropped_session ? TEXT_RED
+                       : diag.tx_dropped       ? TEXT_AMBER
+                                               : TEXT_WHITE);
 
     // 7 — delivery. PND is what both §2.8 waits are keyed on, and STL is the stall clock behind
     // SERVICE_UNAVAILABLE — so this row shows the raw input to two decisions taken elsewhere.
@@ -208,16 +223,31 @@ void debug_screen_tick(void)
     // 9 — ring occupancy, the other quantity Phase 5 needs and nothing can currently read
     // (§3.5's still-open overflow policy). Amber past half full: a ring that is merely deep is
     // uninteresting, a ring that is filling is the story.
-    n = text_append_str(line, 0, TEXT_PANEL_COLS, "RNG ");
+    // "R<live intent>/<live inject> P<peak>/<peak> D<pushes dropped>". Capacity no longer has a
+    // column of its own — it is a compile-time 16 and the peaks are read against it — because the
+    // peaks had to fit, and they are what the row is now for. Phase 5 showed why: under sustained
+    // load the live pair read 0/0 for an entire run, since the screen samples on its tick and a
+    // ring that fills and drains between two ticks is invisible to it. The live pair still answers
+    // "is it backing up right now"; only the peaks answer §3.5.
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "R");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.intent_used);
     n = text_append_char(line, n, TEXT_PANEL_COLS, '/');
     n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.inject_used);
-    n = text_append_str(line, n, TEXT_PANEL_COLS, " OF ");
-    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.ring_capacity);
+    n = text_append_str(line, n, TEXT_PANEL_COLS, " P");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.intent_peak);
+    n = text_append_char(line, n, TEXT_PANEL_COLS, '/');
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.inject_peak);
+    n = text_append_str(line, n, TEXT_PANEL_COLS, " D");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.ring_dropped);
     line[n] = '\0';
+
+    // A dropped push is an event that no longer exists, so it outranks depth: red for that, amber
+    // for a peak that got past half, grey only when the rings were never under real pressure.
     const uint16_t half = (uint16_t)(diag.ring_capacity / 2u);
     text_panel_set_row(9, line,
-                       (diag.intent_used > half || diag.inject_used > half) ? TEXT_AMBER : TEXT_GREY);
+                       diag.ring_dropped ? TEXT_RED
+                       : (diag.intent_peak > half || diag.inject_peak > half) ? TEXT_AMBER
+                                                                              : TEXT_GREY);
 
     text_panel_flush();
 }

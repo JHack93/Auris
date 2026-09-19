@@ -22,11 +22,37 @@
 //     because brackets alternate, the one following an unconfirmed ChangeEnd is the 200 ms
 //     discrete one, which closed 2 ms before the verdict. It took gap 300 + 12 steps + pinning
 //     discrete_turn to false to get there.
+//
+// POD_LOAD_TEST (CMake: -DPOD_LOAD_TEST=ON) swaps the whole set for Phase 5's sustained-load
+// pacing. A separate build rather than a runtime switch on purpose: a runtime one would need a new
+// control message, and the wire format is not something to extend for a test harness. The cost is
+// that load and baseline are two binaries — the campaign has done that A/B before and the caveat is
+// known (only this block differs between them).
+//
+// The numbers are chosen against the structures under test, not for speed as such: the drag is
+// longer than the 16-entry intent ring and the 16-slot TX queue, so a single gesture can outrun
+// both if anything drains slower than it fills; the gap is gone, so brackets are effectively
+// back-to-back and Service's resync always lands inside the *next* one, exercising the echo filter
+// continuously instead of once a cycle; and the step interval sits a few multiples above the 1 ms
+// Interrupt endpoint rather than below it, so the queue is pressured by depth rather than by
+// asking the endpoint for something it cannot do.
+#ifdef POD_LOAD_TEST
+#define CYCLE_GAP_MS 0
+#define CONTINUOUS_STEP_MS 5
+#define CONTINUOUS_STEPS 24
+#define DISCRETE_STEP_MS 5
+#define DRAG_SETTLE_MS 5
+#define TICK_MS 10
+#else
 #define CYCLE_GAP_MS 3000
 #define CONTINUOUS_STEP_MS 400
 #define CONTINUOUS_STEPS 5
-#define VOLUME_STEP_BP 800
+#define DISCRETE_STEP_MS 100
+#define DRAG_SETTLE_MS 80
 #define TICK_MS 100
+#endif
+
+#define VOLUME_STEP_BP 800
 
 // Stands in for a user tapping the spinner while the Pod is in UNANSWERED (§2.8). Real retries
 // are touch-driven with no timer at all; this is the simulator's way of producing touches, in
@@ -71,12 +97,12 @@ static void push_intent(pod_intent_kind_t kind, uint16_t value)
 static void run_discrete_bracket(uint8_t *last_muted)
 {
     push_intent(POD_INTENT_CHANGE_START, 0);
-    sim_sleep_ms(100);
+    sim_sleep_ms(DISCRETE_STEP_MS);
 
     uint8_t new_muted = (uint8_t)(*last_muted ? 0 : 1);
     push_intent(POD_INTENT_MUTE_DELTA, new_muted);
     *last_muted = new_muted;
-    sim_sleep_ms(100);
+    sim_sleep_ms(DISCRETE_STEP_MS);
 
     push_intent(POD_INTENT_CHANGE_END, 0);
 }
@@ -88,16 +114,16 @@ static void run_discrete_bracket(uint8_t *last_muted)
 static void run_injected_bracket(pod_intent_kind_t kind, uint16_t value)
 {
     push_intent(POD_INTENT_CHANGE_START, 0);
-    sim_sleep_ms(100);
+    sim_sleep_ms(DISCRETE_STEP_MS);
     push_intent(kind, value);
-    sim_sleep_ms(100);
+    sim_sleep_ms(DISCRETE_STEP_MS);
     push_intent(POD_INTENT_CHANGE_END, 0);
 }
 
 static void run_continuous_bracket(uint16_t *last_volume)
 {
     push_intent(POD_INTENT_CHANGE_START, 0);
-    sim_sleep_ms(80);
+    sim_sleep_ms(DRAG_SETTLE_MS);
 
     // Reverse direction near either end so the simulated drag doesn't pin at 0 or 10000 forever.
     int32_t direction = (*last_volume >= 8000) ? -1 : 1;

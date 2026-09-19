@@ -42,7 +42,8 @@ CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static tx_slot_t s_tx_queue[TX_QUEUE_DEP
 static uint8_t s_tx_head; // slot currently in flight, or the next to send
 static uint8_t s_tx_count;
 static bool s_tx_busy;
-static uint32_t s_tx_dropped;
+static uint32_t s_tx_dropped;         // since boot
+static uint32_t s_tx_dropped_session; // since the current session's Handshake
 static uint32_t s_tx_inflight_since_ms;
 
 CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_control_rx[EP_SIZE];
@@ -96,6 +97,7 @@ bool auris_link_send(const void *frame, uint16_t len)
     if (s_tx_count >= TX_QUEUE_DEPTH)
     {
         s_tx_dropped++;
+        s_tx_dropped_session++;
         return false;
     }
 
@@ -141,6 +143,16 @@ uint32_t auris_link_tx_dropped(void)
     return s_tx_dropped;
 }
 
+uint32_t auris_link_tx_dropped_session(void)
+{
+    return s_tx_dropped_session;
+}
+
+void auris_link_tx_dropped_begin_session(void)
+{
+    s_tx_dropped_session = 0;
+}
+
 //--------------------------------------------------------------------+
 // Class driver callbacks
 //--------------------------------------------------------------------+
@@ -157,6 +169,7 @@ static void auris_init(void)
 {
     link_reset_transport();
     s_tx_dropped = 0;
+    s_tx_dropped_session = 0;
 }
 
 static bool auris_deinit(void)

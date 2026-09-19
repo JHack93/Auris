@@ -61,11 +61,15 @@ typedef struct
 typedef struct
 {
     uint32_t rx_count;     // catalog frames accepted since boot
-    uint32_t tx_dropped;   // auris_link_tx_dropped()
+    uint32_t tx_dropped;         // auris_link_tx_dropped() — since boot
+    uint32_t tx_dropped_session; // auris_link_tx_dropped_session() — since this session's Handshake
     uint32_t tx_stall_ms;  // auris_link_tx_stall_ms() — 0 when nothing is in flight
     uint16_t intent_used;  // Core 1 -> Core 0 ring occupancy
     uint16_t inject_used;  // Core 0 -> Core 1 ring occupancy
     uint16_t ring_capacity;
+    uint16_t intent_peak;  // high-water marks: the only reading that survives between screen ticks
+    uint16_t inject_peak;
+    uint16_t ring_dropped; // pushes refused because a ring was full, both rings summed
     uint8_t last_rx_id;    // AURIS_MSG_* of the last accepted frame; 0 = none since boot
     uint8_t tx_pending;    // auris_link_tx_pending()
     uint8_t bracket_open;  // Core 0's own view — it is the one writing the brackets

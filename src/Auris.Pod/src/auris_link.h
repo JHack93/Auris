@@ -47,3 +47,15 @@ uint8_t auris_link_tx_pending(void);
 // was offered traffic faster than a 1 ms Interrupt endpoint could carry it — worth surfacing
 // rather than losing silently (Pod CLAUDE.md §3.5's ring-overflow question, transport side).
 uint32_t auris_link_tx_dropped(void);
+
+// The same count, but only for the current session — zeroed by
+// auris_link_tx_dropped_begin_session() when a HandshakeRequest opens one.
+//
+// Both numbers exist because they answer different questions and the campaign needed both on the
+// panel at once. Per-session says "is THIS session healthy", which the since-boot figure cannot,
+// since a fresh session inherits a dead one's total. Since-boot preserves the evidence, which a
+// session-scoped counter alone would destroy at exactly the wrong moment: the drops worth seeing
+// happen while the host is dying, and they are only ever read after reconnecting — a reset on
+// Handshake would have shown 0 and hidden the 135 that produced Phase 5's frame-budget finding.
+uint32_t auris_link_tx_dropped_session(void);
+void auris_link_tx_dropped_begin_session(void);
