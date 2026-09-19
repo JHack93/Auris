@@ -11,9 +11,20 @@
 // The (future real) renderer never reads Core 0's state directly. In this build, Core 1's
 // interaction simulator reads it instead of a real widget tree, so its simulated deltas move
 // from Service's actual last-known state rather than a locally-guessed one.
+// How much the Pod currently trusts its own mirror (Pod CLAUDE.md §2.8). Deliberately separate
+// from pod_link_state_t: the link can be perfectly healthy while this is UNANSWERED, and merging
+// the two would make "Service is gone" and "Service is alive but not answering" indistinguishable
+// — the exact ambiguity this whole campaign exists to remove.
+typedef enum
+{
+    POD_SYNC_CONFIRMED = 0,   // the mirror is what Service last said
+    POD_SYNC_PENDING = 1,     // a gesture has closed and its confirmation has not arrived yet
+    POD_SYNC_UNANSWERED = 2,  // a ResyncRequest went unanswered; the Pod no longer knows the values
+} pod_sync_state_t;
+
 typedef struct
 {
-    uint16_t volume;       // basis points, 0..10000
+    uint16_t volume;       // basis points, 0..10000 — CONFIRMED value, never the provisional one
     uint8_t muted;         // 0 or 1
     uint8_t link_state;    // pod_link_state_t
     uint8_t flags;         // StateSyncFlags as received (AURIS_STATE_SYNC_FLAGS_*)
@@ -21,6 +32,12 @@ typedef struct
     // intent has a live counterpart to act on. Computed on Core 0 — the policy lives with the
     // state that decides it, not re-derived by every consumer.
     uint8_t controllable;
+    uint8_t sync_state;    // pod_sync_state_t
+    // Bumped on every applied StateSync, so the consumer can tell a *new confirmation* from a
+    // re-publish caused by something else (a link change, a flags-only update). This is what lets
+    // Core 1 hold the user's value: it adopts volume/muted only when this number moves, and
+    // otherwise leaves the displayed value exactly where the gesture left it (§2.8).
+    uint32_t confirm_seq;
 } pod_render_state_event_t;
 
 typedef enum
@@ -49,6 +66,11 @@ typedef enum
     POD_INTENT_VOLUME_DELTA = 1,
     POD_INTENT_MUTE_DELTA = 2,
     POD_INTENT_CHANGE_END = 3,
+    // A touch while the Pod is in UNANSWERED (§2.8). It carries no value and opens no bracket:
+    // the controls are hidden there because the Pod does not know what they would be editing
+    // from, so a touch means only "ask Service again". Routed through this ring like any other
+    // touch rather than synthesized on Core 0, for the same reason injection is (see above).
+    POD_INTENT_RESYNC_REQUEST = 4,
 } pod_intent_kind_t;
 
 // Core 1 -> Core 0: user-intent (here, simulated-interaction) semantic events — the same shape

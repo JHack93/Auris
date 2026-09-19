@@ -6,6 +6,8 @@
 
 #include <stdint.h>
 
+#include "ipc/events.h"
+
 typedef enum
 {
     POD_LINK_WAITING_HANDSHAKE = 0,
@@ -21,9 +23,14 @@ typedef enum
 
 typedef struct
 {
-    uint16_t volume; // basis points, 0..10000
+    uint16_t volume; // basis points, 0..10000 — the CONFIRMED value only (§2.8)
     uint8_t muted;    // 0 or 1
     pod_link_state_t link_state;
+    // How far the Pod trusts the two fields above (§2.8). The provisional value the user is
+    // looking at is NOT held here: it belongs to the side that owns the display, and putting it
+    // in the mirror would be the very conflation §2.8 exists to undo.
+    pod_sync_state_t sync_state;
+    uint32_t confirm_seq; // bumped on every applied StateSync; see ipc/events.h
     // Last StateSyncFlags received (AURIS_STATE_SYNC_FLAGS_*). `flags_known` stays 0 until the
     // first StateSync arrives: between Handshake and that first message the Pod has been told
     // nothing about whether it is even paired, which is NOT the same as being told it is
@@ -65,6 +72,11 @@ void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, ui
 // — they say whether the gesture has any live counterpart at all, so they must land immediately
 // rather than wait for the bracket to close.
 void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags);
+
+// Moves only the trust level (§2.8), leaving volume/mute untouched and NOT bumping confirm_seq —
+// so a consumer holding the user's provisional value keeps holding it. PENDING is set when a
+// bracket closes; UNANSWERED when the direct question that followed went unanswered.
+void pod_state_set_sync_state(pod_state_t *state, pod_sync_state_t sync_state);
 
 // Re-publishes the current state to Core 1 without changing it (used right after the initial
 // Handshake reply, so Core 1 has a first snapshot to work from).

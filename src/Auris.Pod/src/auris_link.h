@@ -33,6 +33,16 @@ void auris_link_flush_tx(void);
 // (src/Auris.Service/CLAUDE.md §16.5's lazy failure detection). Read from Core 0 only.
 uint32_t auris_link_tx_stall_ms(void);
 
+// Frames queued but not yet handed over to the host: everything still waiting plus the one in
+// flight. Zero means everything sent so far has completed, which on this transport means the
+// host took the bytes — a host with no read pending gets no IN token, so a transfer to it never
+// completes at all (see the stall clock above).
+//
+// This is what lets timing be keyed on *delivery* rather than on a worst case (§2.8): once a
+// ChangeEnd has been delivered, Service has it, its own change-timeout-ms is irrelevant, and a
+// resync is due immediately rather than eventually. Read from Core 0 only.
+uint8_t auris_link_tx_pending(void);
+
 // Frames dropped because the TX queue was full, since boot. Non-zero means the Control channel
 // was offered traffic faster than a 1 ms Interrupt endpoint could carry it — worth surfacing
 // rather than losing silently (Pod CLAUDE.md §3.5's ring-overflow question, transport side).

@@ -11,6 +11,11 @@ void pod_state_init(pod_state_t *state)
     state->link_state = POD_LINK_WAITING_HANDSHAKE;
     state->flags = 0;
     state->flags_known = 0;
+    state->sync_state = POD_SYNC_CONFIRMED;
+    // Starts at 1, not 0, so the very first publish already differs from the zeroed mailbox a
+    // consumer reads before Core 0 has ever spoken — otherwise the first real snapshot would look
+    // like "nothing new" and never be adopted.
+    state->confirm_seq = 1;
 }
 
 uint8_t pod_state_is_controllable(const pod_state_t *state)
@@ -32,6 +37,8 @@ void pod_state_publish(const pod_state_t *state)
         .link_state = (uint8_t)state->link_state,
         .flags = state->flags,
         .controllable = pod_state_is_controllable(state),
+        .sync_state = (uint8_t)state->sync_state,
+        .confirm_seq = state->confirm_seq,
     };
     // Latest wins, unconditionally — no queue, so no burst of StateSync messages can leave a
     // stale value behind (ipc/state_mailbox.h).
@@ -48,6 +55,10 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
         // Service has said anything at all.
         state->flags = 0;
         state->flags_known = 0;
+        // Same reasoning for trust: a question left unanswered by a session that is over must not
+        // make the next one start out distrusted. The new session's first StateSync is what sets
+        // this properly, and nothing is emitted before it arrives anyway.
+        state->sync_state = POD_SYNC_CONFIRMED;
     }
     pod_state_publish(state);
 }
@@ -65,5 +76,19 @@ void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, ui
     state->muted = muted;
     state->flags = flags;
     state->flags_known = 1;
+    // Service has spoken, so whatever the Pod was holding provisionally is superseded and its
+    // trust is restored — this is the *only* way out of UNANSWERED (§2.8).
+    state->sync_state = POD_SYNC_CONFIRMED;
+    state->confirm_seq++;
+    pod_state_publish(state);
+}
+
+void pod_state_set_sync_state(pod_state_t *state, pod_sync_state_t sync_state)
+{
+    if (state->sync_state == sync_state)
+    {
+        return;
+    }
+    state->sync_state = sync_state;
     pod_state_publish(state);
 }

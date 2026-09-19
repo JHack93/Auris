@@ -163,6 +163,35 @@ receive a request for a session it never had.
 a frame printed on a prompt line carries the prompt's stamp, not its own. Read timings from
 unshared lines only.
 
+## `Unanswered` built and confirmed (2026-09-19)
+
+The state specified in `src/Auris.Pod/CLAUDE.md` §2.8 is implemented and passed on hardware, in
+three runs. What each showed:
+
+- **Entry and retries**: request at `ChangeEnd` +251 ms, `UNANSWERED` +251 ms after that, second
+  request in the same millisecond, then touch-driven requests at exactly 5 s and **no brackets at
+  all**.
+- **Holding the user's value**: with nothing ever confirmed, a later bracket resumed from 4800 —
+  the previous gesture's endpoint plus one step — where the old firmware restarted from the
+  confirmed 0 every time. This is the flick, gone.
+- **Force-close**: a bracket still open when the verdict landed was cut short by a `ChangeEnd` the
+  Pod emitted itself, remaining deltas swallowed, so Service's bracket machine is never stranded.
+- **Recovery**: with Service answering again, the *next touch* was answered, `UNANSWERED` cleared,
+  brackets resumed after one idle gap, and volume continued from the confirmed value.
+
+Two defects were found by these runs rather than by reading the code, both in the new work:
+
+- **`ChangeEnd` re-armed unconditionally**, so each gesture discarded a question already in flight.
+  A question due at 8.8 s was pushed to 12.0 s by one intervening bracket and only landed because a
+  long bracket outlasted the wait — i.e. a user adjusting steadily could defer the verdict forever.
+- **The timeouts were sized for a worst case that is observable**. 2000 + 1500 ms put the spinner
+  3.5 s after a silent gesture, in a path a healthy Service answers in ~1 ms. Keying both waits on
+  delivery (`auris_link_tx_pending()`) cut it to **502 ms** and made the
+  `UNANSWERED`/`SERVICE_UNAVAILABLE` boundary structural rather than a comparison of two numbers.
+
+Bench addition for all of this: `answer-resync on|off` — a Service that hears the question and
+deliberately says nothing, which `resync off` alone could not model.
+
 **Then the fork.** Phase 5 (sustained duplex load) is runnable today; Phases 4 and 6 are not,
 and the reason is the same one that has shaped this whole plan: **five distinct states all
 present as "the Pod stops emitting"** — `ServiceStopping`, `HandshakeRejected`, orphaned,

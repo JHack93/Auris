@@ -131,6 +131,11 @@ uint32_t auris_link_tx_stall_ms(void)
     return to_ms_since_boot(get_absolute_time()) - s_tx_inflight_since_ms;
 }
 
+uint8_t auris_link_tx_pending(void)
+{
+    return s_tx_count;
+}
+
 uint32_t auris_link_tx_dropped(void)
 {
     return s_tx_dropped;

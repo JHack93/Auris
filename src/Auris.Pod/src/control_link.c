@@ -40,18 +40,82 @@ static bool s_bracket_open;
 // bracket that is already closed on the wire, so they are swallowed until the next ChangeStart.
 static bool s_swallow_until_change_start;
 
-// Deadline for Service's post-ChangeEnd resync, after which the Pod asks for one.
-static bool s_resync_armed;
+// The resync recovery runs in two timed phases (§2.8), not one:
+//
+//   WAIT_RESYNC  - armed on ChangeEnd. Waiting for Service's own post-ChangeEnd StateSync. On
+//                  expiry the Pod asks directly.
+//   WAIT_ANSWER  - armed when that request goes out. Waiting for the answer to the direct
+//                  question. On expiry the Pod stops trusting its mirror: UNANSWERED.
+//
+// They are cancelled by different things, which is the whole reason they are separate phases. A
+// new ChangeStart cancels WAIT_RESYNC, because that wait exists only so the Pod does not
+// interrupt a Service that is correctly still quiet, and a fresh gesture will re-arm it anyway.
+// It does NOT cancel WAIT_ANSWER: by then a direct question is outstanding, and "is Service
+// answering at all?" is a question about the link, not about the gesture that prompted it.
+// Cancelling it there would mean a user who keeps adjusting every couple of seconds could never
+// find out that nothing they do is landing — and now that the display holds their value instead
+// of snapping back, nothing else would tell them either.
+// Both waits are keyed on DELIVERY, not on a worst case (§2.8). Nothing is expected of Service
+// until the frame that prompts it has actually reached the host, and on this transport delivery
+// is observable: a completed transfer means the host took the bytes, because a host with no read
+// pending gets no IN token and the transfer simply never completes. So each phase first waits for
+// the queue to drain, and only then starts a short grace.
+//
+// The payoff is that the common path stops paying for the rare one. The seconds-long wait exists
+// for a ChangeEnd Service never received, where Service will not speak until its own
+// change-timeout-ms elapses; once the ChangeEnd is known delivered, that number is irrelevant and
+// a resync is due immediately. An undelivered frame is not this code's problem at all — it is the
+// stall detector's, by construction, which also means "alive but not answering" and "gone" can no
+// longer be confused by picking two timeout values badly.
+typedef enum
+{
+    RESYNC_PHASE_IDLE = 0,
+    RESYNC_PHASE_WAIT_RESYNC,
+    RESYNC_PHASE_WAIT_ANSWER,
+} resync_phase_t;
+
+static resync_phase_t s_resync_phase;
 static absolute_time_t s_resync_deadline;
+// True while the prompting frame is still queued: the grace has not started counting yet.
+static bool s_resync_await_delivery;
 
 static void resync_disarm(void)
 {
-    s_resync_armed = false;
+    s_resync_phase = RESYNC_PHASE_IDLE;
+    s_resync_await_delivery = false;
 }
 
-static void resync_arm(void)
+static void resync_arm(bool change_end_delivered)
 {
-    s_resync_armed = true;
+    // An outstanding direct question keeps its own deadline. Re-arming over it would restart the
+    // clock from the beginning on every gesture, so a user adjusting steadily would defer the
+    // verdict indefinitely and never learn that nothing is landing — the very failure exempting
+    // ChangeStart was meant to prevent, reached through ChangeEnd instead. Observed on hardware
+    // 2026-09-19: a question due at 8.8 s was pushed to 12.0 s by one intervening bracket, and
+    // only landed at all because a long bracket happened to outlast the wait.
+    //
+    // Nothing is lost by not re-arming: the answer to the outstanding question is a StateSync,
+    // which confirms the newest gesture too, since Service always reports the settled value.
+    if (s_resync_phase == RESYNC_PHASE_WAIT_ANSWER)
+    {
+        return;
+    }
+
+    s_resync_phase = RESYNC_PHASE_WAIT_RESYNC;
+
+    if (change_end_delivered)
+    {
+        // Service has the ChangeEnd, so it owes a resync now — wait only the short grace, and
+        // only from the moment the frame actually clears the queue.
+        s_resync_await_delivery = true;
+        return;
+    }
+
+    // The ChangeEnd never left: our own TX queue dropped it (§2.4). This is the one case where
+    // Service genuinely has nothing to answer, because it does not know the gesture ended — it
+    // will only lift suppression on its own change-timeout-ms, so the Pod has to wait that out.
+    // The paired-setting relationship in §9 applies here and nowhere else now.
+    s_resync_await_delivery = false;
     s_resync_deadline = make_timeout_time_ms(pod_tunables()->resync_timeout_ms);
 }
 
@@ -286,15 +350,54 @@ static void check_service_alive(pod_state_t *state)
     pod_state_set_link(state, POD_LINK_SERVICE_UNAVAILABLE);
 }
 
+// Enters UNANSWERED (§2.8): the Pod asked Service directly and got nothing back, so it no longer
+// knows what its own controls would be editing from. The display drops the controls for a spinner
+// and every touch becomes another request; recovery is an inbound StateSync and nothing else.
+static void enter_unanswered(pod_state_t *state)
+{
+    // A bracket can still be open here — the user may have started another gesture while the
+    // question was outstanding, since a new ChangeStart deliberately does not cancel the answer
+    // wait. Close it on the wire rather than abandoning it, exactly as the availability-lost path
+    // does: leaving it open would strand Service's bracket state machine until change-timeout-ms
+    // for a gesture the Pod has already stopped showing controls for.
+    if (s_bracket_open)
+    {
+        send_frame(AURIS_MSG_CHANGE_END, NULL, 0);
+        s_bracket_open = false;
+        s_swallow_until_change_start = true;
+    }
+
+    pod_state_set_sync_state(state, POD_SYNC_UNANSWERED);
+
+    // The second request, fired on entry rather than on a timer. Its specific job is the case
+    // where the FIRST one never reached the wire at all: send_frame drops the newest frame on a
+    // full TX queue (§2.4), and by now that queue has usually drained. Everything after this is
+    // touch-driven — no heartbeat, per §16.5's principle that state is guaranteed fresh at the
+    // moment of interaction, not continuously.
+    send_frame(AURIS_MSG_RESYNC_REQUEST, NULL, 0);
+}
+
 // Service normally answers every ChangeEnd with one StateSync. If that never arrives the mirror
 // is stale with nothing left to correct it, and the Pod would go on re-asking from a stale base
-// forever. Asked once, not repeatedly: if Service is gone rather than merely having lost a
-// frame, this request is itself traffic that will stall, and §16.5's detection handles it.
+// forever. Two phases, per the comment on resync_phase_t.
 static void check_resync_due(pod_state_t *state)
 {
-    if (!s_resync_armed || state->link_state != POD_LINK_ACTIVE)
+    if (s_resync_phase == RESYNC_PHASE_IDLE || state->link_state != POD_LINK_ACTIVE)
     {
         return;
+    }
+
+    // Nothing is owed until the prompting frame has actually reached the host. While it is still
+    // queued the clock has not started; if it never gets there, the stall detector above reaches
+    // its own verdict and this returns early on the link state.
+    if (s_resync_await_delivery)
+    {
+        if (auris_link_tx_pending() > 0)
+        {
+            return;
+        }
+        s_resync_await_delivery = false;
+        s_resync_deadline = make_timeout_time_ms(pod_tunables()->resync_grace_ms);
     }
 
     if (absolute_time_diff_us(get_absolute_time(), s_resync_deadline) > 0)
@@ -302,8 +405,27 @@ static void check_resync_due(pod_state_t *state)
         return;
     }
 
-    resync_disarm();
-    send_frame(AURIS_MSG_RESYNC_REQUEST, NULL, 0);
+    if (s_resync_phase == RESYNC_PHASE_WAIT_ANSWER)
+    {
+        resync_disarm();
+        enter_unanswered(state);
+        return;
+    }
+
+    // The request must actually reach the wire before the Pod starts waiting for its answer.
+    // send_frame drops the newest frame when the TX queue is full (§2.4), and disarming on a
+    // dropped frame would leave the Pod waiting for an answer to a question nobody was ever
+    // asked — a silent hole in the one path whose whole job is recovering from silence. Staying
+    // armed simply retries on the next poll.
+    if (!send_frame(AURIS_MSG_RESYNC_REQUEST, NULL, 0))
+    {
+        return;
+    }
+
+    // Same rule for the question as for the gesture: the answer is only owed once the question
+    // has been delivered.
+    s_resync_phase = RESYNC_PHASE_WAIT_ANSWER;
+    s_resync_await_delivery = true;
 }
 
 void control_link_poll(pod_state_t *state)
@@ -323,6 +445,26 @@ void control_link_poll(pod_state_t *state)
             continue;
         }
 
+        // A touch in UNANSWERED is only ever a request for the state (§2.8) — it opens no
+        // bracket, carries no value, and is the one intent that means anything there.
+        if ((pod_intent_kind_t)intent.kind == POD_INTENT_RESYNC_REQUEST)
+        {
+            if (state->sync_state == POD_SYNC_UNANSWERED)
+            {
+                send_frame(AURIS_MSG_RESYNC_REQUEST, NULL, 0);
+            }
+            continue;
+        }
+
+        // While the Pod does not know its own values, it must not edit them. Core 1 hides the
+        // controls and stops producing brackets on its own, so this covers only what was already
+        // in flight when the state changed — but it covers it in the same shape as the swallow
+        // rule below, so no delta can appear outside a bracket.
+        if (state->sync_state == POD_SYNC_UNANSWERED)
+        {
+            continue;
+        }
+
         // Everything from a bracket Core 0 already closed on the wire (availability lost
         // mid-gesture) is discarded until Core 1 starts a fresh one, so no delta ever appears
         // outside a bracket and no second ChangeEnd is sent.
@@ -335,10 +477,17 @@ void control_link_poll(pod_state_t *state)
         switch ((pod_intent_kind_t)intent.kind)
         {
         case POD_INTENT_CHANGE_START:
-            // A new gesture supersedes any resync still being waited for: asking now would land
+            // A new gesture supersedes a resync still being *waited for*: asking now would land
             // the answer mid-bracket, where it would only be filtered out again. The filter
             // above still covers the race where the request went out microseconds earlier.
-            resync_disarm();
+            //
+            // It does not touch an outstanding direct question (WAIT_ANSWER) — see
+            // resync_phase_t. That distinction is what stops a user who keeps fiddling from
+            // never learning that nothing is landing.
+            if (s_resync_phase == RESYNC_PHASE_WAIT_RESYNC)
+            {
+                resync_disarm();
+            }
             s_bracket_open = true;
             send_frame(AURIS_MSG_CHANGE_START, NULL, 0);
             break;
@@ -359,9 +508,17 @@ void control_link_poll(pod_state_t *state)
 
         case POD_INTENT_CHANGE_END:
             s_bracket_open = false;
-            send_frame(AURIS_MSG_CHANGE_END, NULL, 0);
-            resync_arm();
+            // Whether this reached the wire decides which wait applies — see resync_arm.
+            resync_arm(send_frame(AURIS_MSG_CHANGE_END, NULL, 0));
+            // The gesture is over and unconfirmed. The display holds what the user left, and
+            // shows nothing about it being pending — on hardware this window is about a
+            // millisecond, so an indicator here would flash on every gesture and mean nothing
+            // (§2.8/§4.5).
+            pod_state_set_sync_state(state, POD_SYNC_PENDING);
             break;
+
+        case POD_INTENT_RESYNC_REQUEST:
+            break; // handled above, before the bracket rules
         }
     }
 }

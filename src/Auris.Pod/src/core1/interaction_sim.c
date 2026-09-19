@@ -21,6 +21,12 @@
 #define VOLUME_STEP_BP 800
 #define TICK_MS 100
 
+// Stands in for a user tapping the spinner while the Pod is in UNANSWERED (§2.8). Real retries
+// are touch-driven with no timer at all; this is the simulator's way of producing touches, in
+// the same place it produces simulated gestures. Slower than the gesture cycle because a person
+// staring at a spinner does not tap it five times a second.
+#define RETRY_TAP_MS 5000
+
 static void push_intent(pod_intent_kind_t kind, uint16_t value)
 {
     pod_intent_event_t intent = {.kind = (uint8_t)kind, .value = value};
@@ -100,12 +106,19 @@ void interaction_sim_core1_entry(void)
     // just drains whatever snapshots are waiting on every tick, which is correct regardless of
     // whether the doorbell IRQ was ever serviced.
 
-    uint16_t last_volume = 5000; // sane default until the first Service-confirmed snapshot arrives
-    uint8_t last_muted = 0;
+    // The DISPLAYED value (§2.8): what a widget would be showing, and what the next gesture
+    // starts from. It is not the mirror — it follows the mirror only when a new confirmation
+    // arrives, and otherwise stays exactly where the last gesture left it. Holding it is what
+    // stops the control snapping back to the confirmed value between ChangeEnd and the resync,
+    // and then jumping forward again when that resync lands.
+    uint16_t displayed_volume = 5000; // sane default until the first Service-confirmed snapshot
+    uint8_t displayed_muted = 0;
+    uint32_t last_confirm_seq = 0; // 0 never appears in a real publish, so the first one is adopted
     uint8_t controllable = 0;
     bool discrete_turn = true;
 
     absolute_time_t next_cycle = make_timeout_time_ms(CYCLE_GAP_MS);
+    absolute_time_t next_retry_tap = make_timeout_time_ms(RETRY_TAP_MS);
 
     while (true)
     {
@@ -115,9 +128,38 @@ void interaction_sim_core1_entry(void)
         // StateSync messages can never leave this holding a stale value (ipc/state_mailbox.h).
         pod_render_state_event_t snapshot;
         pod_state_mailbox_read(&snapshot);
-        last_volume = snapshot.volume;
-        last_muted = snapshot.muted;
         controllable = snapshot.controllable;
+
+        // Adopt values ONLY on a new confirmation. Every other publish — a link change, a
+        // flags-only update mid-gesture, a trust-level change — must leave the displayed value
+        // untouched, or the user's control would move for reasons that have nothing to do with
+        // their audio state.
+        if (snapshot.confirm_seq != last_confirm_seq)
+        {
+            last_confirm_seq = snapshot.confirm_seq;
+            displayed_volume = snapshot.volume;
+            displayed_muted = snapshot.muted;
+        }
+
+        // UNANSWERED: the real UI hides the controls and shows a spinner, because the Pod does
+        // not know what the controls would be editing from. With no display in this build, the
+        // equivalent is to stop producing gestures entirely and only tap for a retry.
+        if ((pod_sync_state_t)snapshot.sync_state == POD_SYNC_UNANSWERED)
+        {
+            if (absolute_time_diff_us(get_absolute_time(), next_retry_tap) <= 0)
+            {
+                push_intent(POD_INTENT_RESYNC_REQUEST, 0);
+                next_retry_tap = make_timeout_time_ms(RETRY_TAP_MS);
+            }
+
+            // Held off rather than left to fire the instant trust returns, so the first thing
+            // after recovery is a clean idle gap instead of an immediate gesture.
+            next_cycle = make_timeout_time_ms(CYCLE_GAP_MS);
+            sleep_ms(TICK_MS);
+            continue;
+        }
+
+        next_retry_tap = make_timeout_time_ms(RETRY_TAP_MS);
 
         // Injections run inline rather than deferred, so one can never interleave with a bracket
         // already in progress: brackets here are synchronous, so by the time this runs the
@@ -129,12 +171,12 @@ void interaction_sim_core1_entry(void)
         {
             if ((pod_inject_kind_t)inject.kind == POD_INJECT_VOLUME)
             {
-                last_volume = inject.value;
+                displayed_volume = inject.value;
                 run_injected_bracket(POD_INTENT_VOLUME_DELTA, inject.value);
             }
             else
             {
-                last_muted = (uint8_t)inject.value;
+                displayed_muted = (uint8_t)inject.value;
                 run_injected_bracket(POD_INTENT_MUTE_DELTA, inject.value);
             }
             next_cycle = make_timeout_time_ms(CYCLE_GAP_MS);
@@ -146,13 +188,15 @@ void interaction_sim_core1_entry(void)
         // (src/Auris.Service/CLAUDE.md §6.2's PairedAudioUnavailable row, §6.5).
         if (controllable && absolute_time_diff_us(get_absolute_time(), next_cycle) <= 0)
         {
+            // Both step from the DISPLAYED value, not from the confirmed one — grabbing the
+            // control again before an answer arrives moves it from where it graphically is.
             if (discrete_turn)
             {
-                run_discrete_bracket(&last_muted);
+                run_discrete_bracket(&displayed_muted);
             }
             else
             {
-                run_continuous_bracket(&last_volume);
+                run_continuous_bracket(&displayed_volume);
             }
             discrete_turn = !discrete_turn;
             next_cycle = make_timeout_time_ms(CYCLE_GAP_MS);

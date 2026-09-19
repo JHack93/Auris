@@ -168,7 +168,7 @@ Implemented and **hardware-confirmed 2026-09-19** against `tests/Auris.PodTestBe
 
 ### 2.8 The `Unanswered` State, and the Three Values Behind the Control
 
-Decided with the user 2026-09-19, off the back of the hardware run in §2.7. **Not yet implemented** — this section is the specification the firmware and the widget layer are to be built against, in that order.
+Decided with the user 2026-09-19 off the back of the hardware run in §2.7, and **implemented and hardware-confirmed the same day** — except the widget half (spinner, hidden controls), which waits on LVGL (§4). The firmware carries the state and the flag the widget layer will read; Core 1's simulator stands in for the touch that drives it.
 
 **The problem it answers.** A Service that is alive and reading the pipe but never answers stalls nothing, so §16.5's detection cannot see it (the correction is recorded in `src/Auris.Service/CLAUDE.md` §16.6). Measured on hardware: six consecutive gestures, each silently reverted, the Pod looking perfectly healthy from the host throughout. It has no firmware remedy — there is no truth available to display, and inventing one is what root `CLAUDE.md` §5.1 forbids — so the obligation is to **stop pretending**, visibly, rather than to guess.
 
@@ -195,11 +195,67 @@ While in it:
 - **No intent brackets are emitted** — a touch produces a bare `ResyncRequest`, never a `ChangeStart`/delta/`ChangeEnd`. There is nothing to edit from.
 - **The second request fires on entry**, immediately. The remaining ones are touch-driven.
 
+#### Both waits are keyed on delivery, not on a worst case
+
+The first implementation waited 2000 ms for the resync and 1500 ms for the answer, which put the
+spinner 3.5 s after a silent gesture — seconds-long timeouts in a path that a healthy Service
+answers in about 1 ms. The seconds came from one assumption: that the `ChangeEnd` might never have
+reached Service, in which case Service says nothing until its own `change-timeout-ms` elapses.
+
+That assumption is testable rather than something to budget for. A completed transfer means the
+host took the bytes — a host with no read pending gets no IN token, so the transfer never
+completes at all — and `auris_link_tx_pending()` exposes it. So each wait now waits for the queue
+to drain and *then* starts a short grace (`resync_grace_ms`, 250 ms):
+
+| case | wait |
+|---|---|
+| `ChangeEnd` delivered | drain, then the grace — Service has it and owes a resync now |
+| `ResyncRequest` delivered | drain, then the grace — Service answers a direct question unconditionally, bracket or not |
+| frame still queued | nothing is owed yet; the clock has not started |
+| frame never delivered | not this code's problem — the stall detector (§2.7) reaches its own verdict |
+| `ChangeEnd` dropped by our own TX queue (§2.4) | the long `resync_timeout_ms`, the one case where Service really is waiting on `change-timeout-ms` |
+
+Measured after the change: request at `ChangeEnd` +251 ms, `UNANSWERED` at +251 ms again — **502 ms
+end to end against 3.5 s**.
+
+Two consequences worth stating. First, `UNANSWERED` and `SERVICE_UNAVAILABLE` can no longer be
+confused by choosing two timeout values badly, because the grace cannot start on an undelivered
+frame — the distinction is structural now, not numeric, which is why the ordering rule that used
+to live in `tunables.h` is gone. Second, **the paired-setting coupling in §9 narrows to the
+queue-drop row**: on the normal path the Pod no longer needs Service's `change-timeout-ms` to be
+related to its own wait at all.
+
+#### A new `ChangeEnd` must not restart an outstanding question
+
+`ChangeEnd` originally re-armed unconditionally, which meant each new gesture discarded a question
+already in flight and started the clock again. Found on hardware: a question due at 8.8 s was
+pushed to 12.0 s by one intervening bracket, and only landed because a long bracket happened to
+outlast the wait. That is the same "a user who keeps adjusting never learns" failure that exempting
+`ChangeStart` was meant to prevent, arriving through `ChangeEnd` instead — so an outstanding
+`WAIT_ANSWER` now keeps its own deadline. Nothing is lost by not re-arming: the answer is a
+`StateSync` carrying the settled value, which confirms the newer gesture too.
+
+Who cancels what, which is the whole reason the two waits are separate phases:
+
+| event | wait for Service's resync | wait for the answer to a direct question |
+|---|---|---|
+| new `ChangeStart` | **cancelled** — Service is correctly quiet during a bracket | keeps elapsing |
+| new `ChangeEnd` | (re)armed | keeps elapsing |
+| inbound `StateSync` | cancelled | cancelled |
+
+A `StateSync` that lands mid-bracket is used **only as proof that the link answers**: its flags are
+applied, its volume and mute are filtered (§2.7), and that proof is what disarms the question.
+Values are confirmed by the next `ChangeEnd`'s resync. With the delivery-keyed timing the whole
+verdict now lands well inside a normal gesture gap, so this rule is rarely reached — but it is what
+makes the failure chain terminate rather than defer.
+
 #### Why the retry cadence is this and not a timer
 
 A timed heartbeat was considered and rejected: §16.5 already accepts, as a deliberate principle, that **state is only guaranteed fresh at the moment of the next interaction** — an untouched Pod cannot notice a dead Service at all, by design. A periodic "are you there yet" for this one anomaly would contradict that everywhere else holds, to cover a case where nobody is looking at the device. Touch-driven retries are the same principle applied to recovery, and they cost no timer and no protocol.
 
 The immediate second request has a specific job beyond being a third attempt: **the first request may never have reached the wire at all.** `send_frame` drops the *newest* frame on a full TX queue (§2.4), so a full queue silently eats the `ResyncRequest` and the Pod would enter `Unanswered` without having asked anyone anything. Firing again at once covers exactly that, since the queue has usually drained by then. The matching firmware fix: **`check_resync_due` must honour `send_frame`'s result and not disarm when the send failed** — today it disarms unconditionally, which is a silent hole in the one path whose whole job is recovering from silence.
+
+**Hardware results, 2026-09-19.** Entry: request at `ChangeEnd` +251 ms, `UNANSWERED` +251 ms later, second request in the same millisecond, then only touch-driven requests at exactly 5 s and **no brackets at all**. Holding the user's value: with nothing ever confirmed, a later bracket resumed from 4800 — the previous gesture's endpoint plus one step — where the old firmware restarted from the confirmed 0 every time. Force-close: a bracket open when the verdict landed was cut short by a `ChangeEnd` the Pod emitted itself, with the remaining deltas swallowed. Recovery: with Service answering again, the *next touch* was answered, `UNANSWERED` cleared, brackets resumed after one idle gap, and volume continued from the confirmed value with no lingering state.
 
 The user's reasoning for entering the state on the *first* miss, recorded because it is the part most likely to be second-guessed later: a missed answer is already a compound failure — the automatic post-`ChangeEnd` resync did not arrive *and* the direct question went unanswered — and since Service sends its authoritative `StateSync` on the `change-timeout-ms` close too (`src/Auris.Service/CLAUDE.md` §3.6), even the lost-`ChangeEnd` path had its own chance to recover first. Waiting for a second miss would buy nothing except a longer period of showing the user a value the Pod has no reason to trust.
 
@@ -413,7 +469,7 @@ Added 2026-09-19. `src/tunables.h` collects every value in the firmware that is 
 
 **Two ownerships, which must not be blurred.**
 
-- **Service-owned** — protocol timing that only means anything paired with a value on the PC: the resync wait (§2.7) and the service-stall timeout. These are not meaningful for a user to set on the device, because they are one half of a relationship whose other half lives elsewhere. Service communicates the chosen figure by its own means, and decides its own half via Dev-Nexus over the pipe (`src/Auris.Service/CLAUDE.md` §16.6, §14).
+- **Service-owned** — protocol timing that only means anything paired with a value on the PC: the resync wait (§2.7), the service-stall timeout, and the short `resync_grace_ms` (§2.8). **Narrowed 2026-09-19**: the resync wait's pairing with Service's `change-timeout-ms` now applies only when the Pod's own `ChangeEnd` never reached the host, since on the normal path the wait is keyed on delivery and a short grace instead (§2.8). The pairing is still real, but it governs a rare branch rather than every gesture. These are not meaningful for a user to set on the device, because they are one half of a relationship whose other half lives elsewhere. Service communicates the chosen figure by its own means, and decides its own half via Dev-Nexus over the pipe (`src/Auris.Service/CLAUDE.md` §16.6, §14).
 - **Pod-owned** — properties of this piece of hardware with no counterpart on the PC at all: display brightness, dimmed brightness after inactivity, the inactivity timeout, and whatever else the UI grows. These belong on the Pod, are settable from the Pod, and will eventually persist there. None exist yet — the display is deferred (§4).
 
 **The Pod holds no copy of any Service setting.** It receives a number and uses it. In particular it does not know `change-timeout-ms` and does not compute the margin by which its resync wait must exceed it — that arithmetic belongs to the side that knows both halves. A copy of a value owned elsewhere, which nothing on the wire currently carries, is a number guaranteed to be a guess and silently wrong the moment the real one is tuned; holding one would have reintroduced, somewhere less visible, exactly the drift that pairing the settings is meant to prevent. Defaults here are only what to do until something sets them.

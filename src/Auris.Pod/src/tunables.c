@@ -9,8 +9,13 @@
 // The stall timeout is the Pod's alone: long enough that no plausible host-side scheduling
 // hiccup trips it, short enough that the next interaction after Service dies is visibly answered
 // rather than silently lost.
+// The grace is short because it is only ever waited out after the prompting frame was delivered,
+// where the answer was measured at ~1 ms. 250 ms is roughly two hundred times that — generous
+// against a host-side scheduling hiccup, and still fast enough that a user gets told something is
+// wrong within about half a second of a gesture rather than several seconds (§2.8).
 #define DEFAULT_RESYNC_TIMEOUT_MS 2000
 #define DEFAULT_SERVICE_STALL_TIMEOUT_MS 1000
+#define DEFAULT_RESYNC_GRACE_MS 250
 
 // Clamp bounds, not validation. A value from off-device that lands outside these says the sender
 // is confused; the Pod picks the nearest workable value and carries on, because the alternative
@@ -37,6 +42,7 @@ void pod_tunables_init(void)
 {
     s_tunables.resync_timeout_ms = DEFAULT_RESYNC_TIMEOUT_MS;
     s_tunables.service_stall_timeout_ms = DEFAULT_SERVICE_STALL_TIMEOUT_MS;
+    s_tunables.resync_grace_ms = DEFAULT_RESYNC_GRACE_MS;
 }
 
 const pod_tunables_t *pod_tunables(void)
@@ -54,4 +60,10 @@ uint16_t pod_tunables_set_service_stall_timeout_ms(uint16_t value)
 {
     s_tunables.service_stall_timeout_ms = clamp_timeout(value);
     return s_tunables.service_stall_timeout_ms;
+}
+
+uint16_t pod_tunables_set_resync_grace_ms(uint16_t value)
+{
+    s_tunables.resync_grace_ms = clamp_timeout(value);
+    return s_tunables.resync_grace_ms;
 }
