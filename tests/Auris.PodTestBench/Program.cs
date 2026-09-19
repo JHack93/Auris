@@ -43,7 +43,11 @@ if (device.Pipes.Count != 4)
 
 Console.WriteLine($"Control channel: OUT 0x{device.ControlPipeOut:X2}, IN 0x{device.ControlPipeIn:X2}");
 
-var reader = new Thread(() => ReadLoop(device)) { IsBackground = true, Name = "PodReader" };
+// Service's own behaviour — the unsolicited feed and the post-ChangeEnd resync. Without it the
+// bench only ever speaks when a human types, which is half-duplex by construction.
+var service = new ServiceSimulator(device);
+
+var reader = new Thread(() => ReadLoop(device, service)) { IsBackground = true, Name = "PodReader" };
 reader.Start();
 
 Console.WriteLine("Sending HandshakeRequest (Service always initiates, root CLAUDE.md §16.2)...");
@@ -109,9 +113,49 @@ while (true)
                 {
                     flags |= StateSyncFlags.AudioAvailable;
                 }
-                Send(device, new StateSync { Volume = ParseVolume(parts[1]), Muted = ParseOnOff(parts[2]), Flags = flags });
+                // Routed through the simulator, not sent raw, so a hand-typed sync moves the same
+                // authoritative value the generators read from — otherwise the next resync would
+                // silently revert it.
+                service.SetState(ParseVolume(parts[1]), ParseOnOff(parts[2]), flags);
                 break;
             }
+
+            case "resync":
+                service.ResyncEnabled = ParseOnOff(parts[1]) == 1;
+                Console.WriteLine($"  [gen-B] post-ChangeEnd resync {(service.ResyncEnabled ? "on" : "off")}");
+                break;
+
+            case "resync-delay":
+                service.SetResyncDelay(int.Parse(parts[1]));
+                Console.WriteLine($"  [gen-B] resync delayed by {parts[1]}ms");
+                break;
+
+            case "diverge":
+                if (parts[1].Equals("off", StringComparison.OrdinalIgnoreCase))
+                {
+                    service.SetDivergence(0, false);
+                    Console.WriteLine("  [gen-B] divergence off - resync confirms what the Pod asked");
+                }
+                else
+                {
+                    var delta = int.Parse(parts[1]);
+                    var flip = parts.Length > 2 && parts[2].Equals("flip-mute", StringComparison.OrdinalIgnoreCase);
+                    service.SetDivergence(delta, flip);
+                    Console.WriteLine($"  [gen-B] divergence: volume {delta:+#;-#;0}{(flip ? ", mute flipped" : "")}");
+                }
+                break;
+
+            case "external":
+                if (parts[1].Equals("off", StringComparison.OrdinalIgnoreCase))
+                {
+                    service.StopExternalFeed();
+                    Console.WriteLine("  [gen-A] external feed off");
+                }
+                else
+                {
+                    service.StartExternalFeed(int.Parse(parts[1]), parts.Length > 2 ? int.Parse(parts[2]) : 1000);
+                }
+                break;
 
             case "audio-name":
             {
@@ -151,6 +195,12 @@ static void PrintHelp()
           service-stopping
           help
           exit
+        Service behaviour (generators):
+          resync <on|off>                 one authoritative StateSync after each ChangeEnd (gen-B)
+          diverge <delta> [flip-mute]     confirm something other than what the Pod asked
+          diverge off                     confirm exactly what the Pod asked
+          external <interval-ms> [step]   unsolicited StateSync feed, quiet during brackets (gen-A)
+          external off
         Incoming Pod -> Service traffic (Handshake, the simulated ChangeStart/VolumeChanged/
         MuteToggled/ChangeEnd brackets) prints automatically as it arrives.
         """);
@@ -174,7 +224,7 @@ static void Send<T>(PodDevice device, in T message) where T : unmanaged, IContro
     Console.WriteLine($"  -> {T.Id}");
 }
 
-static void ReadLoop(PodDevice device)
+static void ReadLoop(PodDevice device, ServiceSimulator service)
 {
     Span<byte> buffer = new byte[ProtocolInfo.MaxFrameSize];
     while (true)
@@ -212,20 +262,6 @@ static void ReadLoop(PodDevice device)
 
         Console.WriteLine($"  <- {text}");
 
-        // Real Service sends the Pod its composite Paired/AudioAvailable state immediately after
-        // the handshake — the AurisPair once formed, the Orchestrator's "you are orphaned"
-        // otherwise (src/Auris.Service/CLAUDE.md §6.5). The Pod emits no intent at all until it
-        // arrives, so without this the bench would look like a dead device rather than a
-        // correctly-gated one. Sent paired-and-available so a plain run behaves as before; use
-        // `state-sync` by hand to drive the orphaned and audio-absent cases.
-        if (id == ControlMessageId.Handshake)
-        {
-            Send(device, new StateSync
-            {
-                Volume = 0,
-                Muted = 0,
-                Flags = StateSyncFlags.Paired | StateSyncFlags.AudioAvailable,
-            });
-        }
+        service.OnPodFrame(id, frame);
     }
 }

@@ -123,6 +123,7 @@ Cross-cutting constraints that apply regardless of which component is being work
 
 - All software installs go on **`D:\`** (mirrors the standard `Program Files`/`ProgramData`/`Users`/`Windows Kits` layout). `C:\` is reserved for the OS and minimal drivers. `E:\` is the data archive, holding the external reference material above.
 - Component-specific toolchain requirements (exact SDK versions, CMake presets, build steps) belong in that component's own `CLAUDE.md`, not here.
+- **Never pass a multi-line commit message to `git` inline from PowerShell — always write it to a file and use `git commit -F <file>`.** The obvious form, `git commit -m @'…'@`, does not survive PowerShell's parser here: the here-string is broken apart and each fragment is handed to git as a separate pathspec, so the commit fails with a wall of `error: pathspec '…' did not match any file(s)`. Apostrophes and colons in ordinary prose are enough to trigger it. This has been rediscovered more than once, each time costing a failed commit and the context to diagnose it — go straight to the message file, including for a one-off commit that looks simple enough to inline.
 
 ## 8. Documentation Conventions
 

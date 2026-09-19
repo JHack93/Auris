@@ -52,6 +52,40 @@ above. Phase 5 is where that stops being true.
 
 ## Results so far (2026-09-19)
 
+**Phases 1, 2, 3 and 4 are done and passed on hardware.** Both generators now exist in
+`tests/Auris.PodTestBench/ServiceSimulator.cs` (`external`, `resync`, `diverge`,
+`resync-delay`). In summary:
+
+- **Matching resync** closes the loop and keeps it closed: mute alternates, volume continues
+  across brackets, exactly one resync per `ChangeEnd` at ~1 ms, none during a bracket, no drift
+  over six consecutive brackets. This is the first time the Pod has seen its own intent come
+  back as truth.
+- **Divergent resync**: the Pod adopts Service's value and discards its own, every time, for
+  volume and mute alike. With mute deliberately flipped on every resync the Pod keeps asking and
+  keeps being overruled, never insisting; switching divergence off closes the loop on the very
+  next bracket with no lingering state.
+- **External feed**: ~20 unsolicited `StateSync` messages over 17 s drew **no** response at all,
+  which is a far stronger test of §3.6's non-negotiable no-echo rule than a single message.
+- **External change during a bracket** is held, never sent, folded into the resync, and adopted
+  in one step — no intermediate value ever reaches the Pod. This also covered the "manual change
+  between the last delta and `ChangeEnd`" case, which arose naturally.
+- **No resync at all** is already characterised by every pre-generator run: the Pod does *not*
+  keep its own value, it reverts to the last confirmed one and re-asks. That is why mute sat
+  pinned at 1 for a whole session before Generator B existed.
+
+**The one finding that bears on a product decision — a resync that lands mid-gesture.** It does
+not disturb the bracket in flight (Core 1 is inside the bracket and does not read the mailbox
+during it, so frames stay well-formed), but at the first tick after `ChangeEnd` the Pod adopts
+the late value and **silently discards the gesture it just finished**: a bracket ending at 4000
+against a late resync of 800 resumed from 1600. Correct per root `CLAUDE.md` §5.1, and precisely
+the case where optimistic display with silent reconciliation would read as broken to a user.
+This is the behavioural evidence Phase 3 was meant to produce for the pending-state decision
+(`src/Auris.Pod/CLAUDE.md` §4.5/§8) — it should be decided on this, not on taste.
+
+Known limitation of that test: the delayed-resync timer is single-slot, so a new `ChangeEnd`
+cancels a still-pending late resync and only alternate ones land. The finding holds from those
+that did; the test is not exhaustive.
+
 **Phase 1 is done and passed on hardware**, ahead of Generator A being built — the cases turned
 out to be reachable by hand from the bench, so the generator is only needed for Phase 4's
 suppression-window behaviour and Phase 5's sustained load. Passed: mirror adoption of volume,

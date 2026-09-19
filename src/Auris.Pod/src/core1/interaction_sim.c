@@ -59,7 +59,17 @@ static void run_continuous_bracket(uint16_t *last_volume)
     int32_t direction = (*last_volume >= 8000) ? -1 : 1;
     for (int i = 0; i < CONTINUOUS_STEPS; i++)
     {
+        // Turn around ON the boundary rather than clamping to it. Clamping emitted the same
+        // value twice when a bracket reached full scale mid-drag (observed on hardware
+        // 2026-09-19, starting from 7000: ... 9400, 10000, 10000), and a delta that carries no
+        // change is a frame Service has to decode and discard. Real touch coalescing would not
+        // produce one, so neither should the stand-in for it.
         int32_t next = (int32_t)*last_volume + direction * VOLUME_STEP_BP;
+        if (next < 0 || next > 10000)
+        {
+            direction = -direction;
+            next = (int32_t)*last_volume + direction * VOLUME_STEP_BP;
+        }
         if (next < 0)
         {
             next = 0;
