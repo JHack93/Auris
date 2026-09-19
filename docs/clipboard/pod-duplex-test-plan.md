@@ -316,12 +316,17 @@ counter can't be read, and ring overflow policy is still open
 "seemed fine", which is what the descriptor work already demonstrated is worth
 very little.
 
-**Decide first, as its own small step**: how the Pod reports internal counters.
-Two candidate shapes, neither chosen —
-- a diagnostics message in the control-channel catalog (cheap, but permanently
-  widens a wire protocol for a debug need), or
-- UART or RTT (§6.6's stated real plan; keeps the protocol clean, needs wiring
-  that doesn't exist yet).
+~~**Decide first**: how the Pod reports internal counters~~ — **decided** (see the results section
+above): an on-Pod debug screen, not a diagnostics message and not the Bulk channel. A debug channel
+over USB is blind in the one case that most needs watching, the host being gone. The candidates
+that were on the table here (a control-channel diagnostics message; UART/RTT per §6.6) are set
+aside rather than pending.
+
+What the screen shows is already known: link state, the `Paired`/`AudioAvailable` flags, last
+inbound message, TX drop count, ring occupancy — plus, since §2.8, the trust level and whether the
+last gesture was ever confirmed. Build it alongside the `Unanswered` spinner: both are the first
+real consumers of the display and read the same state, so building them separately means building
+the same plumbing twice.
 
 ## Phase 6 — Negative and lifecycle paths
 
