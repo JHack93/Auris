@@ -125,6 +125,11 @@ while (true)
                 Console.WriteLine($"  [gen-B] post-ChangeEnd resync {(service.ResyncEnabled ? "on" : "off")}");
                 break;
 
+            case "answer-resync":
+                service.AnswerResync = ParseOnOff(parts[1]) == 1;
+                Console.WriteLine($"  [gen-B] direct ResyncRequest {(service.AnswerResync ? "answered" : "IGNORED")}");
+                break;
+
             case "mid-bracket-probe":
                 service.ArmMidBracketProbe(ParseVolume(parts[1]));
                 Console.WriteLine($"  [probe] armed: raw StateSync Volume={parts[1]} on the next delta");
@@ -206,6 +211,7 @@ static void PrintHelp()
           diverge off                     confirm exactly what the Pod asked
           external <interval-ms> [step]   unsolicited StateSync feed, quiet during brackets (gen-A)
           external off
+          answer-resync <on|off>          whether a direct ResyncRequest gets an answer at all
         Incoming Pod -> Service traffic (Handshake, the simulated ChangeStart/VolumeChanged/
         MuteToggled/ChangeEnd brackets) prints automatically as it arrives.
         """);

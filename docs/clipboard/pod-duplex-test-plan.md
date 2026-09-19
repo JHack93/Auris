@@ -117,15 +117,51 @@ read during a sleep all get stamped with the time the sleep ended. Both produced
 looked like the Pod had gone silent when it had not. Timing is evidence in these phases; it has
 to be recorded at the point closest to the wire.
 
-## Where the next session picks up (written 2026-09-19)
+## `ResyncRequest` — all three paths confirmed on hardware (2026-09-19)
 
-**First, close the one gap left open**: the `ResyncRequest` *cancel-on-new-`ChangeStart`* path has
-never run. The basic path is confirmed — it fires exactly 2000 ms after `ChangeEnd`, is answered,
-and closes a loop that stays open without it — but with `CYCLE_GAP_MS` at 3000 ms in the
-interaction simulator, the gap always exceeds the 2000 ms wait, so a request is never still
-pending when the next gesture starts. Testing it needs `CYCLE_GAP_MS` dropped below 2000 in
-`src/Auris.Pod/src/core1/interaction_sim.c` and a reflash. The code path is small and the filter
-backs it up either way, but written-and-reasoned is not observed.
+The gap this section previously listed as open is closed, and the two paths around it were
+exercised in the same pass. Traces are throwaway; what they showed is here.
+
+**Cancelled by a new `ChangeStart`** — `CYCLE_GAP_MS` dropped 3000 → 1000 so the idle gap falls
+*below* the 2000 ms wait, then `resync off` so nothing inbound could disarm the request instead.
+35 s, ~16 consecutive brackets, every `ChangeEnd` followed by the next `ChangeStart` exactly
+1000 ms later: **zero `ResyncRequest` frames**. None landed mid-bracket either, so the field
+filter never had to act as the backstop. Note this is an A/B across two flashes rather than two
+runs of one binary — with the gap at 1000 ms the *firing* path is unreachable, because the only
+ways to keep the Pod quiet for 2 s (clearing the flags, `ServiceStopping`) either disarm the
+request via the inbound `StateSync` or drop the link out of `ACTIVE`, so `check_resync_due`
+cannot run. The constant was the only source change between the two builds.
+
+**Fires and is answered** — gap back to 3000, `resync off`. The request goes out at `ChangeEnd`
++2000 ms to the millisecond, one per unconfirmed bracket, answered in ~1 ms. The recovery
+recovers rather than merely happening: volume **continues** across brackets (4000 → 4800 → …
+→ 8000) and mute alternates, where every pre-`ResyncRequest` run restarted from a stale base each
+cycle.
+
+**Fires and is ignored** — same, plus the new `answer-resync off`, which models a Service still
+reading the pipe (so nothing stalls and §16.5 never triggers) whose answer is lost or never
+produced. 33 s, 6 brackets: **exactly one request per `ChangeEnd`, never a retry**. §2.7's "asked
+once, not repeatedly" is once per *arming*, and only a new `ChangeEnd` re-arms — a once-per-gesture
+question, not a drumbeat. The Pod stays fully live, brackets well-formed, no `SERVICE_UNAVAILABLE`,
+no silence, while its mirror stays pinned at the last confirmed value forever: every drag restarts
+at 800, every toggle re-asks for the same value. Six gestures, zero net effect.
+
+**Why that last one matters beyond passing.** It is *not* one of the five look-alike silent states
+— it is harder to spot, because from the host the Pod looks perfectly healthy. Every gesture is
+silently reverted and the Pod has no way to say so: it asked, got nothing, and correctly refuses to
+invent truth. No firmware fix exists, because there is no truth to display. So this is the second
+independent piece of evidence (with the mid-gesture resync finding above) that the unanswered case
+needs a **user-visible** outcome, not only a protocol-correct one — feeding
+`src/Auris.Pod/CLAUDE.md` §4.5/§8's pending-state decision.
+
+**Incidental, worth keeping**: a request armed by the *previous* bench process's last bracket
+arrived at the next one and was answered before the `Handshake`. The Pod cannot tell the host
+restarted (§2.4), so a pending request survives the host process boundary — a fresh Service can
+receive a request for a session it never had.
+
+**Harness reading note**: the bench's `> ` prompt consumes the timestamp of the line it shares, so
+a frame printed on a prompt line carries the prompt's stamp, not its own. Read timings from
+unshared lines only.
 
 **Then the fork.** Phase 5 (sustained duplex load) is runnable today; Phases 4 and 6 are not,
 and the reason is the same one that has shaped this whole plan: **five distinct states all
@@ -144,7 +180,8 @@ Phase 5's interesting failures visible without reading `auris_link_tx_dropped()`
 
 **What the bench can already do** (`tests/Auris.PodTestBench/ServiceSimulator.cs`):
 `resync on|off`, `resync-delay <ms>`, `diverge <delta> [flip-mute]`, `diverge off`,
-`external <interval-ms> [step]`, `external off`, `mid-bracket-probe <volume>`, plus the manual
+`external <interval-ms> [step]`, `external off`, `mid-bracket-probe <volume>`,
+`answer-resync on|off`, plus the manual
 `state-sync`/`set-volume`/`set-mute`/`audio-name`/`service-stopping`/`handshake-*` commands. Its
 output is self-timestamped and flushed per line; drive it with a script rather than a pipe, since
 a piped PowerShell string prepends a BOM and an async reader stamps lines with the time its sleep

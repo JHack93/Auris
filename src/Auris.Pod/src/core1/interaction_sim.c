@@ -12,6 +12,9 @@
 // Test-only pacing — NOT a claim about the real touch coalescing rate, which is still an open
 // product decision (Pod CLAUDE.md §5.3/§8). Just enough to exercise both bracket shapes
 // (discrete toggle, coalesced drag) and prove the ring/doorbell/USB path end to end.
+// Kept *above* the 2000 ms resync wait (§2.7) so an unanswered ChangeEnd actually reaches that
+// deadline and the Pod asks. Dropping it below 2000 is how the opposite path was tested — a new
+// ChangeStart cancelling a still-pending request — confirmed on hardware 2026-09-19 at 1000.
 #define CYCLE_GAP_MS 3000
 #define CONTINUOUS_STEP_MS 400
 #define CONTINUOUS_STEPS 5

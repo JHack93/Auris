@@ -36,6 +36,7 @@ internal sealed class ServiceSimulator(PodDevice device)
     private bool _sawChangeDuringBracket;
 
     private bool _resyncEnabled = true;
+    private bool _answerResync = true;
     private int _divergeVolume;
     private bool _divergeMute;
 
@@ -64,6 +65,17 @@ internal sealed class ServiceSimulator(PodDevice device)
     {
         get { lock (_gate) { return _resyncEnabled; } }
         set { lock (_gate) { _resyncEnabled = value; } }
+    }
+
+    /// <summary>Whether a direct <c>ResyncRequest</c> is answered at all. Off models the last
+    /// correction the Pod has any way of asking for going unanswered — a Service that is still
+    /// reading the pipe (so nothing stalls, §16.5 never triggers) but whose reply is lost or never
+    /// produced. It is the end of the recovery chain: the mirror is then stale with nothing left
+    /// that can correct it, and the Pod asks once and does not repeat (§2.7).</summary>
+    public bool AnswerResync
+    {
+        get { lock (_gate) { return _answerResync; } }
+        set { lock (_gate) { _answerResync = value; } }
     }
 
     /// <summary>Applied to the value the Pod asked for when confirming it, to simulate Service
@@ -159,10 +171,18 @@ internal sealed class ServiceSimulator(PodDevice device)
                 break;
 
             case ControlMessageId.ResyncRequest:
-                // Answered unconditionally, including while the resync generator is switched off:
-                // "off" models Service losing a resync, not Service refusing to answer a direct
-                // question. Refusing would test a Service that does not exist.
-                SendState("answer to ResyncRequest");
+                // Answered by default, including while the resync generator is switched off:
+                // "resync off" models Service losing a resync, not Service refusing to answer a
+                // direct question, and conflating the two would leave the answer path untested.
+                // `answer-resync off` is the separate, deliberate case — see AnswerResync.
+                if (AnswerResync)
+                {
+                    SendState("answer to ResyncRequest");
+                }
+                else
+                {
+                    Console.WriteLine("  [gen-B] ResyncRequest IGNORED - Pod is on its own now");
+                }
                 break;
 
             case ControlMessageId.ChangeStart:
