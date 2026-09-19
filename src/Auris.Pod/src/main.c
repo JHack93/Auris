@@ -1,5 +1,5 @@
-// Auris Pod firmware entry point — Core 0 = I/O (USB + protocol), Core 1 = render/interaction
-// (Pod CLAUDE.md §3.2). This first draft has no real display/touch/LVGL yet (deferred); Core 1
+﻿// Auris Pod firmware entry point â€” Core 0 = I/O (USB + protocol), Core 1 = render/interaction
+// (Pod CLAUDE.md Â§3.2). This first draft has no real display/touch/LVGL yet (deferred); Core 1
 // runs a self-driving interaction simulator instead (core1/interaction_sim.h) so the full
 // USB/multicore/protocol architecture can be exercised and verified end to end before any
 // widget code exists.
@@ -12,16 +12,18 @@
 #include "core1/interaction_sim.h"
 #include "ipc/rings.h"
 #include "pod_state.h"
+#include "tunables.h"
 #include "watchdog.h"
 
 static pod_state_t g_pod_state;
 
 int main(void)
 {
+    pod_tunables_init();
     pod_rings_init();
     pod_state_init(&g_pod_state);
 
-    // Core 1 (render/interaction) up first, per the boot order in Pod CLAUDE.md §3.4.
+    // Core 1 (render/interaction) up first, per the boot order in Pod CLAUDE.md Â§3.4.
     multicore_launch_core1(interaction_sim_core1_entry);
 
     // Before tud_init(): inbound frames are delivered as transfers complete, and the first one
@@ -42,7 +44,7 @@ int main(void)
     pod_state_publish(&g_pod_state);
 
     // Genuinely interrupt-driven, not a copy-pasted tud_task()-in-a-tight-loop (Pod CLAUDE.md
-    // §2.5): sleep until the USB IRQ, the intent ring's doorbell IRQ, or the watchdog nudge
+    // Â§2.5): sleep until the USB IRQ, the intent ring's doorbell IRQ, or the watchdog nudge
     // alarm wakes this core, then service whatever's actually pending.
     while (true)
     {
@@ -52,3 +54,4 @@ int main(void)
         pod_watchdog_pet_core0();
     }
 }
+

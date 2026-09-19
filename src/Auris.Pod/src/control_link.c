@@ -9,6 +9,7 @@
 #include "ipc/events.h"
 #include "ipc/rings.h"
 #include "pod_version.h"
+#include "tunables.h"
 
 // ---------------------------------------------------------------------------------------------
 // Framing
@@ -43,13 +44,6 @@ static bool s_swallow_until_change_start;
 static bool s_resync_armed;
 static absolute_time_t s_resync_deadline;
 
-// Must exceed Service's change-timeout-ms (src/Auris.Service/CLAUDE.md §3.8.1, default 1500ms):
-// if a ChangeEnd is lost, Service only lifts suppression on that sliding timeout, so asking
-// sooner would interrupt a Service that is still legitimately quiet. NOTE this is a constant
-// against a value that is runtime-configurable on the Service side — raising change-timeout-ms
-// above this makes the Pod ask early. Nothing on the wire carries it today.
-#define POD_RESYNC_TIMEOUT_MS 2000
-
 static void resync_disarm(void)
 {
     s_resync_armed = false;
@@ -58,7 +52,7 @@ static void resync_disarm(void)
 static void resync_arm(void)
 {
     s_resync_armed = true;
-    s_resync_deadline = make_timeout_time_ms(POD_RESYNC_TIMEOUT_MS);
+    s_resync_deadline = make_timeout_time_ms(pod_tunables()->resync_timeout_ms);
 }
 
 static bool send_frame(uint8_t id, const void *payload, uint16_t payload_size)
@@ -265,13 +259,6 @@ void control_link_init(pod_state_t *state)
     auris_link_set_rx_handler(on_control_transfer, state);
 }
 
-// How long a frame may sit in flight before the Pod concludes nobody is reading it. Core 0 is
-// woken at least every POD_WATCHDOG_NUDGE_MS (500 ms) even when idle, so this is checked often
-// enough without any timer of its own. Long enough that no plausible host-side scheduling
-// hiccup trips it; short enough that the next interaction after Service dies is visibly
-// answered rather than silently lost.
-#define SERVICE_STALL_TIMEOUT_MS 1000
-
 // Lazy detection of a Service that was killed without sending ServiceStopping
 // (src/Auris.Service/CLAUDE.md §16.5). It rides entirely on traffic the Pod was sending anyway:
 // when no host read is pending there is no IN token, so the frame never completes. The accepted
@@ -285,7 +272,9 @@ static void check_service_alive(pod_state_t *state)
         return;
     }
 
-    if (auris_link_tx_stall_ms() < SERVICE_STALL_TIMEOUT_MS)
+    // Core 0 is woken at least every 500 ms by the watchdog nudge (§3.4) even when idle, so this
+    // is checked often enough without needing a timer of its own.
+    if (auris_link_tx_stall_ms() < pod_tunables()->service_stall_timeout_ms)
     {
         return;
     }
