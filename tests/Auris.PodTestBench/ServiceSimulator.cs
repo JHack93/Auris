@@ -27,6 +27,11 @@ internal sealed class ServiceSimulator(PodDevice device)
 {
     private readonly Lock _gate = new();
 
+    /// <summary>Told about every confirmation this simulator puts on the wire, since a
+    /// confirmation is what moves the base the Pod's next gesture steps from. Set once at
+    /// startup.</summary>
+    public InvariantChecker? Checker { get; init; }
+
     // The authoritative endpoint value — what Windows would report if asked.
     private ushort _volume;
     private byte _muted;
@@ -272,6 +277,7 @@ internal sealed class ServiceSimulator(PodDevice device)
         }
 
         device.WriteFrame(ControlFrame.Encode(in sync));
+        Checker?.NoteConfirmed(sync.Volume, sync.Muted);
         Console.WriteLine($"  -> StateSync Volume={sync.Volume}, Muted={sync.Muted}, Flags={sync.Flags}  [{why}]");
     }
 }

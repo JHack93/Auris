@@ -45,9 +45,13 @@ Console.WriteLine($"Control channel: OUT 0x{device.ControlPipeOut:X2}, IN 0x{dev
 
 // Service's own behaviour — the unsolicited feed and the post-ChangeEnd resync. Without it the
 // bench only ever speaks when a human types, which is half-duplex by construction.
-var service = new ServiceSimulator(device);
+// Catches the failures Phase 5 is actually looking for. A sustained-load run produces frames
+// faster than anyone can read them, so a dropped one has to break an equation rather than catch an
+// eye - see InvariantChecker.
+var checker = new InvariantChecker();
+var service = new ServiceSimulator(device) { Checker = checker };
 
-var reader = new Thread(() => ReadLoop(device, service)) { IsBackground = true, Name = "PodReader" };
+var reader = new Thread(() => ReadLoop(device, service, checker)) { IsBackground = true, Name = "PodReader" };
 reader.Start();
 
 Console.WriteLine("Sending HandshakeRequest (Service always initiates, root CLAUDE.md §16.2)...");
@@ -167,6 +171,25 @@ while (true)
                 }
                 break;
 
+            case "stats":
+                checker.PrintReport();
+                break;
+
+            case "invariants":
+                if (parts[1].Equals("reset", StringComparison.OrdinalIgnoreCase))
+                {
+                    // Re-bases the value rules without discarding the run: used right after a
+                    // deliberate disturbance, so what follows is judged from where things now are.
+                    checker.Resync();
+                    Console.WriteLine("  [inv] value tracking re-based on the next frames");
+                }
+                else
+                {
+                    checker.ContinuityEnabled = ParseOnOff(parts[1]) == 1;
+                    Console.WriteLine($"  [inv] continuity rules {(checker.ContinuityEnabled ? "on" : "SUSPENDED")} (structural rules always on)");
+                }
+                break;
+
             case "audio-name":
             {
                 var flow = parts[1].Equals("capture", StringComparison.OrdinalIgnoreCase) ? AudioNameFlow.Capture : AudioNameFlow.Render;
@@ -212,6 +235,10 @@ static void PrintHelp()
           external <interval-ms> [step]   unsolicited StateSync feed, quiet during brackets (gen-A)
           external off
           answer-resync <on|off>          whether a direct ResyncRequest gets an answer at all
+        Invariant checking (the bench half of observability; violations print as they happen):
+          stats                           counters, timings and every violation so far
+          invariants <on|off>             value-continuity rules; structural ones are always on
+          invariants reset                re-base value tracking after a deliberate disturbance
         Incoming Pod -> Service traffic (Handshake, the simulated ChangeStart/VolumeChanged/
         MuteToggled/ChangeEnd brackets) prints automatically as it arrives.
         """);
@@ -235,7 +262,7 @@ static void Send<T>(PodDevice device, in T message) where T : unmanaged, IContro
     Console.WriteLine($"  -> {T.Id}");
 }
 
-static void ReadLoop(PodDevice device, ServiceSimulator service)
+static void ReadLoop(PodDevice device, ServiceSimulator service, InvariantChecker checker)
 {
     Span<byte> buffer = new byte[ProtocolInfo.MaxFrameSize];
     while (true)
@@ -274,6 +301,9 @@ static void ReadLoop(PodDevice device, ServiceSimulator service)
 
         Console.WriteLine($"  <- {text}");
 
+        // Checked before the simulator reacts, so a violation is printed next to the frame that
+        // caused it rather than after whatever answer that frame provoked.
+        checker.OnPodFrame(id, frame);
         service.OnPodFrame(id, frame);
     }
 }
