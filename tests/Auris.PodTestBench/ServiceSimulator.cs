@@ -48,6 +48,17 @@ internal sealed class ServiceSimulator(PodDevice device)
     // how long that takes. The Pod is then mid-gesture on a base that just became stale.
     private int _resyncDelayMs;
     private Timer? _resyncTimer;
+    private ushort? _rawSyncOnDelta;
+
+    /// <summary>Arms a one-shot StateSync sent the moment the next volume delta arrives — i.e.
+    /// guaranteed to land mid-bracket, which is what tests the Pod's own echo filter.</summary>
+    public void ArmMidBracketProbe(ushort volume)
+    {
+        lock (_gate)
+        {
+            _rawSyncOnDelta = volume;
+        }
+    }
 
     public bool ResyncEnabled
     {
@@ -147,6 +158,13 @@ internal sealed class ServiceSimulator(PodDevice device)
                 SendState("post-handshake");
                 break;
 
+            case ControlMessageId.ResyncRequest:
+                // Answered unconditionally, including while the resync generator is switched off:
+                // "off" models Service losing a resync, not Service refusing to answer a direct
+                // question. Refusing would test a Service that does not exist.
+                SendState("answer to ResyncRequest");
+                break;
+
             case ControlMessageId.ChangeStart:
                 lock (_gate)
                 {
@@ -156,9 +174,24 @@ internal sealed class ServiceSimulator(PodDevice device)
                 break;
 
             case ControlMessageId.VolumeChanged when ControlFrame.TryDecode<VolumeChanged>(frame, out var v):
+                ushort? raw;
                 lock (_gate)
                 {
                     _volume = (ushort)Math.Clamp(v.Volume + _divergeVolume, 0, ProtocolInfo.VolumeFullScale);
+                    raw = _rawSyncOnDelta;
+                    _rawSyncOnDelta = null;
+                }
+
+                // Fired on a delta because that is the only way to be *certain* a frame lands
+                // inside a bracket: the cycle's phase shifts between runs, so hand-timing a
+                // command from the driver is guesswork. Deliberately does not touch the
+                // authoritative state, so if the Pod filters this value it can never reappear
+                // through a later resync and give a false pass.
+                if (raw.HasValue)
+                {
+                    var probe = new StateSync { Volume = raw.Value, Muted = _muted, Flags = _flags };
+                    device.WriteFrame(ControlFrame.Encode(in probe));
+                    Console.WriteLine($"  -> StateSync Volume={probe.Volume}  [MID-BRACKET PROBE - should be filtered]");
                 }
                 break;
 

@@ -58,6 +58,14 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state);
 // (src/Auris.Service/CLAUDE.md §6.5).
 void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, uint8_t flags);
 
+// Applies only the availability flags of a StateSync, discarding its volume and mute.
+//
+// Used while a change bracket is open. Volume and mute would fight the gesture in progress, and
+// Service's post-ChangeEnd resync supersedes them anyway; the flags are a different kind of fact
+// — they say whether the gesture has any live counterpart at all, so they must land immediately
+// rather than wait for the bracket to close.
+void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags);
+
 // Re-publishes the current state to Core 1 without changing it (used right after the initial
 // Handshake reply, so Core 1 has a first snapshot to work from).
 void pod_state_publish(const pod_state_t *state);

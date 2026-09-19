@@ -52,6 +52,13 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
     pod_state_publish(state);
 }
 
+void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags)
+{
+    state->flags = flags;
+    state->flags_known = 1;
+    pod_state_publish(state);
+}
+
 void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, uint8_t flags)
 {
     state->volume = volume;

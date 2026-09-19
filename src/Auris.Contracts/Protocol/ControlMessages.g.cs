@@ -50,6 +50,7 @@ public enum ControlMessageId : byte
     MuteToggled = 0x83,
     ChangeStart = 0x84,
     ChangeEnd = 0x85,
+    ResyncRequest = 0x86,
 }
 
 /// <summary>src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.</summary>
@@ -205,5 +206,12 @@ public struct ChangeStart : IControlMessage
 public struct ChangeEnd : IControlMessage
 {
     public static ControlMessageId Id => ControlMessageId.ChangeEnd;
+    public static int PayloadSize => 0;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public struct ResyncRequest : IControlMessage
+{
+    public static ControlMessageId Id => ControlMessageId.ResyncRequest;
     public static int PayloadSize => 0;
 }

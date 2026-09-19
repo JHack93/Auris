@@ -34,6 +34,7 @@ typedef enum {
     AURIS_MSG_MUTE_TOGGLED = 0x83,
     AURIS_MSG_CHANGE_START = 0x84,
     AURIS_MSG_CHANGE_END = 0x85,
+    AURIS_MSG_RESYNC_REQUEST = 0x86,
 } auris_control_message_id_t;
 
 // src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.
@@ -104,6 +105,10 @@ typedef struct {
     uint8_t _unused; // empty payload; struct kept non-empty for portable sizeof()
 } auris_change_end_t;
 
+typedef struct {
+    uint8_t _unused; // empty payload; struct kept non-empty for portable sizeof()
+} auris_resync_request_t;
+
 #pragma pack(pop)
 
 _Static_assert(sizeof(auris_state_sync_t) == 4, "auris_state_sync_t size mismatch");
@@ -130,6 +135,7 @@ _Static_assert(sizeof(auris_mute_toggled_t) == 1, "auris_mute_toggled_t size mis
 #define AURIS_MSG_MUTE_TOGGLED_PAYLOAD_SIZE 1u
 #define AURIS_MSG_CHANGE_START_PAYLOAD_SIZE 0u
 #define AURIS_MSG_CHANGE_END_PAYLOAD_SIZE 0u
+#define AURIS_MSG_RESYNC_REQUEST_PAYLOAD_SIZE 0u
 
 #ifdef __cplusplus
 }

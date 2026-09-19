@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "pico/time.h"
+
 #include "auris_link.h"
 #include "auris_protocol.h"
 #include "ipc/events.h"
@@ -22,6 +24,42 @@
 // Service sends one frame per write today, but nothing in the wire format forbids coalescing,
 // and tolerating it costs a loop.
 // ---------------------------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------------------------
+// Bracket state, seen from Core 0
+//
+// Core 0 knows a bracket is open because it is the one putting ChangeStart and ChangeEnd on the
+// wire. That is enough to enforce two things the Pod must not depend on Service for.
+// ---------------------------------------------------------------------------------------------
+
+static bool s_bracket_open;
+
+// Set when Core 0 closes a bracket itself (availability lost mid-gesture). Core 1 is still
+// running that gesture and will keep pushing deltas and its own ChangeEnd; those belong to a
+// bracket that is already closed on the wire, so they are swallowed until the next ChangeStart.
+static bool s_swallow_until_change_start;
+
+// Deadline for Service's post-ChangeEnd resync, after which the Pod asks for one.
+static bool s_resync_armed;
+static absolute_time_t s_resync_deadline;
+
+// Must exceed Service's change-timeout-ms (src/Auris.Service/CLAUDE.md §3.8.1, default 1500ms):
+// if a ChangeEnd is lost, Service only lifts suppression on that sliding timeout, so asking
+// sooner would interrupt a Service that is still legitimately quiet. NOTE this is a constant
+// against a value that is runtime-configurable on the Service side — raising change-timeout-ms
+// above this makes the Pod ask early. Nothing on the wire carries it today.
+#define POD_RESYNC_TIMEOUT_MS 2000
+
+static void resync_disarm(void)
+{
+    s_resync_armed = false;
+}
+
+static void resync_arm(void)
+{
+    s_resync_armed = true;
+    s_resync_deadline = make_timeout_time_ms(POD_RESYNC_TIMEOUT_MS);
+}
 
 static bool send_frame(uint8_t id, const void *payload, uint16_t payload_size)
 {
@@ -116,7 +154,39 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
     {
         auris_state_sync_t sync;
         memcpy(&sync, payload, sizeof(sync));
-        pod_state_apply_sync(state, sync.volume, sync.muted, sync.flags);
+
+        // A sync arrived, so whatever the Pod was waiting for it has now got.
+        resync_disarm();
+
+        if (!s_bracket_open)
+        {
+            pod_state_apply_sync(state, sync.volume, sync.muted, sync.flags);
+            break;
+        }
+
+        // Mid-gesture. Service suppresses its echo for the duration of a bracket
+        // (src/Auris.Service/CLAUDE.md §3.6), but it cannot suppress a frame it dispatched a
+        // moment before the ChangeStart reached it — the decision and the in-flight frame are
+        // separated by the link itself, so that window cannot be closed from the Service side at
+        // all. The Pod therefore enforces this rather than trusting it, which also covers a
+        // Service that echoes by mistake. Service's suppression remains worthwhile as traffic
+        // control on a 1 ms endpoint; it is no longer load-bearing for correctness.
+        //
+        // Volume and mute are dropped: they would fight the gesture in progress, and Service's
+        // own resync supersedes them the moment the bracket closes. The flags are kept, because
+        // they say whether there is any live counterpart to act on.
+        pod_state_apply_sync_flags_only(state, sync.flags);
+
+        // Availability lost mid-gesture. Close the bracket on the wire rather than abandoning
+        // it: leaving it open would strand Service's bracket state machine until its own
+        // change-timeout-ms expires, for a gesture that is already over.
+        if (!pod_state_is_controllable(state))
+        {
+            send_frame(AURIS_MSG_CHANGE_END, NULL, 0);
+            s_bracket_open = false;
+            s_swallow_until_change_start = true;
+            resync_disarm(); // nothing to resync to
+        }
         break;
     }
 
@@ -227,9 +297,30 @@ static void check_service_alive(pod_state_t *state)
     pod_state_set_link(state, POD_LINK_SERVICE_UNAVAILABLE);
 }
 
+// Service normally answers every ChangeEnd with one StateSync. If that never arrives the mirror
+// is stale with nothing left to correct it, and the Pod would go on re-asking from a stale base
+// forever. Asked once, not repeatedly: if Service is gone rather than merely having lost a
+// frame, this request is itself traffic that will stall, and §16.5's detection handles it.
+static void check_resync_due(pod_state_t *state)
+{
+    if (!s_resync_armed || state->link_state != POD_LINK_ACTIVE)
+    {
+        return;
+    }
+
+    if (absolute_time_diff_us(get_absolute_time(), s_resync_deadline) > 0)
+    {
+        return;
+    }
+
+    resync_disarm();
+    send_frame(AURIS_MSG_RESYNC_REQUEST, NULL, 0);
+}
+
 void control_link_poll(pod_state_t *state)
 {
     check_service_alive(state);
+    check_resync_due(state);
 
     pod_intent_event_t intent;
     while (event_ring_pop(&g_intent_ring, &intent))
@@ -243,9 +334,23 @@ void control_link_poll(pod_state_t *state)
             continue;
         }
 
+        // Everything from a bracket Core 0 already closed on the wire (availability lost
+        // mid-gesture) is discarded until Core 1 starts a fresh one, so no delta ever appears
+        // outside a bracket and no second ChangeEnd is sent.
+        if (s_swallow_until_change_start && (pod_intent_kind_t)intent.kind != POD_INTENT_CHANGE_START)
+        {
+            continue;
+        }
+        s_swallow_until_change_start = false;
+
         switch ((pod_intent_kind_t)intent.kind)
         {
         case POD_INTENT_CHANGE_START:
+            // A new gesture supersedes any resync still being waited for: asking now would land
+            // the answer mid-bracket, where it would only be filtered out again. The filter
+            // above still covers the race where the request went out microseconds earlier.
+            resync_disarm();
+            s_bracket_open = true;
             send_frame(AURIS_MSG_CHANGE_START, NULL, 0);
             break;
 
@@ -264,7 +369,9 @@ void control_link_poll(pod_state_t *state)
         }
 
         case POD_INTENT_CHANGE_END:
+            s_bracket_open = false;
             send_frame(AURIS_MSG_CHANGE_END, NULL, 0);
+            resync_arm();
             break;
         }
     }

@@ -138,3 +138,16 @@ messages:
     name: ChangeEnd
     direction: P2S
     fields: []
+
+  # Pod asks Service to resend the current state. Added 2026-09-19, the first catalog change
+  # since v1 was fixed. Service normally sends one StateSync on ChangeEnd; if that never
+  # arrives the Pod's mirror is stale with nothing left to correct it, and the Pod would go on
+  # re-asking from a stale base. This is the mirror image of Service's own change-timeout-ms,
+  # which recovers Service from a lost ChangeEnd - that recovery was one-directional until now.
+  # Deliberately its own message rather than a re-sent ChangeEnd: a ChangeEnd with no
+  # ChangeStart is exactly the malformed sequence Service CLAUDE.md 10.4 exists to flag, and
+  # overloading it would cost Service the ability to tell a fault from a request.
+  - id: 0x86
+    name: ResyncRequest
+    direction: P2S
+    fields: []

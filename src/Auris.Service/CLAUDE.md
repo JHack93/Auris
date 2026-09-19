@@ -582,6 +582,7 @@ Message IDs are split by direction — Service→Pod uses `0x01–0x7F`, Pod→S
 | `0x83` | `MuteToggled` | P→S | Muted:u8 | 2 |
 | `0x84` | `ChangeStart` (§3.6, §16.3) | P→S | — | 1 |
 | `0x85` | `ChangeEnd` (§3.6, §16.3) | P→S | — | 1 |
+| `0x86` | `ResyncRequest` (§16.6) | P→S | — | 1 |
 
 No dedicated `Heartbeat` message exists — see §16.5 for why, and for how "Service is gone" is detected without one.
 
@@ -624,6 +625,19 @@ Two independent, both fully event-driven mechanisms — no periodic Service→Po
 - **Native USB bus events (primary, free)**: `tud_suspend_cb`/`tud_resume_cb` on the Pod side catch genuine bus-level events — system sleep/hibernate, an explicit port reset, a driver reload. To verify empirically during Pod firmware bring-up that these fire as expected in practice.
 - **Lazy failure detection (fallback, for a forced-killed Service with the bus otherwise still active)**: USB gives no native signal for this specific case — SOF generation and bus suspend are both driven by the host controller/OS, entirely independent of whether the one application (Service) talking to the device is still alive, so neither can distinguish "Service alive but has nothing new to say" from "Service is dead." Instead, the Pod detects this lazily, riding entirely on traffic it would send anyway: whenever it sends `ChangeStart`/`VolumeChanged`/`MuteToggled`/`ChangeEnd`/`Handshake`, it arms a short local timer (or watches for its own small TX FIFO to back up during a rapid drag). If the send isn't confirmed within a bounded window, the Pod concludes Service is gone and switches its internal status to "Disconnected from the service" immediately. This costs nothing while the Pod sits untouched — the trade-off is that the Pod's idle display is only *guaranteed* fresh at the moment of the next interaction, not proactively while at rest, which was accepted as the right trade for zero background cost.
 - **Graceful shutdown remains explicit and immediate**: `ServiceStopping` (§16.1) is pushed on every ordinary Service stop, so the common case (planned restart, update, clean shutdown) never depends on the fallback above at all — that path only ever matters for the rare forced-kill case.
+
+### 16.6 `ResyncRequest`, and Why Echo Suppression Is No Longer Load-Bearing
+
+Added 2026-09-19 — the first catalog change since v1 was fixed — together with a Pod-side echo filter. Both come from one observation: **§3.6's suppression cannot be made airtight from this side, however careful Service is.** Service decides to suppress *on receiving* `ChangeStart`, but a `StateSync` dispatched a moment earlier is already on the wire and will land after the bracket opened. The decision and the in-flight frame are separated by the link itself, so that window is not an implementation defect to fix — it is structural.
+
+Two consequences, decided with the user 2026-09-19:
+
+- **The Pod filters echoes itself** while a bracket is open, dropping `Volume`/`Muted` and still applying `Flags` (the two are different kinds of fact — see `src/Auris.Pod/CLAUDE.md` §2.7). Suppression here therefore changes status: it remains worthwhile as **traffic control** on a 1 ms Interrupt endpoint and as the thing that keeps a drag visually clean, but it is **no longer what makes the system correct**. A Service bug that echoes by mistake is now a performance problem rather than a correctness one. Do not treat that as licence to relax §3.6 — the echo loop it prevents would still reform — but do stop treating a missed suppression as a protocol violation.
+- **`ResyncRequest`** gives the Pod a way to ask for the state it never received. Service answers with an ordinary `StateSync`, unconditionally: the Pod only asks when its mirror is stale, and a Service that declines has nothing to gain. The Pod arms this on `ChangeEnd`, disarms it on any incoming `StateSync` *or* on a new `ChangeStart`, and asks once rather than repeatedly — a request that goes unanswered because Service is gone is itself traffic that stalls, which §16.5 already detects.
+
+This makes recovery symmetric. `change-timeout-ms` (§3.8.1) recovers *Service* from a lost `ChangeEnd`; until now nothing recovered *the Pod* from a lost resync, and it would go on re-asking from a stale base indefinitely — confirmed on hardware, where an unconfirmed bracket left the Pod's mute pinned for an entire session.
+
+**Constraint worth knowing when tuning `change-timeout-ms`**: the Pod waits a fixed 2000 ms before asking, chosen to exceed this setting's 1500 ms default, because a lost `ChangeEnd` means Service only lifts suppression on that sliding timeout and an earlier request would interrupt a Service that is correctly still quiet. Raising `change-timeout-ms` above 2000 ms makes the Pod ask early. Nothing on the wire carries the value today; see `src/Auris.Pod/CLAUDE.md` §2.7.
 
 ## 17. Audio Endpoint Identity (v1, decided)
 

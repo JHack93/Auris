@@ -125,6 +125,11 @@ while (true)
                 Console.WriteLine($"  [gen-B] post-ChangeEnd resync {(service.ResyncEnabled ? "on" : "off")}");
                 break;
 
+            case "mid-bracket-probe":
+                service.ArmMidBracketProbe(ParseVolume(parts[1]));
+                Console.WriteLine($"  [probe] armed: raw StateSync Volume={parts[1]} on the next delta");
+                break;
+
             case "resync-delay":
                 service.SetResyncDelay(int.Parse(parts[1]));
                 Console.WriteLine($"  [gen-B] resync delayed by {parts[1]}ms");
@@ -256,6 +261,7 @@ static void ReadLoop(PodDevice device, ServiceSimulator service)
             ControlMessageId.MuteToggled when ControlFrame.TryDecode<MuteToggled>(frame, out var m) =>
                 $"MuteToggled: Muted={m.Muted}",
             ControlMessageId.ChangeStart => "ChangeStart",
+            ControlMessageId.ResyncRequest => "ResyncRequest",
             ControlMessageId.ChangeEnd => "ChangeEnd",
             _ => $"(unrecognized or malformed frame, id=0x{(byte)id:X2}, length={length})",
         };
