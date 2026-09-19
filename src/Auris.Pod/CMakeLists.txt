@@ -42,7 +42,7 @@ add_executable(auris_pod
     src/ipc/rings.c
     src/ipc/state_mailbox.c
     src/ipc/diag_mailbox.c
-    src/core1/interaction_sim.c
+    src/core1/core1_main.c
     src/display/qspi_pio.c
     src/display/co5300.c
     src/ui/font6x7.c
@@ -68,16 +68,6 @@ target_include_directories(auris_pod PRIVATE
 # (tests/Auris.PodTestBench) remains the host-side half.
 pico_enable_stdio_usb(auris_pod 0)
 pico_enable_stdio_uart(auris_pod 0)
-
-# Phase 5 of the duplex campaign (docs/clipboard/pod-duplex-test-plan.md): swaps the interaction
-# simulator's pacing for back-to-back gestures that can outrun the 16-entry rings and the 16-slot
-# TX queue. Off by default, and it changes nothing outside that one block of constants
-# (src/core1/interaction_sim.c) - the load build and the baseline build differ by exactly that.
-option(POD_LOAD_TEST "Build with sustained-load interaction pacing (duplex test Phase 5)" OFF)
-if (POD_LOAD_TEST)
-    target_compile_definitions(auris_pod PRIVATE POD_LOAD_TEST=1)
-    message(STATUS "Auris Pod: LOAD TEST pacing enabled - not a baseline build")
-endif ()
 
 target_link_libraries(auris_pod PRIVATE
     pico_stdlib

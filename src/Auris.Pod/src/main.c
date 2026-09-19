@@ -1,15 +1,15 @@
 ﻿// Auris Pod firmware entry point â€” Core 0 = I/O (USB + protocol), Core 1 = render/interaction
-// (Pod CLAUDE.md Â§3.2). This first draft has no real display/touch/LVGL yet (deferred); Core 1
-// runs a self-driving interaction simulator instead (core1/interaction_sim.h) so the full
-// USB/multicore/protocol architecture can be exercised and verified end to end before any
-// widget code exists.
+// (Pod CLAUDE.md Â§3.2). Core 1 runs the debug screen and replays host
+// injections (core1/core1_main.h); touch and LVGL are not written yet. The self-driving
+// interaction simulator that stood in for them - long enough to verify the whole
+// USB/multicore/protocol path end to end - was removed when the duplex campaign closed.
 
 #include "hardware/sync.h"
 #include "pico/multicore.h"
 #include "tusb.h"
 
 #include "control_link.h"
-#include "core1/interaction_sim.h"
+#include "core1/core1_main.h"
 #include "ipc/rings.h"
 #include "pod_state.h"
 #include "tunables.h"
@@ -24,7 +24,7 @@ int main(void)
     pod_state_init(&g_pod_state);
 
     // Core 1 (render/interaction) up first, per the boot order in Pod CLAUDE.md Â§3.4.
-    multicore_launch_core1(interaction_sim_core1_entry);
+    multicore_launch_core1(core1_main_entry);
 
     // Before tud_init(): inbound frames are delivered as transfers complete, and the first one
     // (Service's HandshakeRequest) can arrive as soon as enumeration finishes.
