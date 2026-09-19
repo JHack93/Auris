@@ -7,6 +7,7 @@
 #include "ipc/events.h"
 #include "ipc/rings.h"
 #include "ipc/state_mailbox.h"
+#include "ui/debug_screen.h"
 #include "watchdog.h"
 
 // Test-only pacing — NOT a claim about the real touch coalescing rate, which is still an open
@@ -51,6 +52,12 @@ static void sim_sleep_ms(uint32_t ms)
         uint32_t chunk = ms < slice_ms ? ms : slice_ms;
         sleep_ms(chunk);
         pod_watchdog_pet_core1();
+
+        // The screen is refreshed inside the gesture, not only between gestures. A bracket can
+        // run for seconds, and it is when the interesting transitions happen — availability lost
+        // mid-gesture, the force-close, a verdict landing on an open bracket. A screen that
+        // froze for the duration would go blank exactly over the events it exists to show.
+        debug_screen_tick();
         ms -= chunk;
     }
 }
@@ -126,7 +133,13 @@ static void run_continuous_bracket(uint16_t *last_volume)
 
 void interaction_sim_core1_entry(void)
 {
-    // No LVGL yet (deferred) — this loop's own periodic tick stands in for LVGL's render tick,
+    // The panel comes up first: everything below this line is more informative with a screen than
+    // without one, including the boot itself. The bring-up blocks for ~440 ms of panel resets, so
+    // it is handed the heartbeat directly — §3.4's rule, applied where it actually bites rather
+    // than recalled later (see display/co5300.h).
+    debug_screen_init(pod_watchdog_pet_core1);
+
+    // Still no LVGL and no touch (deferred) — this loop's own periodic tick stands in for LVGL's render tick,
     // the same already-accepted exception to "no periodic anything" (Pod CLAUDE.md §2.5/§4.3: a
     // clock driving a fake animation, not a re-query of external state). Because pacing is
     // handled by this tick rather than an interrupt-driven wake, this core deliberately does not
@@ -151,6 +164,7 @@ void interaction_sim_core1_entry(void)
     while (true)
     {
         pod_watchdog_pet_core1();
+        debug_screen_tick();
 
         // Latest-wins, read whole every tick: there is no queue to fall behind on, so a burst of
         // StateSync messages can never leave this holding a stale value (ipc/state_mailbox.h).

@@ -6,6 +6,7 @@
 
 #include "auris_link.h"
 #include "auris_protocol.h"
+#include "ipc/diag_mailbox.h"
 #include "ipc/events.h"
 #include "ipc/rings.h"
 #include "pod_version.h"
@@ -180,8 +181,17 @@ static void push_injection(const pod_state_t *state, pod_inject_kind_t kind, uin
     (void)event_ring_push(&g_inject_ring, &event);
 }
 
+// Inbound telemetry for the debug screen. Counted here rather than in the transport because this
+// is where a frame is known to be a catalog message: bytes that failed the ID lookup were never
+// a frame at all, and counting them would make a desync look like traffic.
+static uint32_t s_rx_count;
+static uint8_t s_last_rx_id;
+
 static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
 {
+    s_rx_count++;
+    s_last_rx_id = id;
+
     switch (id)
     {
     case AURIS_MSG_HANDSHAKE_REQUEST:
@@ -195,6 +205,24 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         // backlog of stale deltas, leaving Service to time the handshake out forever.
         // Hardware-confirmed failure, 2026-09-18.
         auris_link_flush_tx();
+
+        // A HandshakeRequest is evidence that the session any gesture in flight was addressed to
+        // is OVER. The only realistic way one arrives mid-bracket is that the previous Service
+        // died, the Pod has not noticed yet (detection is lazy, §16.5), and a new Service has
+        // introduced itself in the gap — so the deltas the user is still producing were already
+        // going nowhere. There is nothing worth carrying across.
+        //
+        // Unlike the availability-lost and UNANSWERED paths, NO ChangeEnd is sent. Those close a
+        // bracket the *same* Service opened and would otherwise strand its state machine. Here the
+        // new Service never saw the ChangeStart, so an unmatched ChangeEnd would be the same
+        // defect as the unmatched deltas, only tidier-looking. Close it internally and stay quiet.
+        //
+        // Hardware-confirmed 2026-09-19: without this, four deltas and a ChangeEnd from the old
+        // session landed in the new one, whose ChangeStart was never sent — the one path in this
+        // file that broke "no delta ever appears outside a bracket".
+        s_bracket_open = false;
+        s_swallow_until_change_start = true;
+        resync_disarm();
 
         // Service always initiates; Pod only ever answers (src/Auris.Service/CLAUDE.md §16.2).
         auris_handshake_t reply = {
@@ -428,6 +456,42 @@ static void check_resync_due(pod_state_t *state)
     s_resync_await_delivery = true;
 }
 
+// Publishes what the debug screen needs from Core 0 (ipc/events.h's pod_diag_event_t). Called at
+// the end of every poll, which is not a timer: Core 0 wakes on USB traffic and on the watchdog's
+// 500 ms nudge (§3.4), so this rides on wakes that already happen rather than adding a periodic
+// anything (root CLAUDE.md §4.1).
+//
+// The comparison against the last publish is what keeps an idle Pod's screen genuinely idle —
+// no seqlock write, and so no repaint on the other core, when nothing has moved.
+static void publish_diag(void)
+{
+    static pod_diag_event_t s_last;
+
+    pod_diag_event_t diag;
+    // memset before assignment, not a designated initializer: the struct has padding, and the
+    // comparison below is a whole-struct memcmp that would see indeterminate padding as change.
+    memset(&diag, 0, sizeof(diag));
+
+    diag.rx_count = s_rx_count;
+    diag.tx_dropped = auris_link_tx_dropped();
+    diag.tx_stall_ms = auris_link_tx_stall_ms();
+    diag.intent_used = event_ring_used(&g_intent_ring);
+    diag.inject_used = event_ring_used(&g_inject_ring);
+    diag.ring_capacity = g_intent_ring.capacity;
+    diag.last_rx_id = s_last_rx_id;
+    diag.tx_pending = auris_link_tx_pending();
+    diag.bracket_open = s_bracket_open ? 1u : 0u;
+    diag.resync_phase = (uint8_t)s_resync_phase;
+
+    if (memcmp(&diag, &s_last, sizeof(diag)) == 0)
+    {
+        return;
+    }
+
+    s_last = diag;
+    pod_diag_mailbox_publish(&diag);
+}
+
 void control_link_poll(pod_state_t *state)
 {
     check_service_alive(state);
@@ -521,4 +585,7 @@ void control_link_poll(pod_state_t *state)
             break; // handled above, before the bracket rules
         }
     }
+
+    // Last, so the snapshot reflects everything this poll did rather than the state it started in.
+    publish_diag();
 }

@@ -16,7 +16,7 @@ The device must enumerate on Windows as a **USB vendor-class plug-and-play devic
 
 | Component | Type | Role | Detailed doc |
 |---|---|---|---|
-| **Auris Pod** | RP2350 firmware (Pico SDK, C/C++, TinyUSB) | On-device quick interface: touch-driven mute toggle and volume slider | `src/Auris.Pod/CLAUDE.md` *(draft, first broad version — USB transport (§2) and the multicore split (§3) decided and hardware-confirmed; display, touch, and execution budget (§4–§6) architected but not yet implemented; see its own §8 for open product decisions)* |
+| **Auris Pod** | RP2350 firmware (Pico SDK, C/C++, TinyUSB) | On-device quick interface: touch-driven mute toggle and volume slider | `src/Auris.Pod/CLAUDE.md` *(draft, first broad version — USB transport (§2), the multicore split (§3) and the display layer (§4.9's debug screen) decided and hardware-confirmed; touch, LVGL widgets and the execution budget (§4–§6) architected but not yet implemented; see its own §8 for open product decisions)* |
 | **Auris Service** | Windows Service (C#/.NET 10) | Central orchestrator; the only component that owns real state | `src/Auris.Service/CLAUDE.md` *(draft — mid-brainstorm snapshot, see its own §14 for open items)* |
 | **Auris Nexus** | Companion app (C#/.NET 10 + Photino.NET) | Configuration/monitoring GUI | `src/Auris.Nexus/CLAUDE.md` *(not yet written)* |
 | **Auris.Contracts** | Shared C# library | Command/DTO and protocol type definitions shared by Service and Nexus | `src/Auris.Contracts/CLAUDE.md` *(not yet written, if warranted)* |

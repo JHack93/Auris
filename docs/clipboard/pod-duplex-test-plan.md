@@ -328,7 +328,83 @@ last gesture was ever confirmed. Build it alongside the `Unanswered` spinner: bo
 real consumers of the display and read the same state, so building them separately means building
 the same plumbing twice.
 
-## Phase 6 — Negative and lifecycle paths
+## Phase 6 — PASSED on hardware (2026-09-19)
+
+Run with the on-Pod debug screen in place, which is what made it runnable at all. **Every one of the
+five look-alike silent states now reads differently on the panel** — the premise the whole screen was
+built on:
+
+| State | Reading |
+|---|---|
+| `ServiceStopping` | `LNK WAIT` |
+| `HandshakeRejected` | `LNK REJECT` |
+| orphaned | `LNK ACTIVE` + `FLG P0 A0 C0` |
+| audio endpoint absent | `LNK ACTIVE` + `FLG P1 A0 C0` |
+| host died silently | `LNK NO SVC` |
+
+Case by case, with only what the run actually added:
+
+- **`AudioName`** landed *mid-bracket* (between the 4th and 5th delta) and the bracket carried straight
+  on and closed normally. Not one frame emitted in response. Screen showed `RX NAME` briefly — briefly
+  because that row is "last inbound", and the gen-B resync overwrites it ~700 ms later. Worth knowing
+  when reading the screen; a rare message flashes past.
+- **Availability**, the cases deferred until the screen existed: all three readings distinct, and
+  `Paired` alone did **not** re-enable emission, so the both-bits rule holds. Availability lost
+  *mid-gesture* force-closed the bracket (the 5th delta swallowed, never sent) — an independent
+  re-confirmation of that path under a trigger it had never been reached by, and under the
+  delivery-keyed timing. On recovery the Pod stepped from Service's value, not its own stale one.
+- **`ServiceStopping`**: `LNK WAIT` with `PND 0 STL 0` — nothing stalling, because the host is alive
+  and said goodbye. That pairing of readings is the whole distinction from the kill case.
+- **`HandshakeRejected`**: sticky, not a pause. Two bracket cycles passed during 18.9 s of silence and
+  nothing was emitted; it re-armed only on a fresh `HandshakeRequest`, resuming from the confirmed
+  value that survived the rejection.
+- **Mid-session `HandshakeRequest`** (the §2.4 flush path, the 2026-09-18 bug's shape): fired with a
+  bracket open and a delta already queued. **The reply reached the wire in ~1 ms and `DRP` stayed 0** —
+  the bug does not reproduce, and a flush does not register as a drop.
+- **Host killed without warning**: the kill landed in an idle gap, so the Pod could not begin to find
+  out for ~3 s, until the next gesture went unanswered. §16.5's accepted trade made literally visible —
+  an untouched Pod cannot notice its Service is gone. Then `PND` climbed, `STL` counted up, and at
+  1000 ms `LNK NO SVC`. `DRP 0`: by cutting the session at 1 s the backlog never gets deep enough to
+  overflow the 16-slot queue, so the 2026-09-18 failure mode is now structurally out of reach rather
+  than merely unobserved.
+- **Replug**: a genuine cold boot (`UP` back to 0, the Pod is bus-powered), same serial, four pipes,
+  handshake immediately, mirror starting from 0, and no stale frame — a cable unplug raises a bus
+  reset, so `auris_reset` clears the transport.
+- **Orphan frame across a host restart, reproduced deliberately.** A *process* death is a different
+  shape of "the host went away" from a cable pull: the device stays enumerated and one frame stays
+  armed in the endpoint. Killed mid-bracket, device left plugged in, fresh bench opened onto it — the
+  orphan `VolumeChanged` arrived **12 ms after the handle opened and before `HandshakeRequest` was
+  even sent**, and the panel had been showing `PND 1` for the whole dead period. The simulator then
+  ingested it and announced that dead session's value as its own authoritative state. Full write-up
+  and the Service-side rule: `src/Auris.Service/CLAUDE.md` §16.2.
+
+  **Method note, learned the hard way:** the first attempt asked for an unplug while the Pod was
+  sitting with `PND 1` — which cleared the very condition under test. If the orphan frame is the
+  target, the host must die and the cable must stay in.
+
+**Three defects found, all in the mid-session `HandshakeRequest` path** — the one session boundary that
+did not tidy up after itself. Fixed and re-confirmed the same day (`src/Auris.Pod/CLAUDE.md` §2.7):
+the bracket survived the boundary so four deltas and a `ChangeEnd` landed in a session whose
+`ChangeStart` was never sent; availability flags were not reset because `pod_state_set_link` exempted
+`ACTIVE → ACTIVE`, letting the Pod emit to a Service that had told it nothing; and the new session's
+opening `StateSync` was partly discarded because the stale bracket was still open. The regression run
+shows complete silence across the boundary and a clean full bracket after it.
+
+**One thing the Pod cannot fix, delegated to Service** (`src/Auris.Service/CLAUDE.md` §16.2): a frame
+already handed to the endpoint when the old host died cannot be recalled — TinyUSB's device stack has
+no abort API, and closing the IN endpoint to force it would reset the data toggle and make the host
+silently drop the *next* packet, which is worse. So a new Service can receive one orphan frame ahead of
+its `Handshake`. This is the mechanism behind the previously-unexplained incidental where a
+`ResyncRequest` from a dead bench process was answered by the next one. Rule: discard inbound frames on
+a transport until that session's `Handshake` has arrived.
+
+**Harness lesson, and it came from the user.** The first 6.2 attempt walked through three states in one
+run and then exited — unreadable, because the bench exiting drops the link, so by the time anyone looks
+the Pod is in a *fourth* state. Panel-read tests need **one run, one state, held open** until the
+reading is reported (`bench-hold.ps1`: applies its steps, then keeps stdin open and accepts further
+commands from an inbox file, so a test can continue in the same session rather than re-enumerating).
+
+### Phase 6 — Negative and lifecycle paths (original plan)
 
 Individually small, worth one pass together. None are exercised today:
 

@@ -1,0 +1,18 @@
+; QSPI transmit for the CO5300 panel (Pod CLAUDE.md §4.1: not a hardware QSPI peripheral — a
+; PIO state machine bit-bangs a 4-bit-wide bus, DMA-fed).
+;
+; Taken from the vendor BSP's pio_qspi.pio, which is the hardware interface itself rather than a
+; style choice: two instructions, one nibble per two cycles, clock on the side-set pin. There is
+; nothing to improve here and getting it wrong is not detectable except as a dead panel.
+;
+; The OSR is configured shift-LEFT with an 8-bit autopull threshold, so each byte pushed to the
+; TX FIFO emits its HIGH nibble first, then its low nibble. Both the 4-bit pixel path and the
+; 1-bit command path in qspi_pio.c depend on that ordering — see the bit-expansion comment there.
+
+.program auris_qspi
+.side_set 1 opt
+
+.wrap_target
+    out pins, 4     side 0
+    nop             side 1
+.wrap

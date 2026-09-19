@@ -1,0 +1,223 @@
+#include "ui/debug_screen.h"
+
+#include "pico/time.h"
+
+#include "auris_protocol.h"
+#include "ipc/diag_mailbox.h"
+#include "ipc/events.h"
+#include "ipc/state_mailbox.h"
+#include "pod_state.h" // pod_link_state_t — the snapshot carries it as a plain uint8_t
+#include "ui/text_panel.h"
+
+#define LINE_CAP (TEXT_PANEL_COLS + 1)
+
+// The distinction the whole screen exists to make. Four of the five look-alike silent states are
+// link states and are named here; the fifth (orphaned/audio-unavailable) is the FLG row, and the
+// sixth case the campaign turned up — Service alive but never answering — is the SYN row. From
+// the host all of those are "the Pod went quiet"; here they are six different words.
+static const char *link_name(uint8_t link_state)
+{
+    switch ((pod_link_state_t)link_state)
+    {
+    case POD_LINK_WAITING_HANDSHAKE:
+        return "WAIT";
+    case POD_LINK_ACTIVE:
+        return "ACTIVE";
+    case POD_LINK_REJECTED:
+        return "REJECT";
+    case POD_LINK_SERVICE_UNAVAILABLE:
+        return "NO SVC";
+    default:
+        return "?";
+    }
+}
+
+static uint16_t link_color(uint8_t link_state)
+{
+    switch ((pod_link_state_t)link_state)
+    {
+    case POD_LINK_ACTIVE:
+        return TEXT_GREEN;
+    case POD_LINK_WAITING_HANDSHAKE:
+        return TEXT_AMBER;
+    default:
+        return TEXT_RED;
+    }
+}
+
+static const char *sync_name(uint8_t sync_state)
+{
+    switch ((pod_sync_state_t)sync_state)
+    {
+    case POD_SYNC_CONFIRMED:
+        return "CONFIRMED";
+    case POD_SYNC_PENDING:
+        return "PENDING";
+    case POD_SYNC_UNANSWERED:
+        return "UNANSWERED";
+    default:
+        return "?";
+    }
+}
+
+static uint16_t sync_color(uint8_t sync_state)
+{
+    switch ((pod_sync_state_t)sync_state)
+    {
+    case POD_SYNC_CONFIRMED:
+        return TEXT_GREEN;
+    case POD_SYNC_PENDING:
+        return TEXT_AMBER;
+    default:
+        return TEXT_RED;
+    }
+}
+
+static const char *msg_name(uint8_t id)
+{
+    switch (id)
+    {
+    case 0:
+        return "NONE";
+    case AURIS_MSG_HANDSHAKE_REQUEST:
+        return "HS REQ";
+    case AURIS_MSG_STATE_SYNC:
+        return "SYNC";
+    case AURIS_MSG_SET_VOLUME:
+        return "SET VOL";
+    case AURIS_MSG_SET_MUTE:
+        return "SET MUTE";
+    case AURIS_MSG_HANDSHAKE_REJECTED:
+        return "HS REJ";
+    case AURIS_MSG_AUDIO_NAME:
+        return "NAME";
+    case AURIS_MSG_SERVICE_STOPPING:
+        return "STOPPING";
+    default:
+        return "?";
+    }
+}
+
+void debug_screen_init(void (*beat)(void))
+{
+    text_panel_init(beat);
+}
+
+void debug_screen_tick(void)
+{
+    pod_render_state_event_t state;
+    pod_diag_event_t diag;
+    pod_state_mailbox_read(&state);
+    pod_diag_mailbox_read(&diag);
+
+    char line[LINE_CAP];
+    uint8_t n;
+
+    // 0 — link state.
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "LNK ");
+    n = text_append_str(line, n, TEXT_PANEL_COLS, link_name(state.link_state));
+    line[n] = '\0';
+    text_panel_set_row(0, line, link_color(state.link_state));
+
+    // 1 — how far the Pod trusts its own mirror (§2.8). Independent of the row above on purpose:
+    // the link can be perfectly healthy while this says UNANSWERED, and that pair of readings is
+    // precisely the case that looks healthy from the host while every gesture is reverted.
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "SYN ");
+    n = text_append_str(line, n, TEXT_PANEL_COLS, sync_name(state.sync_state));
+    line[n] = '\0';
+    text_panel_set_row(1, line, sync_color(state.sync_state));
+
+    // 2 — availability, and the row that separates three of the five look-alike states. It keys
+    // on flags_known, NOT on flags being zero: between Handshake and the first StateSync the Pod
+    // has been told nothing, which is a different fact from being told it is orphaned, and both
+    // carry flags == 0 (§6.5 of the Service doc).
+    //
+    // Once told, the P/A/C digits are shown for every combination rather than being named, so
+    // "P0 A0" (orphaned) and "P1 A0" (paired, audio endpoint absent) stay visibly different —
+    // they are two separate rows of §6.2 and two separate reasons the Pod goes quiet.
+    if (!state.flags_known)
+    {
+        text_panel_set_row(2, "FLG NOT TOLD", TEXT_AMBER);
+    }
+    else
+    {
+        n = text_append_str(line, 0, TEXT_PANEL_COLS, "FLG P");
+        n = text_append_char(line, n, TEXT_PANEL_COLS,
+                             (state.flags & AURIS_STATE_SYNC_FLAGS_PAIRED) ? '1' : '0');
+        n = text_append_str(line, n, TEXT_PANEL_COLS, " A");
+        n = text_append_char(line, n, TEXT_PANEL_COLS,
+                             (state.flags & AURIS_STATE_SYNC_FLAGS_AUDIO_AVAILABLE) ? '1' : '0');
+        n = text_append_str(line, n, TEXT_PANEL_COLS, " C");
+        n = text_append_char(line, n, TEXT_PANEL_COLS, state.controllable ? '1' : '0');
+        line[n] = '\0';
+        text_panel_set_row(2, line, state.controllable ? TEXT_GREEN : TEXT_RED);
+    }
+
+    // 3 — the CONFIRMED values, never the provisional ones. Core 1's displayed value lives with
+    // the simulator; showing it here would re-merge the two numbers §2.8 exists to keep apart.
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "VOL ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, state.volume);
+    n = text_append_str(line, n, TEXT_PANEL_COLS, " M");
+    n = text_append_char(line, n, TEXT_PANEL_COLS, state.muted ? '1' : '0');
+    line[n] = '\0';
+    text_panel_set_row(3, line, TEXT_WHITE);
+
+    // 4 — confirmations seen, and uptime. Uptime is the reboot detector: the watchdog restarting
+    // the Pod mid-test is otherwise invisible, and it has happened (§3.4's long-sleep trap).
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "SEQ ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, state.confirm_seq);
+    n = text_append_str(line, n, TEXT_PANEL_COLS, " UP ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, to_ms_since_boot(get_absolute_time()) / 1000u);
+    line[n] = '\0';
+    text_panel_set_row(4, line, TEXT_GREY);
+
+    // 5 — last inbound message.
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "RX ");
+    n = text_append_str(line, n, TEXT_PANEL_COLS, msg_name(diag.last_rx_id));
+    line[n] = '\0';
+    text_panel_set_row(5, line, TEXT_WHITE);
+
+    // 6 — inbound count and the TX drop counter. The drop counter is the headline number of the
+    // whole screen: the one firmware bug found on hardware so far WAS a dropped frame, diagnosed
+    // by inference because nothing could read this value. Red the moment it leaves zero.
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "RXN ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.rx_count);
+    n = text_append_str(line, n, TEXT_PANEL_COLS, " DRP ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.tx_dropped);
+    line[n] = '\0';
+    text_panel_set_row(6, line, diag.tx_dropped ? TEXT_RED : TEXT_WHITE);
+
+    // 7 — delivery. PND is what both §2.8 waits are keyed on, and STL is the stall clock behind
+    // SERVICE_UNAVAILABLE — so this row shows the raw input to two decisions taken elsewhere.
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "PND ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.tx_pending);
+    n = text_append_str(line, n, TEXT_PANEL_COLS, " STL ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.tx_stall_ms);
+    line[n] = '\0';
+    text_panel_set_row(7, line, diag.tx_stall_ms ? TEXT_AMBER : TEXT_WHITE);
+
+    // 8 — bracket open, and which resync phase is armed (0 idle, 1 waiting for Service's own
+    // resync, 2 waiting for an answer to a direct question).
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "BRK ");
+    n = text_append_char(line, n, TEXT_PANEL_COLS, diag.bracket_open ? '1' : '0');
+    n = text_append_str(line, n, TEXT_PANEL_COLS, " RSY ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.resync_phase);
+    line[n] = '\0';
+    text_panel_set_row(8, line, TEXT_WHITE);
+
+    // 9 — ring occupancy, the other quantity Phase 5 needs and nothing can currently read
+    // (§3.5's still-open overflow policy). Amber past half full: a ring that is merely deep is
+    // uninteresting, a ring that is filling is the story.
+    n = text_append_str(line, 0, TEXT_PANEL_COLS, "RNG ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.intent_used);
+    n = text_append_char(line, n, TEXT_PANEL_COLS, '/');
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.inject_used);
+    n = text_append_str(line, n, TEXT_PANEL_COLS, " OF ");
+    n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.ring_capacity);
+    line[n] = '\0';
+    const uint16_t half = (uint16_t)(diag.ring_capacity / 2u);
+    text_panel_set_row(9, line,
+                       (diag.intent_used > half || diag.inject_used > half) ? TEXT_AMBER : TEXT_GREY);
+
+    text_panel_flush();
+}

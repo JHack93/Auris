@@ -41,18 +41,31 @@ add_executable(auris_pod
     src/ipc/event_ring.c
     src/ipc/rings.c
     src/ipc/state_mailbox.c
+    src/ipc/diag_mailbox.c
     src/core1/interaction_sim.c
+    src/display/qspi_pio.c
+    src/display/co5300.c
+    src/ui/font6x7.c
+    src/ui/text_panel.c
+    src/ui/debug_screen.c
 )
+
+# The panel's QSPI bus is a PIO program, not a hardware peripheral (Pod CLAUDE.md Â§4.1). The
+# assembled header lands in the build tree, which is why that is on the include path below.
+pico_generate_pio_header(auris_pod ${CMAKE_CURRENT_LIST_DIR}/src/display/qspi_pio.pio)
 
 target_include_directories(auris_pod PRIVATE
     src
     generated
+    ${CMAKE_CURRENT_BINARY_DIR}
 )
 
 # No stdio over USB (pico_enable_stdio_usb) â€” the real descriptor set is vendor-class
 # only (Pod CLAUDE.md Â§2), no CDC interface exists to carry it (Â§6.6). No UART wired
-# up yet either (Â§7) â€” this first draft has no on-device logging, by design; the
-# WinUSB test bench (tests/Auris.PodTestBench) is the observability channel.
+# up yet either (Â§7). On-device observability is the debug SCREEN (src/ui/debug_screen.h),
+# which is deliberately not a USB channel: a channel over USB goes dark in the one case
+# that most needs watching, the host being gone. The WinUSB test bench
+# (tests/Auris.PodTestBench) remains the host-side half.
 pico_enable_stdio_usb(auris_pod 0)
 pico_enable_stdio_uart(auris_pod 0)
 
@@ -61,6 +74,8 @@ target_link_libraries(auris_pod PRIVATE
     pico_multicore
     pico_unique_id
     tinyusb_device
+    hardware_pio
+    hardware_dma
 )
 
 pico_add_extra_outputs(auris_pod)

@@ -39,3 +39,18 @@ static inline bool event_ring_is_empty(const event_ring_t *ring)
 {
     return ring->head == ring->tail;
 }
+
+// Slots currently occupied. Safe to call from either core, but only ever approximately true when
+// called from the core that does not own the index that moved — which is fine, because its only
+// caller is the debug screen's telemetry (ipc/events.h's pod_diag_event_t). Both indices are
+// single-word volatile reads, so the answer is always a real occupancy the ring held recently,
+// never a torn value.
+//
+// Usable capacity is one less than the slot count: the ring distinguishes full from empty by
+// leaving one slot unused (see event_ring_push).
+static inline uint16_t event_ring_used(const event_ring_t *ring)
+{
+    const uint16_t head = ring->head;
+    const uint16_t tail = ring->tail;
+    return (uint16_t)((head >= tail) ? (head - tail) : (ring->capacity - tail + head));
+}

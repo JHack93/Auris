@@ -611,6 +611,23 @@ They are therefore **not** a narrower `StateSync` and must never be used as one:
 
 This is what makes root §5.6's stated intent ("a future min/max version policy... without changing the wire format") actually achievable rather than aspirational: any future Service can always read the version field out of any past-or-future Pod's `Handshake`, even without understanding anything else added to it since.
 
+**A session's first inbound frame is not guaranteed to be `Handshake` — Service must discard anything that arrives before it (open, to be implemented; hardware-confirmed on the Pod side 2026-09-19).** When the previous Service process dies without sending `ServiceStopping`, the device stays enumerated and one Pod→Service frame can already be handed to the endpoint hardware. The Pod cannot take it back: `auris_link_flush_tx` deliberately keeps the transfer already in flight, and TinyUSB's device stack has **no** abort API to cancel it (only open/close/xfer/stall — and closing the IN endpoint to force the issue would reset the data toggle, making the host silently discard the *next* packet as a retransmission, which is a far worse failure than the stale frame). So the moment a new Service opens the handle and posts a read, that orphan frame from the dead session completes first, ahead of the `Handshake`.
+
+**Reproduced deliberately on hardware 2026-09-19**, after a first attempt destroyed the evidence (unplugging the Pod raises a bus reset, which clears the transport — so the orphan frame only survives a *process* death, not a cable pull). Host killed mid-bracket, device left enumerated, fresh bench opened onto it:
+
+```
+[ 0,022s] Opened Pod: ... serial 716F4DA814D79F65
+[ 0,034s]   <- VolumeChanged: Volume=6400     orphan frame from the dead session
+[ 0,034s]   -> HandshakeRequest               Service has not even asked yet
+[ 0,043s]   <- Handshake
+```
+
+It arrives **12 ms after the handle opens and before `HandshakeRequest` is sent** — not merely ahead of the `Handshake`, ahead of the whole session. The Pod's panel showed `PND 1` throughout the dead period, which is the same frame seen from the other side.
+
+The consequence was observable, not hypothetical: the bench's simulator starts each process at volume 0, ingested that frame, and then announced `Volume=6400` in its own post-handshake `StateSync` — pushing a value invented from a dead session back to the Pod as authoritative. Real Service reads the actual endpoint rather than believing Pod frames, so that specific corruption is a bench artifact; the dispatch of a foreign-session frame into a fresh session is not.
+
+The rule that makes it harmless is Service-side and cheap — **until a session's `Handshake` has been received, drop every inbound frame on that transport** rather than dispatching it. Note "received", not "requested": the frame can precede Service's own `HandshakeRequest`, so a rule keyed on having *sent* the request would not catch it. This belongs with `PodLink`'s handshake wait (above), not in the message dispatcher.
+
 **`FirmwareVersion` (new)**: `Major.Minor.Patch` as three bytes (u8 each), appended after `ProtocolVersion` per the fixed-offset rule above. Purely informational today — the compatibility check stays `ProtocolVersion`-only (root §5.6) — but carried now because the (undesigned, root §9) future firmware-update flow will need to compare a Pod's current firmware against the latest available to decide whether an update is required, not just display a version string.
 
 ### 16.3 Change Brackets

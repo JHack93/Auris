@@ -36,6 +36,7 @@ void pod_state_publish(const pod_state_t *state)
         .muted = state->muted,
         .link_state = (uint8_t)state->link_state,
         .flags = state->flags,
+        .flags_known = state->flags_known,
         .controllable = pod_state_is_controllable(state),
         .sync_state = (uint8_t)state->sync_state,
         .confirm_seq = state->confirm_seq,
@@ -48,18 +49,21 @@ void pod_state_publish(const pod_state_t *state)
 void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
 {
     state->link_state = link_state;
-    if (link_state != POD_LINK_ACTIVE)
-    {
-        // Whatever Service last said about pairing belonged to the session that just ended.
-        // Carrying it into the next one would let the Pod act controllable before the new
-        // Service has said anything at all.
-        state->flags = 0;
-        state->flags_known = 0;
-        // Same reasoning for trust: a question left unanswered by a session that is over must not
-        // make the next one start out distrusted. The new session's first StateSync is what sets
-        // this properly, and nothing is emitted before it arrives anyway.
-        state->sync_state = POD_SYNC_CONFIRMED;
-    }
+
+    // Every call here is a session boundary — including ACTIVE -> ACTIVE, which is a *new*
+    // Service introducing itself mid-session (src/Auris.Service/CLAUDE.md §16.2). That case used
+    // to be exempted, which left the Pod carrying the dead session's pairing into the new one and
+    // emitting intent to a Service that had told it nothing yet — exactly what §6.5 forbids.
+    // Hardware-confirmed 2026-09-19.
+    //
+    // Whatever Service last said about pairing belonged to the session that just ended.
+    state->flags = 0;
+    state->flags_known = 0;
+    // Same reasoning for trust: a question left unanswered by a session that is over must not
+    // make the next one start out distrusted. The new session's first StateSync is what sets
+    // this properly, and nothing is emitted before it arrives anyway.
+    state->sync_state = POD_SYNC_CONFIRMED;
+
     pod_state_publish(state);
 }
 
