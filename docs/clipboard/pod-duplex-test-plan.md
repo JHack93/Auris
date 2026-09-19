@@ -117,6 +117,44 @@ read during a sleep all get stamped with the time the sleep ended. Both produced
 looked like the Pod had gone silent when it had not. Timing is evidence in these phases; it has
 to be recorded at the point closest to the wire.
 
+## Where the next session picks up (written 2026-09-19)
+
+**First, close the one gap left open**: the `ResyncRequest` *cancel-on-new-`ChangeStart`* path has
+never run. The basic path is confirmed — it fires exactly 2000 ms after `ChangeEnd`, is answered,
+and closes a loop that stays open without it — but with `CYCLE_GAP_MS` at 3000 ms in the
+interaction simulator, the gap always exceeds the 2000 ms wait, so a request is never still
+pending when the next gesture starts. Testing it needs `CYCLE_GAP_MS` dropped below 2000 in
+`src/Auris.Pod/src/core1/interaction_sim.c` and a reflash. The code path is small and the filter
+backs it up either way, but written-and-reasoned is not observed.
+
+**Then the fork.** Phase 5 (sustained duplex load) is runnable today; Phases 4 and 6 are not,
+and the reason is the same one that has shaped this whole plan: **five distinct states all
+present as "the Pod stops emitting"** — `ServiceStopping`, `HandshakeRejected`, orphaned,
+audio-unavailable, and service-died-silently. That was demonstrated concretely, not predicted:
+after a forced kill it was impossible to tell from the host whether the Pod had entered
+`SERVICE_UNAVAILABLE` or simply had its backlog flushed, because both look identical from
+outside. The debug screen is what separates them, and it is now the highest-value next step
+rather than a convenience. Its content is already known: link state, the `Paired`/`AudioAvailable`
+flags, last inbound message, TX drop count, ring occupancy.
+
+Worth doing alongside it: the **bench-side invariant checker**. The Pod's output is deterministic
+— strictly nested brackets, exact 800 steps, mute alternating — so a dropped frame breaks an
+invariant and can be caught mechanically instead of spotted by eye in a long trace. That makes
+Phase 5's interesting failures visible without reading `auris_link_tx_dropped()`.
+
+**What the bench can already do** (`tests/Auris.PodTestBench/ServiceSimulator.cs`):
+`resync on|off`, `resync-delay <ms>`, `diverge <delta> [flip-mute]`, `diverge off`,
+`external <interval-ms> [step]`, `external off`, `mid-bracket-probe <volume>`, plus the manual
+`state-sync`/`set-volume`/`set-mute`/`audio-name`/`service-stopping`/`handshake-*` commands. Its
+output is self-timestamped and flushed per line; drive it with a script rather than a pipe, since
+a piped PowerShell string prepends a BOM and an async reader stamps lines with the time its sleep
+ended.
+
+**Not a testing task, but it now gates real work**: calibration settings are decided to travel as
+one whole set over the Bulk channel (`src/Auris.Pod/CLAUDE.md` §9.2), which means the Bulk
+channel and its pause protocol — with a dead-host timeout designed in from the start — are the
+next substantial piece of protocol work after the screen.
+
 ## Phase 1 — External-change feed, outside brackets
 
 **Adds to the bench**: Generator A. A command like `external on <interval-ms>`

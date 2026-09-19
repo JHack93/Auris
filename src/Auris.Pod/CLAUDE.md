@@ -382,4 +382,32 @@ Added 2026-09-19. `src/tunables.h` collects every value in the firmware that is 
 
 **Deliberately not tunable, and deliberately absent from that file: the watchdog window and its nudge period** (`watchdog.c`, §3.4). Those are a safety mechanism rather than a preference — a bad value does not degrade behaviour, it stops the Pod recovering from a wedged core. Nothing off-device should be able to reach them.
 
-The transport is undecided and deliberately not designed here — the Bulk data channel (§2.3) is the obvious candidate given its channel-exclusivity rule, but that depends on how settings end up being framed and is a later question.
+### 9.1 Persistence: each ownership implies its own location
+
+Decided 2026-09-19. The split above answers this, and answers it differently for each half.
+
+**Service-owned calibrations are not persisted on the Pod.** Service re-sends them each session. Burning them to flash would put a copy of someone else's fact on the device — the same mistake §9 exists to avoid — and it would be actively wrong the moment the Pod is plugged into a different PC whose Service is tuned differently: it would start on the previous machine's calibration, silently. The value belongs to a relationship with one Service installation, so that installation holds it. There is also no window where the Pod needs one before Service could supply it, since it emits nothing until told it is controllable, and defaults cover the gap.
+
+**Pod-owned settings are persisted in flash.** Brightness and idle dimming must survive a reboot with no PC present at all — a Pod on a phone charger is still a Pod. Persistence has to be local or it is not persistence.
+
+Nothing Pod-owned exists yet (the display is deferred, §4), so the flash layer is deliberately **not built**: it would be infrastructure with no caller, and its hazards are much easier to get right against a real use than in the abstract. What that work will have to face, none of it free on this hardware:
+
+- RP2350 has no EEPROM. Persisting means writing the same QSPI flash the firmware executes from, which requires suspending XIP — and **the other core must not be executing from flash during the write**. Core 1 runs LVGL from flash, so this needs `multicore_lockout` or an equivalent park-in-RAM. Getting it wrong is a hard fault, not a bad value.
+- Erase granularity 4 KB, program 256 bytes, so it wants a reserved region past the end of the image. A UF2 flash only erases the sectors the image covers, so such a region survives firmware updates — useful, but it means the layout must be version-tagged so an update can migrate or reject a stale one.
+- Endurance is ample for settings but not for a slider: write on settle, never per-change.
+- A two-slot alternating write with a CRC is the minimum, so a power cut mid-write cannot leave settings unreadable.
+
+### 9.2 Transport: the whole set, over Bulk
+
+Decided 2026-09-19. Calibrations travel as **one complete set over the Bulk data channel** (§2.3), not as messages on the control channel.
+
+This is not a new decision so much as honouring one already made: root `CLAUDE.md` §5.3 already earmarks the Data channel for "firmware update, theme/config payloads". Routing settings through the control channel would have been the deviation. It also means the pause/resume orchestration §2.3 requires exists for this anyway — the marginal cost of reusing it is close to nothing, and it removes any size ceiling, so the calibration set can grow without ever forcing a migration from one channel to the other later. That last point is the same argument that settled the descriptor shape in §2.1: pay nothing now to avoid a forced change on every deployed Pod later.
+
+**Whole set, never deltas** — the same choice `StateSync` already makes for audio state (and the reason Service never sends `SetVolume`/`SetMute`, `src/Auris.Service/CLAUDE.md` §15). A snapshot is idempotent, has no partial state to reason about, and makes re-sending after a reconnect trivially correct rather than a sequence to orchestrate. The flow is whole-set at both hops: Nexus sends the complete set to Service over the pipe on an explicit Save, Service sends the complete set to the Pod.
+
+Two conditions attached to the design, both about failure rather than function:
+
+- **The handshake path must not depend on it.** The calibration push happens after the link is fully established and the initial `StateSync` has gone out, so a failed or incomplete transfer degrades to "the Pod runs on defaults" rather than "no session". Defaults are always sane, so this is a cheap safety net — and the handshake path has already lost its reply twice (§2.4, §2.7), each time to something queued in front of it. It does not need a Bulk state machine added to it.
+- **The pause protocol needs its dead-host timeout designed in from the start.** A host that opens a Bulk session and dies mid-transfer must not leave the Pod holding normal flow forever. That mattered less when Bulk was only for rare firmware updates; it matters considerably more once a routine operation uses the same machinery. It composes with §16.5's existing stall detection rather than needing a new mechanism.
+
+**Consequence, stated plainly: no calibration transport exists until the Bulk channel and its pause protocol do.** The tunables in §9 stay defaults-only until then. Nothing needs tuning today, so this costs nothing — but it should not look imminent.
