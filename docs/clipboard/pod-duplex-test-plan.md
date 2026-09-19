@@ -442,7 +442,11 @@ built on:
 | `HandshakeRejected` | `LNK REJECT` |
 | orphaned | `LNK ACTIVE` + `FLG P0 A0 C0` |
 | audio endpoint absent | `LNK ACTIVE` + `FLG P1 A0 C0` |
-| host died silently | `LNK NO SVC` |
+| host died silently | `LNK NO SVC` — conditional, see the note below the table |
+
+**The last row stopped being unconditional when the interaction simulator was removed** (2026-09-19, after this phase passed). It held here because the simulator emitted a gesture every 3 s, so a frame always went unacknowledged within one cycle and the stall clock had something to run against. With Core 1 cleared, nothing is emitted unprompted, so a host killed without `ServiceStopping` leaves the Pod at `LNK ACTIVE` indefinitely — the reading that made this phase's table complete now needs a gesture to appear. Until touch exists, an idle `ServiceStopping` and an idle silent kill differ only by `LNK WAIT` vs `LNK ACTIVE`, both showing `PND 0 STL 0`.
+
+Still expected behaviour rather than a defect, and narrower in production than on the bench: a forced kill without `ServiceStopping` is mostly an OS-shutdown event, and a bus-powered Pod loses power at that moment anyway. Worth writing down only because the panel is read most carefully in exactly the situation where this misleads.
 
 Case by case, with only what the run actually added:
 

@@ -410,7 +410,13 @@ Built and hardware-confirmed 2026-09-19. It exists because **five distinct firmw
 | `HandshakeRejected` | `LNK REJECT` |
 | orphaned | `LNK ACTIVE` + `FLG P0 A0 C0` |
 | audio endpoint absent | `LNK ACTIVE` + `FLG P1 A0 C0` |
-| host died silently | `LNK NO SVC` |
+| host died silently | `LNK NO SVC` — **but only once the Pod next emits**, see below |
+
+**The last row is conditional, and became more so when the interaction simulator was removed (§3.2).** The stall clock runs against a frame *in flight*; a host killed without `ServiceStopping` leaves nothing queued, so there is nothing to time out. During the campaign the simulator produced a gesture every 3 s, so a silent kill was always caught within one cycle — which is how `NO SVC` and the 135 drops were observed at all. With Core 1 cleared, the Pod emits nothing unprompted, so **it stays `LNK ACTIVE` indefinitely**, mirroring a session that has ended, until intent is produced: a touch, once touch exists, or a host injection. §16.5's lazy detection taken to its limit — correct, and exactly the accepted trade, but worth knowing before reading a panel and concluding the link is healthy.
+
+Note also what this costs the screen while touch is missing: an idle `ServiceStopping` and an idle silent kill both show `PND 0 STL 0`, differing only in `LNK WAIT` vs `LNK ACTIVE` — so the pairing that separated them during Phase 6 is temporarily doing less work. It resolves itself when touch lands, because a real user is the traffic source.
+
+In production the window is narrower than it looks: a forced kill without `ServiceStopping` is mostly an OS-shutdown event, and a bus-powered Pod loses power at that point anyway. The stale-`ACTIVE` state is therefore a real but occasional condition, not a routine one.
 
 Plus two the campaign added: `SYN UNANSWERED` (§2.8 — link healthy, Service not answering, the case that looks *healthy* from the host while every gesture is reverted) and `FLG NOT TOLD` (told nothing yet, which is **not** the same as told-you-are-orphaned — both carry `flags == 0`, so `flags_known` is carried across to Core 1 specifically to keep them apart).
 
