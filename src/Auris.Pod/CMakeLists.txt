@@ -39,6 +39,7 @@ add_executable(auris_pod
     src/watchdog.c
     src/ipc/event_ring.c
     src/ipc/rings.c
+    src/ipc/state_mailbox.c
     src/core1/interaction_sim.c
 )
 

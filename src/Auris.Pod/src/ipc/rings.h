@@ -8,7 +8,8 @@
 
 #define POD_RING_CAPACITY 16
 
-extern event_ring_t g_state_ring;  // Core 0 -> Core 1, doorbell 0, consumer = core 1
+// The state mirror does NOT travel on a ring — see ipc/state_mailbox.h for why.
+extern event_ring_t g_inject_ring; // Core 0 -> Core 1, doorbell 0, consumer = core 1
 extern event_ring_t g_intent_ring; // Core 1 -> Core 0, doorbell 1, consumer = core 0
 
 // Call once from Core 0, before multicore_launch_core1 — sets up both rings' shared storage.

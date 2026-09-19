@@ -69,6 +69,21 @@ static bool s2p_payload_size(uint8_t id, uint16_t *out_size)
     }
 }
 
+// Hands an injected intent to Core 1, which replays it through the same path real touch uses.
+// Dropped when the Pod isn't controllable: a Pod that is orphaned, has no present audio
+// endpoint, or hasn't been told where it stands yet must not emit intent, and injection is not
+// a way around that rule (src/Auris.Service/CLAUDE.md §6.2/§6.5).
+static void push_injection(const pod_state_t *state, pod_inject_kind_t kind, uint16_t value)
+{
+    if (!pod_state_is_controllable(state))
+    {
+        return;
+    }
+
+    pod_inject_event_t event = {.kind = (uint8_t)kind, .value = value};
+    (void)event_ring_push(&g_inject_ring, &event);
+}
+
 static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
 {
     switch (id)
@@ -101,15 +116,22 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
     {
         auris_state_sync_t sync;
         memcpy(&sync, payload, sizeof(sync));
-        pod_state_apply_sync(state, sync.volume, sync.muted);
+        pod_state_apply_sync(state, sync.volume, sync.muted, sync.flags);
         break;
     }
 
+    // SetVolume/SetMute are the debug-injection pair (src/Auris.Service/CLAUDE.md §16.1): they
+    // mean "act as though the user just did this on the display", not "here is new truth". Real
+    // audio-endpoint changes always reach the Pod as a whole StateSync and never as one of
+    // these. So they must NOT write the mirror — they produce a full outbound bracket, and the
+    // value stays provisional until a StateSync confirms it, exactly like a real touch
+    // (root CLAUDE.md §5.1). Answering them on Core 0 would be shorter and would bypass both
+    // the intent ring and the widget that has to move; see ipc/events.h.
     case AURIS_MSG_SET_VOLUME:
     {
         auris_set_volume_t msg;
         memcpy(&msg, payload, sizeof(msg));
-        pod_state_set_volume(state, msg.volume);
+        push_injection(state, POD_INJECT_VOLUME, msg.volume);
         break;
     }
 
@@ -117,7 +139,7 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
     {
         auris_set_mute_t msg;
         memcpy(&msg, payload, sizeof(msg));
-        pod_state_set_muted(state, msg.muted);
+        push_injection(state, POD_INJECT_MUTE, msg.muted);
         break;
     }
 
@@ -173,13 +195,54 @@ void control_link_init(pod_state_t *state)
     auris_link_set_rx_handler(on_control_transfer, state);
 }
 
+// How long a frame may sit in flight before the Pod concludes nobody is reading it. Core 0 is
+// woken at least every POD_WATCHDOG_NUDGE_MS (500 ms) even when idle, so this is checked often
+// enough without any timer of its own. Long enough that no plausible host-side scheduling
+// hiccup trips it; short enough that the next interaction after Service dies is visibly
+// answered rather than silently lost.
+#define SERVICE_STALL_TIMEOUT_MS 1000
+
+// Lazy detection of a Service that was killed without sending ServiceStopping
+// (src/Auris.Service/CLAUDE.md §16.5). It rides entirely on traffic the Pod was sending anyway:
+// when no host read is pending there is no IN token, so the frame never completes. The accepted
+// trade is that an untouched Pod cannot notice at all — there is no periodic Service->Pod
+// traffic anywhere in this design (root CLAUDE.md §4.1), so the state is only guaranteed fresh
+// at the moment of the next interaction.
+static void check_service_alive(pod_state_t *state)
+{
+    if (state->link_state != POD_LINK_ACTIVE)
+    {
+        return;
+    }
+
+    if (auris_link_tx_stall_ms() < SERVICE_STALL_TIMEOUT_MS)
+    {
+        return;
+    }
+
+    // Everything queued was addressed to a Service that is gone. Dropping it now is what keeps
+    // the queue from filling with frames nobody will ever read — the backlog that cost a
+    // Handshake reply on 2026-09-18 (Pod CLAUDE.md §2.4).
+    auris_link_flush_tx();
+    pod_state_set_link(state, POD_LINK_SERVICE_UNAVAILABLE);
+}
+
 void control_link_poll(pod_state_t *state)
 {
-    (void)state;
+    check_service_alive(state);
 
     pod_intent_event_t intent;
     while (event_ring_pop(&g_intent_ring, &intent))
     {
+        // Always drained, even when there is nobody to send to — leaving intents in the ring
+        // would only stall Core 1 behind a full ring and deliver them, stale, to whatever
+        // session comes next. Core 1 stops producing once it sees a non-controllable snapshot;
+        // this covers the few already in flight when that snapshot was published.
+        if (state->link_state != POD_LINK_ACTIVE)
+        {
+            continue;
+        }
+
         switch ((pod_intent_kind_t)intent.kind)
         {
         case POD_INTENT_CHANGE_START:

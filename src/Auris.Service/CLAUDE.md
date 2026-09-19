@@ -500,7 +500,7 @@ Only choices still tied to an open §14 item, or filling a gap a decided section
 | `AudioName.Alias` is UTF-8, truncated on a character boundary; `Flow` uses Core Audio `EDataFlow` values (Render 0, Capture 1) | `ControlMessages.g.cs` | §16.1/§16.4 give the widths, not the encodings; the Pod's font may argue for ASCII |
 | A handshake timeout yields `Warning`; a late compatible `Handshake` still completes the session | `PodLink` | §16.2 says the Pod must leave `Handshaking`, not where to, nor whether it can recover |
 | `Idle` also covers "present, paired, but the Pod is not live" | `DeviceRegistry.ToInfo` | §6.3's table has no row for that combination |
-| `SetVolume`/`SetMute` exist in the catalog but Service never sends them — `StateSync` carries everything | — | §16.1 lists them without a use |
+| `SetVolume`/`SetMute` are a **debug-injection pair**, not a narrower `StateSync` — Service never sends them in ordinary operation | — | §16.1 listed them without a use; their purpose is recorded there as of 2026-09-19, and Service does not implement the privileged command that would emit one |
 | `--endpoint` accepts either the Service audio ID or the raw endpoint ID of a present entity | `CommandRouter` | §5 fixes syntax, not this argument; the raw form is convenient from PowerShell and cannot collide with a GUID |
 | A pair whose endpoint fails while still present stays suspended until its next availability change — no timed retry | `AurisPair` | Retry policy for a present-but-failing endpoint (e.g. access denied under the service account, §10.7) is unspecified; a timer would be a form of polling (root §4.1) |
 
@@ -584,6 +584,10 @@ Message IDs are split by direction — Service→Pod uses `0x01–0x7F`, Pod→S
 | `0x85` | `ChangeEnd` (§3.6, §16.3) | P→S | — | 1 |
 
 No dedicated `Heartbeat` message exists — see §16.5 for why, and for how "Service is gone" is detected without one.
+
+**`SetVolume`/`SetMute` are debug injection, not state** (clarified 2026-09-19; they were listed above from v1 with no stated purpose). They tell the Pod to behave *as though the user had just done this on its display*: the Pod replays each one through its own interaction path and answers with a full `ChangeStart` → `VolumeChanged`/`MuteToggled` → `ChangeEnd` bracket, and the value stays provisional until a `StateSync` confirms it, exactly like a real touch (root §5.1). They exist so Pod-originated behaviour can be driven before a real UI exists, and to reproduce it deterministically afterwards.
+
+They are therefore **not** a narrower `StateSync` and must never be used as one: a change to the audio endpoint always reaches the Pod as a whole `StateSync` (§3.6, §6.5) and never as one of these. Because they make the Pod act as the user, they belong behind the elevated/privileged command gate (root §4.3) — the check lives in Service's command surface, since a Pod cannot see a caller's integrity level. Firmware implements this as of 2026-09-19 (`src/Auris.Pod/CLAUDE.md` §2.7); the Service-side privileged command that would emit one does not exist yet (§15).
 
 ### 16.2 Handshake, Compatibility, and Stability
 

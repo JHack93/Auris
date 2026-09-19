@@ -16,6 +16,7 @@
 
 #include <string.h>
 
+#include "pico/time.h"
 #include "tusb.h"
 #include "device/usbd_pvt.h"
 
@@ -42,6 +43,7 @@ static uint8_t s_tx_head; // slot currently in flight, or the next to send
 static uint8_t s_tx_count;
 static bool s_tx_busy;
 static uint32_t s_tx_dropped;
+static uint32_t s_tx_inflight_since_ms;
 
 CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_control_rx[EP_SIZE];
 
@@ -70,6 +72,7 @@ static void tx_kick(void)
     if (usbd_edpt_xfer(s_rhport, EPNUM_CONTROL_IN, slot->data, slot->len))
     {
         s_tx_busy = true;
+        s_tx_inflight_since_ms = to_ms_since_boot(get_absolute_time());
     }
 }
 
@@ -109,6 +112,23 @@ void auris_link_flush_tx(void)
 {
     // Keep only the slot currently in flight: its buffer is still referenced by the hardware.
     s_tx_count = s_tx_busy ? 1 : 0;
+
+    // Restart the stall clock. A flush means a new session, and the transfer kept above belongs
+    // to the previous one — it may have been stalled for however long the old host was gone.
+    // Charging that age to the new session makes the very first check declare the new host dead
+    // and flush the Handshake reply that was just queued behind it, which is precisely the
+    // failure the flush-on-HandshakeRequest rule exists to prevent (§2.4). Observed on hardware
+    // 2026-09-19: the second bench run received a stale ChangeStart and never a Handshake.
+    s_tx_inflight_since_ms = to_ms_since_boot(get_absolute_time());
+}
+
+uint32_t auris_link_tx_stall_ms(void)
+{
+    if (!s_tx_busy)
+    {
+        return 0;
+    }
+    return to_ms_since_boot(get_absolute_time()) - s_tx_inflight_since_ms;
 }
 
 uint32_t auris_link_tx_dropped(void)
@@ -125,6 +145,7 @@ static void link_reset_transport(void)
     s_tx_head = 0;
     s_tx_count = 0;
     s_tx_busy = false;
+    s_tx_inflight_since_ms = 0;
 }
 
 static void auris_init(void)
@@ -214,6 +235,7 @@ static bool auris_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result,
             s_tx_count--;
         }
         s_tx_busy = false;
+        s_tx_inflight_since_ms = 0;
         tx_kick();
         break;
 

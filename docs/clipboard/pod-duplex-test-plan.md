@@ -50,6 +50,39 @@ found on hardware so far *was* a dropped frame, diagnosed by inference rather
 than seen. Phases 1–4 are designed to need nothing beyond the two channels
 above. Phase 5 is where that stops being true.
 
+## Results so far (2026-09-19)
+
+**Phase 1 is done and passed on hardware**, ahead of Generator A being built — the cases turned
+out to be reachable by hand from the bench, so the generator is only needed for Phase 4's
+suppression-window behaviour and Phase 5's sustained load. Passed: mirror adoption of volume,
+mute and both; **no echo** in response to any `StateSync`; a 25-message burst where the final
+value wins; and the `Paired`/`AudioAvailable` gate closing, staying closed, and reopening from
+the newly fed value. Firmware detail: `src/Auris.Pod/CLAUDE.md` §2.7.
+
+Three things that changed the plan rather than just ticking it off:
+
+- **The observability question is decided**: an on-Pod debug screen, not the Bulk channel. A
+  debug channel over USB is blind in the one case that most needs watching — the host being
+  gone — and the Bulk pair would violate §2.3's channel exclusivity, introducing the contention
+  it was meant to measure. The bench-side invariant checker below remains the complementary
+  half.
+- **Silence is now ambiguous across five states** — `ServiceStopping`, `HandshakeRejected`,
+  orphaned, audio-unavailable, and service-died-silently all produce "the Pod stops emitting."
+  Phases 4 and 6 cannot distinguish them without the screen, so the screen is a prerequisite for
+  those, not a nicety.
+- **Two firmware bugs were found**, both in code written for these phases rather than pre-existing:
+  a state-ring overflow that could leave the mirror permanently wrong (fixed by making the mirror
+  a mailbox, §3.3), and a stall clock that survived a session boundary and flushed the handshake
+  reply (§2.7). The second was only reachable *because* a previous bench run had died with a
+  frame in flight — a clean-boot test passes it.
+
+**Harness note worth keeping**: the bench now timestamps its own output and flushes per line
+(`TimestampedWriter`). Both were forced — .NET block-buffers redirected stdout, and a PowerShell
+driver reading asynchronously only processes those events when its runspace is idle, so lines
+read during a sleep all get stamped with the time the sleep ended. Both produced traces that
+looked like the Pod had gone silent when it had not. Timing is evidence in these phases; it has
+to be recorded at the point closest to the wire.
+
 ## Phase 1 — External-change feed, outside brackets
 
 **Adds to the bench**: Generator A. A command like `external on <interval-ms>`

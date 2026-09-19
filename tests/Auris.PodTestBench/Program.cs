@@ -6,6 +6,9 @@
 using Auris.Contracts.Protocol;
 using Auris.PodTestBench;
 
+// Stamped and flushed per line — see TimestampedWriter for why neither can be left to the caller.
+Console.SetOut(new TimestampedWriter(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true }));
+
 Console.WriteLine("Auris Pod test bench");
 
 var paths = PodDevice.FindDevicePaths();
@@ -57,7 +60,10 @@ while (true)
         break;
     }
 
-    line = line.Trim();
+    // A driver writing UTF-8 to stdin puts a byte-order mark before the very first command, which
+    // otherwise becomes part of its name and rejects it. Costs a character to tolerate, and cost
+    // three test runs to notice.
+    line = line.Trim().TrimStart('﻿').Trim();
     if (line.Length == 0)
     {
         continue;
@@ -194,6 +200,7 @@ static void ReadLoop(PodDevice device)
         {
             ControlMessageId.Handshake when ControlFrame.TryDecode<Handshake>(frame, out var m) =>
                 $"Handshake: ProtocolVersion={m.ProtocolVersion}, FirmwareVersion={m.FirmwareVersion}",
+            ControlMessageId.Handshake => "Handshake (malformed)",
             ControlMessageId.VolumeChanged when ControlFrame.TryDecode<VolumeChanged>(frame, out var m) =>
                 $"VolumeChanged: Volume={m.Volume}",
             ControlMessageId.MuteToggled when ControlFrame.TryDecode<MuteToggled>(frame, out var m) =>
@@ -204,5 +211,21 @@ static void ReadLoop(PodDevice device)
         };
 
         Console.WriteLine($"  <- {text}");
+
+        // Real Service sends the Pod its composite Paired/AudioAvailable state immediately after
+        // the handshake — the AurisPair once formed, the Orchestrator's "you are orphaned"
+        // otherwise (src/Auris.Service/CLAUDE.md §6.5). The Pod emits no intent at all until it
+        // arrives, so without this the bench would look like a dead device rather than a
+        // correctly-gated one. Sent paired-and-available so a plain run behaves as before; use
+        // `state-sync` by hand to drive the orphaned and audio-absent cases.
+        if (id == ControlMessageId.Handshake)
+        {
+            Send(device, new StateSync
+            {
+                Volume = 0,
+                Muted = 0,
+                Flags = StateSyncFlags.Paired | StateSyncFlags.AudioAvailable,
+            });
+        }
     }
 }

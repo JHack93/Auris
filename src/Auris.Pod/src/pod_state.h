@@ -11,6 +11,12 @@ typedef enum
     POD_LINK_WAITING_HANDSHAKE = 0,
     POD_LINK_ACTIVE = 1,
     POD_LINK_REJECTED = 2,
+    // Service was forced down without sending ServiceStopping (a crash, a kill, a debugger
+    // stop). USB gives no native signal for this — SOF and bus suspend are driven by the host
+    // controller regardless of whether the one application talking to the device is alive — so
+    // it is detected lazily, off traffic Pod was sending anyway
+    // (src/Auris.Service/CLAUDE.md §16.5). Recovery is a fresh HandshakeRequest, nothing else.
+    POD_LINK_SERVICE_UNAVAILABLE = 3,
 } pod_link_state_t;
 
 typedef struct
@@ -18,18 +24,39 @@ typedef struct
     uint16_t volume; // basis points, 0..10000
     uint8_t muted;    // 0 or 1
     pod_link_state_t link_state;
+    // Last StateSyncFlags received (AURIS_STATE_SYNC_FLAGS_*). `flags_known` stays 0 until the
+    // first StateSync arrives: between Handshake and that first message the Pod has been told
+    // nothing about whether it is even paired, which is NOT the same as being told it is
+    // orphaned, and must not be defaulted into either (src/Auris.Service/CLAUDE.md §6.5).
+    uint8_t flags;
+    uint8_t flags_known;
 } pod_state_t;
+
+// True when user intent has a live counterpart to act on: the link is up, Service has told us
+// where we stand, and that answer was "paired, with the audio endpoint present". Anything else
+// means volume/mute must not be presented as live-controllable
+// (src/Auris.Service/CLAUDE.md §6.2's PairedAudioUnavailable row).
+//
+// Paired clear with AudioAvailable set is the one unused combination and is treated as orphaned
+// regardless, defensively, per §6.5 — which requiring both bits gives for free.
+uint8_t pod_state_is_controllable(const pod_state_t *state);
 
 void pod_state_init(pod_state_t *state);
 
-// Applies a bound (already-clamped) update and pushes a fresh snapshot to Core 1 over the
-// state ring, so the interaction simulator's next simulated delta starts from real truth.
-void pod_state_set_volume(pod_state_t *state, uint16_t volume);
-void pod_state_set_muted(pod_state_t *state, uint8_t muted);
+// Each of these pushes a fresh snapshot to Core 1 over the state ring, so the interaction
+// simulator's next simulated delta starts from real truth.
+//
+// There is deliberately no set_volume/set_muted pair. Volume and mute only ever change here
+// because Service said so, which always arrives as a whole StateSync — a single-field setter
+// would be a way to write the mirror without Service confirming it, which is the exact thing
+// root CLAUDE.md §5.1 forbids.
 void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state);
 
-// Applies both fields from a StateSync in one publish, rather than two.
-void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted);
+// Applies every field of a StateSync in one publish, rather than three. `flags` is carried into
+// the state (and so to Core 1) rather than discarded: it is the only thing that distinguishes
+// "no update because nothing changed" from "no live counterpart exists at all"
+// (src/Auris.Service/CLAUDE.md §6.5).
+void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, uint8_t flags);
 
 // Re-publishes the current state to Core 1 without changing it (used right after the initial
 // Handshake reply, so Core 1 has a first snapshot to work from).

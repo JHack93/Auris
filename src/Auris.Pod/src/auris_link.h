@@ -26,6 +26,13 @@ bool auris_link_send(const void *frame, uint16_t len);
 // complication. Used when a new session begins and the backlog is stale by definition.
 void auris_link_flush_tx(void);
 
+// How long the frame currently in flight has been waiting for its transfer to complete, in ms;
+// 0 when nothing is in flight. When no host read is pending, WinUSB posts no IN token, so a
+// frame handed to the endpoint simply never completes — which is the only signal a Pod gets
+// that Service was killed without sending ServiceStopping
+// (src/Auris.Service/CLAUDE.md §16.5's lazy failure detection). Read from Core 0 only.
+uint32_t auris_link_tx_stall_ms(void);
+
 // Frames dropped because the TX queue was full, since boot. Non-zero means the Control channel
 // was offered traffic faster than a 1 ms Interrupt endpoint could carry it — worth surfacing
 // rather than losing silently (Pod CLAUDE.md §3.5's ring-overflow question, transport side).

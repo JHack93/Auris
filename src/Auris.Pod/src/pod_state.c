@@ -1,13 +1,27 @@
 #include "pod_state.h"
 
+#include "auris_protocol.h"
 #include "ipc/events.h"
-#include "ipc/rings.h"
+#include "ipc/state_mailbox.h"
 
 void pod_state_init(pod_state_t *state)
 {
     state->volume = 0;
     state->muted = 0;
     state->link_state = POD_LINK_WAITING_HANDSHAKE;
+    state->flags = 0;
+    state->flags_known = 0;
+}
+
+uint8_t pod_state_is_controllable(const pod_state_t *state)
+{
+    if (state->link_state != POD_LINK_ACTIVE || !state->flags_known)
+    {
+        return 0;
+    }
+
+    const uint8_t required = AURIS_STATE_SYNC_FLAGS_PAIRED | AURIS_STATE_SYNC_FLAGS_AUDIO_AVAILABLE;
+    return (uint8_t)((state->flags & required) == required ? 1 : 0);
 }
 
 void pod_state_publish(const pod_state_t *state)
@@ -15,34 +29,34 @@ void pod_state_publish(const pod_state_t *state)
     pod_render_state_event_t event = {
         .volume = state->volume,
         .muted = state->muted,
-        .link_active = (uint8_t)(state->link_state == POD_LINK_ACTIVE ? 1 : 0),
+        .link_state = (uint8_t)state->link_state,
+        .flags = state->flags,
+        .controllable = pod_state_is_controllable(state),
     };
-    // Best-effort: a full ring means Core 1 hasn't drained the last snapshot yet, and the next
-    // change will publish a fresher one anyway (Pod CLAUDE.md §3.5, overflow policy still open).
-    (void)event_ring_push(&g_state_ring, &event);
-}
-
-void pod_state_set_volume(pod_state_t *state, uint16_t volume)
-{
-    state->volume = volume;
-    pod_state_publish(state);
-}
-
-void pod_state_set_muted(pod_state_t *state, uint8_t muted)
-{
-    state->muted = muted;
-    pod_state_publish(state);
+    // Latest wins, unconditionally — no queue, so no burst of StateSync messages can leave a
+    // stale value behind (ipc/state_mailbox.h).
+    pod_state_mailbox_publish(&event);
 }
 
 void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
 {
     state->link_state = link_state;
+    if (link_state != POD_LINK_ACTIVE)
+    {
+        // Whatever Service last said about pairing belonged to the session that just ended.
+        // Carrying it into the next one would let the Pod act controllable before the new
+        // Service has said anything at all.
+        state->flags = 0;
+        state->flags_known = 0;
+    }
     pod_state_publish(state);
 }
 
-void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted)
+void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, uint8_t flags)
 {
     state->volume = volume;
     state->muted = muted;
+    state->flags = flags;
+    state->flags_known = 1;
     pod_state_publish(state);
 }

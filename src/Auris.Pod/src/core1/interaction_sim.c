@@ -6,6 +6,7 @@
 
 #include "ipc/events.h"
 #include "ipc/rings.h"
+#include "ipc/state_mailbox.h"
 #include "watchdog.h"
 
 // Test-only pacing — NOT a claim about the real touch coalescing rate, which is still an open
@@ -33,6 +34,19 @@ static void run_discrete_bracket(uint8_t *last_muted)
     *last_muted = new_muted;
     sleep_ms(100);
 
+    push_intent(POD_INTENT_CHANGE_END, 0);
+}
+
+// An injected SetVolume/SetMute (src/Auris.Service/CLAUDE.md §16.1) replayed as though the user
+// had tapped or dragged: one discrete bracket around the requested value. It takes the same
+// path a real gesture will, so the value it carries is provisional until Service confirms it —
+// nothing here writes a mirror.
+static void run_injected_bracket(pod_intent_kind_t kind, uint16_t value)
+{
+    push_intent(POD_INTENT_CHANGE_START, 0);
+    sleep_ms(100);
+    push_intent(kind, value);
+    sleep_ms(100);
     push_intent(POD_INTENT_CHANGE_END, 0);
 }
 
@@ -75,7 +89,7 @@ void interaction_sim_core1_entry(void)
 
     uint16_t last_volume = 5000; // sane default until the first Service-confirmed snapshot arrives
     uint8_t last_muted = 0;
-    uint8_t link_active = 0;
+    uint8_t controllable = 0;
     bool discrete_turn = true;
 
     absolute_time_t next_cycle = make_timeout_time_ms(CYCLE_GAP_MS);
@@ -84,15 +98,40 @@ void interaction_sim_core1_entry(void)
     {
         pod_watchdog_pet_core1();
 
+        // Latest-wins, read whole every tick: there is no queue to fall behind on, so a burst of
+        // StateSync messages can never leave this holding a stale value (ipc/state_mailbox.h).
         pod_render_state_event_t snapshot;
-        while (event_ring_pop(&g_state_ring, &snapshot))
+        pod_state_mailbox_read(&snapshot);
+        last_volume = snapshot.volume;
+        last_muted = snapshot.muted;
+        controllable = snapshot.controllable;
+
+        // Injections run inline rather than deferred, so one can never interleave with a bracket
+        // already in progress: brackets here are synchronous, so by the time this runs the
+        // previous one has closed. That is the same constraint a real finger has — a second
+        // gesture cannot begin before the first ends — and it keeps the outbound frame sequence
+        // well-formed, which is what Service's bracket state machine relies on.
+        pod_inject_event_t inject;
+        while (controllable && event_ring_pop(&g_inject_ring, &inject))
         {
-            last_volume = snapshot.volume;
-            last_muted = snapshot.muted;
-            link_active = snapshot.link_active;
+            if ((pod_inject_kind_t)inject.kind == POD_INJECT_VOLUME)
+            {
+                last_volume = inject.value;
+                run_injected_bracket(POD_INTENT_VOLUME_DELTA, inject.value);
+            }
+            else
+            {
+                last_muted = (uint8_t)inject.value;
+                run_injected_bracket(POD_INTENT_MUTE_DELTA, inject.value);
+            }
+            next_cycle = make_timeout_time_ms(CYCLE_GAP_MS);
         }
 
-        if (link_active && absolute_time_diff_us(get_absolute_time(), next_cycle) <= 0)
+        // Gated on *controllable*, not merely on the link being up: an orphaned Pod, one whose
+        // audio endpoint is absent, or one that Service hasn't yet told where it stands, has no
+        // live counterpart for user intent to act on, so it must not emit any
+        // (src/Auris.Service/CLAUDE.md §6.2's PairedAudioUnavailable row, §6.5).
+        if (controllable && absolute_time_diff_us(get_absolute_time(), next_cycle) <= 0)
         {
             if (discrete_turn)
             {
