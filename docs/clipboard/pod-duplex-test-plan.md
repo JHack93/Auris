@@ -302,7 +302,109 @@ confirming the Pod side actually looks acceptable rather than assuming the
 tradeoff reads well in practice — and this is the first phase where the answer
 could reasonably change a product decision rather than just pass or fail.
 
-## Phase 5 — Duplex under sustained load *(needs observability first)*
+## Phase 5 — PASSED on hardware (2026-09-19)
+
+Run with a dedicated load build (`-DPOD_LOAD_TEST=ON`, `src/core1/interaction_sim.c`): cycle gap
+0 ms, 24-step drags at 5 ms, against an external feed at 20 ms and then 5 ms. A separate binary
+rather than a runtime switch, because a runtime one would mean extending the wire format for a test
+harness; the two builds differ by exactly one block of constants. The pacing is **~170× the gesture
+rate of the baseline build** and well beyond anything a finger can produce — which is the point: it
+measures headroom, not realism.
+
+| Run | Condition | Frames (out/in) | Violations |
+|---|---|---|---|
+| 0 | baseline pacing, to validate the checker | ~150 | 0 |
+| 1 | load pacing, no external feed | ~36 000 / 2 728 | 0 |
+| 2 | duplex, 20 ms feed | ~25 000 / 2 799 | 1 orphan + 39 race |
+| 3 | duplex, 5 ms feed | ~36 500 / 6 685 | 0 |
+| 4 | duplex, 5 ms feed, with ring high-water marks | ~48 000 / 7 592 | 0 |
+
+**Nothing was ever dropped between the two ends.** Across ~145 000 frames the bracket structure
+never broke, no volume step was ever a multiple of 800, and mute never repeated.
+
+**The headline number is `P1/0`.** The Core 1 → Core 0 intent ring peaked at **one slot of sixteen**
+over a 271 s saturated run; the injection ring never left zero. That is not "no overflow observed" —
+it is a measured margin of 16×, under a load that cannot occur in use.
+
+**What that actually reveals is where backpressure lands.** Ring overflow is not merely rare on this
+path, it is close to unreachable: Core 0 drains an intent into the TX queue faster than Core 1 can
+produce the next one, so depth never accumulates in the ring. Congestion moves downstream and dies
+in the **TX queue** instead — which is exactly where the only drops of the whole campaign appeared.
+So §3.5's open overflow-policy question is much narrower than it looked: for the intent ring it is
+close to theoretical, and the queue's own drop-newest policy is the one that has real consequences.
+
+Honest limits of that claim: the peak is sampled from the producer's side (`tail` can only advance
+underneath it), so it can understate but never overstate — conservative in the right direction. And
+the **injection ring's 0 is untested rather than proven**: injections only arrive from manual bench
+commands, and none were sent during these runs.
+
+**Two instrumentation gaps this phase exposed, both now fixed:**
+
+- **Instantaneous ring occupancy could not answer the question it was added for.** `RNG` read `0/0`
+  for entire runs, because the screen samples on its tick and a ring that fills and drains between
+  two ticks is invisible to it. Peaks are now tracked inside `event_ring_push` itself. Row 9 is now
+  `R<live>/<live> P<peak>/<peak> D<drops>`.
+- **A refused push was counted nowhere.** Every call site does `(void)event_ring_push(...)`, so a
+  dropped intent could only ever be inferred from a gap on the wire — the same blindness the TX drop
+  counter was added to remove. Now counted, and **saturating**: a wrap would have shown a
+  catastrophic ring as clean and turned the row's red highlight back off.
+
+### The echo-filter race, measured for the first time
+
+Service's suppression window cannot be airtight, because Service decides when `ChangeStart` arrives
+while a `StateSync` sent moments earlier is already on the wire — decision and frame separated by
+the link itself. That was the *reasoning* behind commit `f33c382` (Service suppresses so as not to
+spam; the Pod filters so as to stay correct). Phase 5 turned it into a measurement.
+
+At a zero cycle gap the window is maximal, and the bench's own suppression is not enough: of 917
+delivered external syncs, **54 landed inside a Pod bracket anyway (5.9%)**. Every one was caught by
+the Pod's per-field filter — visible as the Pod stepping from its own value rather than the fed one,
+off by exactly the feed's 500 step.
+
+This also had to be taught to the checker, in two layers, and the second layer is the interesting
+one: modelling "a confirmation landing mid-bracket is not adopted" removed most of them, but not
+all, because **the Pod opens its bracket before its `ChangeStart` reaches the host**. A sync sent
+inside that flight time is filtered by the Pod while the bench still believes the gap is open. That
+residual is the same race one layer down and cannot be modelled away from the host side either — so
+the checker classifies it (156 in the final run) rather than pretending it away. A checker that
+silently absorbed them would have been hiding the very evidence the phase produced.
+
+### The dead-host drop budget is a *frame* budget, not a time budget
+
+Phase 6 recorded `DRP 0` after a host kill and concluded the 2026-09-18 overflow mode was
+"structurally out of reach rather than merely unobserved", because cutting the session at 1 s keeps
+the backlog under the 16-slot queue. **That held only at baseline pacing.** Killing the bench during
+a load run produced **135 drops**: at ~164 frames/s, one second of undetected dead host is ~150
+frames, and the queue overflows nine times over.
+
+The bound is not 16 slots against one second. It is 16 slots against *one second × the gesture
+rate*. Nothing is broken — discarding frames aimed at a host that no longer exists is correct, and
+the next session opens with a handshake and a full `StateSync` — but the guarantee as written is
+conditional on a gesture rate nobody stated. `src/Auris.Service/CLAUDE.md` §16.5's accepted trade
+should say so.
+
+**Decided (user, same session): both.** Row 6 now reads `DRP <this session>/<since boot>`, the session
+count zeroed alongside the TX flush on `HandshakeRequest`. Keeping only one was rejected in each
+direction for the same reason: since-boot alone cannot say whether the *current* session is healthy
+(a fresh session opened here displaying `DRP 135`), while a reset-on-`Handshake` counter alone would
+have zeroed the dying host's drops at precisely the moment anyone reads them — after reconnecting —
+and this finding would not exist. "Lifetime" is since boot, not flash-persisted.
+
+### Counter overflow audit (prompted during this phase)
+
+Every counter that feeds a decision is a `uint32_t` **difference**, and unsigned difference
+arithmetic is wrap-immune while the measured interval is shorter than the 49.7-day wrap: `STL` →
+the 1000 ms `SERVICE_UNAVAILABLE` threshold and §2.8's 502 ms waits, `tx_pending` → the same waits.
+`confirm_seq` is only ever tested with `!=`, never ordered, so a wrap is harmless. The vulnerable
+kind is a counter that *accumulates* and is then thresholded — of those, only the two added in this
+phase were narrow enough to matter, and both now saturate. `UP` was display-only but wrapped at 49.7
+days, reading as a reboot that never happened on the one row whose job is reboot detection; it now
+comes off the 64-bit µs clock.
+
+The asymmetry worth keeping: a saturating counter degrades to under-reporting a disaster, a wrapping
+one can report a disaster as perfect health. Only the first belongs in a diagnostic.
+
+### Original plan for this phase
 
 **Adds to the bench**: a continuous external feed plus continuous Pod brackets,
 both running hard, for long enough to stress the TX queue (16 slots), the
