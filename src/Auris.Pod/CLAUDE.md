@@ -1,6 +1,6 @@
 # Auris Pod — Component CLAUDE.md
 
-> Status: draft, first broad version. §2–§6 fold in every hardware-confirmed finding and settled design decision produced so far; each section's own header states its confirmation status precisely (decided-and-hardware-confirmed vs. leaning-but-open vs. genuinely undecided) rather than implying the whole file is equally solid. The full investigation trails, rejected alternatives, and exploratory reasoning behind all of this live in `docs/clipboard/pod-*.md` (index: `docs/clipboard/pod-firmware-brainstorm.md`) — this file states outcomes and cites those for depth, per root `CLAUDE.md` §8's own convention, rather than re-deriving them. §7 (toolchain) and §8 (cross-cutting open product decisions) round out the practical and decision-tracking pictures. As of 2026-09-17, `src/Auris.Pod/` is a real, standing project (not a brick) implementing §3 (multicore) end to end — see its own `README.md`. **Its USB layer was rebuilt wholesale on 2026-09-18** against §2 (single non-composite interface, four endpoints, DEVICE-shape MS OS 2.0 set, own TinyUSB class driver), replacing the superseded composite shape and its descriptor-length defect; the §3 multicore code was deliberately kept, since it is the one part with a passing hardware result. The rebuild is **hardware-confirmed, 2026-09-18**: one device node with `USB\MS_COMP_WINUSB` and no `USB\COMPOSITE`, a serial-derived instance ID, four pipes on one WinUSB handle, and a full `HandshakeRequest` → `Handshake` → bracketed-intent round trip against `tests/Auris.PodTestBench/`. One firmware bug was found by that run and fixed (the TX-queue flush on `HandshakeRequest`, §2.4) — it was invisible to the build and to descriptor inspection alike. What that run did **not** cover is the Pod as a real duplex peer: the bench only ever speaks when a human types, so the firmware has never seen Service-originated traffic arriving on its own initiative. The phased plan for that is `docs/clipboard/pod-duplex-test-plan.md`. The WinUSB test bench (`tests/Auris.PodTestBench/`) was synchronised in the same pass: it now selects the Control pipes by endpoint *type* and lists all four pipes at startup. **The display is no longer deferred as of 2026-09-19** — §4.9's on-Pod debug screen is built and hardware-confirmed, bringing up the CO5300 panel over a PIO/DMA bus in the real firmware for the first time (`src/display/`, `src/ui/`). **Touch and LVGL still are**: no widget tree exists. The GUI phase opened 2026-09-20 with its assets rather than its code — §4.6's icon fonts are generated and committed, and §4.5's per-state icon and colour choices are settled, which closed the last two open items standing in §8 against the UI. Core 1's self-driving interaction simulator was **removed on 2026-09-19**, once the duplex campaign it existed for had closed (all phases passed): the core now runs the debug screen, beats for the watchdog, and replays host injections, and is otherwise clear for the UI (§3.2). §2.8 (2026-09-19) — the three-value split behind the control and the `Unanswered` state — is implemented and hardware-confirmed, with only its widget half (hidden controls, spinner) still waiting on LVGL. **Phase 6 of the duplex campaign passed on 2026-09-19** and was what the screen unblocked; see `docs/clipboard/pod-duplex-test-plan.md`. §4.5's "no controllable state, no controls" rule was decided in the same pass.
+> Status: draft, first broad version. §2–§6 fold in every hardware-confirmed finding and settled design decision produced so far; each section's own header states its confirmation status precisely (decided-and-hardware-confirmed vs. leaning-but-open vs. genuinely undecided) rather than implying the whole file is equally solid. The full investigation trails, rejected alternatives, and exploratory reasoning behind all of this live in `docs/clipboard/pod-*.md` (index: `docs/clipboard/pod-firmware-brainstorm.md`) — this file states outcomes and cites those for depth, per root `CLAUDE.md` §8's own convention, rather than re-deriving them. §7 (toolchain) and §8 (cross-cutting open product decisions) round out the practical and decision-tracking pictures. As of 2026-09-17, `src/Auris.Pod/` is a real, standing project (not a brick) implementing §3 (multicore) end to end — see its own `README.md`. **Its USB layer was rebuilt wholesale on 2026-09-18** against §2 (single non-composite interface, four endpoints, DEVICE-shape MS OS 2.0 set, own TinyUSB class driver), replacing the superseded composite shape and its descriptor-length defect; the §3 multicore code was deliberately kept, since it is the one part with a passing hardware result. The rebuild is **hardware-confirmed, 2026-09-18**: one device node with `USB\MS_COMP_WINUSB` and no `USB\COMPOSITE`, a serial-derived instance ID, four pipes on one WinUSB handle, and a full `HandshakeRequest` → `Handshake` → bracketed-intent round trip against `tests/Auris.PodTestBench/`. One firmware bug was found by that run and fixed (the TX-queue flush on `HandshakeRequest`, §2.4) — it was invisible to the build and to descriptor inspection alike. What that run did **not** cover is the Pod as a real duplex peer: the bench only ever speaks when a human types, so the firmware has never seen Service-originated traffic arriving on its own initiative. The phased plan for that is `docs/clipboard/pod-duplex-test-plan.md`. The WinUSB test bench (`tests/Auris.PodTestBench/`) was synchronised in the same pass: it now selects the Control pipes by endpoint *type* and lists all four pipes at startup. **The display is no longer deferred as of 2026-09-19** — §4.9's on-Pod debug screen is built and hardware-confirmed, bringing up the CO5300 panel over a PIO/DMA bus in the real firmware for the first time (`src/display/`, `src/ui/`). **Touch and LVGL landed 2026-09-20 and are hardware-confirmed** — the GUI phase opened with its assets (§4.6's icon fonts, §4.5's per-state icons and colours) and closed with a working screen: LVGL v8.4.0 vendored and bound to the existing `src/display/` layer (§4.10), the FT6146 driving it as an `lv_indev` (§5.1), and `src/ui/main_screen.c` carrying the arc, the mute toggle and §4.5's state replacement. Confirmed on hardware the same day: the panel renders, the byte order is right, touch tracks, taps land, the arc syncs to Service's value and holds the user's between gesture and confirmation. Four defects were found by that session and fixed — all four are recorded in §5.4, because every one of them was invisible to the build and three were invisible to reading the code. The debug screen (§4.9) is deliberately out of the build and kept as the LVGL-free fallback. What does not exist yet: the dev-tools panel that replaces it, the settings panel, and any use of long-press or swipe. Core 1's self-driving interaction simulator was **removed on 2026-09-19**, once the duplex campaign it existed for had closed (all phases passed): the core now runs the debug screen, beats for the watchdog, and replays host injections, and is otherwise clear for the UI (§3.2). §2.8 (2026-09-19) — the three-value split behind the control and the `Unanswered` state — is implemented and hardware-confirmed, with only its widget half (hidden controls, spinner) still waiting on LVGL. **Phase 6 of the duplex campaign passed on 2026-09-19** and was what the screen unblocked; see `docs/clipboard/pod-duplex-test-plan.md`. §4.5's "no controllable state, no controls" rule was decided in the same pass.
 
 ## 1. Scope
 
@@ -373,7 +373,13 @@ One concrete, load-bearing hardware constraint from the vendor port: flush recta
 
 ### 4.4 LVGL version: v8 for v1
 
-The vendored library is LVGL v8. Leaning toward staying on v8 for v1 (proven with this exact BSP, least risk, fastest to a working demo) rather than porting to v9 (better buffer abstraction, first-class partial-render mode, parallel software draw units — relevant only if Core 0 ever needs to share rasterization work, which the I/O-core-stays-USB-only split in §3.2 rules out for v1 anyway) — flagged as a leaning, not a closed decision (§8).
+**Decided 2026-09-20**, having stood as a leaning since 2026-09-15. LVGL **8.4.0** — the final v8 release — vendored at `lib/lvgl/` (provenance and what was trimmed: `lib/lvgl/README.auris.md`). Integration is §4.10.
+
+Both of v9's headline advantages are ruled out by decisions already made here: **parallel software draw units** need a second core to rasterize, which §3.2's I/O-core-stays-USB-only split forbids, and **vector graphics** (`lv_vector`/ThorVG) would remove the can't-scale-a-glyph constraint §4.6 accepts — the one v9 feature that touches this UI — at a flash and RAM cost out of proportion to a constraint that took ten minutes to design around.
+
+**One correction to the reasoning this section used to carry.** It said v8 was "proven with this exact BSP". That was about the *vendor's* LVGL port, which Auris Pod does not use: `src/display/` is ours, with three deliberate departures from the vendor BSP (§4.9). So the port risk of v9 was always lower than that sentence implied. The honest reasons to stay are narrower — far more community material to check an unfamiliar API against, and it is what was already vendored.
+
+**And the real argument for v9 is one neither side raised at the time: v8 is end-of-life upstream.** This is deferred cost, not avoided cost. The port is cheaper once the widget tree exists and the display layer has proven its abstraction than now, while the board's UI behaviour is still being learned. What keeps that option cheap is a discipline rather than a plan: **every `lv_*` call that concerns the display or the input device lives in `src/ui/lv_port.c` and nowhere else**, so a v9 port touches that file and the widgets, never `display/` or `touch/` beneath them.
 
 ### 4.5 Round-display layout and widget design
 
@@ -402,6 +408,25 @@ The vendored library is LVGL v8. Leaning toward staying on v8 for v1 (proven wit
   Fixed status palette, unaffected by theme: `Unanswered` and no-pairing **light grey** (transient or waiting, nothing is wrong), no-endpoint **amber** (something expected is gone and the user can likely restore it), no-Service and bad-firmware **red**. Fault icons are never rendered in the accent, since a third meaning for one colour would make "I muted my mic" and "the Service is gone" look alike.
 
   Colours are semantic tokens — `AURIS_COLOR_*` for themed, `AURIS_STATUS_*` for fixed — not literals sprinkled across widgets. That costs nothing now and is the difference between a themeable Pod and a red one.
+
+- **The view mapping — built 2026-09-20** (`main_screen.c`, `decide_view`). Priority order is not arbitrary: a link fault makes every other distinction moot, because nothing downstream of it has been heard from; only then does it matter whether the Pod was told anything, and only then what it was told.
+
+  | State | Icon | Colour | Caption |
+  |---|---|---|---|
+  | `WAITING_HANDSHAKE` / `SERVICE_UNAVAILABLE` | `extension_off` | red | No service |
+  | `REJECTED` | `release_alert` | red | Update firmware |
+  | sync `UNANSWERED` | `lv_spinner`, no asset | neutral | Not responding |
+  | not told yet, or not paired | `link_off` | neutral | Not paired |
+  | paired, endpoint absent | `media_output_off` | amber | No audio device |
+  | controllable | arc, mute toggle, `LINK_OK` | themed | — |
+
+  **`WAITING_HANDSHAKE` and `SERVICE_UNAVAILABLE` deliberately share one view.** They are genuinely different inside the firmware — never introduced versus introduced and then gone quiet — and §4.9's screen exists to tell them apart. To the person holding the Pod they are one situation with one remedy: go and look at the PC.
+
+  **It boots into the fault view, not the controls.** A Pod on a phone charger must not show a working-looking slider. `UNANSWERED` is checked before the flags for §2.8's reason — that state looks perfectly healthy from every other angle.
+
+  §2.8's resync tap is implemented: while `Not responding`, a touch anywhere fires one `ResyncRequest` and never a bracket, since there is nothing to edit from. The target is the whole screen rather than the 116 px spinner.
+
+  Captions are English placeholders compiled into the image, which §9.3 accepts — a new language is a firmware release either way — but `pod_settings`' `language_id` has nothing to select between yet.
 
 - **`LINK_OK` is confirmation, not information — decided 2026-09-20.** The green bottom indicator means paired *and* endpoint up *and* Service on, so it is visible exactly when the controls are, and any degradation is a fault state that replaces the whole screen. It therefore has no amber or red variant, ever: `auris_icons_32` is one glyph in one colour permanently. Its 32 px (≈2.5 mm) is deliberately subordinate — something always on screen should not compete with the control above it — and is glanced at rather than read.
 
@@ -441,15 +466,22 @@ One constraint that falls out and is not adjustable later: **the icon cannot shr
 
 ### 4.8 Open items
 
-- Buffer band height — start from the vendor's 1/8-screen precedent, tune on hardware once real UI/animation load exists.
-- v8 vs v9 — leaning v8, not closed.
-- ~~Pending/optimistic-state visualization~~ — decided 2026-09-19, see §4.5 and §2.8.
-- Whether Pod needs a reduced connection-state visual machine at all.
+- Buffer band height — **28 lines as of 2026-09-20** (§4.10), chosen against the SRAM budget rather than the vendor's 1/8 precedent. Still the tuning knob to measure once real animation load exists; nothing has been profiled.
+- ~~v8 vs v9~~ — **decided 2026-09-20** (§4.4): v8.4.0, vendored, with the port kept cheap by confining display- and input-facing `lv_*` calls to `src/ui/lv_port.c`.
+- ~~Pending/optimistic-state visualization~~ — decided 2026-09-19, see §4.5 and §2.8; **implemented 2026-09-20**, and §5.4's third defect is what it cost to get right.
+- ~~Whether Pod needs a reduced connection-state visual machine at all.~~ — decided 2026-09-19, built 2026-09-20 (§4.5's view table).
+- `LV_MEM_SIZE` is still the vendor's 48 KB, tuned for the vendor's demo UI rather than this widget tree (§6.4). Nothing has measured it.
 - ~~Icon technique~~ — decided 2026-09-20 (§4.6): icon fonts, Material Symbols Rounded, Auris-owned codepoints, container animation rather than a drawn slash.
 - Font weight and grade (`wght=400`, `GRAD=-25`, §4.6) — starting values, to be judged on the panel and regenerated. The only open item here that needs *hardware* rather than a decision.
 - Text font for the fault labels — LVGL's built-in Montserrat covers ASCII; a localised string table needs it regenerated with Latin-1 Supplement (§9's `language_id`).
 
 ### 4.9 The on-Pod debug screen — the display's first real consumer
+
+> **Out of the build since 2026-09-20, and not deleted.** `src/ui/debug_screen.c`, `text_panel.c` and `font6x7.c` remain in the tree but are absent from `CMakeLists.txt`. Their ~37 KB of band buffers are what forced the choice — LVGL's own draw buffers replace them, and holding both would have been the single largest avoidable claim on SRAM.
+>
+> **The dev-tools panel replaces it, ported onto LVGL** (user's decision, 2026-09-20): reachable from a button inside the settings panel, dismissed by a side swipe, and costing nothing while hidden. That reverses this section's "no LVGL, deliberately" on a change of premise rather than of taste. The argument held while the screen came up unconditionally at boot; it stops applying the moment access is gated behind an LVGL settings panel, because a broken LVGL makes the screen unreachable no matter what renders it. The second half of the rationale expired too: the five look-alike states below are now each given a distinct icon by the *production* UI (§4.5), so what is left for the dev panel is counters — which are only meaningful when the firmware is otherwise working. Not built yet; §5.4's touch counters (`ft6146_stats_t`) are waiting for it.
+>
+> **What is kept, at zero runtime cost, is the LVGL-free path itself** — the one case where independence still pays is diagnosing the display layer during a future bring-up, and that is a case one builds a special firmware for anyway. The columns will need a monospace font in LVGL; `lv_font_unscii_16` is enabled for it.
 
 Built and hardware-confirmed 2026-09-19. It exists because **five distinct firmware states all present identically from the host — the Pod simply stops emitting**: `ServiceStopping`, `HandshakeRejected`, orphaned, audio-unavailable, and service-died-silently. Phases 5 and 6 of the duplex campaign (`docs/clipboard/pod-duplex-test-plan.md`) cannot tell them apart without it, which is what made it a prerequisite rather than a convenience. All five now read differently on the panel, confirmed on hardware:
 
@@ -490,26 +522,107 @@ Related, from the same pass: `UP` now comes off the 64-bit µs clock. `to_ms_sin
 
 Cost: ~33 KB flash, ~43 KB SRAM, of which 36.9 KB is the two band buffers.
 
+### 4.10 LVGL integration
+
+Built and hardware-confirmed 2026-09-20. `src/ui/lv_port.c` is the whole of it, for §4.4's stated reason.
+
+**Draw buffers: two bands of 28 lines, 51 KB together.** Not the vendor LVGL port's 1/8 screen (58 lines, 106 KB). §4.2 already gives the reason — the bus is not the bottleneck, so buffer size should be chosen against the SRAM budget, and it asks the pair to stay inside ~60-80 KB. Even on purpose: `round_cb` snaps every area outward to the panel's even/odd 2-pixel addressing (§4.3), and an odd band height would make LVGL shrink its own chunking to compensate. It does handle that correctly — `get_max_row` in `lv_refr.c` decrements until the rounded height fits — but there is no reason to make it work.
+
+**The flush waits at entry, not at exit.** `flush_cb` drains the previous transfer, starts this one, and reports ready immediately. That ordering is what produces the overlap §4.2 wants: band N's DMA runs while LVGL rasterizes band N+1 into the other buffer. It is safe *because* there are two buffers — LVGL draws into the other one next, and this one's transfer has been waited on by the time it comes back. **With a single buffer this would be a use-after-free of the pixels being transmitted**, so a drop to one buffer must move the wait to the exit. `lv_port_tick` waits once more after `lv_timer_handler` returns, which releases chip select before the core sleeps.
+
+**`flush_cb` beats the watchdog, per band.** One `lv_timer_handler` call rasterizes and flushes every invalidated band, and a full-screen repaint is 17 of them, so this core can be inside that one call far longer than a loop iteration — exactly §3.4's trap, arriving through the UI that replaced the 4.9 s simulated drag. Beating per band bounds the blind window to a band rather than a frame.
+
+**`lv_conf.h` deviations from the v8.4.0 template**, each carrying an `AURIS:` comment in the file so a future template diff can tell our decisions from upstream's defaults:
+
+| Setting | Value | Why |
+|---|---|---|
+| `LV_COLOR_16_SWAP` | 1 | The CO5300 takes RGB565 MSB-first (§4.9). Getting it wrong renders green as red rather than failing. |
+| `LV_TICK_CUSTOM` | 1, `to_ms_since_boot` | Removes a 1 ms timer whose only job would be `lv_tick_inc`. The 32-bit wrap at ~49.7 days is harmless because LVGL only takes unsigned differences of it. |
+| `LV_DPI_DEF` | 326 | Measured, not defaulted: 466 px across 1.43". LVGL sizes default paddings through `LV_DPX`, which at the stock 130 come out physically tiny on a screen this dense. |
+| `LV_INDEV_DEF_READ_PERIOD` | 5 | §5.4's first finding. Only the timer's starting value — `lv_port.c` then sets it from the tunable. |
+| `LV_FONT_UNSCII_16` | 1 | Monospace, for the dev-tools panel's columns. |
+| `LV_FONT_MONTSERRAT_24` | 1 | The caption under a fault icon. 14 would be ~1.1 mm tall here. |
+| `LV_FONT_CUSTOM_DECLARE` | the two icon fonts | §4.6. |
+
+**Cost:** 51 KB of draw buffers plus LVGL's 48 KB heap (`LV_MEM_SIZE`, the vendor's figure, still to be re-measured against the real widget tree per §6.4) — 106 KB of SRAM against 520 KB total, which is also 37 KB *less* than before, because `text_panel`'s band buffers left the build with it. Flash went from 29 KB to 326 KB, 7% of the 4 MB image budget; roughly 43 KB of that is the icon fonts (§4.6).
+
 ## 5. Touch-Driven Interaction
 
-Brainstormed 2026-09-15, with two real SDK-level gotchas confirmed during later hardware bricks. Full detail: `docs/clipboard/pod-touch-interaction.md`.
+Brainstormed 2026-09-15; **built and hardware-confirmed 2026-09-20**, which turned most of this section from design into record and settled three of §8's open items. The defects that session found are §5.4. Original exploration: `docs/clipboard/pod-touch-interaction.md`.
 
 ### 5.1 Hardware facts
 
 - Controller: FT6146, I2C address `0x38`, shared 100 kHz I2C bus.
 - **Single-touch only** — `FT6146_LCD_TOUCH_MAX_POINTS = 1` in the vendor BSP, even though the generic touch-data struct has room for 5. No pinch/rotate/multi-finger gestures are physically possible; gesture design is built entirely from single-touch primitives (tap, long-press, drag, swipe-by-velocity).
-- IRQ pin GPIO 20, edge-fall, pulled up. The read path is already IRQ-gated, not raw-polled: the driver checks a flag set by the GPIO ISR and does zero I2C traffic if it isn't set — the *bus* is never polled. LVGL's input-device model still calls the read callback on its own ~30 ms timer regardless (v8 default), so the *function call* is periodic even though the expensive operation isn't. Leaning toward accepting this as compliant in spirit with root `CLAUDE.md` §4.1 (which is really about not re-querying *state* on a timer) rather than replacing it with a fully IRQ-driven `lv_indev_read()` call — genuinely a judgment call on intent, not a hardware fact, flagged for confirmation (§8).
+- IRQ pin GPIO 20, edge-fall, pulled up. The read path is IRQ-gated, not raw-polled: `src/touch/ft6146.c` checks a flag set by the GPIO ISR and drives zero I2C traffic if it isn't set — the *bus* is never polled, so an untouched Pod costs nothing. LVGL calls the read callback on its own timer regardless, so the *function call* is periodic even though the expensive operation is not.
+
+  **Accepted as compliant with root `CLAUDE.md` §4.1, decided 2026-09-20** (§8's open item closed). §4.1 is about not re-querying *state* on a timer, and nothing here does. The alternative — a fully IRQ-driven `lv_indev_read()` — turned out to be worse than "more plumbing for marginal benefit": it would deliver exactly one read per interrupt, which is precisely the pattern that loses a fast tap (§5.4), and it could not host the lift-up recovery that fixes it.
+
+- **The ISR runs on Core 1**, because `gpio_set_irq_enabled_with_callback` registers on whichever core calls it and `ft6146_init` is reached from `core1_main_entry`. That is load-bearing rather than incidental: it puts the interrupt on the same core as `lv_indev`'s read, so nothing about touch crosses the cores. §3.2's reasoning holds — Core 0 does not want raw `(x, y)`, and moving touch there would put blocking I2C in the USB path.
+
+- **The contact survives a busy core; the read does not.** The controller is an independent chip: it detects the touch and asserts INT whatever either core is doing, and holds the data in its own registers. What can be lost is our *read* of it — see §5.4.
 - **Real SDK gotcha, confirmed while building a since-deleted display brick**: see §4.7's second bullet — `gpio_set_irq_enabled_with_callback()`'s one-shared-callback-for-the-whole-chip behavior applies here directly, since touch is the first (and currently only) consumer of a GPIO IRQ.
 
 ### 5.2 Interaction model
 
-- **Tap on mute icon** → `LV_EVENT_CLICKED` → immediate `ChangeStart` followed by `ChangeEnd` (a toggle is a discrete change, not a bracketed drag) — the already-decided bracket model (`src/Auris.Service/CLAUDE.md` §16.3) already covers this cleanly, nothing new needed.
-- **Drag on the arc** → `LV_EVENT_PRESSED` → `ChangeStart`; repeated `LV_EVENT_VALUE_CHANGED` during the drag → delta events, rate-limited/coalesced (§5.3) before crossing to Core 0; `LV_EVENT_RELEASED` → `ChangeEnd`.
-- **Long-press and swipe** are available single-touch primitives with **no assigned function yet** — genuinely open, not implicitly "later" (§8).
+Built 2026-09-20 in `src/ui/main_screen.c`. Three user-set requirements drove the shape, and each needed a mechanism rather than a setting.
 
-### 5.3 Delta coalescing
+**The hit areas are circles, and they are complementary.** The user's rule: almost the whole area inside the arc toggles mute, with a safety gap from the slider, even though the visible icon is far smaller. That makes the button's *square* overlap the slider at all four corners, which must not belong to it. Both objects therefore use `LV_OBJ_FLAG_ADV_HITTEST` with an `LV_EVENT_HIT_TEST` handler, against one shared radius and the same centre — the mute area takes `d² <= r²`, the arc takes `d² > r²`. One `<=` and one `>` against one constant means no radius is claimed twice and none is left unclaimed.
 
-LVGL can emit a `LV_EVENT_VALUE_CHANGED` on essentially every rendered frame during a drag; naively forwarding every one to Core 0 (and from there to a fixed 64-byte USB Interrupt frame, root `CLAUDE.md` §5.3) risks flooding both the cross-core ring buffer and the USB endpoint well past what's perceptible. Coalescing belongs on Core 1, before the semantic event reaches the Core 0 ring buffer (§3.3) — Core 0's protocol logic stays simple (forwards whatever arrives, at whatever rate Core 1 decided), rather than duplicating rate-limiting logic on both cores. Exact coalescing rate is not yet decided (§8).
+| Radius from centre | Owner |
+|---|---|
+| 0 – 188 | mute toggle |
+| 188 – 202 | slider — the user's safety gap, deliberately on the slider's side |
+| 202 – 226 | slider — the painted track |
+| 226 – 233 | slider — bare rim, reached via an extended click rectangle |
+
+Rejecting a corner does not swallow the touch: `lv_indev_search_obj` returns NULL for a child whose hit test fails and its parent's loop continues to the next sibling. That only works downward, which makes **child order load-bearing** — the mute area is created after the arc so it gets first refusal.
+
+Giving the arc the whole annulus rather than the painted track is why an off-track tap works at all. It also widened a hazard, which is the next bullet.
+
+**A press in the arc's dead gap is refused, not snapped.** The 90° gap at the bottom is where the link indicator sits and where a thumb lands by accident. Snapping anything there to the nearer end means such a tap sets the volume to 0 or to **maximum** — the one mistake on this screen a user would actually mind. Presses within `arc_gap_tolerance_deg` of either end clamp to that end; deeper in they are refused outright.
+
+Refusing needed a second mechanism to stay protocol-legal: LVGL's arc keeps tracking the finger after a press the application declined, so those value changes would leave as deltas with **no `ChangeStart` in front of them**, breaking §2.7's rule that no delta appears outside a bracket. An explicit `s_arc_bracket` latch gates every delta and the closing `ChangeEnd` on whether a bracket was actually opened — which closes the same hole for the not-controllable case, where a Pod becoming controllable mid-gesture would otherwise start emitting into a bracket nobody opened.
+
+**Tap versus drag is decided by distance, not by `LV_EVENT_CLICKED`.** The requirement: a touch that starts on the (large) mute area but slides down is a gesture for the settings panel, not a mute toggle. LVGL's `CLICKED` fires whenever the release lands on the same object, which a downward slide inside a 376 px button does — so it is unusable here. `PRESSED` records the origin, `PRESSING` cancels the tap once travel exceeds `move_cancel_px`, `RELEASED` toggles only if uncancelled. That threshold is also the hook the swipe-down attaches to when it exists.
+
+**Hold is detected and deliberately does not cancel the toggle.** LVGL's long-press threshold is 400 ms, which a deliberate press easily exceeds; treating a hold as "not a tap" would make the button fail for anyone pressing carefully. Long-press remains unassigned (§8); when it gets a function, that is where it takes the release away from the toggle.
+
+**The mute toggle is one bracket around one value** — `ChangeStart`, `MuteDelta`, `ChangeEnd` emitted together on release, since a toggle is a discrete change rather than a drag (`src/Auris.Service/CLAUDE.md` §16.3).
+
+**The arc jumps to the finger on press.** A demo arc was observed moving one step per press instead of following the finger, and the cause is in `lv_arc.c:526-541`: the value is slew-rate limited to `chg_rate × elapsed / 1000`, and `last_tick` is set *at the moment dragging begins*, so the first `PRESSING` is permitted a movement of about zero and the knob then creeps at 720°/s. `arc_jump_to_point` sets the value from the touch angle on `PRESSED`, so the widget's own `last_angle` is already the finger's and the limiter has no gap to close; `arc_change_rate` is additionally raised so fast drags are not smoothed into lag.
+
+**Long-press and swipe** remain available single-touch primitives with no assigned function (§8).
+
+### 5.3 Delta coalescing — solved by quantisation, not by a rate
+
+**Decided 2026-09-20**, closing §8's "exact coalescing rate" item without choosing a rate.
+
+The problem stands as described: LVGL emits `LV_EVENT_VALUE_CHANGED` on essentially every rendered frame of a drag, and forwarding each one to Core 0 and from there into a 64-byte Interrupt frame would flood the ring and the endpoint far past what anyone can perceive.
+
+The answer is that **the arc works in whole percent, while the wire works in basis points** (0..10000, `AURIS_VOLUME_FULL_SCALE`). A 0..10000 arc changes value on nearly every pixel of travel; a 0..100 arc changes at most 100 times across the whole sweep, and LVGL only fires the event when the value actually changes. So coalescing happens at the source, with no timer, no rate to tune, and no second place where the same decision could drift.
+
+**The cost, stated rather than hidden:** a Service-confirmed 4567 bp displays as 45% and re-sends as 4500 on the next gesture. That only ever happens when the user is already choosing a new value, so it is a rounding of the starting point rather than a silent correction of a value nobody touched. User-confirmed as the wanted behaviour (1% steps).
+
+This keeps §5.3's original architectural point intact — coalescing belongs on Core 1, before the event reaches the ring, so Core 0 forwards whatever arrives at whatever rate Core 1 decided.
+
+### 5.4 What the hardware said, 2026-09-20
+
+Four defects, none of which the build could catch and three of which survived reading the code. Recorded because each is a class of mistake rather than a typo.
+
+**1. A fast tap was invisible, and the cause was the sampling rate, not the thresholds.** Roughly half of quick taps did nothing; slow ones always worked. `s_irq` is a single boolean and the read asks the controller for its *current* state — so a tap whose touch-down and lift-up both fall between two reads collapses into one flag, and the read that follows finds nothing touching. At the stock 30 ms period a 40-100 ms tap could land entirely inside one gap. The symptom looked like a threshold problem and was not: the arc, which has no threshold at all, was missing taps too, which is what pointed upstream of both.
+
+Fixed by sampling: read period 30 → 5 ms, and Core 1's loop 10 → 2 ms, because **LVGL cannot read its input device more often than `lv_timer_handler` runs** — at a 5 ms loop the 5 ms period would land as "sometimes 10", the same beat frequency in a new place.
+
+A second layer covers what the rate cannot: the FT6x06 register family puts an event flag in the top two bits of the X-high byte, and after a contact ends the registers still describe the lift-up and where it happened. A report showing no contact whose flag says *lift-up*, for a contact never reported, is now rebuilt as one press followed by a release. **Speculative by design** — this part may not populate those bits like its FT6206 relatives, in which case the condition never holds and nothing changes — and `ft6146_stats_t.recovered` says which, rather than leaving it a belief.
+
+**2. The arc drew a state nobody chose.** Before any touch it showed a filled right-hand half. `lv_arc_constructor` sets `value = VALUE_UNSET` with indicator angles of 135/270 left from LVGL's default look, and `value_update()` returns early while the value is unset — so an arc that is never explicitly set draws those defaults, which under a 135° rotation is exactly that half. Nothing set it, because `apply_state` only assigned the value `if (pct != s_volume_pct)` and both began at 0. **A widget must be initialised explicitly, not by the first change that happens to differ** — the same trap the view flag had been guarded against and this had not.
+
+**3. The slider flicked back for one frame on release.** Precisely the failure §2.8 was written to prevent, reintroduced by ignoring the field that exists to prevent it. `ipc/events.h` states the contract plainly — Core 1 "adopts volume/muted only when this number moves" — and `apply_state` was adopting `snapshot->volume` every tick, so the first tick after release overwrote the user's provisional value with the still-old confirmed one until the resync jumped it forward again. **The snapshot always carries a volume; only `confirm_seq` distinguishes "something to read" from "something new to believe."**
+
+One detail that makes the fix correct rather than merely better: a confirmation arriving while a finger is down returns *without* consuming `confirm_seq`, so it is still owed and is taken on the first tick after release. Marking it adopted there would have discarded it silently — the opposite failure, and a quieter one.
+
+**4. `lv_indev_t` has no `read_timer`** — it lives on `lv_indev_drv_t`. Caught by the compiler, noted only because the period is now set from a tunable rather than from `LV_INDEV_DEF_READ_PERIOD` alone.
 
 ## 6. Execution & Resource Budget
 
@@ -557,6 +670,7 @@ Verified working end-to-end (configure *and* build, not just configure) as of 20
 
 - Flashing: BOOTSEL drag-and-drop (`.uf2`) throughout — no SWD probe, no UART wiring exists yet (user's call, revisit only if bring-up genuinely gets stuck without it; §3.5 already flags this blocks proper dual-core SWD debugging).
 - Repo convention: throwaway hardware-bring-up "bricks" live under `tools/debug/`, one folder per topic, each a standalone CMake target with its own `README.md` stating what it proves and its pass/fail criteria while the question is open. Once a brick's finding is folded back into the owning clipboard doc (or, now, this file), the brick itself is deleted — the pattern every brick referenced throughout this file followed.
+- **LVGL 8.4.0 is vendored in-repo** at `src/Auris.Pod/lib/lvgl/` (§4.4, and `lib/lvgl/README.auris.md` for provenance). Upstream's own CMake is not used; `CMakeLists.txt` builds the same file list minus the examples and demos targets, which fail on the now-empty globs. No other new toolchain requirement — the icon-font pipeline's Node and `fonttools` (`tools/icon-gen/README.md`) are developer tools, not build dependencies, since generated output is committed.
 - **The real project** lives at `src/Auris.Pod/` (not a brick — this one stays). Its USB layer was rebuilt against §2 on 2026-09-18 (`src/usb_descriptors.c`, `src/auris_link.c`, `src/control_link.c`, `src/pod_version.h`); the §3 multicore code predates that and was kept. It builds, and the emitted descriptor bytes were checked in the linked binary with `arm-none-eabi-objdump` rather than trusted to the static assert — the previous defect was precisely a set of inner lengths that compensated each other so the total-size assert passed. **Confirmed on hardware 2026-09-18** (enumeration, WinUSB binding, four pipes, handshake and bracketed traffic both directions). The display layer was added 2026-09-19 (`src/display/`, `src/ui/` — §4.9) and is hardware-confirmed; touch and LVGL remain deferred. The storage layer was added and hardware-validated 2026-09-20 (`src/storage/`, `src/pod_settings.*`, `boards/`, `cmake/check_image_bounds.cmake` — §9.3 through §9.5), including persistence across a power cycle and a firmware update. Its temporary harnesses have been deleted. The interaction simulator that stood in for them was removed on 2026-09-19 when the duplex campaign closed (`src/core1/core1_main.c` is what remains: screen tick, watchdog beat, injection replay). Protocol types (`generated/auris_protocol.h`) are generated by `tools/protocol-gen/`, not hand-written (root §5.4) — see that tool's own `README.md`. A standalone WinUSB test bench to drive/observe real hardware lives at `tests/Auris.PodTestBench/`.
 
 ## 8. Cross-Cutting Open Product Decisions
@@ -564,10 +678,12 @@ Verified working end-to-end (configure *and* build, not just configure) as of 20
 Consolidated from every section above — genuinely undecided items that need the user's call, not something to pick unilaterally, per this repo's standing rule that protocol/design decisions get proposed with pros/cons rather than decided solo. Each links back to its section for the full reasoning.
 
 - ~~**Pending/optimistic-state visualization**~~ — **decided 2026-09-19** on two pieces of hardware evidence rather than taste (a late resync silently discarding a completed gesture; an unanswered `ResyncRequest` leaving every gesture reverted while the Pod looked healthy from the host). Hold the user's value with no indicator while pending; on an unanswered request, hide the controls and show the spinner. Specified in §2.8, widget side in §4.5. Not yet implemented.
-- **Long-press and swipe** (§5.2) — currently unassigned single-touch gestures; whether they get a function in v1 or stay reserved.
-- **Exact delta-coalescing rate** (§5.3) — tied to the LVGL render tick, or a fixed independent interval; currently "needs one," no number chosen.
-- **Touch's IRQ-flag-gated-but-still-timer-invoked read pattern** (§5.1) — whether accepting it as compliant with root `CLAUDE.md` §4.1 matches the user's actual intent, or whether a fully IRQ-driven `lv_indev_read()` (more plumbing, marginal real benefit) is wanted instead.
-- **LVGL v8 vs. v9** (§4.4) — currently leaning v8 for v1.
+- **Long-press and swipe** (§5.2) — still unassigned. The swipe-down for settings has its hook (the tap-versus-drag threshold already cancels a moved press), but nothing consumes it and the settings panel does not exist.
+- ~~**Exact delta-coalescing rate**~~ — **decided 2026-09-20** (§5.3), by removing the question rather than answering it: the arc works in whole percent, so LVGL fires a value change at most 100 times per sweep and there is no rate to tune.
+- ~~**Touch's IRQ-flag-gated-but-still-timer-invoked read pattern**~~ — **decided 2026-09-20** (§5.1): accepted as compliant. The alternative turned out to be actively worse, not merely more plumbing — one read per interrupt is exactly the pattern that loses a fast tap (§5.4).
+- ~~**LVGL v8 vs. v9**~~ — **decided 2026-09-20** (§4.4). v8 is end-of-life upstream, so this is deferred cost, kept cheap by the one-file rule.
+- **Whether the FT6146 populates the FT6206 event flag** (§5.4) — the lost-tap recovery depends on it and is written to be harmless if not. `ft6146_stats_t.recovered` answers it on hardware; nobody has read it yet, because the dev-tools panel that would show it does not exist.
+- **Whether the input calibration should become persisted, user-settable values** (§9) — currently a third tunables group that lives only in RAM. Moving it into `pod_settings` costs a `POD_SETTINGS_LAYOUT_VERSION` bump and a migration (§9.5), which is why it has not been done speculatively.
 - ~~**Icon technique**~~ — **decided 2026-09-20** (§4.6): **icon fonts**, reversing this file's earlier leaning toward image assets. The deciding property is that an LVGL glyph is an alpha map with no colour of its own, so the per-state recolouring §4.5 requires is a style property rather than an edge-fringing blend. Material Symbols Rounded, nine glyphs remapped to Auris-owned codepoints, two fonts, generated by `tools/icon-gen/`. The mute transition became a container animation (fill + shrink-and-rebound) rather than the procedural slash this item used to describe. What remains is tuning, not technique: weight and grade need judging on the panel (§4.8).
 - **Suspend-current USB compliance** (§2.6) — real low-power suspend state (dim/blank the display) vs. declaring the device self-powered.
 - **Whether the shape-must-match-the-device rule (§2.2) generalizes** beyond the one Windows build/machine everything here was tested on.
@@ -584,7 +700,7 @@ Consolidated from every section above — genuinely undecided items that need th
 
 Added 2026-09-19. `src/tunables.h` collects every value in the firmware that is a *choice* rather than a fact. Nothing sets them from off-device yet; they are runtime state behind accessors anyway, so that making one settable later is a message and a setter call rather than a hunt for a constant baked into a comparison.
 
-**Two ownerships, which must not be blurred.**
+**Three ownerships, which must not be blurred.** The third was added 2026-09-20 when the UI arrived with numbers that fit neither of the original two.
 
 - **Service-owned** — protocol timing that only means anything paired with a value on the PC: the resync wait (§2.7), the service-stall timeout, and the short `resync_grace_ms` (§2.8). **Narrowed 2026-09-19**: the resync wait's pairing with Service's `change-timeout-ms` now applies only when the Pod's own `ChangeEnd` never reached the host, since on the normal path the wait is keyed on delivery and a short grace instead (§2.8). The pairing is still real, but it governs a rare branch rather than every gesture. These are not meaningful for a user to set on the device, because they are one half of a relationship whose other half lives elsewhere. Service communicates the chosen figure by its own means, and decides its own half via Dev-Nexus over the pipe (`src/Auris.Service/CLAUDE.md` §16.6, §14).
 - **Pod-owned** — properties of this piece of hardware with no counterpart on the PC at all: display brightness, dimmed brightness after inactivity, the inactivity timeout, screen orientation, active language and theme. These belong on the Pod and persist there. **They exist as of 2026-09-20** in `src/pod_settings.h` — deliberately a separate file from `tunables.h`, which is explicit about holding only the Service-owned half; merging them would blur the distinction that decides what reaches flash at all. Nothing consumes them yet (the UI is deferred, §4), which is why the record is versioned: the storage can precede its callers.
@@ -592,6 +708,12 @@ Added 2026-09-19. `src/tunables.h` collects every value in the firmware that is 
   **Ownership is not the same as which UI sets it**, and the wording above ("settable from the Pod") undersold that. A Pod-owned setting can perfectly well be *changed* from Nexus, over the pipe and the wire — ownership is about where truth lives and what survives with no PC attached, not about who has a form for it. That is the exact opposite of the calibration case below, where the Pod holds no copy precisely because truth lives on the PC.
 
   **Stable IDs, never ordinals**, for `language_id` and `theme_id`. A position in a list means something different the moment the list is reordered, and these are eventually set by a Nexus that may know a different firmware's catalogue. Note that root `CLAUDE.md` §5.6's exact-`protocol_version` match does **not** cover this: a firmware release can add a theme or a language without touching the protocol, so the catalogue can drift while the version check reports everything fine. The durable answer is for the Pod to **advertise its own catalogue** rather than for Nexus to compile one in — the same self-describing pattern root §5.2's `SettingInfo` already commits to, for the same reason ("a client's settings UI never hardcodes anything"). Undecided, and listed in §8.
+
+- **Calibration** — `src/ui/input_tunables.h`, added 2026-09-20. Properties of *this panel and this hardware* rather than of a relationship or of a preference: the Core 1 loop period, the LVGL input read period, the tap-versus-drag threshold, the arc's dead-gap tolerance and slew rate, and the silent-contact confirmation wait. Nobody chooses these; they are measured once and then left alone. §5.4 is where the two that moved furthest got their values.
+
+  **Not persisted, and that is a decision rather than an omission.** `pod_settings`' record shape *is* the on-flash layout — its size selects the journal's slot size and therefore where every record lives (§9.5) — so growing it costs a `POD_SETTINGS_LAYOUT_VERSION` bump and a migration, which additionally lands in the one window §9.4 says a write must not happen in. That is a great deal to spend on values that change when a developer measures something rather than when a user prefers something. If they ever do become user-facing, moving them into that record is the right answer and these accessors are already the shape it needs (§8).
+
+  It shares the other two groups' discipline exactly: runtime state behind accessors rather than `#define`s, and setters that clamp rather than reject. Two of the clamps carry real reasoning rather than round numbers — a tick of 0 would turn Core 1's loop into a busy spin, and a movement threshold near zero would cancel every tap, since a contact patch's reported centre always drifts a little, leaving a mute button that can never be pressed and no visible reason why.
 
 **The Pod holds no copy of any Service setting.** It receives a number and uses it. In particular it does not know `change-timeout-ms` and does not compute the margin by which its resync wait must exceed it — that arithmetic belongs to the side that knows both halves. A copy of a value owned elsewhere, which nothing on the wire currently carries, is a number guaranteed to be a guess and silently wrong the moment the real one is tuned; holding one would have reintroduced, somewhere less visible, exactly the drift that pairing the settings is meant to prevent. Defaults here are only what to do until something sets them.
 

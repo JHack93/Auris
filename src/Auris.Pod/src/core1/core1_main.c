@@ -8,7 +8,9 @@
 #include "ipc/rings.h"
 #include "ipc/state_mailbox.h"
 #include "storage/flash_raw.h"
-#include "ui/debug_screen.h"
+#include "ui/input_tunables.h"
+#include "ui/lv_port.h"
+#include "ui/main_screen.h"
 #include "watchdog.h"
 
 // Core 1's loop, waiting for the UI that will live in it.
@@ -32,7 +34,16 @@
 // asleep inside a long routine from a wedged one (§3.4). Real LVGL and touch handling are
 // event-shaped and carry gesture state ACROSS loop iterations, which satisfies this by
 // construction, but anything that blocks must still beat while it runs.
-#define TICK_MS 10
+// The loop period is a tunable (ui/input_tunables.h), 2 ms by default, down from 10 on 2026-09-20.
+// LVGL cannot read its input device more often than lv_timer_handler runs, so it is the ceiling on
+// input sampling however the read period is set — at 5 ms a 5 ms read period would land as
+// "sometimes 10", the same beat-frequency problem that made quick taps unreliable at 30 ms.
+// Keeping the loop well under the read period leaves the read period in charge of the rate.
+//
+// It costs almost nothing: a tick with nothing invalidated walks an empty timer list and returns
+// (§4.2), and the touch read behind it drives no I2C unless the controller has raised its
+// interrupt (§5.1). This is the sampling rate, not a rendering rate — LVGL still repaints on its
+// own LV_DISP_DEF_REFR_PERIOD.
 
 static void push_intent(pod_intent_kind_t kind, uint16_t value)
 {
@@ -68,17 +79,19 @@ void core1_main_entry(void)
     // The panel comes up first: everything after this line is more informative with a screen than
     // without one, including the boot itself. Bring-up blocks for ~440 ms of panel resets, so it is
     // handed the heartbeat directly — §3.4's rule applied where it bites (see display/co5300.h).
-    debug_screen_init(pod_watchdog_pet_core1);
+    lv_port_init(pod_watchdog_pet_core1);
+    main_screen_show();
 
     while (true)
     {
         pod_watchdog_pet_core1();
-        debug_screen_tick();
+        lv_port_tick();
 
         // Latest-wins, read whole every tick: no queue to fall behind on, so no burst of StateSync
         // messages can leave this holding a stale value (ipc/state_mailbox.h).
         pod_render_state_event_t snapshot;
         pod_state_mailbox_read(&snapshot);
+        main_screen_apply_state(&snapshot);
 
         // Gated on *controllable*, not merely on the link being up: an orphaned Pod, one whose
         // audio endpoint is absent, or one Service has not yet told where it stands, has no live
@@ -97,6 +110,6 @@ void core1_main_entry(void)
                              inject.value);
         }
 
-        sleep_ms(TICK_MS);
+        sleep_ms(input_tunables()->tick_ms);
     }
 }

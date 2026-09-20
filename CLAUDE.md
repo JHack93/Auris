@@ -16,7 +16,7 @@ The device must enumerate on Windows as a **USB vendor-class plug-and-play devic
 
 | Component | Type | Role | Detailed doc |
 |---|---|---|---|
-| **Auris Pod** | RP2350 firmware (Pico SDK, C/C++, TinyUSB) | On-device quick interface: touch-driven mute toggle and volume slider | `src/Auris.Pod/CLAUDE.md` *(draft, first broad version — USB transport (§2), the multicore split (§3) and the display layer (§4.9's debug screen) decided and hardware-confirmed; touch, LVGL widgets and the execution budget (§4–§6) architected but not yet implemented; see its own §8 for open product decisions)* |
+| **Auris Pod** | RP2350 firmware (Pico SDK, C/C++, TinyUSB) | On-device quick interface: touch-driven mute toggle and volume slider | `src/Auris.Pod/CLAUDE.md` *(draft — USB transport (§2), the multicore split (§3), storage (§9), the display layer, LVGL, touch and the main screen all decided and hardware-confirmed; the execution budget (§6) remains unmeasured, and the settings and dev-tools panels are unbuilt; see its own §8 for open product decisions)* |
 | **Auris Service** | Windows Service (C#/.NET 10) | Central orchestrator; the only component that owns real state | `src/Auris.Service/CLAUDE.md` *(draft — mid-brainstorm snapshot, see its own §14 for open items)* |
 | **Auris Nexus** | Companion app (C#/.NET 10 + Photino.NET) | Configuration/monitoring GUI | `src/Auris.Nexus/CLAUDE.md` *(not yet written)* |
 | **Auris.Contracts** | Shared C# library | Command/DTO and protocol type definitions shared by Service and Nexus | `src/Auris.Contracts/CLAUDE.md` *(not yet written, if warranted)* |
@@ -104,7 +104,7 @@ Auris/
 │   └── claude-md-context.md       (background/history — not a substitute for this file)
 ├── Auris.slnx                     (.NET solution; Directory.Build.props / Directory.Packages.props alongside)
 ├── src/
-│   ├── Auris.Pod/                 (firmware — own CLAUDE.md, draft: USB + multicore decided, rest architected)
+│   ├── Auris.Pod/                 (firmware — own CLAUDE.md, draft; USB, multicore, storage, display, touch and the main screen built and hardware-confirmed; includes lib/lvgl, LVGL 8.4.0 vendored)
 │   ├── Auris.Service/             (Windows Service — own CLAUDE.md, draft)
 │   ├── Auris.Nexus/               (companion app — own CLAUDE.md pending)
 │   ├── Auris.Contracts/           (shared C# command/DTO + generated protocol types)

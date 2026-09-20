@@ -4,6 +4,8 @@
 #ifndef AURIS_ICONS_H
 #define AURIS_ICONS_H
 
+#include "lvgl.h"
+
 /* Codepoints are Auris-owned private-use values, not the icon set's own.
  * Swapping icon sets changes tools/icon-gen/icons.json, not this list. */
 

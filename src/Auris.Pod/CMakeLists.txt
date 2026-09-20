@@ -50,10 +50,32 @@ add_executable(auris_pod
     src/core1/core1_main.c
     src/display/qspi_pio.c
     src/display/co5300.c
-    src/ui/font6x7.c
-    src/ui/text_panel.c
-    src/ui/debug_screen.c
+    src/touch/ft6146.c
+    src/ui/input_tunables.c
+    src/ui/lv_port.c
+    src/ui/main_screen.c
+    src/ui/auris_icons_128.c
+    src/ui/auris_icons_32.c
 )
+
+# LVGL 8.4.0, vendored at lib/lvgl (CLAUDE.md §4.4 for the v8-over-v9 decision, lib/lvgl/README.auris.md
+# for provenance and what was trimmed). Upstream's own CMakeLists is not used: it builds targets for
+# the examples and demos folders this copy deliberately does not carry, so it would fail on an empty
+# glob. This is the same file list it would produce, minus those.
+file(GLOB_RECURSE LVGL_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/lib/lvgl/src/*.c)
+add_library(lvgl STATIC ${LVGL_SOURCES})
+target_compile_definitions(lvgl PUBLIC LV_CONF_INCLUDE_SIMPLE LV_LVGL_H_INCLUDE_SIMPLE)
+# lib/lvgl so <lvgl.h> resolves, src/ so LVGL finds OUR lv_conf.h rather than the vendored template.
+target_include_directories(lvgl SYSTEM PUBLIC
+    ${CMAKE_CURRENT_LIST_DIR}/lib/lvgl
+    ${CMAKE_CURRENT_LIST_DIR}
+)
+target_link_libraries(lvgl PUBLIC pico_stdlib)
+
+# The LVGL-free debug screen (src/ui/text_panel.c, src/ui/font6x7.c, src/ui/debug_screen.c) is
+# deliberately NOT built. It is kept in the tree as the fallback for diagnosing the display layer
+# itself without LVGL in the picture — see CLAUDE.md §4.9. Its ~37 KB of band buffers were the
+# reason to stop compiling it rather than leave it dormant; LVGL's own draw buffers replace them.
 
 # The panel's QSPI bus is a PIO program, not a hardware peripheral (Pod CLAUDE.md Â§4.1). The
 # assembled header lands in the build tree, which is why that is on the include path below.
@@ -81,10 +103,12 @@ target_link_libraries(auris_pod PRIVATE
     tinyusb_device
     hardware_pio
     hardware_dma
+    hardware_i2c
     hardware_flash
     # Brings flash_safe_execute, which owns the cross-core lockout a flash write needs. Doing that
     # by hand was the piece of this most likely to be got subtly wrong (src/storage/flash_raw.c).
     pico_flash
+    lvgl
 )
 
 pico_add_extra_outputs(auris_pod)
