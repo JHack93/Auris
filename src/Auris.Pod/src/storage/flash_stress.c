@@ -15,15 +15,12 @@
 
 #define SECTOR_COUNT ((POD_FLASH_WRITABLE_END - POD_FLASH_WRITABLE_FIRST) / FLASH_SECTOR_SIZE)
 
-// Distinctive, non-default, and none of it a value the defaults would produce - so "the record
-// survived" cannot be confused with "the record was absent and defaults came back", which is
-// exactly the confusion a settings test must not permit.
-#define PROBE_BRIGHTNESS 37
-#define PROBE_DIM_BRIGHTNESS 9
-#define PROBE_IDLE_TIMEOUT_S 1234
-#define PROBE_ORIENTATION 3
-#define PROBE_LANGUAGE_ID 77
-#define PROBE_THEME_ID 88
+// Enough saves to wrap the journal's region more than twice (§9.5: 16 slots x 16 sectors = 256).
+// One save proves nothing about a journal - the two paths most likely to be wrong are the erase
+// when a save lands on the first slot of a sector, and the wrap from the last slot back to the
+// first, and neither is reachable without crossing them repeatedly. At ~1-3 ms for fifteen saves
+// in sixteen and ~54 ms for the sixteenth, the whole phase costs a couple of seconds.
+#define SETTINGS_SAVE_COUNT 600
 
 static uint8_t s_sector_buffer[FLASH_SECTOR_SIZE] __attribute__((aligned(4)));
 static pod_flash_stress_phase_t s_phase;
@@ -81,38 +78,51 @@ static void note_error(uint32_t sector)
     s_errors++;
 }
 
-static void run_settings_probe(void)
+// One save, with values unique to this iteration, then a reload from flash to check they came
+// back. The uniqueness is the point: a journal that returned a STALE record - picked the wrong
+// slot, mis-read the sequence, failed to notice the newest write - would still return something
+// self-consistent and valid. Only a value that could not have come from any other iteration
+// catches that.
+//
+// Note this runs AFTER the sweep, so the settings region is full of the sweep's pattern rather
+// than erased. That is a better starting state than blank flash, not a worse one: it means the
+// first save of each sector genuinely has to erase before it can program, which is exactly the
+// path being tested.
+static void run_settings_probe(uint32_t iteration)
 {
-    // The sweep has just erased the settings slots, so this starts from genuinely blank flash -
-    // the new-device path, not an overwrite.
-    pod_settings_init();
+    const uint8_t brightness = (uint8_t)(5u + (iteration % 96u));   // 5..100, inside the clamp
+    const uint8_t dim = (uint8_t)(iteration % 101u);                // 0..100
+    const uint16_t timeout = (uint16_t)iteration;                   // unique per iteration
+    const uint8_t orientation = (uint8_t)(iteration % 4u);
+    const uint8_t language = (uint8_t)(iteration % 251u);
+    const uint8_t theme = (uint8_t)(iteration % 13u);
 
-    pod_settings_set_brightness(PROBE_BRIGHTNESS);
-    pod_settings_set_dim_brightness(PROBE_DIM_BRIGHTNESS);
-    pod_settings_set_idle_dim_timeout_s(PROBE_IDLE_TIMEOUT_S);
-    pod_settings_set_orientation(PROBE_ORIENTATION);
-    pod_settings_set_language_id(PROBE_LANGUAGE_ID);
-    pod_settings_set_theme_id(PROBE_THEME_ID);
+    pod_settings_set_brightness(brightness);
+    pod_settings_set_dim_brightness(dim);
+    pod_settings_set_idle_dim_timeout_s(timeout);
+    pod_settings_set_orientation(orientation);
+    pod_settings_set_language_id(language);
+    pod_settings_set_theme_id(theme);
 
     if (!pod_settings_commit())
     {
-        note_error(0);
+        note_error(iteration);
         return;
     }
 
-    // Re-read from flash rather than trusting the in-RAM copy, which would prove nothing: reload
-    // from scratch and check the values came back off the medium.
+    // Reload from scratch rather than trusting the in-RAM copy, which would prove nothing. This
+    // re-runs the whole boot path - scan every slot, pick the highest valid sequence - so it also
+    // exercises the scan against a region that is progressively filling up.
     pod_settings_init();
     const pod_settings_values_t *v = pod_settings();
-    if (v->brightness != PROBE_BRIGHTNESS || v->dim_brightness != PROBE_DIM_BRIGHTNESS ||
-        v->idle_dim_timeout_s != PROBE_IDLE_TIMEOUT_S || v->orientation != PROBE_ORIENTATION ||
-        v->language_id != PROBE_LANGUAGE_ID || v->theme_id != PROBE_THEME_ID)
+    if (v->brightness != brightness || v->dim_brightness != dim || v->idle_dim_timeout_s != timeout ||
+        v->orientation != orientation || v->language_id != language || v->theme_id != theme)
     {
-        note_error(0);
+        note_error(iteration);
     }
 
-    // Whatever the outcome, the record is left on the device on purpose. A power cycle from here
-    // is the only thing that proves persistence across a loss of power rather than merely across a
+    // The last iteration's record is left on the device on purpose. A power cycle from here is the
+    // only thing that proves persistence across a loss of power rather than merely across a
     // re-read, and no amount of firmware can perform that step for us.
 }
 
@@ -165,13 +175,26 @@ void pod_flash_stress_step(void)
         }
         if (++s_index >= SECTOR_COUNT)
         {
+            s_index = 0;
             s_phase = POD_FLASH_STRESS_SETTINGS;
         }
         break;
 
     case POD_FLASH_STRESS_SETTINGS:
-        run_settings_probe();
-        s_phase = POD_FLASH_STRESS_DONE;
+        if (s_index == 0)
+        {
+            // Load once before the first save, so the store's in-RAM bookkeeping starts from
+            // whatever is actually on the medium - here, the sweep's pattern, which contains no
+            // valid record, so this is the new-device path.
+            pod_settings_init();
+        }
+        // One save per step, like the sweep: a loop of 600 here would be a single routine
+        // blocking for seconds, which is the exact shape §3.4 says a core must never take.
+        run_settings_probe(s_index);
+        if (++s_index >= SETTINGS_SAVE_COUNT)
+        {
+            s_phase = POD_FLASH_STRESS_DONE;
+        }
         break;
 
     case POD_FLASH_STRESS_DONE:

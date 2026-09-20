@@ -19,9 +19,21 @@
 //   3. That what was written is what comes back, at the right address. The pattern is a function
 //      of the SECTOR INDEX as well as the offset within it, so a sector written to the wrong place
 //      fails verification instead of quietly passing.
-//   4. That settings genuinely persist. The sweep deliberately destroys the settings slots on its
-//      way past, so the final phase rewrites a known, non-default record. A power cycle after that
-//      is the real proof, and it is the one step a human has to perform.
+//   4. That the settings JOURNAL works (§9.5). The final phase performs 600 saves - more than two
+//      full wraps of its 256-slot region - each writing values unique to its iteration and then
+//      reloading from flash to check they come back. One save would prove nothing here: the two
+//      paths most likely to be wrong are the erase when a save lands on the first slot of a
+//      sector, and the wrap from the last slot back to the first, and neither is reachable
+//      without crossing them repeatedly. The uniqueness matters too - a journal that returned a
+//      STALE record would still return something self-consistent and valid.
+//
+//      It runs after the sweep, so the settings region starts full of the sweep's pattern rather
+//      than erased. That is the better starting state: every sector's first save genuinely has to
+//      erase before it can program.
+//
+//      The last record is left on the device deliberately. A power cycle after that is the only
+//      proof of persistence across a loss of power rather than merely across a re-read, and it is
+//      the one step a human has to perform.
 //
 // Endurance is NOT a concern here: one full sweep costs one cycle of a 100k-cycle budget per
 // sector. Hundreds of runs would still be noise.
@@ -33,10 +45,10 @@
 //   - Watch row 8 on the debug screen (it replaces BRK/RSY for this build only). The total is
 //     always 2048 and so is not shown; C is the running mean wall-clock cost of one commit, in
 //     milliseconds, which is the measurement the run exists to produce:
-//       "W 347 E0 C146"   write phase, sector index, errors, ms per commit
-//       "V 1900 E0 C146"  verify phase
-//       "S E0 C146"       settings round trip
-//       "DONE E0 C146"    finished, zero errors. Any other E count is a real failure.
+//       "W 347 E0 C54"    write phase, sector index, errors, ms per commit
+//       "V 1900 E0 C54"   verify phase
+//       "S 418 E0 C54"    settings journal, save index (of 600)
+//       "DONE E0 C54"     finished, zero errors. Any other E count is a real failure.
 //     C is a running mean updated every sector, so it is readable within seconds of the start and
 //     survives a run being abandoned half way - nobody has to catch a phase transition by eye.
 //     Watch row 4's UP alongside it: a reset to a low number is a reboot, which is the failure

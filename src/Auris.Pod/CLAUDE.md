@@ -534,7 +534,7 @@ Consolidated from every section above — genuinely undecided items that need th
 - **Blob store shape** (§9.3) — whole-set A/B banks (what §9.2's never-deltas rule implies, needs no filesystem) versus individually replaceable items (where LittleFS starts earning its ~15 KB). Not urgent: there is no confirmed blob, and only the address space is committed.
 - ~~**Whether a settings write is observable from the host**~~ — **answered 2026-09-20 on hardware (§9.4)**, and the answer split in two: an established link survives it, enumeration does not. One gap remains open below.
 - **Outbound bracket traffic during a write** (§9.4) — the sweep never exercised the Core 1 → intent ring → TX queue path while Core 1 was being parked, so whether a commit can disturb protocol traffic in flight is the one part of the storage layer still unmeasured. Two minutes of bench time with the existing harness (`external 50 1` plus repeated `set-volume`, watching for brackets returning and row 6's `DRP` staying at zero).
-- **The settings journal on hardware** (§9.5) — sector rollover, region wrap and the read-back verify have never executed. The §9.4 campaign predates the journal. Exercising it needs 256+ consecutive saves, which is a harness job rather than something a settings panel would reach in normal use.
+- ~~**The settings journal on hardware**~~ — **validated 2026-09-20 (§9.5)**: 600 consecutive saves, zero errors, covering sector rollover, region wrap and the read-back verify. What remains unproven is persistence across an actual power cycle and across a firmware update, which no amount of firmware can demonstrate by itself.
 
 ## 9. Runtime Tunables
 
@@ -639,7 +639,7 @@ Fortunately that matches the feature's shape — a commit happens when a human c
 
 **Also learned, about testing rather than the firmware:** the harness originally started the sweep at power-up, which made every boot starve its own enumeration — so replugging could never recover the device, and only BOOTSEL could. A test whose failure mode is "the thing under test can no longer be reached" is a bad test. It now waits for the link, and it records its own phase timings rather than requiring someone to read a panel at the right instant.
 
-**Note on scope:** these results were produced against the *pre-journal* store, which erased a 4 KB sector on every save. The journal (§9.5) changes the write path and has **not** been through this campaign. What the sweep established about `flash_raw`, the addressing, the watchdog and the USB behaviour still holds, because the journal uses the same primitives and never holds a lock longer than one erase — but the journal's own logic, particularly the sector-boundary rollover and the region wrap, is unexercised on hardware.
+**Note on scope:** the sweep and verify results above were first produced against the *pre-journal* store, which erased a 4 KB sector on every save. The journal (§9.5) has since been through the same harness and passed — see §9.5's closing paragraph.
 
 **Still untested:** outbound bracket traffic under load. Nothing exercised the Core 1 → intent ring → TX queue path *while* Core 1 was being parked, so the one place a commit could plausibly disturb protocol traffic has not been looked at. Recorded rather than assumed (§8).
 
@@ -681,7 +681,15 @@ If a record straddled a sector boundary, erasing one of those sectors to reclaim
 
 **Deliberately not implemented: records larger than a sector.** Slots would then have to become whole *sectors*, sector-aligned and rounded up; journalling stops helping entirely because there is nowhere left to append, and every save erases. A `_Static_assert` fires if the record ever grows that far. It is untested code for a case a factor of ~500 away at 8 bytes of payload — and a settings record approaching sector size is the signal that this is no longer settings but a blob, which §9.3's blob region already exists to hold.
 
-**Not yet exercised on hardware.** The §9.4 campaign ran against the pre-journal store. The primitives underneath are the same, but the journal's own logic — sector rollover, region wrap, the read-back verify — has never executed.
+**Validated on hardware 2026-09-20.** The harness performs **600 consecutive saves** — more than two full wraps of the 256-slot region — each writing values unique to its iteration, then fully reloading from flash and comparing. Zero errors, and the whole phase took a couple of seconds.
+
+The uniqueness is what gives it teeth: a journal that returned a *stale* record — wrong slot, mis-read sequence, newest write missed — would still hand back something self-consistent with a valid CRC. Only a value that could not have come from another iteration catches that. It also runs *after* the sweep, so the region starts full of the sweep's pattern rather than erased, meaning every sector's first save genuinely had to erase before it could program instead of finding blank flash and skipping the path under test.
+
+So all three previously-unexercised paths ran, repeatedly: **the erase at a sector boundary** (~37 times), **the wrap from the last slot back to the first** (twice), and **the read-back verify** (600 times). Each reload also re-ran the full boot scan against a progressively filling region.
+
+One incidental result: `C` stayed at **54 ms** after `flash_raw` was split into separate erase and program locks. The extra lockout negotiation that split introduced is not measurable at this resolution, so the safer granularity cost nothing.
+
+**Still not proven: persistence across an actual loss of power.** The harness leaves its last record on the device deliberately, but only a power cycle — and, better, flashing the normal build over it — can show that the record survives, which would also confirm §9.1's claim that a UF2 update preserves the reserved region. Both are reasoning until someone pulls the cable.
 
 Two conditions attached to the design, both about failure rather than function:
 

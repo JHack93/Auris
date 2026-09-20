@@ -223,10 +223,12 @@ void debug_screen_tick(void)
         // deliberately not shown - it is a compile-time 2048 (storage/flash_stress.h) and the
         // column it would cost is better spent on C, which is the number this run exists to
         // produce. Same reasoning as row 9's ring capacity.
-        static const char *const phase_name[] = {"W ", "V ", "S", "DONE"};
+        static const char *const phase_name[] = {"W ", "V ", "S ", "DONE"};
         n = text_append_str(line, 0, TEXT_PANEL_COLS,
                             phase_name[diag.stress_phase < 4 ? diag.stress_phase : 3]);
-        if (diag.stress_phase < 2)
+        // Index shown for all three working phases, including the settings journal probe - its
+        // whole point is doing hundreds of saves, so a count is the only way to see it progress.
+        if (diag.stress_phase < 3)
         {
             n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.stress_index);
         }
