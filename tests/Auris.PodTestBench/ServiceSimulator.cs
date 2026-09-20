@@ -37,6 +37,17 @@ internal sealed class ServiceSimulator(PodDevice device)
     private byte _muted;
     private StateSyncFlags _flags = StateSyncFlags.Paired | StateSyncFlags.AudioAvailable;
 
+    // The identity of that endpoint (§16.4) — what the Pod draws its icon and its name label from.
+    // Owned here rather than sent raw from the command loop for the same reason state-sync is:
+    // a hand-typed name that the simulator did not know about would silently revert at the next
+    // handshake, which is exactly the gap that made the Pod look broken when it was not.
+    private AudioNameFlow _flow = AudioNameFlow.Capture;
+    private string _alias = "Bench Microphone";
+
+    // Rising-edge tracking for the AudioName triggers below. Starts clear because a Pod that has
+    // not handshaked has been told nothing.
+    private bool _identitySent;
+
     private bool _bracketOpen;
     private bool _sawChangeDuringBracket;
 
@@ -104,13 +115,81 @@ internal sealed class ServiceSimulator(PodDevice device)
 
     public void SetState(ushort volume, byte muted, StateSyncFlags flags)
     {
+        bool name;
         lock (_gate)
         {
             _volume = volume;
             _muted = muted;
+            name = IdentityDueLocked(flags);
             _flags = flags;
         }
+
+        if (name)
+        {
+            SendAudioName("identity before state");
+        }
         SendState("manual");
+    }
+
+    /// <summary>Changes what the Pod is told it is driving, and tells it. Sent unconditionally,
+    /// which is the one deliberate departure from real Service — it only resends a name to a Pod
+    /// that is currently paired, whereas this stays useful for poking the firmware directly.
+    /// </summary>
+    public void SetAudioIdentity(AudioNameFlow flow, string alias)
+    {
+        lock (_gate)
+        {
+            _flow = flow;
+            _alias = alias;
+            _identitySent = true;
+        }
+
+        SendAudioName("identity changed");
+    }
+
+    /// <summary>§16.4's triggers, reduced to the two this bench can observe: <c>Paired</c> rising
+    /// (a new pairing, or this session coming up at all) and <c>AudioAvailable</c> rising while
+    /// paired (the endpoint coming back). A rename is sent directly by <see cref="SetAudioIdentity"/>.
+    /// Losing <c>Paired</c> re-arms it, so a Pod told it is orphaned is always re-told what it is
+    /// driving before it is given the controls again.</summary>
+    private bool IdentityDueLocked(StateSyncFlags next)
+    {
+        if (!next.HasFlag(StateSyncFlags.Paired))
+        {
+            _identitySent = false;
+            return false;
+        }
+
+        var wasPaired = _identitySent && _flags.HasFlag(StateSyncFlags.Paired);
+        var audioRising = wasPaired
+            && next.HasFlag(StateSyncFlags.AudioAvailable)
+            && !_flags.HasFlag(StateSyncFlags.AudioAvailable);
+
+        if (wasPaired && !audioRising)
+        {
+            return false;
+        }
+
+        _identitySent = true;
+        return true;
+    }
+
+    /// <summary>Identity first, then state — the order real Service sends them in, and the reason
+    /// it does: the Pod must already know what it is driving at the moment the controls appear,
+    /// or it draws a microphone for a speaker for as long as it takes the name to arrive.</summary>
+    private void SendStateWithIdentity(string why)
+    {
+        bool name;
+        lock (_gate)
+        {
+            name = IdentityDueLocked(_flags);
+        }
+
+        if (name)
+        {
+            SendAudioName("identity before state");
+        }
+        SendState(why);
     }
 
     /// <summary>Generator A. Pushes an unsolicited StateSync on a timer, suppressed while a
@@ -171,8 +250,14 @@ internal sealed class ServiceSimulator(PodDevice device)
         {
             case ControlMessageId.Handshake:
                 // Real Service sends the composite Paired/AudioAvailable state straight after the
-                // handshake (§6.5) — the Pod emits nothing at all until it arrives.
-                SendState("post-handshake");
+                // handshake (§6.5) — the Pod emits nothing at all until it arrives. Preceded by
+                // AudioName, because the Pod resets its identity on every session boundary and a
+                // new session has been told nothing.
+                lock (_gate)
+                {
+                    _identitySent = false;
+                }
+                SendStateWithIdentity("post-handshake");
                 break;
 
             case ControlMessageId.ResyncRequest:
@@ -266,6 +351,18 @@ internal sealed class ServiceSimulator(PodDevice device)
                 }
                 break;
         }
+    }
+
+    private void SendAudioName(string why)
+    {
+        AudioName name;
+        lock (_gate)
+        {
+            name = new AudioName { Flow = _flow, Alias = AudioAlias.FromString(_alias) };
+        }
+
+        device.WriteFrame(ControlFrame.Encode(in name));
+        Console.WriteLine($"  -> AudioName Flow={name.Flow}, Alias=\"{AudioAlias.ToString(in name.Alias)}\"  [{why}]");
     }
 
     private void SendState(string why)

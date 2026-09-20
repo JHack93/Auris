@@ -1,11 +1,24 @@
 #include "pod_state.h"
 
+#include <string.h>
+
 #include "auris_protocol.h"
 #include "ipc/events.h"
 #include "ipc/state_mailbox.h"
 
+// What the Pod shows before Service has named the endpoint. Reached only in the window between a
+// session starting and its first AudioName, which Service closes before it sets Paired (§16.4) —
+// and while `audio_identity_known` is 0 the consumer is free to ignore it entirely.
+static void clear_audio_identity(pod_state_t *state)
+{
+    state->audio_flow = AURIS_AUDIO_NAME_FLOW_CAPTURE;
+    state->audio_identity_known = 0;
+    state->audio_alias[0] = '\0';
+}
+
 void pod_state_init(pod_state_t *state)
 {
+    clear_audio_identity(state);
     state->volume = 0;
     state->muted = 0;
     state->link_state = POD_LINK_WAITING_HANDSHAKE;
@@ -40,7 +53,10 @@ void pod_state_publish(const pod_state_t *state)
         .controllable = pod_state_is_controllable(state),
         .sync_state = (uint8_t)state->sync_state,
         .confirm_seq = state->confirm_seq,
+        .audio_flow = state->audio_flow,
+        .audio_identity_known = state->audio_identity_known,
     };
+    memcpy(event.audio_alias, state->audio_alias, sizeof(event.audio_alias));
     // Latest wins, unconditionally — no queue, so no burst of StateSync messages can leave a
     // stale value behind (ipc/state_mailbox.h).
     pod_state_mailbox_publish(&event);
@@ -63,7 +79,22 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
     // make the next one start out distrusted. The new session's first StateSync is what sets
     // this properly, and nothing is emitted before it arrives anyway.
     state->sync_state = POD_SYNC_CONFIRMED;
+    // And the same for the identity: the endpoint named by the previous session is not this
+    // session's endpoint until this session says so. Carrying it across would let a Pod re-paired
+    // to a speaker keep drawing a microphone until the new Service happened to mention it — the
+    // pairing bug above, in a field the user can actually read.
+    clear_audio_identity(state);
 
+    pod_state_publish(state);
+}
+
+void pod_state_apply_audio_name(pod_state_t *state, uint8_t flow, const uint8_t *alias)
+{
+    state->audio_flow = flow;
+    memcpy(state->audio_alias, alias, AURIS_AUDIO_ALIAS_LENGTH);
+    // The wire pads with NULs but does not guarantee one: a 24-byte alias fills the field exactly.
+    state->audio_alias[AURIS_AUDIO_ALIAS_LENGTH] = '\0';
+    state->audio_identity_known = 1;
     pod_state_publish(state);
 }
 

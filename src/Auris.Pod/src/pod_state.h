@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 
+#include "auris_protocol.h" // AURIS_AUDIO_ALIAS_LENGTH
 #include "ipc/events.h"
 
 typedef enum
@@ -37,6 +38,13 @@ typedef struct
     // orphaned, and must not be defaulted into either (src/Auris.Service/CLAUDE.md §6.5).
     uint8_t flags;
     uint8_t flags_known;
+    // What this Pod is driving, from AudioName (src/Auris.Service/CLAUDE.md §16.4) — the endpoint's
+    // alias and its direction. `audio_identity_known` stays 0 until the first AudioName of the
+    // session, exactly as flags_known does and for the same reason: a direction the Pod picked for
+    // itself is a guess about the user's hardware, not something Service said.
+    uint8_t audio_flow; // AURIS_AUDIO_NAME_FLOW_*
+    uint8_t audio_identity_known;
+    char audio_alias[AURIS_AUDIO_ALIAS_LENGTH + 1]; // NUL forced on arrival; see ipc/events.h
 } pod_state_t;
 
 // True when user intent has a live counterpart to act on: the link is up, Service has told us
@@ -72,6 +80,17 @@ void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, ui
 // — they say whether the gesture has any live counterpart at all, so they must land immediately
 // rather than wait for the bracket to close.
 void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags);
+
+// Applies an AudioName: which endpoint this Pod is driving and in which direction
+// (src/Auris.Service/CLAUDE.md §16.4). `alias` is the 24 raw wire bytes — UTF-8, null-padded,
+// possibly unterminated — and is copied, never retained.
+//
+// Its own entry point rather than a field of a StateSync, because Service sends the two on
+// different triggers and in a deliberate order: identity first, so the Pod already knows what it
+// is driving at the moment the controls appear. It does NOT bump confirm_seq — an identity
+// confirms nothing about volume or mute, and bumping it would make a rename look like a
+// confirmation and overwrite a value the user is still holding provisionally (§2.8).
+void pod_state_apply_audio_name(pod_state_t *state, uint8_t flow, const uint8_t *alias);
 
 // Moves only the trust level (§2.8), leaving volume/mute untouched and NOT bumping confirm_seq —
 // so a consumer holding the user's provisional value keeps holding it. PENDING is set when a

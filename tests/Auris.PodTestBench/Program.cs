@@ -194,7 +194,10 @@ while (true)
             {
                 var flow = parts[1].Equals("capture", StringComparison.OrdinalIgnoreCase) ? AudioNameFlow.Capture : AudioNameFlow.Render;
                 var alias = string.Join(' ', parts[2..]);
-                Send(device, new AudioName { Flow = flow, Alias = AudioAlias.FromString(alias) });
+                // Routed through the simulator for the same reason state-sync is: a raw send left
+                // the simulator unaware, so the name silently reverted at the next handshake and
+                // was never sent on the triggers real Service uses (§16.4).
+                service.SetAudioIdentity(flow, alias);
                 break;
             }
 
@@ -225,6 +228,7 @@ static void PrintHelp()
           set-mute <on|off>
           state-sync <0-10000> <on|off> [paired] [audio-available]
           audio-name <render|capture> <alias text>
+                                          remembered, and resent on every AudioName trigger (§16.4)
           service-stopping
           help
           exit

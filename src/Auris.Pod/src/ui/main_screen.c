@@ -1,5 +1,7 @@
 #include "ui/main_screen.h"
 
+#include <string.h>
+
 #include "lvgl.h"
 
 #include "auris_protocol.h" // AURIS_VOLUME_FULL_SCALE — the wire's volume scale, not a UI choice
@@ -125,6 +127,32 @@
 
 #define SPINNER_D 116 // ~1/4 of the panel diameter, per §4.5
 
+// The two things that live in the arc's 90 deg dead gap at the bottom, stacked: the endpoint's
+// name where the link indicator used to be, and the link indicator itself pushed down to the rim.
+//
+// LINK_MARGIN is clearance from the physical edge, not padding: auris_icons_32's `link` glyph is
+// 26x14 with a line height of 14, so the label box IS the ink and nothing absorbs an overshoot.
+// At x = +/-13 the panel's own circle reaches y = 465.6 of 466, so every pixel here is real.
+//
+// Judged on the panel rather than derived: 10 px cleared the rim geometrically but sat too close
+// to it to read as deliberate.
+#define LINK_MARGIN 18
+
+// The alias sits at exactly the height the link indicator vacated, so the two swapped places
+// rather than one of them moving into new territory.
+#define ALIAS_Y (ARC_INNER_R - 30) // 172 px below centre
+
+// Width is bounded by the round panel and by the arc track, whichever bites first across the
+// label's own vertical span — §4.5's warning that an off-centre label must budget chord width, not
+// panel diameter. Montserrat 24's line height puts the box at roughly y 157..187:
+//
+//   y=187 (bottom): panel chord half-width sqrt(233^2 - 187^2) = 139 — the binding constraint
+//   y=157 (top):    the painted track resumes at |x| > 157 (the gap spans |x| < y), chord 172
+//
+// 264 leaves ~7 px of slack against the tighter of the two. A longer alias ellipsizes rather than
+// wrapping: a second line would run straight into the link indicator below.
+#define ALIAS_W 264
+
 // The arc works in percent, not in the protocol's basis points.
 //
 // A 0..10000 arc would emit a value change for almost every pixel of finger travel, flooding the
@@ -141,6 +169,18 @@ static lv_obj_t *s_disc;
 static lv_obj_t *s_icon;
 static lv_obj_t *s_touch;
 static lv_obj_t *s_link_ok;
+static lv_obj_t *s_alias_label;
+
+// The endpoint this Pod is driving (§16.4), mirrored here so the glyph and the label can each be
+// updated only when it actually changes. The flow is what selects between the microphone and the
+// speaker glyph pairs — before this existed the screen simply assumed a microphone.
+//
+// The default is a microphone and it is a fallback, not a belief: it is only ever on screen if
+// Service sets Paired without having named the endpoint first, which its own ordering forbids
+// (identity before state). Defaulting rather than withholding the controls is deliberate — a
+// missed AudioName then costs a wrong glyph for a moment instead of a Pod that can never be used.
+static uint8_t s_flow = AURIS_AUDIO_NAME_FLOW_CAPTURE;
+static char s_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
 
 static lv_obj_t *s_status;      // replaces the controls entirely; never shown alongside them
 static lv_obj_t *s_status_icon;
@@ -233,10 +273,56 @@ static void disc_opa_anim(void *obj, int32_t value)
 
 // The glyph half of the appearance, separated from the fill because the two now change at
 // different moments: the circle starts moving under the finger, the icon only commits on release.
+// Four glyphs, two axes: direction from Service, mute from the user. Render is checked rather than
+// capture so an unrecognised flow value lands on the microphone default rather than on a speaker.
+//
+// The accent is applied only to the _off forms, never to a live one (§4.5): a red plain `mic`
+// means recording in every audio UI, which is the opposite of what this screen would be saying.
+static const char *mute_glyph(void)
+{
+    if (s_flow == AURIS_AUDIO_NAME_FLOW_RENDER)
+    {
+        return s_muted ? AURIS_ICON_SPEAKER_OFF : AURIS_ICON_SPEAKER;
+    }
+    return s_muted ? AURIS_ICON_MIC_OFF : AURIS_ICON_MIC;
+}
+
 static void apply_mute_glyph(void)
 {
-    lv_label_set_text(s_icon, s_muted ? AURIS_ICON_MIC_OFF : AURIS_ICON_MIC);
+    lv_label_set_text(s_icon, mute_glyph());
     lv_obj_set_style_text_color(s_icon, s_muted ? COLOR_ACCENT : COLOR_ON_SURFACE, LV_PART_MAIN);
+}
+
+// Whatever Service last said this Pod is driving. Cheap to call every tick: both halves compare
+// before they write, so a re-publish caused by something else costs two comparisons and no
+// invalidation.
+//
+// The glyph is refreshed through apply_mute_glyph() rather than set here, so a flow arriving
+// mid-press still draws the state the disc is currently animating towards — the glyph swap is
+// instantaneous and independent of the container animation (§4.6).
+static void apply_audio_identity(const pod_render_state_event_t *s)
+{
+    // Until Service has named the endpoint there is nothing to show and nothing to choose from,
+    // so the default flow and an empty label stand in — see s_flow's declaration for why this is a
+    // fallback rather than a fifth view.
+    const uint8_t flow = s->audio_identity_known ? s->audio_flow : AURIS_AUDIO_NAME_FLOW_CAPTURE;
+    const char *alias = s->audio_identity_known ? s->audio_alias : "";
+
+    if (flow != s_flow)
+    {
+        s_flow = flow;
+        apply_mute_glyph();
+    }
+
+    if (strncmp(s_alias, alias, sizeof(s_alias)) != 0)
+    {
+        // strncpy into a buffer one byte longer than the wire field, zero-filled by it — the
+        // terminator is already guaranteed by pod_state_apply_audio_name, and this keeps it so
+        // even if that ever stops being true.
+        strncpy(s_alias, alias, sizeof(s_alias) - 1);
+        s_alias[sizeof(s_alias) - 1] = '\0';
+        lv_label_set_text(s_alias_label, s_alias);
+    }
 }
 
 static lv_opa_t settled_opa(void)
@@ -733,7 +819,7 @@ static void show_view(view_t view)
     const bool controls = (view == VIEW_CONTROLS);
     const bool spinner = (view == VIEW_UNANSWERED);
 
-    lv_obj_t *const control_parts[] = {s_arc, s_disc, s_touch, s_link_ok};
+    lv_obj_t *const control_parts[] = {s_arc, s_disc, s_touch, s_link_ok, s_alias_label};
     for (unsigned i = 0; i < sizeof(control_parts) / sizeof(control_parts[0]); i++)
     {
         if (controls)
@@ -855,14 +941,34 @@ void main_screen_show(void)
     lv_obj_add_flag(s_touch, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_ADV_HITTEST);
     lv_obj_add_event_cb(s_touch, touch_event_cb, LV_EVENT_ALL, NULL);
 
+    // What the Pod is driving, in the space the link indicator used to occupy. It is the one place
+    // on this screen that says anything in words, which is why it gets the widest part of the dead
+    // gap while the indicator goes to the rim.
+    //
+    // Themed, not status-palette: this is part of the operational view and shares a screen with
+    // the arc and the toggle, which is exactly the distinction §4.5 draws between the two palettes.
+    s_alias_label = lv_label_create(screen);
+    lv_obj_set_style_text_font(s_alias_label, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_color(s_alias_label, COLOR_ON_SURFACE, LV_PART_MAIN);
+    lv_obj_set_style_text_align(s_alias_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_obj_set_width(s_alias_label, ALIAS_W);
+    lv_label_set_long_mode(s_alias_label, LV_LABEL_LONG_DOT);
+    lv_label_set_text(s_alias_label, "");
+    lv_obj_align(s_alias_label, LV_ALIGN_CENTER, 0, ALIAS_Y);
+    lv_obj_clear_flag(s_alias_label, LV_OBJ_FLAG_CLICKABLE);
+
     // Confirmation, not information: it is visible exactly when the controls are, because every
     // degradation replaces the whole screen. So it has no amber or red variant and never will —
     // auris_icons_32 is one glyph in one colour (§4.5).
+    //
+    // At the very bottom rather than under the toggle, now that the alias has taken the readable
+    // part of the gap. Its 32 px is already deliberately subordinate (§4.5) and the rim is where
+    // something glanced at rather than read belongs.
     s_link_ok = lv_label_create(screen);
     lv_label_set_text(s_link_ok, AURIS_ICON_LINK_OK);
     lv_obj_set_style_text_font(s_link_ok, &auris_icons_32, LV_PART_MAIN);
     lv_obj_set_style_text_color(s_link_ok, STATUS_OK, LV_PART_MAIN);
-    lv_obj_align(s_link_ok, LV_ALIGN_CENTER, 0, ARC_INNER_R - 30);
+    lv_obj_align(s_link_ok, LV_ALIGN_BOTTOM_MID, 0, -LINK_MARGIN);
     lv_obj_clear_flag(s_link_ok, LV_OBJ_FLAG_CLICKABLE);
 
     // Full-screen, so a resync tap lands anywhere (§2.8). It is hidden whenever the controls are
@@ -906,6 +1012,12 @@ void main_screen_show(void)
 void main_screen_apply_state(const pod_render_state_event_t *snapshot)
 {
     s_controllable = snapshot->controllable != 0u;
+
+    // Before the view is decided, and before the early return below: Service sends the identity
+    // ahead of the StateSync that reveals the controls precisely so they are already correct when
+    // they appear. Updating a hidden label costs nothing — LVGL's invalidation walks the parents
+    // and drops an area no hidden object can draw into.
+    apply_audio_identity(snapshot);
 
     const view_t view = decide_view(snapshot);
     if (view != s_view || !s_view_valid)

@@ -312,8 +312,15 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         break;
 
     case AURIS_MSG_AUDIO_NAME:
-        // Nothing to display yet (no UI in this build) — accepted and dropped.
+    {
+        auris_audio_name_t msg;
+        memcpy(&msg, payload, sizeof(msg));
+        // Straight into the mirror and on to Core 1. Nothing is emitted in response — an
+        // AudioName is Service telling the Pod what it is driving, not a question (§3.6's
+        // no-echo rule covers every inbound frame, not only StateSync).
+        pod_state_apply_audio_name(state, msg.flow, msg.alias);
         break;
+    }
 
     case AURIS_MSG_SERVICE_STOPPING:
         pod_state_set_link(state, POD_LINK_WAITING_HANDSHAKE);

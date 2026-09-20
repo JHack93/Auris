@@ -4,6 +4,8 @@
 
 #include <stdint.h>
 
+#include "auris_protocol.h" // AURIS_AUDIO_ALIAS_LENGTH, AURIS_AUDIO_NAME_FLOW_*
+
 // Core 0 -> Core 1: the Service-confirmed state mirror, carried by the latest-wins mailbox in
 // ipc/state_mailbox.h rather than a ring — only the newest snapshot has any value, and a queue
 // of them has an overflow policy that cannot be got right (see that header).
@@ -44,6 +46,22 @@ typedef struct
     // Core 1 hold the user's value: it adopts volume/muted only when this number moves, and
     // otherwise leaves the displayed value exactly where the gesture left it (§2.8).
     uint32_t confirm_seq;
+    // Which endpoint this Pod is driving, from AudioName (src/Auris.Service/CLAUDE.md §16.4).
+    // Carried in the mirror rather than in a mailbox of its own, unlike the diagnostics below:
+    // this is protocol truth that changes only when Service speaks, which is exactly what the
+    // mirror is for. It is deliberately NOT guarded by confirm_seq — that number means "a new
+    // confirmation of volume and mute", and an identity says nothing about either. A consumer
+    // compares the fields themselves, which is cheap and has no provisional value to protect.
+    uint8_t audio_flow; // AURIS_AUDIO_NAME_FLOW_*; meaningless while audio_identity_known is 0
+    // 0 until the first AudioName of the session, for the same reason flags_known exists: a
+    // default flow is a guess about the user's hardware, and "not told yet" must be tellable
+    // apart from "told". Reset on every session boundary (pod_state_set_link) — the identity
+    // belonged to the Service that is gone.
+    uint8_t audio_identity_known;
+    // The wire alias is UTF-8 and null-PADDED, not null-terminated: a name that fills all 24
+    // bytes carries no terminator at all. Hence the extra byte, forced on arrival, so every
+    // consumer can treat this as an ordinary C string.
+    char audio_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
 } pod_render_state_event_t;
 
 // Core 0 -> Core 1: everything the on-Pod debug screen needs that Core 0 owns and the state
