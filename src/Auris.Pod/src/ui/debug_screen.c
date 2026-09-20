@@ -211,6 +211,36 @@ void debug_screen_tick(void)
     line[n] = '\0';
     text_panel_set_row(7, line, diag.tx_stall_ms ? TEXT_AMBER : TEXT_WHITE);
 
+#if POD_FLASH_STRESS
+    // 8 — TEMPORARY: the flash sweep replaces BRK/RSY for this build only
+    // (storage/flash_stress.h). This is the row worth giving up, because the bracket indicator's
+    // job during the sweep is done better elsewhere: an injected set-volume that comes back to the
+    // bench as a complete bracket proves the whole cross-core path survived, which a flag on the
+    // panel cannot. Row 4's UP stays where it is - it is the reboot detector, and a reboot is the
+    // failure this test is hunting.
+    {
+        // "<phase> [index] E<errors> C<ms-per-commit>", inside 16 columns. The sector TOTAL is
+        // deliberately not shown - it is a compile-time 2048 (storage/flash_stress.h) and the
+        // column it would cost is better spent on C, which is the number this run exists to
+        // produce. Same reasoning as row 9's ring capacity.
+        static const char *const phase_name[] = {"W ", "V ", "S", "DONE"};
+        n = text_append_str(line, 0, TEXT_PANEL_COLS,
+                            phase_name[diag.stress_phase < 4 ? diag.stress_phase : 3]);
+        if (diag.stress_phase < 2)
+        {
+            n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.stress_index);
+        }
+        n = text_append_str(line, n, TEXT_PANEL_COLS, " E");
+        n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.stress_errors);
+        if (diag.stress_ms_per_commit)
+        {
+            n = text_append_str(line, n, TEXT_PANEL_COLS, " C");
+            n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.stress_ms_per_commit);
+        }
+        line[n] = '\0';
+        text_panel_set_row(8, line, diag.stress_errors ? TEXT_RED : TEXT_WHITE);
+    }
+#else
     // 8 — bracket open, and which resync phase is armed (0 idle, 1 waiting for Service's own
     // resync, 2 waiting for an answer to a direct question).
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "BRK ");
@@ -219,6 +249,7 @@ void debug_screen_tick(void)
     n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.resync_phase);
     line[n] = '\0';
     text_panel_set_row(8, line, TEXT_WHITE);
+#endif
 
     // 9 — ring occupancy, the other quantity Phase 5 needs and nothing can currently read
     // (§3.5's still-open overflow policy). Amber past half full: a ring that is merely deep is

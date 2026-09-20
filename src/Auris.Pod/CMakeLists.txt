@@ -1,9 +1,11 @@
 ﻿# Auris Pod firmware. Toolchain confirmed working end-to-end (Pod CLAUDE.md Â§7):
 # pico-sdk 2.3.1, picotool 2.3.1, ARM GNU Toolchain 15.2.1 (xPack), all under D:\.
-# Board: WaveShare RP2350 Touch AMOLED 1.43" â€” a plain "pico2" board (RP2350, Arm
-# Cortex-M33), confirmed against the vendor's own top-level CMakeLists.txt.
+# Board: WaveShare RP2350 Touch AMOLED 1.43". Declared as pico2 until 2026-09-20, copying the
+# vendor's own top-level CMakeLists.txt - which is wrong about the flash size, harmlessly for
+# their demos and not harmlessly for ours. See boards/waveshare_rp2350_touch_amoled_143.h.
 
-set(PICO_BOARD pico2 CACHE STRING "Board type")
+set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards)
+set(PICO_BOARD waveshare_rp2350_touch_amoled_143 CACHE STRING "Board type")
 
 # Falls back to the confirmed dev-machine install if PICO_SDK_PATH isn't set in the
 # environment (Pod CLAUDE.md Â§7); an explicit env var or -DPICO_SDK_PATH= still wins.
@@ -38,6 +40,10 @@ add_executable(auris_pod
     src/pod_state.c
     src/watchdog.c
     src/tunables.c
+    src/pod_settings.c
+    src/storage/flash_raw.c
+    src/storage/settings_store.c
+    src/storage/flash_stress.c
     src/ipc/event_ring.c
     src/ipc/rings.c
     src/ipc/state_mailbox.c
@@ -76,7 +82,32 @@ target_link_libraries(auris_pod PRIVATE
     tinyusb_device
     hardware_pio
     hardware_dma
+    hardware_flash
+    # Brings flash_safe_execute, which owns the cross-core lockout a flash write needs. Doing that
+    # by hand was the piece of this most likely to be got subtly wrong (src/storage/flash_raw.c).
+    pico_flash
 )
 
+# TEMPORARY build option (src/storage/flash_stress.h): a maximum-stress sweep of the whole
+# writable flash region, to exercise a storage layer whose write path had never executed. OFF by
+# default - a normal build contains none of it. Configure with -DPOD_FLASH_STRESS=ON to enable.
+# Delete this option, the source file and its call sites once it has answered its question, the
+# way POD_LOAD_TEST was deleted before it.
+option(POD_FLASH_STRESS "Build the temporary flash stress sweep (see src/storage/flash_stress.h)" OFF)
+if (POD_FLASH_STRESS)
+    target_compile_definitions(auris_pod PRIVATE POD_FLASH_STRESS=1)
+    message(WARNING "POD_FLASH_STRESS is ON - this build erases and rewrites the ENTIRE reserved "
+                    "flash region on every boot, including the settings slots. Not for normal use.")
+endif ()
+
 pico_add_extra_outputs(auris_pod)
+
+# Keeps src/storage/flash_layout.h honest - see cmake/check_image_bounds.cmake for why the
+# linker cannot do this for us. POD_FLASH_IMAGE_LIMIT must match the value in that header.
+add_custom_command(TARGET auris_pod POST_BUILD
+    COMMAND ${CMAKE_COMMAND}
+        -DIMAGE=$<TARGET_FILE_DIR:auris_pod>/auris_pod.bin
+        -DLIMIT=4194304
+        -P ${CMAKE_CURRENT_LIST_DIR}/cmake/check_image_bounds.cmake
+    VERBATIM)
 

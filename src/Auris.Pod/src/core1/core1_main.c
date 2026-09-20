@@ -7,6 +7,7 @@
 #include "ipc/events.h"
 #include "ipc/rings.h"
 #include "ipc/state_mailbox.h"
+#include "storage/flash_raw.h"
 #include "ui/debug_screen.h"
 #include "watchdog.h"
 
@@ -56,6 +57,14 @@ static void replay_injection(pod_intent_kind_t kind, uint16_t value)
 
 void core1_main_entry(void)
 {
+    // Makes this core lockable, so Core 0 can park it for the duration of a flash write. Without
+    // it flash_safe_execute has no way to know what this core is doing and refuses to write at
+    // all, which would surface as settings that silently never persist rather than as a fault.
+    //
+    // First, before the panel: a core that is not yet lockable is a core Core 0 cannot write
+    // flash around, and panel bring-up below blocks for ~440 ms.
+    (void)pod_flash_raw_core1_init();
+
     // The panel comes up first: everything after this line is more informative with a screen than
     // without one, including the boot itself. Bring-up blocks for ~440 ms of panel resets, so it is
     // handed the heartbeat directly — §3.4's rule applied where it bites (see display/co5300.h).
