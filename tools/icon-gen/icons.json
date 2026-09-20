@@ -1,0 +1,35 @@
+{
+  "_comment": "Source of truth for Auris Pod's icon fonts. 'glyph' is the Material Symbols name; 'codepoint' is OUR stable private-use value, which is what firmware code references. Swapping icon sets changes 'glyph' only - never 'codepoint', never a line of UI code.",
+
+  "source": {
+    "family": "Material Symbols Rounded",
+    "license": "Apache-2.0",
+    "upstream": "https://github.com/google/material-design-icons",
+    "variable_font": "MaterialSymbolsRounded[FILL,GRAD,opsz,wght].ttf",
+    "axes": {
+      "FILL": 0,
+      "wght": 400,
+      "GRAD": -25,
+      "_GRAD_note": "negative grade compensates stroke bloom in light-on-dark rendering; tune on the panel"
+    }
+  },
+
+  "fonts": [
+    { "name": "auris_icons_128", "px": 128, "opsz": 48, "bpp": 4 },
+    { "name": "auris_icons_32",  "px": 32,  "opsz": 24, "bpp": 4 }
+  ],
+
+  "icons": [
+    { "macro": "SPEAKER",       "codepoint": "0xE900", "glyph": "volume_up",        "font": "auris_icons_128", "role": "control" },
+    { "macro": "SPEAKER_OFF",   "codepoint": "0xE901", "glyph": "volume_off",       "font": "auris_icons_128", "role": "control" },
+    { "macro": "MIC",           "codepoint": "0xE902", "glyph": "mic",              "font": "auris_icons_128", "role": "control" },
+    { "macro": "MIC_OFF",       "codepoint": "0xE903", "glyph": "mic_off",          "font": "auris_icons_128", "role": "control" },
+
+    { "macro": "NO_PAIRING",    "codepoint": "0xE910", "glyph": "link_off",         "font": "auris_icons_128", "role": "fault", "severity": "neutral" },
+    { "macro": "NO_ENDPOINT",   "codepoint": "0xE911", "glyph": "media_output_off", "font": "auris_icons_128", "role": "fault", "severity": "warning" },
+    { "macro": "NO_SERVICE",    "codepoint": "0xE912", "glyph": "extension_off",    "font": "auris_icons_128", "role": "fault", "severity": "error" },
+    { "macro": "BAD_FIRMWARE",  "codepoint": "0xE913", "glyph": "release_alert",    "font": "auris_icons_128", "role": "fault", "severity": "error" },
+
+    { "macro": "LINK_OK",       "codepoint": "0xE920", "glyph": "link",             "font": "auris_icons_32",  "role": "status", "severity": "ok" }
+  ]
+}

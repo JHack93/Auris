@@ -112,6 +112,7 @@ Auris/
 ├── tests/                         (.NET test projects, one per component, e.g. Auris.Service.Tests)
 └── tools/
     ├── debug/                     (isolated debug/test mini-projects)
+    ├── icon-gen/                  (manifest + generator for Auris Pod's icon fonts — see src/Auris.Pod/CLAUDE.md §4.6)
     └── protocol-gen/              (§5.4: schema + code generator for the Pod↔Service protocol)
 ```
 

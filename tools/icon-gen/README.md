@@ -1,0 +1,44 @@
+# icon-gen
+
+Generates Auris Pod's icon fonts and the header that names them. Reasoning and the
+decision behind using fonts at all: `src/Auris.Pod/CLAUDE.md` §4.6.
+
+`icons.json` is the source of truth. `gen_icons.py` reads it and emits
+`src/Auris.Pod/src/ui/auris_icons.h` plus the exact commands for the two external
+tools. Generated output is committed; the generator is run by hand when something
+changes — the same convention `tools/protocol-gen/` follows (root `CLAUDE.md` §5.4).
+
+## Why the codepoints are ours
+
+Firmware references `AURIS_ICON_MIC_OFF`, never Material's `0xE02B`. The remap happens
+during extraction, so swapping icon sets means editing `icons.json` and nothing else.
+The UTF-8 escapes in the header are computed rather than typed: a wrong escape is
+invisible until it reaches a panel.
+
+## Prerequisites
+
+    pip install fonttools
+    npm install -g lv_font_conv        # needs Node; installed under D:\ per root CLAUDE.md §7
+
+## Running it
+
+Download the upstream variable font and its codepoints file (both from
+`google/material-design-icons`, `variablefont/`), then:
+
+    python gen_icons.py <path to>/MaterialSymbolsRounded[...].codepoints
+
+That writes the header and prints the `fonttools` and `lv_font_conv` invocations to
+run next. The codepoints file is read rather than hardcoded because Material Symbols
+reassigned values from the legacy Material Icons set (`mic` is `e31d`, not `e029`).
+
+## Tuning weight and grade
+
+`GRAD=-25` compensates stroke bloom in light-on-dark rendering and `wght=400` is a
+neutral baseline; both are starting points to judge on the panel. Change them in
+`icons.json`, re-run, re-flash. This is the main reason the pipeline is scripted
+rather than done once through the web converter.
+
+## Licence
+
+Material Symbols is Apache-2.0 — see `LICENSE.material-symbols`, which ships with the
+repository as that licence requires. The generated `.c` files are derived from it.
