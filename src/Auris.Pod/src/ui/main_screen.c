@@ -41,8 +41,34 @@
 // The visible button. Its corners are NOT the hit area: the object below is a 376 px square whose
 // corners reach radius 266, well past the arc's inner edge at 202 — which is exactly why the hit
 // test below is circular. A square hit area would steal the slider wherever the two overlap.
+// Three diameters, not two, because the fill's opacity and the disc's size are read by the eye as
+// one quantity. A disc losing contrast reads as a disc receding, so a fade-out during a grow very
+// nearly cancels itself — which is what made the return to transparent look like a second shrink.
+//
+// The compensation costs nothing, and that is the whole argument for it: at LV_OPA_TRANSP there is
+// no circle on the panel, so its diameter is unobservable and free to be anything. Spending it on
+// travel gives the movement its largest amplitude exactly where the opacity is lowest and the
+// motion hardest to see. Only the solid diameter is ever seen at rest, and it does not change.
+//
+//   DISC_PRESSED_D   transient — the halfway pose, under the finger
+//   DISC_D           solid, at rest — the muted circle, the only resting size anyone can see
+//   DISC_TRANSP_D    transparent, at rest — invisible, so this is free amplitude
+//
+// The transparent step is TWICE the pressed step, not a mirror of it — deliberately lopsided, for
+// the reason above: this is the end that has to carry a movement nobody can see properly, so it is
+// the end that gets the amplitude. It is still derived from the pressed step rather than written
+// out, so retuning one retunes all three.
 #define DISC_D 220
 #define DISC_PRESSED_D 200 // ~9% smaller; at 326 ppi "a few pixels" would not register at all
+// AURIS_ICON_MIC_OFF's optical centring is NOT corrected here, though it did briefly live in this
+// file while the value was being judged on the panel. Its box has to contain the slash, so centring
+// the box leaves the microphone itself left of where plain AURIS_ICON_MIC draws it, and the two
+// alternate in place — the difference reads as the icon jumping sideways on every toggle. That is a
+// property of the glyph rather than of this screen, so it is now +2 px inside the font's own
+// metrics (tools/icon-gen/icons.json, "nudge_x", applied by --patch-metrics). Any other screen that
+// draws the glyph gets it for free, and nothing here has to know.
+#define DISC_STEP_D (DISC_D - DISC_PRESSED_D)
+#define DISC_TRANSP_D (DISC_D + (2 * DISC_STEP_D))
 
 // The tap-versus-drag threshold, the arc's dead-gap tolerance and its slew rate all live in
 // ui/input_tunables.h. They are calibration rather than layout: the geometry above is fixed by the
@@ -52,8 +78,35 @@
 // whenever the release lands on the same object, which a downward swipe starting in the middle of
 // a 376 px button does. It is also the hook the settings swipe-down will attach to (§5.2).
 
-#define SHRINK_MS 120
-#define REBOUND_MS 200
+// One duration for both halves, because the two halves are the same movement in opposite
+// directions: the finger going down and the finger coming up. Two different numbers would make a
+// cancelled press look unlike the press that started it.
+#define TOGGLE_ANIM_MS 150
+
+// The appearing direction gets 50 ms more — for BOTH properties, so the size and the fill stay
+// locked to each other inside the leg even though the two directions no longer match.
+//
+// It is the half that has the least to show. Its fill spends the early part of the ramp under the
+// visibility floor described below, and whatever is left has to survive the frame rate: a leg is
+// only ever as smooth as the number of times the animation timer steps it, and at
+// LV_DISP_DEF_REFR_PERIOD that is single digits. A longer leg buys steps, which is the one thing
+// no choice of curve can. The disappearing half needs none of this and keeps 150 ms.
+#define TOGGLE_APPEAR_MS (TOGGLE_ANIM_MS + 50)
+
+// Both fades run the whole leg, like the size. What differs between the two directions is only the
+// curve, and that difference is forced by the palette rather than chosen for effect.
+//
+// The fill is COLOR_SURFACE on a true black panel, so the disc renders at about 42 x alpha/255:
+// roughly the bottom half of the ramp to LV_OPA_50 is black on black, below anything an eye can
+// pick out. Going down that costs nothing — the growth finishes while the disc is still solid, and
+// the fade crosses the floor afterwards, which is why lv_anim_path_ease_in reads correctly. Coming
+// up it is decisive: a fade that reaches the floor late makes the disc *appear* already shrunk, and
+// there is nothing left to watch. lv_anim_path_ease_out clears the floor at about a fifth of the
+// leg, with the size only ~13% through its travel, so the disc arrives near its largest.
+//
+// A shorter fade-in was tried and reverted: at a third of the leg it put the disc on screen ~7 px
+// larger out of 60, which is not worth an asymmetry in something the user asked to be symmetric.
+// The curve was doing the work all along, not the duration.
 
 // Provisional palette, as in smoke_screen.c: the real AURIS_COLOR_*/AURIS_STATUS_* tokens (§4.5)
 // arrive with the theme work.
@@ -173,44 +226,193 @@ static void disc_size_anim(void *obj, int32_t value)
     lv_obj_set_size((lv_obj_t *)obj, value, value);
 }
 
-static void rebound_start(lv_anim_t *finished)
+static void disc_opa_anim(void *obj, int32_t value)
 {
-    (void)finished;
-
-    lv_anim_t grow;
-    lv_anim_init(&grow);
-    lv_anim_set_var(&grow, s_disc);
-    lv_anim_set_exec_cb(&grow, disc_size_anim);
-    lv_anim_set_values(&grow, DISC_PRESSED_D, DISC_D);
-    lv_anim_set_time(&grow, REBOUND_MS);
-    // Overshoot is what makes it read as a button springing back rather than a shape resizing.
-    lv_anim_set_path_cb(&grow, lv_anim_path_overshoot);
-    lv_anim_start(&grow);
+    lv_obj_set_style_bg_opa((lv_obj_t *)obj, (lv_opa_t)value, LV_PART_MAIN);
 }
 
-// The mute transition lives in the container, not in the glyph (§4.6). The icon swaps instantly to
-// the real Material _off form and the circle around it does the moving — which is why the icon
-// cannot shrink with it: a font glyph is a fixed bitmap with no runtime scaling in v8.
-static void play_toggle_feedback(void)
-{
-    lv_anim_t shrink;
-    lv_anim_init(&shrink);
-    lv_anim_set_var(&shrink, s_disc);
-    lv_anim_set_exec_cb(&shrink, disc_size_anim);
-    lv_anim_set_values(&shrink, DISC_D, DISC_PRESSED_D);
-    lv_anim_set_time(&shrink, SHRINK_MS);
-    lv_anim_set_path_cb(&shrink, lv_anim_path_ease_out);
-    // A plain one-shot animation's ready_cb does fire. §4.7's warning is specifically about
-    // LV_ANIM_REPEAT_INFINITE with playback, where it does not — hence no repeat here.
-    lv_anim_set_ready_cb(&shrink, rebound_start);
-    lv_anim_start(&shrink);
-}
-
-static void apply_mute_appearance(void)
+// The glyph half of the appearance, separated from the fill because the two now change at
+// different moments: the circle starts moving under the finger, the icon only commits on release.
+static void apply_mute_glyph(void)
 {
     lv_label_set_text(s_icon, s_muted ? AURIS_ICON_MIC_OFF : AURIS_ICON_MIC);
     lv_obj_set_style_text_color(s_icon, s_muted ? COLOR_ACCENT : COLOR_ON_SURFACE, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(s_disc, s_muted ? LV_OPA_COVER : LV_OPA_TRANSP, LV_PART_MAIN);
+}
+
+static lv_opa_t settled_opa(void)
+{
+    return s_muted ? LV_OPA_COVER : LV_OPA_TRANSP;
+}
+
+// Where the disc rests for the state it is in. Paired with settled_opa() everywhere, since the two
+// resting properties are chosen together and a leg that took one from the state and the other from
+// a constant would settle at a size the next press did not start from.
+static lv_coord_t settled_d(void)
+{
+    return s_muted ? DISC_D : DISC_TRANSP_D;
+}
+
+// The mute transition lives in the container, not in the glyph (§4.6). The icon swaps to the real
+// Material _off form and the circle around it does the moving — which is why the icon cannot shrink
+// with it: a font glyph is a fixed bitmap with no runtime scaling in v8.
+//
+// The transition is two halves of one gesture rather than one canned effect, and which half is
+// playing is a property of the finger, not of a timer:
+//
+//   press    → inward half: full diameter to pressed, fill to LV_OPA_50
+//   hold     → nothing; it rests at the halfway pose for as long as the finger stays down
+//   release  → outward half: back to full diameter, fill to whatever the new state calls for
+//   drag     → the same outward half, back to the state it started in — the press is abandoned
+//
+// So "muted" and "unmuted" are not two different animations. They are the same movement ending at
+// a different opacity, which is also why an abandoned press is indistinguishable in shape from a
+// completed one: only the destination differs.
+typedef enum
+{
+    PRESS_ANIM_IDLE = 0, // settled, nothing running
+    PRESS_ANIM_IN,       // inward half running
+    PRESS_ANIM_HELD,     // inward half finished, finger still down
+    PRESS_ANIM_OUT,      // outward half running
+} press_anim_t;
+
+static press_anim_t s_press_anim;
+
+// A release (or a drag) that arrives while the inward half is still running. The user's rule is
+// that the halves never overlap or get cut short — a fast tap plays both in full rather than
+// snapping back from wherever the shrink had got to — so the end is remembered here and consumed
+// by the inward half's own ready_cb.
+static bool s_end_pending;
+static bool s_end_commits; // that pending end was a real toggle, not an abandoned press
+
+static void press_anim_finish(bool commit);
+static void press_anim_out_done(lv_anim_t *finished);
+
+static void press_anim_in_done(lv_anim_t *finished)
+{
+    (void)finished;
+
+    if (s_end_pending)
+    {
+        s_end_pending = false;
+        s_press_anim = PRESS_ANIM_HELD; // so finish() runs rather than queueing itself again
+        press_anim_finish(s_end_commits);
+        return;
+    }
+
+    s_press_anim = PRESS_ANIM_HELD;
+}
+
+// Both halves are started the same way, with the size and the fill as a pair on one duration: the
+// fill reaches LV_OPA_50 exactly when the circle reaches its smallest, and its destination exactly
+// when the circle is back at full size. Animating only the size — setting the opacity outright, as
+// this did originally — is what made the transition read as one-directional: the colour was already
+// at its destination before the circle had begun to move.
+static void press_anim_leg(lv_coord_t d_from, lv_coord_t d_to, lv_opa_t o_from, lv_opa_t o_to,
+                           lv_anim_ready_cb_t ready_cb)
+{
+    // One duration for the whole leg, taken once and used by both properties — the size and the
+    // fill are one movement, and the moment they are given separate durations they stop landing
+    // together at the two poses the whole design is anchored on.
+    const bool appearing = (o_to > o_from);
+    const uint32_t leg_ms = appearing ? TOGGLE_APPEAR_MS : TOGGLE_ANIM_MS;
+
+    lv_anim_t size;
+    lv_anim_init(&size);
+    lv_anim_set_var(&size, s_disc);
+    lv_anim_set_exec_cb(&size, disc_size_anim);
+    lv_anim_set_values(&size, d_from, d_to);
+    lv_anim_set_time(&size, leg_ms);
+    // ease_in_out on BOTH legs, which is about the seam rather than about taste. The legs are
+    // chained, so leg 2 begins from wherever leg 1 stopped — and with ease_out on both, leg 1 ends
+    // at almost zero velocity while leg 2 starts at its fastest. That step change in speed is what
+    // reads as a stutter on a quick tap, and it is far more visible than the missing frame causing
+    // it. Easing that is slow at both ends puts the handover where nothing is moving much anyway.
+    lv_anim_set_path_cb(&size, lv_anim_path_ease_in_out);
+    // A plain one-shot animation's ready_cb does fire. §4.7's warning is specifically about
+    // LV_ANIM_REPEAT_INFINITE with playback, where it does not — hence no repeat here.
+    lv_anim_set_ready_cb(&size, ready_cb);
+    lv_anim_start(&size);
+
+    lv_anim_t fade;
+    lv_anim_init(&fade);
+    lv_anim_set_var(&fade, s_disc);
+    lv_anim_set_exec_cb(&fade, disc_opa_anim);
+    lv_anim_set_values(&fade, o_from, o_to);
+    // Same duration as the size, in both directions. Only the curve differs, for the reason given
+    // at the top of the file: ease_out clears the visibility floor early so an appearing disc is
+    // seen near its largest diameter, ease_in stays above it late so a disappearing one finishes
+    // growing before it goes. Never lv_anim_path_overshoot in either direction — overshoot leaves
+    // the 0..255 range at both ends and an opacity is an lv_opa_t, so 260 wraps to 4, a lit disc
+    // flashing clear.
+    lv_anim_set_time(&fade, leg_ms);
+    lv_anim_set_path_cb(&fade, appearing ? lv_anim_path_ease_out : lv_anim_path_ease_in);
+    lv_anim_start(&fade);
+}
+
+static void press_anim_begin(void)
+{
+    s_end_pending = false;
+    s_press_anim = PRESS_ANIM_IN;
+    press_anim_leg(settled_d(), DISC_PRESSED_D, settled_opa(), LV_OPA_50, press_anim_in_done);
+}
+
+// `commit` says whether the press became a toggle. By the time this runs on the commit path the
+// caller has already flipped s_muted and emitted the bracket — intent must not wait on an
+// animation — so both paths simply animate towards whatever the state now is. The glyph is the one
+// thing that distinguishes them, and it changes here rather than at release, which is what keeps
+// an abandoned press from ever showing the icon it was not going to produce.
+static void press_anim_finish(bool commit)
+{
+    if (s_press_anim == PRESS_ANIM_IN)
+    {
+        s_end_pending = true;
+        s_end_commits = commit;
+        return;
+    }
+
+    if (s_press_anim != PRESS_ANIM_HELD)
+    {
+        return; // nothing is down: a stray release, or an end already played
+    }
+
+    if (commit)
+    {
+        apply_mute_glyph();
+    }
+
+    s_press_anim = PRESS_ANIM_OUT;
+    // settled_d()/settled_opa() are read AFTER the glyph commit above, so a toggle returns to the
+    // new state's resting pair and an abandoned press to the one it started from — the two cases
+    // differ only in where they land, never in how they get there.
+    press_anim_leg(DISC_PRESSED_D, settled_d(), LV_OPA_50, settled_opa(), press_anim_out_done);
+}
+
+static void press_anim_out_done(lv_anim_t *finished)
+{
+    (void)finished;
+    s_press_anim = PRESS_ANIM_IDLE;
+}
+
+// The non-animated form: init, and a mute Service confirms that the user did not just press. It
+// cancels any half in flight rather than letting the two fight over the same properties — Service's
+// truth wins, and a gesture whose outcome has just been overruled has nothing left to illustrate.
+static void apply_mute_appearance(void)
+{
+    if (s_press_anim != PRESS_ANIM_IDLE)
+    {
+        lv_anim_del(s_disc, disc_size_anim);
+        lv_anim_del(s_disc, disc_opa_anim);
+        s_press_anim = PRESS_ANIM_IDLE;
+        s_end_pending = false;
+    }
+
+    apply_mute_glyph();
+    // The size belongs to the resting pair as much as the opacity does, so it is set here on every
+    // path — including the untouched one at boot — and not only when a cancelled animation has to
+    // be put back. A disc left at the other state's diameter is invisible while unmuted and then
+    // wrong the moment it is filled.
+    lv_obj_set_size(s_disc, settled_d(), settled_d());
+    lv_obj_set_style_bg_opa(s_disc, settled_opa(), LV_PART_MAIN);
 }
 
 // Press / move / release, discriminated by distance rather than by LVGL's click semantics.
@@ -236,6 +438,12 @@ static void touch_event_cb(lv_event_t *e)
         {
             lv_indev_get_point(indev, &s_press_origin);
         }
+        if (s_controllable)
+        {
+            // The inward half belongs to the finger arriving, not to the outcome — at this point
+            // nothing has been decided, and the press may yet turn out to be a swipe.
+            press_anim_begin();
+        }
         break;
 
     case LV_EVENT_PRESSING:
@@ -251,22 +459,42 @@ static void touch_event_cb(lv_event_t *e)
                 // From here the press belongs to whatever gesture the movement turns out to be.
                 // Nothing consumes that yet; the point is that it is no longer a mute tap.
                 s_press_moved = true;
+                // The button lets go at the moment it stops being a button, not at release — the
+                // swipe carries on over a control that has already returned to where it was.
+                press_anim_finish(false);
             }
         }
         break;
 
     case LV_EVENT_RELEASED:
-        if (!s_press_moved && s_controllable)
+        if (s_press_moved)
         {
-            // A toggle is a discrete change, so the bracket opens and closes around one value
-            // rather than spanning a drag (§5.2, src/Auris.Service/CLAUDE.md §16.3).
-            s_muted = !s_muted;
-            apply_mute_appearance();
-            play_toggle_feedback();
+            break; // already given back on the drag
+        }
+        if (!s_controllable)
+        {
+            press_anim_finish(false);
+            break;
+        }
+        // A toggle is a discrete change, so the bracket opens and closes around one value
+        // rather than spanning a drag (§5.2, src/Auris.Service/CLAUDE.md §16.3). The intent goes
+        // out now, at full speed; only the outward half of the animation is allowed to be late.
+        s_muted = !s_muted;
 
-            emit(POD_INTENT_CHANGE_START, 0);
-            emit(POD_INTENT_MUTE_DELTA, s_muted ? 1u : 0u);
-            emit(POD_INTENT_CHANGE_END, 0);
+        emit(POD_INTENT_CHANGE_START, 0);
+        emit(POD_INTENT_MUTE_DELTA, s_muted ? 1u : 0u);
+        emit(POD_INTENT_CHANGE_END, 0);
+
+        press_anim_finish(true);
+        break;
+
+    case LV_EVENT_PRESS_LOST:
+        // The finger left the button without a release LVGL was willing to call one. Treated as an
+        // abandoned press rather than a toggle: nothing was confirmed, so nothing should change.
+        if (!s_press_moved)
+        {
+            s_press_moved = true;
+            press_anim_finish(false);
         }
         break;
 

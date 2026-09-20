@@ -5474,7 +5474,7 @@ static const lv_font_fmt_txt_glyph_dsc_t glyph_dsc[] = {
     {.bitmap_index = 0, .adv_w = 2048, .box_w = 94, .box_h = 88, .ofs_x = 17, .ofs_y = 20},
     {.bitmap_index = 4136, .adv_w = 2048, .box_w = 104, .box_h = 104, .ofs_x = 8, .ofs_y = 9},
     {.bitmap_index = 9544, .adv_w = 2048, .box_w = 74, .box_h = 101, .ofs_x = 27, .ofs_y = 16},
-    {.bitmap_index = 13281, .adv_w = 2048, .box_w = 108, .box_h = 108, .ofs_x = 6, .ofs_y = 9},
+    {.bitmap_index = 13281, .adv_w = 2048, .box_w = 108, .box_h = 108, .ofs_x = 8, .ofs_y = 9},  /* AURIS nudge_x +2, was 6 */
     {.bitmap_index = 19113, .adv_w = 2048, .box_w = 107, .box_h = 103, .ofs_x = 10, .ofs_y = 9},
     {.bitmap_index = 24624, .adv_w = 2048, .box_w = 111, .box_h = 110, .ofs_x = 6, .ofs_y = 7},
     {.bitmap_index = 30729, .adv_w = 2048, .box_w = 111, .box_h = 115, .ofs_x = 7, .ofs_y = 7},

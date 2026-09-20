@@ -1,6 +1,8 @@
 {
   "_comment": "Source of truth for Auris Pod's icon fonts. 'glyph' is the Material Symbols name; 'codepoint' is OUR stable private-use value, which is what firmware code references. Swapping icon sets changes 'glyph' only - never 'codepoint', never a line of UI code.",
 
+  "_nudge_comment": "Optional 'nudge_x' shifts a glyph inside its cell, in pixels, right being positive. It exists because a glyph centred by its bounding box is not always centred by its subject: mic_off's box has to contain the slash, so centring the box leaves the microphone itself left of where plain mic draws it - and since those two alternate in place, the difference reads as the icon jumping sideways on every toggle. The value is judged by eye on the panel against the glyph it alternates with, never computed from the box.",
+
   "source": {
     "family": "Material Symbols Rounded",
     "license": "Apache-2.0",
@@ -23,7 +25,7 @@
     { "macro": "SPEAKER",       "codepoint": "0xE900", "glyph": "volume_up",        "font": "auris_icons_128", "role": "control" },
     { "macro": "SPEAKER_OFF",   "codepoint": "0xE901", "glyph": "volume_off",       "font": "auris_icons_128", "role": "control" },
     { "macro": "MIC",           "codepoint": "0xE902", "glyph": "mic",              "font": "auris_icons_128", "role": "control" },
-    { "macro": "MIC_OFF",       "codepoint": "0xE903", "glyph": "mic_off",          "font": "auris_icons_128", "role": "control" },
+    { "macro": "MIC_OFF",       "codepoint": "0xE903", "glyph": "mic_off",          "font": "auris_icons_128", "role": "control", "nudge_x": 2 },
 
     { "macro": "NO_PAIRING",    "codepoint": "0xE910", "glyph": "link_off",         "font": "auris_icons_128", "role": "fault", "severity": "neutral" },
     { "macro": "NO_ENDPOINT",   "codepoint": "0xE911", "glyph": "media_output_off", "font": "auris_icons_128", "role": "fault", "severity": "warning" },

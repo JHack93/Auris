@@ -18,10 +18,17 @@ Icons set (mic is e31d in Symbols, e029 in the old set).
 import argparse
 import json
 import pathlib
+import re
 import sys
 
 HERE = pathlib.Path(__file__).parent
-DEFAULT_OUT = HERE.parent.parent / "src" / "Auris.Pod" / "src" / "ui" / "auris_icons.h"
+FONT_DIR = HERE.parent.parent / "src" / "Auris.Pod" / "src" / "ui"
+DEFAULT_OUT = FONT_DIR / "auris_icons.h"
+
+# Appended to every line this script rewrites, so a second run is a no-op rather than a second
+# nudge. Without it, re-running after a font conversion that had already been patched would shift
+# the glyph twice - and the result looks plausible, which is the worst kind of wrong here.
+NUDGE_MARK = "/* AURIS nudge_x "
 
 
 def load_codepoints(path):
@@ -37,13 +44,76 @@ def utf8_escape(codepoint):
     return "".join(f"\\x{b:02X}" for b in chr(codepoint).encode("utf-8"))
 
 
+def members_of(spec, font_name):
+    """A font's icons in the order lv_font_conv assigns glyph ids: ascending codepoint, from 1."""
+    members = [i for i in spec["icons"] if i["font"] == font_name]
+    return sorted(members, key=lambda i: int(i["codepoint"], 16))
+
+
+def patch_metrics(spec):
+    """Apply each icon's nudge_x to .ofs_x in the converted font, in place.
+
+    lv_font_conv has no per-glyph offset, and the value is not something to carry in the UI: a
+    glyph's optical centre is a property of the glyph, so it belongs to the font that ships it and
+    to every screen that ever draws it - not to one widget that happened to notice.
+    """
+    for font in spec["fonts"]:
+        members = members_of(spec, font["name"])
+        nudges = {n: i["nudge_x"] for n, i in enumerate(members, start=1) if i.get("nudge_x")}
+        if not nudges:
+            continue
+
+        path = FONT_DIR / (font["name"] + ".c")
+        text = path.read_text(encoding="utf-8")
+        lines = text.splitlines()
+
+        try:
+            first = next(n for n, ln in enumerate(lines) if "glyph_dsc[] = {" in ln) + 1
+        except StopIteration:
+            sys.exit(f"{path.name}: no glyph_dsc table found - was it converted?")
+
+        # +1 again for the reserved id-0 entry lv_font_conv always emits first.
+        for glyph_id, dx in sorted(nudges.items()):
+            n = first + glyph_id
+            if n >= len(lines):
+                sys.exit(f"{path.name}: glyph id {glyph_id} is past the end of glyph_dsc")
+            if NUDGE_MARK in lines[n]:
+                print(f"  {font['name']} id {glyph_id}: already nudged, left alone")
+                continue
+            m = re.search(r"\.ofs_x = (-?\d+)", lines[n])
+            if m is None:
+                sys.exit(f"{path.name}: line {n + 1} does not look like a glyph_dsc entry")
+            was = int(m.group(1))
+            lines[n] = (
+                lines[n][: m.start()] + f".ofs_x = {was + dx}" + lines[n][m.end():]
+                + f"  {NUDGE_MARK}{dx:+d}, was {was} */"
+            )
+            print(f"  {font['name']} id {glyph_id}: ofs_x {was} -> {was + dx}")
+
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"patched {path}")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("codepoints")
+    ap.add_argument("codepoints", nargs="?", help="not needed with --patch-metrics")
     ap.add_argument("--out", default=str(DEFAULT_OUT))
+    ap.add_argument(
+        "--patch-metrics",
+        action="store_true",
+        help="apply icons.json nudge_x values to the already-converted font .c files",
+    )
     args = ap.parse_args()
 
     spec = json.loads((HERE / "icons.json").read_text(encoding="utf-8"))
+
+    if args.patch_metrics:
+        patch_metrics(spec)
+        return
+
+    if not args.codepoints:
+        ap.error("a codepoints file is required unless --patch-metrics is given")
+
     upstream = load_codepoints(args.codepoints)
 
     missing = [i["glyph"] for i in spec["icons"] if i["glyph"] not in upstream]
@@ -66,7 +136,7 @@ def main():
         "",
     ]
     for font in spec["fonts"]:
-        members = [i for i in spec["icons"] if i["font"] == font["name"]]
+        members = members_of(spec, font["name"])
         if not members:
             continue
         lines.append(f"/* {font['name']} - {font['px']}px, {font['bpp']}bpp */")
@@ -103,7 +173,7 @@ def main():
 
     print("\n# 2. extract and remap each glyph to its Auris codepoint:")
     for font in spec["fonts"]:
-        members = [i for i in spec["icons"] if i["font"] == font["name"]]
+        members = members_of(spec, font["name"])
         if not members:
             continue
         ranges = " ".join(
@@ -115,6 +185,10 @@ def main():
             f"--no-compress --lv-include lvgl.h "
             f"-o ../../src/Auris.Pod/src/ui/{font['name']}.c"
         )
+
+    if any(i.get("nudge_x") for i in spec["icons"]):
+        print("\n# 3. apply the optical nudges - step 2 overwrites them, so this comes after it:")
+        print("python gen_icons.py --patch-metrics")
 
 
 if __name__ == "__main__":

@@ -89,7 +89,14 @@
  *====================*/
 
 /*Default display refresh period. LVG will redraw changed areas with this period time*/
-#define LV_DISP_DEF_REFR_PERIOD 30      /*[ms]*/
+/*AURIS: 16, not the stock 30. This is not only the redraw period — `_lv_anim_core_init` creates the
+ *animation timer with it too, so it is the step size of every animation in the firmware. At 30 ms a
+ *150 ms leg of the mute transition got five steps, which is visible banding in a fade rather than a
+ *fade, and the one-frame handover between the two legs (below) was a 30 ms hold in the middle of the
+ *movement. 16 ms is the panel's own 60 Hz, so there is nothing to gain past it. Affordable because
+ *§4.3's constraint is already met: the only animated region is the central disc, ~220 px square,
+ *about 97 KB per frame against a bus that moves 75 MB/s.*/
+#define LV_DISP_DEF_REFR_PERIOD 16      /*[ms]*/
 
 /*Input device read period in milliseconds*/
 /*AURIS: 10, not the stock 30. The touch path reads the controller's CURRENT state, so a contact
