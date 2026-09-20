@@ -41,7 +41,3 @@ bool pod_flash_raw_erase_sector(uint32_t flash_offset);
 //   - data must live in RAM. A pointer into flash - which is where a `const` array lands - is
 //     unreadable while the operation runs, so passing one faults rather than misbehaving.
 bool pod_flash_raw_program(uint32_t flash_offset, const void *data, size_t len);
-
-// Erase a sector and program into it, as two locks back to back. Retained for the stress harness,
-// which is measuring exactly that pair; the journal uses the primitives above instead.
-bool pod_flash_raw_commit_sector(uint32_t flash_offset, const void *data, size_t len);

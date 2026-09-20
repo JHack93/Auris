@@ -10,7 +10,6 @@
 #include "ipc/events.h"
 #include "ipc/rings.h"
 #include "pod_version.h"
-#include "storage/flash_stress.h"
 #include "tunables.h"
 
 // ---------------------------------------------------------------------------------------------
@@ -496,11 +495,6 @@ static void publish_diag(void)
     diag.tx_pending = auris_link_tx_pending();
     diag.bracket_open = s_bracket_open ? 1u : 0u;
     diag.resync_phase = (uint8_t)s_resync_phase;
-#if POD_FLASH_STRESS
-    // The sweep advances every loop iteration, so this is what makes the screen repaint at all
-    // during it — without it the memcmp below would see an idle Pod and publish nothing.
-    pod_flash_stress_fill_diag(&diag);
-#endif
 
     if (memcmp(&diag, &s_last, sizeof(diag)) == 0)
     {

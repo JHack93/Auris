@@ -144,14 +144,3 @@ bool pod_flash_raw_program(uint32_t flash_offset, const void *data, size_t len)
 
     return flash_safe_execute(program_locked, &req, FLASH_LOCKOUT_TIMEOUT_MS) == PICO_OK;
 }
-
-bool pod_flash_raw_commit_sector(uint32_t flash_offset, const void *data, size_t len)
-{
-    // Two locks, not one: the erase releases before the program takes its own, so the other core
-    // runs in between and the watchdog never sees a park longer than a single erase (§3.4).
-    if (!pod_flash_raw_erase_sector(flash_offset))
-    {
-        return false;
-    }
-    return pod_flash_raw_program(flash_offset, data, len);
-}

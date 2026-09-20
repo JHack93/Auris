@@ -74,22 +74,6 @@ typedef struct
     uint8_t tx_pending;    // auris_link_tx_pending()
     uint8_t bracket_open;  // Core 0's own view — it is the one writing the brackets
     uint8_t resync_phase;  // control_link.c's resync_phase_t
-#if POD_FLASH_STRESS
-    // TEMPORARY, and present only in a -DPOD_FLASH_STRESS build (storage/flash_stress.h). Carried
-    // on this mailbox rather than a new one because it is exactly what this mailbox is for -
-    // Core 0 counters that move constantly, read best-effort by the screen.
-    uint32_t stress_index;
-    uint32_t stress_total;
-    uint32_t stress_errors;
-    uint32_t stress_first_bad;
-    // Running mean wall-clock cost of ONE commit (erase + 16 page programs + the lockout
-    // negotiation), in milliseconds. The measurement the whole run exists to produce: the
-    // ~45 ms figure the watchdog window was derived from is remembered, not measured, and this
-    // is what replaces it. Computed live during the write phase and left at its final value
-    // afterwards, so it does not need anyone to be watching at the moment a phase ends.
-    uint32_t stress_ms_per_commit;
-    uint8_t stress_phase; // pod_flash_stress_phase_t
-#endif
 } pod_diag_event_t;
 
 typedef enum

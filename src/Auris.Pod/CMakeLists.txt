@@ -43,7 +43,6 @@ add_executable(auris_pod
     src/pod_settings.c
     src/storage/flash_raw.c
     src/storage/settings_store.c
-    src/storage/flash_stress.c
     src/ipc/event_ring.c
     src/ipc/rings.c
     src/ipc/state_mailbox.c
@@ -87,27 +86,6 @@ target_link_libraries(auris_pod PRIVATE
     # by hand was the piece of this most likely to be got subtly wrong (src/storage/flash_raw.c).
     pico_flash
 )
-
-# TEMPORARY build option (src/storage/flash_stress.h): a maximum-stress sweep of the whole
-# writable flash region, to exercise a storage layer whose write path had never executed. OFF by
-# default - a normal build contains none of it. Configure with -DPOD_FLASH_STRESS=ON to enable.
-# Delete this option, the source file and its call sites once it has answered its question, the
-# way POD_LOAD_TEST was deleted before it.
-# TEMPORARY build option: replaces row 8 (BRK/RSY) with the settings actually loaded from flash
-# at boot. Writes nothing - it exists purely to read back what a previous build left behind, which
-# is the only way to prove a record survives a power cycle and a firmware update (§9.1). Goes away
-# with POD_FLASH_STRESS.
-option(POD_SETTINGS_READOUT "Show the loaded settings on the debug screen instead of BRK/RSY" OFF)
-if (POD_SETTINGS_READOUT)
-    target_compile_definitions(auris_pod PRIVATE POD_SETTINGS_READOUT=1)
-endif ()
-
-option(POD_FLASH_STRESS "Build the temporary flash stress sweep (see src/storage/flash_stress.h)" OFF)
-if (POD_FLASH_STRESS)
-    target_compile_definitions(auris_pod PRIVATE POD_FLASH_STRESS=1)
-    message(WARNING "POD_FLASH_STRESS is ON - this build erases and rewrites the ENTIRE reserved "
-                    "flash region on every boot, including the settings slots. Not for normal use.")
-endif ()
 
 pico_add_extra_outputs(auris_pod)
 
