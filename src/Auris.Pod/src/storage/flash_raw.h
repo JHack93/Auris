@@ -13,16 +13,35 @@
 // to know what the other core is doing, so it refuses to proceed rather than risking a fault.
 bool pod_flash_raw_core1_init(void);
 
-// Erase the 4 KB sector at flash_offset and program len bytes into it. Caller-side contract:
+// Two primitives, deliberately separate, because a journal needs them apart: appending a record
+// into an already-erased page must NOT erase anything, and that is the whole point of journalling
+// (storage/settings_store.c). Erase is the expensive, rare half; program is the cheap, common one.
 //
-//   - flash_offset must be sector-aligned and inside the writable regions (flash_layout.h).
-//     Anything else returns false without touching flash; the image that is currently executing
-//     is not reachable from here by construction.
+// Shared contract for both:
+//
+//   - flash_offset must be inside the writable regions (flash_layout.h). Anything else returns
+//     false without touching flash, so the image that is currently executing is unreachable from
+//     here by construction.
+//   - Each takes ONE lock acquisition and parks the other core for its own duration only. Never
+//     hoist a loop of these inside a single lock (§3.4).
+//   - A false return means nothing was written and what was there is intact.
+
+// Erase one 4 KB sector. flash_offset must be sector-aligned. This is the ~54 ms operation.
+bool pod_flash_raw_erase_sector(uint32_t flash_offset);
+
+// Program into ALREADY-ERASED flash. Does not erase, and cannot: programming only clears bits,
+// so any byte that is not still 0xFF will silently fail to take the value asked for. The caller
+// owns knowing the target is erased - here, the journal knows because it only ever advances into
+// a sector it erased itself.
+//
+//   - flash_offset must be page-aligned, and the write must not cross a sector boundary: a record
+//     spanning two sectors could not be reclaimed without destroying half of itself.
+//   - len must be <= FLASH_SECTOR_SIZE; it is padded up to a whole page internally with 0xFF, so
+//     the untouched tail of the page stays erased.
 //   - data must live in RAM. A pointer into flash - which is where a `const` array lands - is
-//     unreadable for the duration of the erase, so passing one faults rather than misbehaving.
-//   - len must be <= FLASH_SECTOR_SIZE. It is padded up to a whole page internally.
-//
-// Returns false if the request is rejected, or if flash_safe_execute could not get the other core
-// into a safe state in time. A false return means nothing was written and the previous contents
-// of the sector are intact.
+//     unreadable while the operation runs, so passing one faults rather than misbehaving.
+bool pod_flash_raw_program(uint32_t flash_offset, const void *data, size_t len);
+
+// Erase a sector and program into it, as two locks back to back. Retained for the stress harness,
+// which is measuring exactly that pair; the journal uses the primitives above instead.
 bool pod_flash_raw_commit_sector(uint32_t flash_offset, const void *data, size_t len);

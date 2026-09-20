@@ -534,6 +534,7 @@ Consolidated from every section above — genuinely undecided items that need th
 - **Blob store shape** (§9.3) — whole-set A/B banks (what §9.2's never-deltas rule implies, needs no filesystem) versus individually replaceable items (where LittleFS starts earning its ~15 KB). Not urgent: there is no confirmed blob, and only the address space is committed.
 - ~~**Whether a settings write is observable from the host**~~ — **answered 2026-09-20 on hardware (§9.4)**, and the answer split in two: an established link survives it, enumeration does not. One gap remains open below.
 - **Outbound bracket traffic during a write** (§9.4) — the sweep never exercised the Core 1 → intent ring → TX queue path while Core 1 was being parked, so whether a commit can disturb protocol traffic in flight is the one part of the storage layer still unmeasured. Two minutes of bench time with the existing harness (`external 50 1` plus repeated `set-volume`, watching for brackets returning and row 6's `DRP` staying at zero).
+- **The settings journal on hardware** (§9.5) — sector rollover, region wrap and the read-back verify have never executed. The §9.4 campaign predates the journal. Exercising it needs 256+ consecutive saves, which is a harness job rather than something a settings panel would reach in normal use.
 
 ## 9. Runtime Tunables
 
@@ -567,7 +568,7 @@ Decided 2026-09-19. The split above answers this, and answers it differently for
 - RP2350 has no EEPROM. Persisting means writing the same QSPI flash the firmware executes from, which requires suspending XIP — and **the other core must not be executing from flash during the write**. Getting it wrong is a hard fault, not a bad value. *(Answered: the SDK's `flash_safe_execute` owns the lockout; `flash_raw` is the only caller.)*
 - Erase granularity 4 KB, program 256 bytes, so it wants a reserved region past the end of the image. A UF2 flash only erases the sectors the image covers, so such a region survives firmware updates — useful, but it means the layout must be version-tagged so an update can migrate or reject a stale one. *(Answered: `POD_SETTINGS_LAYOUT_VERSION`; a mismatched record reads as absent.)*
 - Endurance is ample for settings but not for a slider: write on settle, never per-change. *(Answered: commit on settings-panel close, so a whole dragged slider costs one write.)*
-- A two-slot alternating write with a CRC is the minimum, so a power cut mid-write cannot leave settings unreadable. *(Answered, and it does more than that — it also makes a watchdog reboot mid-write harmless.)*
+- A two-slot alternating write with a CRC is the minimum, so a power cut mid-write cannot leave settings unreadable. *(Answered, and generalised: the journal in §9.5 is the same guarantee across 256 slots rather than two, which additionally removes the erase from 15 saves in 16. It also makes a watchdog reboot mid-write harmless.)*
 
 ### 9.2 Transport: the whole set, over Bulk
 
@@ -589,7 +590,7 @@ Designed and built 2026-09-20. Source of truth for the numbers is `src/storage/f
 0x000000  firmware image, grows up   (~29 KB today, bounded at 4 MB)
 0x400000  ... slack, unassigned ...
 0x800000  blob region, ~8 MB          RESERVED, NOT BUILT
-0xFF0000  settings, 64 KB             2 sectors used, 14 spare
+0xFF0000  settings, 64 KB             journalled, 16 sectors x 16 slots (§9.5)
 0xFFFFFF  end of flash
 ```
 
@@ -598,7 +599,7 @@ Two guards keep this honest, because "reserved" is otherwise only a word. `_Stat
 **Three layers**, with everything hazardous concentrated in the bottom one:
 
 - `storage/flash_raw.c` — the only caller of `hardware_flash`. Built on the SDK's `flash_safe_execute` (`pico_flash`), which owns the cross-core lockout; hand-rolling that was the piece most likely to be got subtly wrong. Its surface is deliberately **one sector per call**, never "write this blob" — see §3.4 for why that granularity is the safety property. It refuses any offset outside the writable regions, so the executing image is unreachable from here by construction, and it stages into a RAM buffer because a source in flash is unreadable while the erase runs (a `const` array is exactly such a source).
-- `storage/settings_store.c` — two 4 KB slots, each a complete record with a sequence number and a CRC32. A save writes the slot that is *not* live; the higher sequence then makes it live. There is deliberately **no separate "active slot" marker**: a third location is a third thing to keep consistent, and the failure it would introduce (marker updated, record not) is the one this scheme exists to avoid. Worst case is a torn write to the inactive slot whose CRC fails, leaving the previous record live and correct.
+- `storage/settings_store.c` — an append-only **journal** of fixed-size slots across the whole region (§9.5), each holding a complete record with a sequence number and a CRC32. The highest valid sequence is live. There is deliberately **no separate "active slot" marker**: a third location is a third thing to keep consistent, and the failure it would introduce (marker updated, record not) is the one this scheme exists to avoid. A torn write leaves a record whose CRC fails and which the scan skips, so the previous one stays live and correct.
 - `pod_settings.c` — live values, clamping setters, dirty flag. Clamps rather than rejects, for `tunables.c`'s stated reason: these will be fed from off-device and an out-of-range value should degrade to something workable. Brightness has a floor of 5 specifically because 0 is a black panel, indistinguishable from a dead device, with no way left to interact and fix it.
 
 **A flash write freezes the whole device, and that is the shape of the hardware rather than a defect to engineer away.** The other core is parked by the lockout, so it renders nothing and beats nothing; the writing core cannot service interrupt handlers living in flash, which includes TinyUSB's. Three consequences:
@@ -638,7 +639,49 @@ Fortunately that matches the feature's shape — a commit happens when a human c
 
 **Also learned, about testing rather than the firmware:** the harness originally started the sweep at power-up, which made every boot starve its own enumeration — so replugging could never recover the device, and only BOOTSEL could. A test whose failure mode is "the thing under test can no longer be reached" is a bad test. It now waits for the link, and it records its own phase timings rather than requiring someone to read a panel at the right instant.
 
+**Note on scope:** these results were produced against the *pre-journal* store, which erased a 4 KB sector on every save. The journal (§9.5) changes the write path and has **not** been through this campaign. What the sweep established about `flash_raw`, the addressing, the watchdog and the USB behaviour still holds, because the journal uses the same primitives and never holds a lock longer than one erase — but the journal's own logic, particularly the sector-boundary rollover and the region wrap, is unexercised on hardware.
+
 **Still untested:** outbound bracket traffic under load. Nothing exercised the Core 1 → intent ring → TX queue path *while* Core 1 was being parked, so the one place a commit could plausibly disturb protocol traffic has not been looked at. Recorded rather than assumed (§8).
+
+### 9.5 The settings journal
+
+Built 2026-09-20, replacing the two-fixed-record store §9.3 originally described. Geometry and the invariant live in `storage/settings_store.c`; this is the reasoning.
+
+**Why a journal.** NOR flash is asymmetric: programming can only clear bits, and setting them back requires an erase whose granularity is the **4 KB sector** — there is no page erase, and the part's smallest erase command confirms it. Writing a record to a *fixed* address therefore costs a 4 KB erase for 24 bytes of payload, every single time. Appending into a slot that is still erased costs no erase at all. Only the save that lands on the first slot of a sector pays for one, because reaching that slot means the previous save filled the sector before it.
+
+**The invariant everything rests on:**
+
+> **A slot boundary must always coincide with an erase boundary.**
+
+If a record straddled a sector boundary, erasing one of those sectors to reclaim its old records would destroy part of a record living in the other, unrecoverably. That is a correctness failure, not an inefficiency — it breaks the guarantee the whole scheme exists to provide.
+
+**Power-of-two slots are what make that impossible rather than merely forbidden.** They tile 4096 exactly, so slot *n* always begins and ends inside one sector and the last slot of a sector ends precisely on its boundary. A three-page slot would fit five times and leave a ragged page that a sixth record would spill out of — safe only while someone remembers to check. Same move as §2.3's one-transfer-one-frame rule: prefer a shape that cannot express the bad state over a guard that has to notice it.
+
+**One record per page**, for two reasons beyond tiling. Page programming is internally buffered, so an interrupted program can leave a whole page indeterminate — with two records sharing a page, a power cut could take the previous *good* record down with the new one, whereas separate pages cannot damage each other. And some NOR parts limit how many times a page may be programmed between erases; one program per page, ever, is safe on any part without needing to know what this one specifies. Packing several records per page would multiply an endurance figure already around 25 million saves, so there is nothing to buy.
+
+**Current geometry** (asserted at compile time, since the record size *selects* the slot size and so the entire on-flash layout — a field added or padding introduced would silently move every slot and read as "settings reverted to defaults"):
+
+| | |
+|---|---|
+| Record | 24 bytes (8 of payload) |
+| Slot | 256 B — one page |
+| Slots per sector | 16 |
+| Sectors | 16 |
+| Total slots | 256 |
+| Erases per 256 saves | 16 |
+
+**The cost is bimodal, not averaged.** 15 saves in 16 are a page program; the 16th is an erase plus a program. There is no such thing as a cheap-on-average save — "1/16 of an erase" describes amortised wear, never an individual write. Two consequences worth stating: the occasional save still costs a full erase, so **journalling does not remove the never-write-during-enumeration rule** (§9.4) — it makes the expensive case rarer and less predictable, which is arguably harder to reason about than a uniform cost. And if the spike ever matters, the fix is to erase the *next* sector during idle rather than at the moment of the next save, so no user action ever pays for it. Not built; the trigger for building it is a real complaint, not a hypothetical one.
+
+**Safety measures, each closing a specific hole:**
+
+- The erase that reclaims a sector can never touch the sector holding the live record, guaranteed by advancing exactly one slot at a time and by the region having ≥2 sectors (asserted). This holds across the wrap from the last slot back to the first.
+- A **read-back verify** after programming: re-read through XIP and re-validate before believing it. Programming only clears bits, so a slot that was not genuinely erased would store something other than what was asked for and report success. Failing this is safe rather than destructive — the new record never becomes live, the old one is untouched, and the caller is told so the values stay dirty in RAM.
+- `flash_raw`'s program primitive refuses a write that would cross a sector boundary, rather than trusting callers to respect the invariant.
+- A record written by a different `POD_SETTINGS_LAYOUT_VERSION` is treated as absent, not reinterpreted. It sits in flash, ignored, until its sector comes round in the rotation.
+
+**Deliberately not implemented: records larger than a sector.** Slots would then have to become whole *sectors*, sector-aligned and rounded up; journalling stops helping entirely because there is nowhere left to append, and every save erases. A `_Static_assert` fires if the record ever grows that far. It is untested code for a case a factor of ~500 away at 8 bytes of payload — and a settings record approaching sector size is the signal that this is no longer settings but a blob, which §9.3's blob region already exists to hold.
+
+**Not yet exercised on hardware.** The §9.4 campaign ran against the pre-journal store. The primitives underneath are the same, but the journal's own logic — sector rollover, region wrap, the read-back verify — has never executed.
 
 Two conditions attached to the design, both about failure rather than function:
 

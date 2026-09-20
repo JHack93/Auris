@@ -41,11 +41,17 @@
 #define POD_FLASH_SETTINGS_OFFSET 0xFF0000u
 #define POD_FLASH_SETTINGS_BYTES  0x010000u
 
-// The two alternating slots. Which one is live is decided by the sequence number in each record,
-// not by anything stored elsewhere - there is no third place to keep consistent, and a torn write
-// to one slot cannot affect the other (storage/settings_store.c).
-#define POD_FLASH_SETTINGS_SLOT_A (POD_FLASH_SETTINGS_OFFSET)
-#define POD_FLASH_SETTINGS_SLOT_B (POD_FLASH_SETTINGS_OFFSET + FLASH_SECTOR_SIZE)
+// The settings region is a JOURNAL of fixed-size slots, not two fixed records
+// (storage/settings_store.c owns the slot arithmetic, because it depends on the record size).
+// Which slot is live is decided by the sequence number inside each record, never by anything
+// stored elsewhere - there is no third place to keep consistent, and no marker that can survive
+// a power cut disagreeing with the record it points at.
+#define POD_FLASH_SETTINGS_SECTORS (POD_FLASH_SETTINGS_BYTES / FLASH_SECTOR_SIZE)
+
+// At least two, so that erasing the sector a new record is going into can never touch the sector
+// the live record is in. With one sector there would be a window with no valid record anywhere.
+_Static_assert(POD_FLASH_SETTINGS_SECTORS >= 2,
+               "settings region needs >= 2 sectors for the erase-ahead-of-live guarantee");
 
 // Everything the firmware is allowed to erase. flash_raw refuses anything outside it, so a bad
 // offset cannot reach the image that is currently executing (storage/flash_raw.c).

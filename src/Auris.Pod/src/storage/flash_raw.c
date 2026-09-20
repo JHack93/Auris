@@ -42,7 +42,7 @@ typedef struct
     uint32_t offset;
     const uint8_t *data;
     size_t len;
-} flash_commit_req_t;
+} flash_op_req_t;
 
 // Staged in RAM because the source may not be readable while the erase runs, and because
 // flash_range_program wants whole pages. Padding with 0xFF leaves the tail erased rather than
@@ -50,13 +50,18 @@ typedef struct
 // where it expects blank ones.
 static uint8_t s_page_buffer[FLASH_SECTOR_SIZE] __attribute__((aligned(4)));
 
-// Both this and everything it calls must be RAM-resident: it runs with flash unreadable. The SDK's
-// flash_range_* are already placed in RAM; this wrapper is what would otherwise have been left in
-// XIP and faulted on its first instruction.
-static void __not_in_flash_func(commit_sector_locked)(void *param)
+// These and everything they call must be RAM-resident: they run with flash unreadable. The SDK's
+// flash_range_* are already placed in RAM; these wrappers are what would otherwise have been left
+// in XIP and faulted on their first instruction.
+static void __not_in_flash_func(erase_locked)(void *param)
 {
-    const flash_commit_req_t *req = (const flash_commit_req_t *)param;
+    const flash_op_req_t *req = (const flash_op_req_t *)param;
     flash_range_erase(req->offset, FLASH_SECTOR_SIZE);
+}
+
+static void __not_in_flash_func(program_locked)(void *param)
+{
+    const flash_op_req_t *req = (const flash_op_req_t *)param;
     flash_range_program(req->offset, req->data, req->len);
 }
 
@@ -78,32 +83,75 @@ bool pod_flash_raw_core1_init(void)
     return flash_safe_execute_core_init();
 }
 
-bool pod_flash_raw_commit_sector(uint32_t flash_offset, const void *data, size_t len)
+// True when [offset, offset+len) lies entirely inside the writable regions.
+static bool range_is_writable(uint32_t flash_offset, size_t len)
+{
+    return flash_offset >= POD_FLASH_WRITABLE_FIRST &&
+           flash_offset + len <= POD_FLASH_WRITABLE_END &&
+           flash_offset + len > flash_offset; // no wrap
+}
+
+bool pod_flash_raw_erase_sector(uint32_t flash_offset)
+{
+    if (flash_offset % FLASH_SECTOR_SIZE != 0)
+    {
+        return false;
+    }
+    if (!range_is_writable(flash_offset, FLASH_SECTOR_SIZE))
+    {
+        return false;
+    }
+
+    flash_op_req_t req = {.offset = flash_offset};
+    return flash_safe_execute(erase_locked, &req, FLASH_LOCKOUT_TIMEOUT_MS) == PICO_OK;
+}
+
+bool pod_flash_raw_program(uint32_t flash_offset, const void *data, size_t len)
 {
     if (len == 0 || len > FLASH_SECTOR_SIZE)
     {
         return false;
     }
-    if (flash_offset % FLASH_SECTOR_SIZE != 0)
-    {
-        return false;
-    }
-    if (flash_offset < POD_FLASH_WRITABLE_FIRST ||
-        flash_offset + FLASH_SECTOR_SIZE > POD_FLASH_WRITABLE_END)
+    if (flash_offset % FLASH_PAGE_SIZE != 0)
     {
         return false;
     }
 
-    // Round up to a whole page: flash_range_program rejects anything else.
+    // Round up to a whole page: flash_range_program rejects anything else. Padding with 0xFF
+    // leaves the tail of the page ERASED rather than programmed to zeros - which matters, because
+    // a journal decides a slot is free by finding it still 0xFF.
     const size_t padded = ((len + FLASH_PAGE_SIZE - 1) / FLASH_PAGE_SIZE) * FLASH_PAGE_SIZE;
+
+    // A write that crossed a sector boundary could not be reclaimed without destroying half of
+    // itself, since erase granularity is the sector. Refused here rather than trusted to callers.
+    if ((flash_offset % FLASH_SECTOR_SIZE) + padded > FLASH_SECTOR_SIZE)
+    {
+        return false;
+    }
+    if (!range_is_writable(flash_offset, padded))
+    {
+        return false;
+    }
+
     memset(s_page_buffer, 0xFF, padded);
     memcpy(s_page_buffer, data, len);
 
-    flash_commit_req_t req = {
+    flash_op_req_t req = {
         .offset = flash_offset,
         .data = s_page_buffer,
         .len = padded,
     };
 
-    return flash_safe_execute(commit_sector_locked, &req, FLASH_LOCKOUT_TIMEOUT_MS) == PICO_OK;
+    return flash_safe_execute(program_locked, &req, FLASH_LOCKOUT_TIMEOUT_MS) == PICO_OK;
+}
+
+bool pod_flash_raw_commit_sector(uint32_t flash_offset, const void *data, size_t len)
+{
+    // Two locks, not one: the erase releases before the program takes its own, so the other core
+    // runs in between and the watchdog never sees a park longer than a single erase (§3.4).
+    if (!pod_flash_raw_erase_sector(flash_offset))
+    {
+        return false;
+    }
+    return pod_flash_raw_program(flash_offset, data, len);
 }
