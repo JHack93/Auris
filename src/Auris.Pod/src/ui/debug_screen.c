@@ -8,6 +8,9 @@
 #include "ipc/state_mailbox.h"
 #include "pod_state.h" // pod_link_state_t — the snapshot carries it as a plain uint8_t
 #include "ui/text_panel.h"
+#if POD_SETTINGS_READOUT
+#include "pod_settings.h"
+#endif
 
 #define LINE_CAP (TEXT_PANEL_COLS + 1)
 
@@ -241,6 +244,32 @@ void debug_screen_tick(void)
         }
         line[n] = '\0';
         text_panel_set_row(8, line, diag.stress_errors ? TEXT_RED : TEXT_WHITE);
+    }
+#elif POD_SETTINGS_READOUT
+    // 8 — TEMPORARY: the settings actually loaded from flash at boot, in place of BRK/RSY.
+    //
+    // This exists to answer the one thing firmware cannot prove about itself - that a record
+    // survives an actual loss of power, and a firmware update (§9.1's claim that a UF2 flash only
+    // erases the sectors the image covers). The stress harness leaves its last record behind
+    // deliberately; this build reads it back without writing anything at all.
+    //
+    // Safe to read from Core 1 with no mailbox: pod_settings_init() runs before
+    // multicore_launch_core1(), and in this build nothing ever mutates the values afterwards.
+    //
+    // T is the idle timeout, shown first because the harness makes it unique per save - it is the
+    // field that distinguishes "the LATEST record survived" from "some record survived".
+    {
+        const pod_settings_values_t *s = pod_settings();
+        n = text_append_str(line, 0, TEXT_PANEL_COLS, "T");
+        n = text_append_u32(line, n, TEXT_PANEL_COLS, s->idle_dim_timeout_s);
+        n = text_append_str(line, n, TEXT_PANEL_COLS, " B");
+        n = text_append_u32(line, n, TEXT_PANEL_COLS, s->brightness);
+        n = text_append_str(line, n, TEXT_PANEL_COLS, " O");
+        n = text_append_u32(line, n, TEXT_PANEL_COLS, s->orientation);
+        n = text_append_str(line, n, TEXT_PANEL_COLS, " L");
+        n = text_append_u32(line, n, TEXT_PANEL_COLS, s->language_id);
+        line[n] = '\0';
+        text_panel_set_row(8, line, TEXT_WHITE);
     }
 #else
     // 8 — bracket open, and which resync phase is armed (0 idle, 1 waiting for Service's own

@@ -93,6 +93,15 @@ target_link_libraries(auris_pod PRIVATE
 # default - a normal build contains none of it. Configure with -DPOD_FLASH_STRESS=ON to enable.
 # Delete this option, the source file and its call sites once it has answered its question, the
 # way POD_LOAD_TEST was deleted before it.
+# TEMPORARY build option: replaces row 8 (BRK/RSY) with the settings actually loaded from flash
+# at boot. Writes nothing - it exists purely to read back what a previous build left behind, which
+# is the only way to prove a record survives a power cycle and a firmware update (§9.1). Goes away
+# with POD_FLASH_STRESS.
+option(POD_SETTINGS_READOUT "Show the loaded settings on the debug screen instead of BRK/RSY" OFF)
+if (POD_SETTINGS_READOUT)
+    target_compile_definitions(auris_pod PRIVATE POD_SETTINGS_READOUT=1)
+endif ()
+
 option(POD_FLASH_STRESS "Build the temporary flash stress sweep (see src/storage/flash_stress.h)" OFF)
 if (POD_FLASH_STRESS)
     target_compile_definitions(auris_pod PRIVATE POD_FLASH_STRESS=1)

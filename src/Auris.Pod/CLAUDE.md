@@ -534,7 +534,7 @@ Consolidated from every section above — genuinely undecided items that need th
 - **Blob store shape** (§9.3) — whole-set A/B banks (what §9.2's never-deltas rule implies, needs no filesystem) versus individually replaceable items (where LittleFS starts earning its ~15 KB). Not urgent: there is no confirmed blob, and only the address space is committed.
 - ~~**Whether a settings write is observable from the host**~~ — **answered 2026-09-20 on hardware (§9.4)**, and the answer split in two: an established link survives it, enumeration does not. One gap remains open below.
 - **Outbound bracket traffic during a write** (§9.4) — the sweep never exercised the Core 1 → intent ring → TX queue path while Core 1 was being parked, so whether a commit can disturb protocol traffic in flight is the one part of the storage layer still unmeasured. Two minutes of bench time with the existing harness (`external 50 1` plus repeated `set-volume`, watching for brackets returning and row 6's `DRP` staying at zero).
-- ~~**The settings journal on hardware**~~ — **validated 2026-09-20 (§9.5)**: 600 consecutive saves, zero errors, covering sector rollover, region wrap and the read-back verify. What remains unproven is persistence across an actual power cycle and across a firmware update, which no amount of firmware can demonstrate by itself.
+- ~~**The settings journal on hardware**~~ — **fully validated 2026-09-20 (§9.5)**: 600 consecutive saves with zero errors, covering sector rollover, region wrap and the read-back verify; then persistence confirmed across a real power cycle *and* a firmware update, reading back the 600th save's exact values.
 
 ## 9. Runtime Tunables
 
@@ -566,7 +566,7 @@ Decided 2026-09-19. The split above answers this, and answers it differently for
 **Built 2026-09-20 — see §9.3 for the map and the two stores.** The hazards this section anticipated all turned out to be real, and each is answered there rather than restated here:
 
 - RP2350 has no EEPROM. Persisting means writing the same QSPI flash the firmware executes from, which requires suspending XIP — and **the other core must not be executing from flash during the write**. Getting it wrong is a hard fault, not a bad value. *(Answered: the SDK's `flash_safe_execute` owns the lockout; `flash_raw` is the only caller.)*
-- Erase granularity 4 KB, program 256 bytes, so it wants a reserved region past the end of the image. A UF2 flash only erases the sectors the image covers, so such a region survives firmware updates — useful, but it means the layout must be version-tagged so an update can migrate or reject a stale one. *(Answered: `POD_SETTINGS_LAYOUT_VERSION`; a mismatched record reads as absent.)*
+- Erase granularity 4 KB, program 256 bytes, so it wants a reserved region past the end of the image. A UF2 flash only erases the sectors the image covers, so such a region survives firmware updates — useful, but it means the layout must be version-tagged so an update can migrate or reject a stale one. *(Answered: `POD_SETTINGS_LAYOUT_VERSION`; a mismatched record reads as absent. The UF2-preserves-the-region assumption itself was confirmed on hardware 2026-09-20, §9.5.)*
 - Endurance is ample for settings but not for a slider: write on settle, never per-change. *(Answered: commit on settings-panel close, so a whole dragged slider costs one write.)*
 - A two-slot alternating write with a CRC is the minimum, so a power cut mid-write cannot leave settings unreadable. *(Answered, and generalised: the journal in §9.5 is the same guarantee across 256 slots rather than two, which additionally removes the erase from 15 saves in 16. It also makes a watchdog reboot mid-write harmless.)*
 
@@ -689,7 +689,11 @@ So all three previously-unexercised paths ran, repeatedly: **the erase at a sect
 
 One incidental result: `C` stayed at **54 ms** after `flash_raw` was split into separate erase and program locks. The extra lockout negotiation that split introduced is not measurable at this resolution, so the safer granularity cost nothing.
 
-**Still not proven: persistence across an actual loss of power.** The harness leaves its last record on the device deliberately, but only a power cycle — and, better, flashing the normal build over it — can show that the record survives, which would also confirm §9.1's claim that a UF2 update preserves the reserved region. Both are reasoning until someone pulls the cable.
+**Persistence across power loss and across a firmware update: confirmed 2026-09-20.** The harness left its last record behind deliberately; a build that only *reads* settings (`-DPOD_SETTINGS_READOUT=ON`, row 8) was then flashed over it, which is simultaneously a power cycle and an image replacement. It read back `T599 B28 O3 L97` — exactly the values the 600th save wrote.
+
+The idle timeout is the load-bearing field here, because the harness makes it unique per save. `T599` says the **latest** record was selected, not merely that *a* valid record survived — a journal that returned a stale-but-valid record would have shown a different number with everything else still looking plausible. So the live-record scan is correct after a cold boot against a nearly-full region, which is the one condition the in-session reloads could not reproduce.
+
+It also confirms §9.1's assumption that a UF2 flash erases only the sectors the image covers, leaving the reserved region intact. That had been reasoning since the layout was designed.
 
 Two conditions attached to the design, both about failure rather than function:
 
