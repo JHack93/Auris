@@ -22,6 +22,7 @@ public class VirtualPodCommandsTests
         Assert.Equal(ControlFrame.Encode(new MuteToggled { Muted = 1 }), Frame("MuteToggled on"));
         Assert.Equal(ControlFrame.Encode(new MuteToggled { Muted = 0 }), Frame("MuteToggled OFF"));
         Assert.Equal(ControlFrame.Encode(new ChangeEnd()), Frame("changeend")); // case-insensitive
+        Assert.Equal(ControlFrame.Encode(new ResyncRequest()), Frame("ResyncRequest"));
     }
 
     [Theory]
@@ -77,6 +78,7 @@ public class VirtualPodCommandsTests
     [InlineData(new byte[] { 0x02, 0x10, 0x27, 0x01, 0x03 }, "StateSync Volume=10000 Muted=1 Flags=Paired, AudioAvailable")]
     [InlineData(new byte[] { 0x05, 0x01, 0x00 }, "HandshakeRejected ExpectedProtocolVersion=1")]
     [InlineData(new byte[] { 0x01 }, "HandshakeRequest")]
+    [InlineData(new byte[] { 0x86 }, "ResyncRequest")]
     [InlineData(new byte[] { 0x02, 0x10 }, "StateSync <wrong length 2: 02 10>")]
     [InlineData(new byte[] { 0x7E, 0x01 }, "<malformed 2 bytes: 7E 01>")]
     public void Formatter_DescribesValidAndInvalidFrames(byte[] frame, string expected) =>

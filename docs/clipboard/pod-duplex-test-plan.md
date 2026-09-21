@@ -502,7 +502,9 @@ no abort API, and closing the IN endpoint to force it would reset the data toggl
 silently drop the *next* packet, which is worse. So a new Service can receive one orphan frame ahead of
 its `Handshake`. This is the mechanism behind the previously-unexplained incidental where a
 `ResyncRequest` from a dead bench process was answered by the next one. Rule: discard inbound frames on
-a transport until that session's `Handshake` has arrived.
+a transport until that session's `Handshake` has arrived. **Done 2026-09-21**, in `PodLink`'s read loop —
+together with the Service-side handler for `ResyncRequest` itself, which the firmware had been sending
+since 2026-09-19 to a dispatcher that answered it with "unexpected message" and a `Warning`.
 
 **Harness lesson, and it came from the user.** The first 6.2 attempt walked through three states in one
 run and then exited — unreadable, because the bench exiting drops the link, so by the time anyone looks

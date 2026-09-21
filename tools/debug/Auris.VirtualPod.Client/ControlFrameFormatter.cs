@@ -26,6 +26,7 @@ public static class ControlFrameFormatter
             ControlMessageId.MuteToggled => Fields<MuteToggled>(frame, m => $"Muted={m.Muted}"),
             ControlMessageId.ChangeStart => Fields<ChangeStart>(frame, _ => ""),
             ControlMessageId.ChangeEnd => Fields<ChangeEnd>(frame, _ => ""),
+            ControlMessageId.ResyncRequest => Fields<ResyncRequest>(frame, _ => ""),
             _ => null,
         };
 

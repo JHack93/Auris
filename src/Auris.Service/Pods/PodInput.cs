@@ -8,12 +8,15 @@ public enum PodInputKind : byte
     MuteToggled,
     ChangeStart,
     ChangeEnd,
+
+    /// <summary>§16.6: the Pod asking for state it never received. Not touch-originated, and never inside a bracket.</summary>
+    ResyncRequest,
 }
 
-/// <summary>A user-touch-originated event from a Pod. Value type: this is the hot path (§4.1).</summary>
+/// <summary>An inbound Pod event — user touch, or the Pod's own <c>ResyncRequest</c>. Value type: this is the hot path (§4.1).</summary>
 public readonly record struct PodInput(PodInputKind Kind, float Volume = 0, bool Muted = false);
 
-/// <summary>Receives a Pod's touch input. Implemented by AurisPair; an orphan Pod has no sink.</summary>
+/// <summary>Receives a Pod's inbound events. Implemented by AurisPair; an orphan Pod has no sink.</summary>
 public interface IPodInputSink
 {
     void OnPodInput(PodInput input);

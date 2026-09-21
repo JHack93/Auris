@@ -258,6 +258,20 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     private void HandlePodInput(PodInput input)
     {
+        // §16.6: answered unconditionally, so ahead of the operational gate below — the Pod only asks when its mirror is
+        // stale, and a suspended pair's flags-only sync is exactly the honest answer. Never bracketed, so suppression
+        // does not apply either: a request that raced a new gesture is filtered by the Pod, not withheld here.
+        if (input.Kind == PodInputKind.ResyncRequest)
+        {
+            if (_operational)
+            {
+                _lastAudio = Audio.ReadState(); // answer from the settled value, as the end of a bracket does
+            }
+
+            SendStateSync(force: true);
+            return;
+        }
+
         if (!_operational)
         {
             return;

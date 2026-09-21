@@ -133,6 +133,49 @@ public class EchoSuppressionTests
         Sync.AssertVolume(0.3f, await pod.NextStateSyncAsync());
     }
 
+    /// <summary>§16.6 — the Pod asks when its mirror is stale; the answer is a forced StateSync, never deduplicated.</summary>
+    [Fact]
+    public async Task ResyncRequest_IsAnswered_EvenWhenNothingHasChangedSinceTheLastSync()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        mic.SimulateExternalChange(volume: 0.8f);
+        Sync.AssertVolume(0.8f, await pod.NextStateSyncAsync());
+
+        pod.RequestResync();
+        Sync.AssertVolume(0.8f, await pod.NextStateSyncAsync()); // identical to the last one sent, and still sent
+    }
+
+    /// <summary>§16.6 "unconditionally": a suspended pair answers too, with the flags-only sync that is the honest state.</summary>
+    [Fact]
+    public async Task ResyncRequest_IsAnswered_WhileTheAudioIsUnavailable()
+    {
+        var (host, pod, _) = await StartPairedAsync();
+        await using var owned = host;
+
+        host.Audio.RemoveEndpoint("mic");
+        Assert.Equal(StateSyncFlags.Paired, (await pod.NextStateSyncAsync()).Flags);
+
+        pod.RequestResync();
+        Assert.Equal(StateSyncFlags.Paired, (await pod.NextStateSyncAsync()).Flags);
+    }
+
+    /// <summary>A request racing a gesture is answered anyway — the Pod filters it (§16.6); Service withholds nothing.</summary>
+    [Fact]
+    public async Task ResyncRequest_DuringABracket_IsStillAnswered()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        pod.BeginChange();
+        pod.TouchVolume(0.3f);
+        await mic.WaitForStateAsync(s => Near(s.Volume, 0.3f));
+
+        pod.RequestResync();
+        Sync.AssertVolume(0.3f, await pod.NextStateSyncAsync());
+    }
+
     [Fact]
     public async Task StrayChangeEnd_IsHarmless()
     {

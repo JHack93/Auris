@@ -91,6 +91,10 @@ public sealed class PodLink : IAsyncDisposable
         private ushort? _protocolVersion;
         private FirmwareVersion? _firmwareVersion;
         private volatile bool _compatible;
+
+        /// <summary>A <see cref="Handshake"/> whose version prefix was readable has arrived — compatible or not (§16.2).</summary>
+        private volatile bool _handshakeSeen;
+
         private volatile bool _disposing;
 
         public Session(PodLink owner, IPodTransport transport, int id)
@@ -188,14 +192,36 @@ public sealed class PodLink : IAsyncDisposable
                 var frame = buffer.AsSpan(0, read);
                 if (!ControlFrame.TryReadId(frame, out var id))
                 {
+                    if (!_handshakeSeen)
+                    {
+                        DropBeforeHandshake($"malformed frame ({read} bytes, first byte 0x{buffer[0]:X2})");
+                        continue;
+                    }
+
                     // §10.4: malformed input is a soft error scoped to this Pod.
                     Report(PodSessionState.Warning, $"malformed frame ({read} bytes, first byte 0x{buffer[0]:X2})");
+                    continue;
+                }
+
+                if (!_handshakeSeen && id != ControlMessageId.Handshake)
+                {
+                    DropBeforeHandshake(id.ToString());
                     continue;
                 }
 
                 HandleFrame(id, frame);
             }
         }
+
+        /// <summary>
+        /// §16.2: a frame the endpoint hardware was already holding when the previous Service process died arrives on
+        /// this session — possibly even ahead of our own <see cref="HandshakeRequest"/>, since the Pod cannot recall it.
+        /// It belongs to a session that is over, so it is neither dispatched nor allowed to report anything: a dead
+        /// session's leftovers must not make a fresh session look faulty.
+        /// </summary>
+        private void DropBeforeHandshake(string what) =>
+            _owner._logger.LogDebug("Pod {Serial} session {SessionId}: dropped {What} arriving before the Handshake",
+                _owner.Serial, _id, what);
 
         private void HandleFrame(ControlMessageId id, ReadOnlySpan<byte> frame)
         {
@@ -221,7 +247,12 @@ public sealed class PodLink : IAsyncDisposable
                     Forward(new PodInput(PodInputKind.ChangeEnd));
                     return;
 
-                case ControlMessageId.VolumeChanged or ControlMessageId.MuteToggled or ControlMessageId.ChangeStart or ControlMessageId.ChangeEnd:
+                case ControlMessageId.ResyncRequest when ControlFrame.TryDecode<ResyncRequest>(frame, out _):
+                    Forward(new PodInput(PodInputKind.ResyncRequest));
+                    return;
+
+                case ControlMessageId.VolumeChanged or ControlMessageId.MuteToggled or ControlMessageId.ChangeStart
+                    or ControlMessageId.ChangeEnd or ControlMessageId.ResyncRequest:
                     Report(PodSessionState.Warning, $"malformed {id} ({frame.Length} bytes)");
                     return;
 
@@ -238,6 +269,10 @@ public sealed class PodLink : IAsyncDisposable
                 Report(PodSessionState.Warning, $"malformed Handshake ({frame.Length} bytes)");
                 return;
             }
+
+            // The version prefix read: this session has its Handshake, so the §16.2 pre-handshake drop lifts from here —
+            // including for an incompatible Pod, whose own later frames are then answered by the dispatcher as usual.
+            _handshakeSeen = true;
 
             // Root §5.6: the single isolated compatibility policy step. The version prefix is pinned (§16.2), so a Pod of
             // any other version can always be told which version this Service expects, whatever the rest of its layout.

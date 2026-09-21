@@ -124,9 +124,44 @@ public class PodSessionTests
         pod.EndChange();
         pod.SendHandshake();
 
-        // Same read loop, so the touches were handled (and dropped) before the Handshake made the Pod live.
+        // Same read loop, so the touches were dropped (§16.2) before the Handshake made the Pod live.
         Assert.Equal(Flows.Sync.Operational, (await pod.NextStateSyncAsync()).Flags);
         Assert.Equal(0.5f, mic.State.Volume);
+    }
+
+    /// <summary>
+    /// §16.2 — a frame the endpoint hardware still held when the previous Service died lands on the next session, even
+    /// ahead of its <c>HandshakeRequest</c>. Dropping it must cost the fresh session nothing, including its state: a
+    /// dead session's leftovers, well-formed or not, must never be the thing that reports this Pod as faulty.
+    /// </summary>
+    [Fact]
+    public async Task OrphanFramesFromADeadSession_ArrivingBeforeTheHandshake_AreDroppedWithoutAWarning()
+    {
+        SimulatedPodDevice pod = null!;
+        await using var host = await AurisTestHost.StartAsync(h => pod = h.Pods.PlugIn("POD-1", autoHandshake: false));
+        await pod.NextAsync<HandshakeRequest>();
+
+        pod.SendRaw([0x82, 0x10]); // VolumeChanged one byte short — a Warning at any other point in the session
+        pod.SendRaw([0x7E]);       // unknown ID — likewise
+        pod.RequestResync();       // well-formed and legal, but belongs to a session that is over
+        pod.SendHandshake();
+
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Orphaned);
+        Assert.Equal(PodStatus.Orphaned, (await host.GetPodAsync("POD-1")).Status);
+    }
+
+    /// <summary>§16.6 — a legal Pod→Service message. An orphan has no pair to answer it, but it is not a soft error.</summary>
+    [Fact]
+    public async Task ResyncRequest_FromAnOrphanPod_IsNotAWarning()
+    {
+        SimulatedPodDevice pod = null!;
+        await using var host = await AurisTestHost.StartAsync(h => pod = h.Pods.PlugIn("POD-1"));
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Orphaned);
+
+        pod.RequestResync();
+        await host.RunOkAsync("set-name --serial POD-1 --name Kept"); // round-trips the read loop's own mailbox
+
+        Assert.Equal(PodStatus.Orphaned, (await host.GetPodAsync("POD-1")).Status);
     }
 
     [Theory]

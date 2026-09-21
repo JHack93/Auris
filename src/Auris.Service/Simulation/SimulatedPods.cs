@@ -110,6 +110,9 @@ public sealed class SimulatedPodDevice
 
     public void EndChange() => Send(new ChangeEnd());
 
+    /// <summary>§16.6: asks Service for the state the Pod never received.</summary>
+    public void RequestResync() => Send(new ResyncRequest());
+
     public void SendHandshake(ushort? protocolVersion = null, FirmwareVersion? firmwareVersion = null) =>
         Send(new Handshake { ProtocolVersion = protocolVersion ?? ProtocolVersion, FirmwareVersion = firmwareVersion ?? FirmwareVersion });
 

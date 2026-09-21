@@ -28,6 +28,7 @@ public static class VirtualPodCommands
         ("VolumeChanged <level>", "One volume tick; level is the wire value (basis points, 0-10000)"),
         ("MuteToggled <on|off>", "Resulting mute state"),
         ("ChangeEnd", "Close the change bracket"),
+        ("ResyncRequest", "Ask Service for the current state; answered with a StateSync (§16.6)"),
         ("raw <hex bytes>", "Send exactly these bytes, e.g. 'raw 82 10 27' or 'raw 821027'"),
         ("status", "What has been sent and received on this connection"),
         ("disconnect | exit", "Close the connection"),
@@ -61,6 +62,9 @@ public static class VirtualPodCommands
 
             case "changeend":
                 return Send(new ChangeEnd(), args, 0, out command, out error);
+
+            case "resyncrequest":
+                return Send(new ResyncRequest(), args, 0, out command, out error);
 
             case "volumechanged":
                 if (args.Length != 1 || !TryParseUInt16(args[0], out var level))
