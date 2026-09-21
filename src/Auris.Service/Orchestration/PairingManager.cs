@@ -101,6 +101,26 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         }
     }
 
+    /// <summary>§20.1: tells a pair which pipe command is about to affect it. No-op when the Pod is not paired.</summary>
+    [System.Diagnostics.Conditional("AURIS_DEV_TOOLS")]
+    public void NoteCommand(string serial, string verb, string? detail = null)
+    {
+        if (_pairs.TryGetValue(serial, out var pair))
+        {
+            pair.NoteCommand(verb, detail);
+        }
+    }
+
+    /// <summary>§20.1: the same, for a command that affects every pair at once.</summary>
+    [System.Diagnostics.Conditional("AURIS_DEV_TOOLS")]
+    public void NoteCommandToAll(string verb, string? detail = null)
+    {
+        foreach (var pair in _pairs.Values)
+        {
+            pair.NoteCommand(verb, detail);
+        }
+    }
+
     private AurisPair Create(PodEntry pod, AudioEntry audio, bool swallowStaleInput = false)
     {
         var pair = factory.Create(pod.Link, audio.Id, swallowStaleInput);

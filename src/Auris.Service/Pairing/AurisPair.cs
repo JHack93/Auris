@@ -100,6 +100,17 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     /// </summary>
     public void SetTraceLevel(TraceLevel level) => Post(new Message(MessageKind.TraceLevel, TraceLevel: level));
 
+    /// <summary>
+    /// A pipe command that affects this pair without being addressed to it — a rename, an unpair, a dropped Pod, a
+    /// reload (§20.1). Traced as the cause of whatever the pair does next, so a watcher never sees an effect with no
+    /// visible cause. Deliberately carries no session: which client sent it is not disclosed (§14, events carry no
+    /// originator). Posted rather than emitted here because the tracer belongs to the loop; queued ahead of the effect
+    /// it explains, and drained by <see cref="DisposeAsync"/> before a pair being torn down goes away.
+    /// </summary>
+    [System.Diagnostics.Conditional("AURIS_DEV_TOOLS")]
+    public void NoteCommand(string verb, string? detail = null) =>
+        Post(new Message(MessageKind.CommandNote, Note: verb, NoteDetail: detail));
+
     /// <summary>Command Router → pair: reply is completed from the pair's loop (the hub never awaits it).</summary>
     public void Submit(PairCommand command, TaskCompletionSource<CommandResult> reply)
     {
@@ -173,6 +184,9 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 break;
             case MessageKind.TraceLevel:
                 _tracer.Level = message.TraceLevel;
+                break;
+            case MessageKind.CommandNote:
+                _tracer.Atomic(TraceOrigin.Command, message.Note!, message.NoteDetail);
                 break;
         }
     }
@@ -407,19 +421,23 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             return;
         }
 
+        var verb = command.Kind switch
+        {
+            PairCommandKind.SetVolume => "set-volume",
+            PairCommandKind.SetMute => "set-mute",
+            _ => "toggle-mute",
+        };
+
         if (!_operational)
         {
+            // §20.2: level 1 is never silent when something happened — a refused command is an occurrence too.
+            _tracer.Atomic(TraceOrigin.Command, verb, "refused: pair not operational");
             reply.TrySetResult(CommandResult.Error(CommandStatus.Conflict,
                 $"Pair {Serial}<->{AudioId} is not operational (pod live: {_podLive}, audio present: {_audioPresent})."));
             return;
         }
 
-        _tracer.Atomic(TraceOrigin.Command, command.Kind switch
-        {
-            PairCommandKind.SetVolume => "set-volume",
-            PairCommandKind.SetMute => "set-mute",
-            _ => "toggle-mute",
-        }, volume: command.Kind == PairCommandKind.SetVolume ? command.Volume : null,
+        _tracer.Atomic(TraceOrigin.Command, verb, volume: command.Kind == PairCommandKind.SetVolume ? command.Volume : null,
            muted: command.Kind == PairCommandKind.SetMute ? command.Muted : null);
 
         // Actuated immediately like any other write; its confirmation follows the normal (possibly suppressed) path (§3.6).
@@ -521,6 +539,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         ChangeTimeout,
         Command,
         TraceLevel,
+        CommandNote,
     }
 
     /// <summary>Value-type message: Pod input and audio echoes arrive at touch-sampling rate (§4.1).</summary>
@@ -532,5 +551,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         AudioIdentity? Identity = null,
         PairCommand? Command = null,
         TaskCompletionSource<CommandResult>? Reply = null,
-        TraceLevel TraceLevel = TraceLevel.Off);
+        TraceLevel TraceLevel = TraceLevel.Off,
+        string? Note = null,
+        string? NoteDetail = null);
 }

@@ -176,6 +176,7 @@ public sealed class Orchestrator(
         }
 
         logger.LogInformation("Pod {Serial} dropped on request", message.Serial);
+        pairing.NoteCommand(message.Serial, "drop-pod", "the Pod's session is being detached");
         await DetachAsync(pod);
         message.Reply.TrySetResult(CommandResult.Ok(
             message: $"Dropped Pod {message.Serial}. Its transport is closed; a real USB Pod needs a physical replug to come back."));
@@ -190,10 +191,12 @@ public sealed class Orchestrator(
     {
         var state = await persistence.LoadAsync(ct);
 
+        pairing.NoteCommandToAll("reload-state", "this pair is being destroyed and rebuilt from state.json");
         await pairing.DisposeAllAsync();
         registry.ClearPersistedAttributes();
         ApplyAbsorptions(registry.ApplyPersisted(state));
         pairing.RebuildFromRegistry();
+        pairing.NoteCommandToAll("reload-state", "rebuilt from state.json");
         foreach (var pod in registry.Pods)
         {
             pairing.RefreshAvailability(pod);

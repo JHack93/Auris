@@ -334,7 +334,9 @@ public sealed class CommandRouter
         }
 
         var previousAudio = pod.PairedAudioId;
+        _pairing.NoteCommand(pod.Serial, "pair", $"re-pointed to audio {audio.Id}; this pair is being replaced");
         var pair = await _pairing.PairAsync(pod, audio);
+        _pairing.NoteCommand(pod.Serial, "pair", $"audio {audio.Id}");
         _pairing.RefreshAvailability(pod);
         await _publisher.FlushAsync(ctx.CancellationToken);
 
@@ -357,6 +359,7 @@ public sealed class CommandRouter
             return CommandResult.Ok(_registry.ToInfo(pod), "Pod was not paired.");
         }
 
+        _pairing.NoteCommand(pod.Serial, "unpair", "this pair is being destroyed");
         await _pairing.UnpairAsync(pod);
         _pairing.RefreshAvailability(pod);
         await _publisher.FlushAsync(ctx.CancellationToken);
@@ -404,6 +407,7 @@ public sealed class CommandRouter
         _registry.IsDirty = true;
         foreach (var pairedPod in _registry.PodsPairedTo(audio.Id))
         {
+            _pairing.NoteCommand(pairedPod.Serial, "set-name", normalized is null ? "name cleared" : $"name \"{normalized}\"");
             _pairing.RefreshAvailability(pairedPod); // a live paired Pod is sent the new AudioName (§16.4)
         }
 
@@ -422,6 +426,7 @@ public sealed class CommandRouter
         }
 
         var audioId = pod.PairedAudioId;
+        _pairing.NoteCommand(pod.Serial, "forget", "this pair is being destroyed");
         await _pairing.UnpairAsync(pod);
         _pairing.RefreshAvailability(pod);
         pod.Name = null;
