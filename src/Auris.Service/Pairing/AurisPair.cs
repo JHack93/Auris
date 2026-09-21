@@ -48,13 +48,18 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private StateSync? _lastSent;
     private AudioState _lastAudio;
     private AudioIdentity? _identity;
+    private bool _swallowingStaleInput;
 
     /// <summary>
     /// <paramref name="changeTimeout"/> is read live rather than captured once, so a runtime change to the
     /// <c>change-timeout-ms</c> setting (§3.8.1) applies to the next re-armed bracket without recreating the pair.
+    /// <paramref name="swallowStaleInput"/> is set when this pair replaces a previous association of the same Pod (§3.15):
+    /// input already in flight for the old endpoint must not actuate on the new one.
     /// </summary>
-    public AurisPair(PodLink pod, AudioLink audio, IOrchestratorInbox inbox, TimeProvider timeProvider, Func<TimeSpan> changeTimeout, ILogger logger)
+    public AurisPair(PodLink pod, AudioLink audio, IOrchestratorInbox inbox, TimeProvider timeProvider, Func<TimeSpan> changeTimeout, ILogger logger,
+        bool swallowStaleInput = false)
     {
+        _swallowingStaleInput = swallowStaleInput;
         Pod = pod;
         Audio = audio;
         _inbox = inbox;
@@ -270,6 +275,26 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
             SendStateSync(force: true);
             return;
+        }
+
+        // §3.15: this pair replaced a previous association, and frames the Pod sent for the old endpoint can still be in
+        // flight — a drag's remaining deltas, or the ChangeEnd closing a bracket this pair never saw opened. Actuating
+        // those on the new endpoint would apply the user's intent for one card to another. Swallow until the Pod shows a
+        // bracket boundary: a ChangeStart (a genuinely new gesture, honoured from here on) or a ChangeEnd (the Pod's own
+        // force-close of the old one, per src/Auris.Pod/CLAUDE.md §2.7, which is residue and dropped with the rest).
+        if (_swallowingStaleInput)
+        {
+            if (input.Kind is not (PodInputKind.ChangeStart or PodInputKind.ChangeEnd))
+            {
+                _logger.LogDebug("Pair {Serial}<->{AudioId}: swallowed {Kind} left over from the previous pairing", Serial, AudioId, input.Kind);
+                return;
+            }
+
+            _swallowingStaleInput = false;
+            if (input.Kind == PodInputKind.ChangeEnd)
+            {
+                return; // nothing is open on this side to close
+            }
         }
 
         if (!_operational)

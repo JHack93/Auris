@@ -21,12 +21,24 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
     /// <summary>Associates and creates the runtime pair, replacing any previous association of the Pod.</summary>
     public async ValueTask<AurisPair> PairAsync(PodEntry pod, AudioEntry audio)
     {
+        var replacing = pod.PairedAudioId is not null;
         await DestroyAsync(pod);
+
+        // §3.15: re-pointing a live Pod at another endpoint starts by telling it that it is, for this instant, paired
+        // with nothing. Sent here — after the old pair is gone and before the new one exists, so no StateSync can race
+        // it — and it does three things nothing else can. The Pod hides its controls rather than showing the old card's
+        // values while driving the new one; it force-closes any bracket in flight instead of leaving one open across
+        // the change (src/Auris.Pod/CLAUDE.md §2.7); and because the bracket is then closed, the new endpoint's values
+        // land on arrival rather than being filtered out as a mid-gesture echo (§16.6) and waiting for a resync.
+        if (replacing && pod.IsLive)
+        {
+            pod.Link.TrySend(new StateSync { Flags = StateSyncFlags.None });
+        }
 
         pod.PairedAudioId = audio.Id;
         registry.IsDirty = true;
 
-        var pair = Create(pod, audio);
+        var pair = Create(pod, audio, swallowStaleInput: replacing);
         logger.LogInformation("Paired Pod {Serial} with audio {AudioId} ({FriendlyName})", pod.Serial, audio.Id, audio.FriendlyName);
         return pair;
     }
@@ -78,9 +90,9 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         }
     }
 
-    private AurisPair Create(PodEntry pod, AudioEntry audio)
+    private AurisPair Create(PodEntry pod, AudioEntry audio, bool swallowStaleInput = false)
     {
-        var pair = factory.Create(pod.Link, audio.Id);
+        var pair = factory.Create(pod.Link, audio.Id, swallowStaleInput);
         _pairs.Add(pod.Serial, pair);
         pod.Link.SetInputSink(pair);
         return pair;

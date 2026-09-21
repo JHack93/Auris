@@ -19,12 +19,14 @@ public sealed class AurisPairFactory(
     ISettingsManager settings,
     ILoggerFactory loggerFactory)
 {
-    public AurisPair Create(PodLink pod, Guid audioId) =>
+    /// <param name="swallowStaleInput">True when this pair replaces a previous association of the same Pod (§3.15).</param>
+    public AurisPair Create(PodLink pod, Guid audioId, bool swallowStaleInput = false) =>
         new(
             pod,
             new AudioLink(audioId, audioProvider, loggerFactory.CreateLogger<AudioLink>()),
             inbox,
             timeProvider,
             () => TimeSpan.FromMilliseconds(settings.Current.ChangeTimeoutMs),
-            loggerFactory.CreateLogger<AurisPair>());
+            loggerFactory.CreateLogger<AurisPair>(),
+            swallowStaleInput);
 }

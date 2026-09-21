@@ -1,5 +1,6 @@
 using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
+using Auris.Service.Audio;
 using Auris.Service.Simulation;
 using Auris.Service.Tests.Infrastructure;
 
@@ -109,6 +110,89 @@ public class PairingFlowTests
         Assert.Equal(Sync.Operational, sync.Flags);
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Paired, mark);
         Assert.Equal(1, mic.SubscriberCount);
+    }
+
+    /// <summary>
+    /// §3.15 — a Pod mid-drag when its association is re-pointed. The tail of that gesture belongs to the endpoint the
+    /// user was actually looking at, and must not land on the new one.
+    /// </summary>
+    [Fact]
+    public async Task Repairing_SwallowsInputStillInFlightForThePreviousEndpoint()
+    {
+        SimulatedPodDevice pod = null!;
+        SimulatedAudioEndpoint mic = null!;
+        SimulatedAudioEndpoint spk = null!;
+        await using var host = await AurisTestHost.StartAsync(h =>
+        {
+            pod = h.Pods.PlugIn("POD-1");
+            mic = h.Audio.AddEndpoint("mic", "Mic", volume: 0.5f);
+            spk = h.Audio.AddEndpoint("spk", "Speakers", volume: 0.2f, flow: AudioFlow.Render);
+        });
+        await pod.NextStateSyncAsync();
+
+        await host.RunOkAsync("pair --serial POD-1 --endpoint mic");
+        pod.BeginChange();
+        pod.TouchVolume(0.9f);
+        await mic.WaitForStateAsync(s => Math.Abs(s.Volume - 0.9f) < 0.001f);
+
+        await host.RunOkAsync("pair --serial POD-1 --endpoint spk");
+
+        // The residue of the gesture aimed at the microphone, arriving after the new pair exists.
+        pod.TouchVolume(0.1f);
+        pod.EndChange();
+
+        // Round-trip the pair's own mailbox: if either frame had been honoured, it landed before this answers.
+        await host.RunOkAsync("pair-status --serial POD-1");
+        Assert.Equal(0.2f, spk.State.Volume);
+        Assert.Equal(0.9f, mic.State.Volume); // and the microphone keeps what the user actually set
+
+        // The swallow is not permanent: the next genuine bracket drives the new endpoint.
+        pod.BeginChange();
+        pod.TouchVolume(0.4f);
+        await spk.WaitForStateAsync(s => Math.Abs(s.Volume - 0.4f) < 0.001f);
+    }
+
+    /// <summary>§3.15 — the Pod is told "paired with nothing" first, so it drops its controls and closes any bracket.</summary>
+    [Fact]
+    public async Task Repairing_TellsThePodItIsUnpairedBeforeTheNewPairing()
+    {
+        SimulatedPodDevice pod = null!;
+        await using var host = await AurisTestHost.StartAsync(h =>
+        {
+            pod = h.Pods.PlugIn("POD-1");
+            h.Audio.AddEndpoint("mic", "Mic", volume: 0.5f);
+            h.Audio.AddEndpoint("spk", "Speakers", volume: 0.2f, flow: AudioFlow.Render);
+        });
+        await pod.NextStateSyncAsync();
+
+        await host.RunOkAsync("pair --serial POD-1 --endpoint mic");
+        Assert.Equal(Sync.Operational, (await pod.NextStateSyncAsync()).Flags);
+
+        await host.RunOkAsync("pair --serial POD-1 --endpoint spk");
+
+        Assert.Equal(StateSyncFlags.None, (await pod.NextStateSyncAsync()).Flags); // controls down first
+        var resumed = await pod.NextStateSyncAsync();
+        Assert.Equal(Sync.Operational, resumed.Flags);
+        Sync.AssertVolume(0.2f, resumed); // then the new endpoint's own value
+    }
+
+    /// <summary>A first-ever pairing has no residue to swallow, so unbracketed input is honoured as it always was.</summary>
+    [Fact]
+    public async Task FirstPairing_DoesNotSwallowAnything()
+    {
+        SimulatedPodDevice pod = null!;
+        SimulatedAudioEndpoint mic = null!;
+        await using var host = await AurisTestHost.StartAsync(h =>
+        {
+            pod = h.Pods.PlugIn("POD-1");
+            mic = h.Audio.AddEndpoint("mic", "Mic", volume: 0.5f);
+        });
+        await pod.NextStateSyncAsync();
+
+        await host.RunOkAsync("pair --serial POD-1 --endpoint mic");
+        pod.TouchVolume(0.7f);
+
+        await mic.WaitForStateAsync(s => Math.Abs(s.Volume - 0.7f) < 0.001f);
     }
 
     [Fact]
