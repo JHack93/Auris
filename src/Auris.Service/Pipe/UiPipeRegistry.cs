@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using Auris.Contracts.Pipe;
+using Auris.Service.Diagnostics;
 using Auris.Service.Orchestration;
 using Microsoft.Extensions.Logging;
 
@@ -16,6 +17,12 @@ public interface IUiPipeClient
     /// <summary>Non-blocking. False means the client could not keep up and is being disconnected.</summary>
     bool TryEnqueue(string line);
 
+    /// <summary>
+    /// A trace line (§20.6). Unlike <see cref="TryEnqueue"/>, failing to keep up is not fatal: the line is dropped and
+    /// counted, and the count is delivered as a marker before the next one that fits.
+    /// </summary>
+    void EnqueueTrace(string line);
+
     Task CloseAsync();
 }
 
@@ -23,7 +30,7 @@ public interface IUiPipeClient
 /// Registry and broadcaster of connected UI Pipe Sessions (src/Auris.Service/CLAUDE.md §3.11). Called from the
 /// Pipe Listener (register), sessions (unregister) and the Orchestrator (broadcast) — hence concurrent collections.
 /// </summary>
-public sealed class UiPipeRegistry(ILogger<UiPipeRegistry> logger) : IEventBroadcaster
+public sealed class UiPipeRegistry(TraceSubscriptions subscriptions, ILogger<UiPipeRegistry> logger) : IEventBroadcaster, ITraceBroadcaster
 {
     private readonly ConcurrentDictionary<Guid, IUiPipeClient> _clients = new();
 
@@ -31,7 +38,34 @@ public sealed class UiPipeRegistry(ILogger<UiPipeRegistry> logger) : IEventBroad
 
     public void Register(IUiPipeClient client) => _clients[client.Id] = client;
 
-    public void Unregister(Guid id) => _clients.TryRemove(id, out _);
+    public void Unregister(Guid id)
+    {
+        _clients.TryRemove(id, out _);
+
+        // §20.4: a dev terminal that was killed rather than closed must not leave its pairs tracing for nobody.
+        subscriptions.RemoveSession(id);
+    }
+
+    /// <summary>
+    /// §20.6: delivered only to sessions that asked for this pair at this level or above, so a session watching at
+    /// <c>semantic</c> is never handed raw frames because another session asked for them. A session that cannot keep
+    /// up is *not* disconnected — dropping a dev terminal during the exact burst it is there to observe is the worst
+    /// available outcome, and unlike a state event a missed trace line cannot leave a client's model diverged.
+    /// </summary>
+    public void BroadcastTrace(string serial, TraceLevel level, string eventName, object data)
+    {
+        string? line = null;
+        foreach (var client in _clients.Values)
+        {
+            if (client.Mode != PipeOutputMode.Json || !subscriptions.ShouldReceive(client.Id, serial, level))
+            {
+                continue;
+            }
+
+            line ??= JsonSerializer.Serialize(new PipeEvent(eventName, data), PipeProtocol.JsonOptions);
+            client.EnqueueTrace(line);
+        }
+    }
 
     public void Broadcast(string eventName, object? data)
     {

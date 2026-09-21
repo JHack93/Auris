@@ -46,6 +46,9 @@ public sealed class EventRecorder : IUiPipeClient
         return true;
     }
 
+    /// <summary>Trace lines land in the same list as everything else, so a test awaits them the same way.</summary>
+    public void EnqueueTrace(string line) => TryEnqueue(line);
+
     public Task CloseAsync() => Task.CompletedTask;
 
     public Task<JsonElement> WaitForAsync(string eventName, Func<JsonElement, bool>? dataPredicate = null, int after = 0)

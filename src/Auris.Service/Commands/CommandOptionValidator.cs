@@ -64,6 +64,12 @@ public static class CommandOptionValidator
 
                     break;
 
+                case CommandOptionType.Flag:
+                    // Present with a value: the caller believes it means something, and it does not. Say so (§5's
+                    // "a typo must be reported, not silently ignored" applied to the value rather than the name).
+                    error = $"--{option.Name} is a flag and takes no value.";
+                    return false;
+
                 case CommandOptionType.String:
                 default:
                     break;

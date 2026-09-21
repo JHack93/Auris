@@ -1,4 +1,5 @@
 using Auris.Service.Audio;
+using Auris.Service.Diagnostics;
 using Auris.Service.Pairing;
 using Auris.Service.Pods;
 using Auris.Service.Settings;
@@ -17,6 +18,7 @@ public sealed class AurisPairFactory(
     CompositeAudioEndpointProvider audioProvider,
     TimeProvider timeProvider,
     ISettingsManager settings,
+    ITraceBroadcaster traceBroadcaster,
     ILoggerFactory loggerFactory)
 {
     /// <param name="swallowStaleInput">True when this pair replaces a previous association of the same Pod (§3.15).</param>
@@ -28,5 +30,8 @@ public sealed class AurisPairFactory(
             timeProvider,
             () => TimeSpan.FromMilliseconds(settings.Current.ChangeTimeoutMs),
             loggerFactory.CreateLogger<AurisPair>(),
+            // One tracer per pair, owning that pair's own seq and bracket counters (§20.3) — which is why they restart
+            // for a rebuilt pair: it is a different pair instance, and its bracket ids are not the old one's.
+            new PairTracer(pod.Serial, traceBroadcaster, timeProvider),
             swallowStaleInput);
 }

@@ -3,10 +3,14 @@ using System.Reflection;
 using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
 using Auris.Service.Commands;
+using Auris.Service.Diagnostics;
+using Auris.Service.Discovery;
+using Auris.Service.Hosting;
 using Auris.Service.Pairing;
 using Auris.Service.Pods;
 using Auris.Service.Settings;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Auris.Service.Orchestration;
 
@@ -27,6 +31,13 @@ public sealed class CommandRouter
     private readonly AssociationArbiter _arbiter;
     private readonly EventPublisher _publisher;
     private readonly ISettingsManager _settings;
+    private readonly ServiceDiagnostics _diagnostics;
+    private readonly TraceSubscriptions _traceSubscriptions;
+    private readonly IOrchestratorInbox _inbox;
+    private readonly PodWatcher _podWatcher;
+    private readonly AudioWatcher _audioWatcher;
+    private readonly AurisPaths _paths;
+    private readonly AurisOptions _options;
     private readonly ILogger<CommandRouter> _logger;
     private readonly Dictionary<string, CommandDefinition> _commands;
 
@@ -36,6 +47,13 @@ public sealed class CommandRouter
         AssociationArbiter arbiter,
         EventPublisher publisher,
         ISettingsManager settings,
+        ServiceDiagnostics diagnostics,
+        TraceSubscriptions traceSubscriptions,
+        IOrchestratorInbox inbox,
+        PodWatcher podWatcher,
+        AudioWatcher audioWatcher,
+        AurisPaths paths,
+        IOptions<AurisOptions> options,
         ILogger<CommandRouter> logger)
     {
         _registry = registry;
@@ -43,6 +61,13 @@ public sealed class CommandRouter
         _arbiter = arbiter;
         _publisher = publisher;
         _settings = settings;
+        _diagnostics = diagnostics;
+        _traceSubscriptions = traceSubscriptions;
+        _inbox = inbox;
+        _podWatcher = podWatcher;
+        _audioWatcher = audioWatcher;
+        _paths = paths;
+        _options = options.Value;
         _logger = logger;
 
         _commands = new CommandDefinition[]
@@ -50,6 +75,13 @@ public sealed class CommandRouter
             new("help", "help [--verb <verb>]", Help, AvailableWhileInitializing: true,
                 Options: [CommandOptionDefinition.Text("verb")]),
             new("status", "status", Status, AvailableWhileInitializing: true),
+            // §21 diagnostics. All three are available while initializing on purpose: a service stuck in bootstrap is
+            // exactly when one wants to know which discovery source is missing or what state.json did.
+            new("health", "health", Health, AvailableWhileInitializing: true),
+            new("describe-environment", "describe-environment", DescribeEnvironment, AvailableWhileInitializing: true),
+            new("list-rejected", "list-rejected", ListRejected, AvailableWhileInitializing: true),
+            new("re-enumerate", "re-enumerate [--pods] [--audio]", ReenumerateAsync,
+                Options: [CommandOptionDefinition.Flag("pods"), CommandOptionDefinition.Flag("audio")]),
             new("list-pods", "list-pods", ListPods),
             new("list-audio", "list-audio", ListAudio),
             new("pair", "pair --serial <serial> --endpoint <audio-id|endpoint-id>", PairAsync,
@@ -94,6 +126,17 @@ public sealed class CommandRouter
                 [
                     CommandOptionDefinition.Text("serial", required: true),
                     CommandOptionDefinition.OneOf("key", false, [.. PodTunableCatalog.All.Select(t => t.Key)]),
+                ]),
+            new("drop-pod", "drop-pod --serial <serial>", DropPod,
+                Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            new("save-now", "save-now", SaveNowAsync),
+            new("reload-state", "reload-state", ReloadState),
+            new("trace", "trace (--serial <serial> | --all) [--level <off|semantic|frames>]", Trace,
+                Options:
+                [
+                    CommandOptionDefinition.Text("serial"),
+                    CommandOptionDefinition.Flag("all"),
+                    CommandOptionDefinition.OneOf("level", false, "off", "semantic", "frames"),
                 ]),
 #endif
         }.ToDictionary(c => c.Verb, StringComparer.OrdinalIgnoreCase);
@@ -192,6 +235,76 @@ public sealed class CommandRouter
 
     private ValueTask<CommandResult?> Status(CommandContext _) => Done(CommandResult.Ok(BuildStatus()));
 
+    /// <summary>
+    /// §21: what <c>status</c> deliberately does not say. A discovery source that failed to start is logged once and
+    /// then never mentioned again, so the service reports <c>ready</c> with USB or Core Audio dead; a quarantined
+    /// <c>state.json</c> is indistinguishable from a fresh install. Both are answerable here.
+    /// </summary>
+    private ValueTask<CommandResult?> Health(CommandContext _) =>
+        Done(CommandResult.Ok(new HealthInfo(
+            _diagnostics.Sources(),
+            LogFileSinkBinder.EventLogSourceRegistered,
+            _diagnostics.Persistence(File.Exists(_paths.StateFile), _registry.IsDirty))));
+
+    private ValueTask<CommandResult?> DescribeEnvironment(CommandContext _) =>
+        Done(CommandResult.Ok(new EnvironmentInfo(
+            BuildVariant.Name,
+            BuildVariant.DevToolsAvailable,
+            BuildVariant.DebugBridgeCompiledIn,
+            // A Release binary has no bridge whatever the setting says (§18.3), so reporting the raw setting would be a lie.
+            BuildVariant.DebugBridgeCompiledIn && _options.DebugBridge.Enabled,
+            _options.Pipe.Name,
+            _paths.Root,
+            _paths.StateFile,
+            _paths.SettingsFile,
+            _paths.LogsDirectory,
+            _options.Pod.UsbEnabled,
+            _options.Audio.CoreAudioEnabled,
+            _options.Simulation.Enabled)));
+
+    private ValueTask<CommandResult?> ListRejected(CommandContext _) =>
+        Done(CommandResult.Ok(_diagnostics.RejectedDevices()));
+
+    /// <summary>
+    /// §21: re-runs the root §5.5 bootstrap pass on demand. This is not the polling root §4.1 forbids — it happens
+    /// because someone asked, not on a timer — and it is the only cure short of restarting the service for a discovery
+    /// source that died or a notification that was missed.
+    ///
+    /// Forwarded rather than awaited on the hub: each source's re-enumeration completes when *its own* loop has
+    /// processed it, and the arrivals it reports come back through this same mailbox.
+    /// </summary>
+    private ValueTask<CommandResult?> ReenumerateAsync(CommandContext ctx)
+    {
+        // Neither flag means both, which is what someone typing it after a Pod failed to appear almost always wants.
+        var pods = ctx.Command.Has("pods");
+        var audio = ctx.Command.Has("audio");
+        if (!pods && !audio)
+        {
+            pods = audio = true;
+        }
+
+        return Forward(ctx, async () =>
+        {
+            var results = new List<ReenumerateResultInfo>();
+            if (pods)
+            {
+                results.AddRange(await _podWatcher.ReenumerateAsync(ctx.CancellationToken));
+            }
+
+            if (audio)
+            {
+                results.AddRange(await _audioWatcher.ReenumerateAsync(ctx.CancellationToken));
+            }
+
+            var restarted = results.Count(r => r.Outcome == ReenumerateOutcome.Restarted);
+            var failed = results.Count(r => r.Outcome == ReenumerateOutcome.Failed);
+            var message = restarted > 0 || failed > 0
+                ? $"Re-enumerated {results.Count} source(s); {restarted} restarted, {failed} failed."
+                : $"Re-enumerated {results.Count} source(s).";
+            return CommandResult.Ok(results.ToArray(), message);
+        });
+    }
+
     private ValueTask<CommandResult?> ListPods(CommandContext _) =>
         Done(CommandResult.Ok(_registry.Pods.OrderBy(p => p.Serial, StringComparer.Ordinal).Select(_registry.ToInfo).ToArray()));
 
@@ -272,6 +385,14 @@ public sealed class CommandRouter
             _publisher.PodChanged(pod);
             _publisher.PruneAndAnnounce();
             return CommandResult.Ok(_registry.ToInfo(pod));
+        }
+
+        // Exactly one target, named plainly: --serial and --endpoint are each optional on their own, so neither the
+        // declared schema nor Require's "missing --endpoint" says what is actually wrong when both are absent (§21).
+        if (!ctx.Command.Has("endpoint"))
+        {
+            return CommandResult.Error(CommandStatus.InvalidArguments,
+                "set-name needs exactly one target: --serial <serial> for a Pod, or --endpoint <audio-id|endpoint-id> for an audio endpoint.");
         }
 
         if (!TryGetAudio(ctx.Command.Require("endpoint"), out var audio, out var audioError))
@@ -466,6 +587,79 @@ public sealed class CommandRouter
         // §19.2: nothing carries an override to the Pod yet — the Bulk data channel that will is unimplemented, and
         // saying so in the reply is the honest alternative to a command that looks like it took effect.
         return CommandResult.Ok(data, $"{message} Not sent: the Pod receives overrides over the data channel, which is not implemented yet.");
+    }
+
+    /// <summary>
+    /// §21: the detach a departure would have caused. Handed to the Orchestrator with the reply slot rather than done
+    /// here, because tearing a session down is its job (§3.1) — the same hand-off <see cref="ForwardToPair"/> uses.
+    /// </summary>
+    private ValueTask<CommandResult?> DropPod(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return Done(error);
+        }
+
+        if (!_inbox.Post(new PodDropRequested(pod.Serial, ctx.Reply)))
+        {
+            return Done(CommandResult.Error(CommandStatus.ShuttingDown, "Auris Service is shutting down."));
+        }
+
+        return Done(null);
+    }
+
+    /// <summary>
+    /// §21: forces a write even when nothing is dirty, so the persistence round-trip can be exercised on demand rather
+    /// than only as a side effect of a mutating command.
+    /// </summary>
+    private async ValueTask<CommandResult?> SaveNowAsync(CommandContext ctx)
+    {
+        _registry.IsDirty = true;
+        await _publisher.FlushAsync(ctx.CancellationToken);
+        return CommandResult.Ok(message: $"Wrote {_paths.StateFile}.");
+    }
+
+    private ValueTask<CommandResult?> ReloadState(CommandContext ctx)
+    {
+        if (!_inbox.Post(new StateReloadRequested(ctx.Reply)))
+        {
+            return Done(CommandResult.Error(CommandStatus.ShuttingDown, "Auris Service is shutting down."));
+        }
+
+        return Done(null);
+    }
+
+    /// <summary>
+    /// §20.4. Scoped to the connection it arrives on, so two sessions may watch the same pair at different levels
+    /// without either being handed what the other asked for. A serial that is not paired yet is accepted rather than
+    /// refused: arming the trace before pairing is the only way to watch a re-pair from its first frame (§3.15).
+    /// </summary>
+    private ValueTask<CommandResult?> Trace(CommandContext ctx)
+    {
+        var all = ctx.Command.Has("all");
+        var serial = ctx.Command.Get("serial");
+        if (all == (serial is not null))
+        {
+            return Done(CommandResult.Error(CommandStatus.InvalidArguments,
+                "trace needs exactly one target: --serial <serial> for one pair, or --all for every pair including future ones."));
+        }
+
+        // No --level means "start watching": the useful default is the semantic view, not silence.
+        var level = ctx.Command.Get("level")?.ToLowerInvariant() switch
+        {
+            "off" => TraceLevel.Off,
+            "frames" => TraceLevel.Frames,
+            _ => TraceLevel.Semantic,
+        };
+
+        var target = all ? TraceSubscriptions.AllPairs : serial!;
+        _traceSubscriptions.Set(ctx.Caller.Id, target, level);
+
+        var info = new TraceSubscriptionInfo(target, level, _traceSubscriptions.TracedPairs(ctx.Caller.Id));
+        var message = level == TraceLevel.Off
+            ? $"Stopped tracing {target}."
+            : $"Tracing {target} at {level.ToString().ToLowerInvariant()}. Events reach this connection only, and only in JSON mode.";
+        return Done(CommandResult.Ok(info, message));
     }
 
     private static PodTunableInfo ToInfo(PodEntry pod, PodTunableDefinition definition) =>

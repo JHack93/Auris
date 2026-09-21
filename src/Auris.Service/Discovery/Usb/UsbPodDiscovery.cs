@@ -1,5 +1,7 @@
 using System.Threading.Channels;
+using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
+using Auris.Service.Diagnostics;
 using Auris.Service.Hosting;
 using Auris.Service.Pods;
 using Microsoft.Extensions.Logging;
@@ -64,6 +66,7 @@ public sealed class UsbPodDiscovery(
     IUsbDeviceInterfaceMonitor monitor,
     IUsbPodDeviceOpener opener,
     IOptions<AurisOptions> options,
+    ServiceDiagnostics diagnostics,
     ILogger<UsbPodDiscovery> logger) : IPodDiscoverySource
 {
     private readonly Channel<UsbEvent> _events = Channel.CreateUnbounded<UsbEvent>(new UnboundedChannelOptions { SingleReader = true });
@@ -86,6 +89,25 @@ public sealed class UsbPodDiscovery(
         }
 
         // "Enumeration reported" means processed, not merely queued (§7 step 3 reconciles right after).
+        var enumerated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _events.Writer.TryWrite(new UsbEvent(UsbEventKind.Marker, "", enumerated));
+        await enumerated.Task.WaitAsync(cancellationToken);
+    }
+
+    public bool CanReenumerate => true;
+
+    /// <summary>
+    /// §21: re-reports every interface currently present. <see cref="OnArrived"/> skips paths already attached, so this
+    /// costs nothing for the Pods the service already has and picks up any it missed — the recovery the service
+    /// otherwise only performs by restarting.
+    /// </summary>
+    public async Task ReenumerateAsync(CancellationToken cancellationToken)
+    {
+        foreach (var path in monitor.EnumeratePresent(PodIdentityPolicy.DeviceInterfaceGuid))
+        {
+            Post(UsbEventKind.Arrived, path);
+        }
+
         var enumerated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _events.Writer.TryWrite(new UsbEvent(UsbEventKind.Marker, "", enumerated));
         await enumerated.Task.WaitAsync(cancellationToken);
@@ -141,6 +163,7 @@ public sealed class UsbPodDiscovery(
         }
         catch (Exception ex)
         {
+            diagnostics.DeviceRejected(path, RejectionCategory.OpenFailed, ex.Message);
             logger.LogWarning(ex, "Could not open USB device {Path}", path);
             return;
         }
@@ -148,7 +171,9 @@ public sealed class UsbPodDiscovery(
         var identity = device.Identity;
         if (!PodIdentityPolicy.IsAurisPod(in identity, out var rejection))
         {
-            // §9: a device that is not an Auris Pod is never surfaced — no state, only a debug note.
+            // §9: a device that is not an Auris Pod is never surfaced as a Pod — no registry entry, no event. §21 keeps
+            // the refusal itself readable, which is the difference between "nothing happened" and a diagnosable answer.
+            diagnostics.DeviceRejected(path, RejectionCategory.NotAPod, rejection ?? "not an Auris Pod");
             logger.LogDebug("Ignoring USB device {Path}: {Reason}", path, rejection);
             device.Dispose();
             return;
@@ -161,11 +186,13 @@ public sealed class UsbPodDiscovery(
         }
         catch (Exception ex)
         {
+            diagnostics.DeviceRejected(path, RejectionCategory.NoControlChannel, ex.Message);
             logger.LogWarning(ex, "Auris Pod {Serial} at {Path} has no usable control channel", identity.Serial, path);
             device.Dispose();
             return;
         }
 
+        diagnostics.DeviceAccepted(path); // it works now; an earlier refusal for this path is history
         _attached.Add(path, (identity.Serial, transport));
         logger.LogInformation("USB Pod {Serial} discovered at {Path}", identity.Serial, path);
         _sink?.OnPodArrived(identity.Serial, transport);

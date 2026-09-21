@@ -11,6 +11,12 @@ public enum CommandOptionType
 
     /// <summary>One of a fixed, case-insensitive set of values (<see cref="CommandOptionDefinition.Choices"/>).</summary>
     Choice,
+
+    /// <summary>
+    /// Present or absent, never valued: <c>--pods</c>, not <c>--pods yes</c>. Declared rather than approximated with an
+    /// optional string so <c>help</c> tells a client to render a checkbox, and so a value is rejected instead of ignored.
+    /// </summary>
+    Flag,
 }
 
 /// <summary>
@@ -33,4 +39,7 @@ public sealed record CommandOptionDefinition(
 
     public static CommandOptionDefinition OneOf(string name, bool required, params string[] choices) =>
         new(name, required, CommandOptionType.Choice, Choices: choices);
+
+    /// <summary>A valueless switch; never required, since requiring one would make it not a switch.</summary>
+    public static CommandOptionDefinition Flag(string name) => new(name, Required: false, CommandOptionType.Flag);
 }

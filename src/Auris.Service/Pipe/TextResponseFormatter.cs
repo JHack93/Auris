@@ -53,11 +53,19 @@ public static class TextResponseFormatter
     private static void AppendRecord(StringBuilder sb, object? record)
     {
         sb.Append("---\n");
-        if (record is null)
+        if (record is not null)
         {
-            return;
+            AppendProperties(sb, record, indent: "  ");
         }
+    }
 
+    /// <summary>
+    /// One record's properties, one <c>key: value</c> per line. A value that is itself a record — or a list of them —
+    /// is written as an indented block rather than through <c>ToString()</c>, which would emit the compiler-generated
+    /// <c>Type { A = 1, B = 2 }</c> form and lose the format entirely (§21: the diagnostics DTOs are the first to nest).
+    /// </summary>
+    private static void AppendProperties(StringBuilder sb, object record, string indent)
+    {
         foreach (var property in record.GetType().GetProperties())
         {
             if (property.GetIndexParameters().Length > 0)
@@ -65,9 +73,57 @@ public static class TextResponseFormatter
                 continue;
             }
 
-            sb.Append("  ").Append(ToKebab(property.Name)).Append(": ").Append(FormatValue(property.GetValue(record))).Append('\n');
+            var key = ToKebab(property.Name);
+            var value = property.GetValue(record);
+            switch (value)
+            {
+                case not null when IsComposite(value):
+                    sb.Append(indent).Append(key).Append(":\n");
+                    AppendProperties(sb, value, indent + "  ");
+                    break;
+
+                // A list whose items are records: one indented, bulleted block each. A list of scalars stays inline.
+                case IEnumerable items and not string when items.Cast<object?>().Any(IsComposite):
+                    sb.Append(indent).Append(key).Append(":\n");
+                    foreach (var item in items.Cast<object?>().Where(i => i is not null))
+                    {
+                        sb.Append(indent).Append("  - ");
+                        AppendFirstAndRest(sb, item!, indent + "    ");
+                    }
+
+                    break;
+
+                case IEnumerable empty and not string when !empty.Cast<object?>().Any():
+                    sb.Append(indent).Append(key).Append(": (none)\n");
+                    break;
+
+                default:
+                    sb.Append(indent).Append(key).Append(": ").Append(FormatValue(value)).Append('\n');
+                    break;
+            }
         }
     }
+
+    /// <summary>Writes a list item's first property on the bullet line and the rest aligned under it.</summary>
+    private static void AppendFirstAndRest(StringBuilder sb, object item, string indent)
+    {
+        var block = new StringBuilder();
+        AppendProperties(block, item, indent);
+        var lines = block.ToString().TrimEnd('\n').Split('\n');
+        sb.Append(lines[0].TrimStart()).Append('\n');
+        for (var i = 1; i < lines.Length; i++)
+        {
+            sb.Append(lines[i]).Append('\n');
+        }
+    }
+
+    /// <summary>
+    /// True for a value that has its own properties worth printing. Everything with a sensible flat rendering —
+    /// text, numbers, enums, <c>Guid</c>, <c>DateTimeOffset</c>, <c>TimeSpan</c> — is <see cref="IFormattable"/> or
+    /// handled above it, so this is narrow by construction rather than by a type list that would need maintaining.
+    /// </summary>
+    private static bool IsComposite(object? value) =>
+        value is not (null or string or bool or Enum or IFormattable or IEnumerable);
 
     private static string FormatValue(object? value) => value switch
     {

@@ -1,3 +1,4 @@
+using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
 using Auris.Service.Audio;
 using Auris.Service.Commands;
@@ -28,12 +29,35 @@ public sealed record PodSessionChanged(
 public sealed record AudioEndpointArrived(AudioEndpointInfo Endpoint) : OrchestratorMessage;
 
 public sealed record AudioEndpointDeparted(string EndpointId) : OrchestratorMessage;
-public sealed record PairStateReported(string Serial, bool Operational, AudioState? Audio) : OrchestratorMessage;
+
+/// <summary>
+/// An AurisPair's loop reporting itself. <paramref name="Audio"/> is cached on the Pod entry for queries; the full
+/// <paramref name="State"/> snapshot is what becomes a <c>pair-changed</c> event (§21), so a client no longer has to
+/// ask <c>pair-status</c> on a timer to notice the channel suspending or a bracket opening.
+/// </summary>
+public sealed record PairStateReported(string Serial, AudioState? Audio, PairStateInfo State) : OrchestratorMessage;
 
 public sealed record CommandReceived(ParsedCommand Command, ICommandCaller Caller, TaskCompletionSource<CommandResult> Reply)
     : OrchestratorMessage;
 
 public sealed record BootstrapInputsReady(PersistedState State) : OrchestratorMessage;
+
+/// <summary>
+/// A trace subscription changed, so every pair may need re-telling (§20.4). Routed through the mailbox rather than
+/// applied where the subscription changed, because the pairs are the Orchestrator's to reach.
+/// </summary>
+public sealed record TraceLevelsChanged : OrchestratorMessage;
+
+#if AURIS_DEV_TOOLS
+/// <summary>
+/// §21 <c>drop-pod</c>: detach a live Pod as though it had departed. Carries the reply slot rather than being answered
+/// by the router, because the detach itself belongs to the Orchestrator (§3.1) — the same hand-off ForwardToPair uses.
+/// </summary>
+public sealed record PodDropRequested(string Serial, TaskCompletionSource<CommandResult> Reply) : OrchestratorMessage;
+
+/// <summary>§21 <c>reload-state</c>: re-read state.json and reconcile as bootstrap does.</summary>
+public sealed record StateReloadRequested(TaskCompletionSource<CommandResult> Reply) : OrchestratorMessage;
+#endif
 
 public sealed record ShutdownRequested(TaskCompletionSource Completion) : OrchestratorMessage;
 

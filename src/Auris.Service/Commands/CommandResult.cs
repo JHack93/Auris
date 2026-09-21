@@ -20,6 +20,12 @@ public sealed record CommandResult(CommandStatus Status, string? Message = null,
 public interface ICommandCaller
 {
     string Description { get; }
+
+    /// <summary>
+    /// Identifies the connection a command arrived on. Not an authorization token — nothing is decided from it (§10.2)
+    /// — but a session-scoped command such as <c>trace</c> (§20.4) has to know which session it is subscribing.
+    /// </summary>
+    Guid Id { get; }
 }
 
 /// <summary>Entry point used by UI Pipe Sessions to hand a parsed command to the Orchestrator's mailbox.</summary>

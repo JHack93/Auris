@@ -58,6 +58,11 @@ public sealed record ServiceStatusInfo(
     int AudioCount,
     int PairCount);
 
+/// <summary>
+/// One Pod. <c>StatusDetail</c> is the reason behind a <see cref="PodStatus"/> that has one — why a handshake was
+/// rejected, what arrived malformed, what deadline expired — and is null for the states that need no explanation
+/// (src/Auris.Service/CLAUDE.md §21). It is prose for a human, not something to branch on.
+/// </summary>
 public sealed record PodInfo(
     string Serial,
     string? Name,
@@ -67,7 +72,8 @@ public sealed record PodInfo(
     string? FirmwareVersion,
     string? PairedAudioId,
     double? Volume,
-    bool? Muted);
+    bool? Muted,
+    string? StatusDetail);
 
 /// <summary>
 /// One audio entity. <c>Id</c> is the Service-generated identity that survives reconnects and renames
@@ -92,13 +98,23 @@ public sealed record AudioInfo(
     string? Slot,
     uint? FormFactor);
 
+/// <summary>
+/// One AurisPair's live state (src/Auris.Service/CLAUDE.md §6.6). <c>PodLive</c> and <c>AudioPresent</c> are the two
+/// halves behind a suspended channel, reported separately so a client can say *which* side is missing rather than only
+/// that the pair is down. <c>SwallowingStaleInput</c> is §3.15: this pair replaced a previous association and is
+/// discarding the old one's in-flight frames until the Pod shows a bracket boundary — a state that is otherwise
+/// invisible, and in which a Pod that looks connected appears to do nothing.
+/// </summary>
 public sealed record PairStateInfo(
     string Serial,
     string AudioId,
     PairChannelState ChannelState,
     bool IsChangeInProgress,
     double? Volume,
-    bool? Muted);
+    bool? Muted,
+    bool PodLive,
+    bool AudioPresent,
+    bool SwallowingStaleInput);
 
 /// <summary>
 /// Groups settings for display, shared across every component that has a settings UI (root CLAUDE.md §5.2) — not a
@@ -172,3 +188,187 @@ public sealed record CommandOptionInfo(string Name, bool Required, string Type, 
 public sealed record CommandInfo(string Verb, string Synopsis, IReadOnlyList<CommandOptionInfo> Options);
 
 public sealed record RemovedInfo(string Id);
+
+// ---------------------------------------------------------------- diagnostics (src/Auris.Service/CLAUDE.md §21)
+
+public enum DiscoverySourceKind
+{
+    Pod,
+    Audio,
+}
+
+/// <summary>Why a USB device was seen and not surfaced as a Pod.</summary>
+public enum RejectionCategory
+{
+    /// <summary>The device interface could not be opened at all.</summary>
+    OpenFailed,
+
+    /// <summary>Opened, but its descriptors say it is not an Auris Pod (VID/PID).</summary>
+    NotAPod,
+
+    /// <summary>An Auris Pod with no usable Interrupt IN/OUT pair — nothing to talk over.</summary>
+    NoControlChannel,
+}
+
+/// <summary>
+/// One discovery source and whether it is actually running (src/Auris.Service/CLAUDE.md §21). A source that fails to
+/// start is logged and then never mentioned again, so a service with no USB or no Core Audio still reports
+/// <c>ready</c>; this is what makes that visible.
+/// </summary>
+public sealed record DiscoverySourceInfo(string Name, DiscoverySourceKind Kind, bool Started, string? Error);
+
+/// <summary>
+/// What happened to <c>state.json</c> at load. <c>Quarantined</c> is the one that matters: a corrupt file is moved
+/// aside and the service starts empty, which is otherwise indistinguishable from a fresh install (§3.7).
+/// </summary>
+public sealed record PersistenceInfo(
+    string SchemaVersion,
+    string? FileSchemaVersion,
+    bool StateFileExists,
+    bool Quarantined,
+    string? QuarantinePath,
+    bool HasUnsavedChanges);
+
+public enum ReenumerateOutcome
+{
+    /// <summary>The source repeated its enumeration; anything it reported was an idempotent upsert.</summary>
+    Reenumerated,
+
+    /// <summary>The source had failed to start and has now started — the recovery that otherwise needed a restart.</summary>
+    Restarted,
+
+    /// <summary>The source is running but cannot repeat an enumeration on demand.</summary>
+    NotSupported,
+
+    Failed,
+}
+
+/// <summary>What <c>re-enumerate</c> did to one discovery source (src/Auris.Service/CLAUDE.md §21).</summary>
+public sealed record ReenumerateResultInfo(string Name, DiscoverySourceKind Kind, ReenumerateOutcome Outcome, string? Error);
+
+/// <summary>Service health beyond the phase <see cref="ServiceStatusInfo"/> reports (§21).</summary>
+public sealed record HealthInfo(
+    IReadOnlyList<DiscoverySourceInfo> Sources,
+    bool EventLogSinkRegistered,
+    PersistenceInfo Persistence);
+
+/// <summary>
+/// A USB device that was looked at and refused (§21). Without this, "I plugged it in and nothing happened" leaves no
+/// trace anywhere a client can reach: the device is disposed and the reason goes to the log file only.
+/// </summary>
+public sealed record RejectedDeviceInfo(
+    string Path,
+    RejectionCategory Category,
+    string Reason,
+    DateTimeOffset FirstSeenUtc,
+    DateTimeOffset LastSeenUtc,
+    int Count);
+
+// ---------------------------------------------------------------- AurisPair trace (src/Auris.Service/CLAUDE.md §20)
+
+/// <summary>
+/// How much of an AurisPair's work is streamed (§20.2). The axis is granularity, not interestingness:
+/// <see cref="Semantic"/> reports what the user did, <see cref="Frames"/> reports what actually crossed the links.
+/// </summary>
+public enum TraceLevel
+{
+    Off,
+
+    /// <summary>One event per semantic occurrence: a whole change bracket becomes a single summary.</summary>
+    Semantic,
+
+    /// <summary>Every frame as it is handled, plus the summary on bracket close.</summary>
+    Frames,
+}
+
+/// <summary>Why a change bracket ended — the distinction a bare "volume changed" would hide (§20.2).</summary>
+public enum BracketOutcome
+{
+    /// <summary>The Pod closed it with a ChangeEnd, as it should.</summary>
+    Completed,
+
+    /// <summary>The sliding change-timeout expired without a ChangeEnd: a Pod that stopped talking mid-gesture.</summary>
+    TimedOut,
+
+    /// <summary>Swallowed as residue from a previous pairing (§3.15), or dropped because the pair was not operational.</summary>
+    Discarded,
+}
+
+public enum TraceOrigin
+{
+    /// <summary>The Pod's own touch input.</summary>
+    Pod,
+
+    /// <summary>Core Audio told us the endpoint changed — the Windows mixer, or another application.</summary>
+    Audio,
+
+    /// <summary>A command over this pipe.</summary>
+    Command,
+
+    /// <summary>The pair itself: availability, suspension, a forced resync.</summary>
+    Pair,
+}
+
+/// <summary>
+/// One traced frame or decision (§20.3). <c>Bracket</c> is the grouping key a viewer opens a provisional group on,
+/// and is null for occurrences that are already atomic and will never get a summary. <c>Seq</c> is per pair and
+/// monotonic for that pair's lifetime.
+/// </summary>
+public sealed record TraceFrameInfo(
+    string Serial,
+    long Seq,
+    DateTimeOffset Ts,
+    long? Bracket,
+    TraceOrigin Origin,
+    string Event,
+    string? Detail,
+    double? Volume,
+    bool? Muted);
+
+/// <summary>
+/// One semantic occurrence (§20.2). Carries the span it covers — <c>FirstTs</c>, <c>LastTs</c>, <c>FrameCount</c> —
+/// so it is unmistakably retrospective even when it arrives after frames from another pair, and so a viewer can tell
+/// it received fewer frames than the summary counts. <c>Partial</c> means tracing was armed mid-bracket, and the
+/// counters missed what had already gone by (§20.5).
+/// </summary>
+public sealed record TraceSummaryInfo(
+    string Serial,
+    long Seq,
+    DateTimeOffset Ts,
+    long? Bracket,
+    TraceOrigin Origin,
+    string Event,
+    BracketOutcome Outcome,
+    string? Detail,
+    double? FromVolume,
+    double? ToVolume,
+    bool? FromMuted,
+    bool? ToMuted,
+    DateTimeOffset FirstTs,
+    DateTimeOffset LastTs,
+    int FrameCount,
+    bool Partial);
+
+/// <summary>What a session's <c>trace</c> subscription now covers (§20.4).</summary>
+public sealed record TraceSubscriptionInfo(string Target, TraceLevel Level, IReadOnlyList<string> TracedPairs);
+
+/// <summary>How many trace lines this session missed because it could not keep up (§20.6).</summary>
+public sealed record TraceDroppedInfo(int Count);
+
+/// <summary>
+/// Which service a client is actually talking to (§21): where its files are, which build variant it is, and which
+/// backends are live. A client could not previously tell a simulated backend from real hardware.
+/// </summary>
+public sealed record EnvironmentInfo(
+    string BuildVariant,
+    bool DevToolsAvailable,
+    bool DebugBridgeCompiledIn,
+    bool DebugBridgeEnabled,
+    string PipeName,
+    string DataDirectory,
+    string StateFile,
+    string SettingsFile,
+    string LogsDirectory,
+    bool UsbEnabled,
+    bool CoreAudioEnabled,
+    bool SimulationEnabled);

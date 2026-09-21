@@ -70,6 +70,22 @@ public sealed class CoreAudioBackend(ICoreAudioSystem system, ILogger<CoreAudioB
         await enumerated.Task.WaitAsync(cancellationToken);
     }
 
+    public bool CanReenumerate => true;
+
+    /// <summary>
+    /// §21: re-reads the active endpoint set and reports anything new or changed. A re-report only reaches the sink when
+    /// something about the endpoint actually differs from what was last reported, so a healthy backend re-enumerates to
+    /// no effect — and one that missed an <c>IMMNotificationClient</c> callback catches up without a service restart.
+    /// </summary>
+    public async Task ReenumerateAsync(CancellationToken cancellationToken)
+    {
+        _events.Writer.TryWrite(new CoreAudioEvent(CoreAudioEventKind.Enumerate, ""));
+
+        var enumerated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _events.Writer.TryWrite(new CoreAudioEvent(CoreAudioEventKind.Marker, "", enumerated));
+        await enumerated.Task.WaitAsync(cancellationToken);
+    }
+
     public async Task StopAsync(CancellationToken cancellationToken)
     {
         system.Dispose(); // unregisters the notification callback

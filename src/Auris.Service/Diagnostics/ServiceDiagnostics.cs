@@ -1,0 +1,100 @@
+using System.Collections.Concurrent;
+using Auris.Contracts.Pipe;
+using Auris.Service.Persistence;
+
+namespace Auris.Service.Diagnostics;
+
+/// <summary>
+/// Facts about the running service that nothing else keeps: whether each discovery source actually started, what
+/// happened when persisted state was loaded, and which USB devices were looked at and refused
+/// (src/Auris.Service/CLAUDE.md §21).
+///
+/// Written from watcher, discovery and persistence threads and read from the Orchestrator's loop, so every field is
+/// concurrency-safe on its own — this is a side channel for diagnostics, deliberately not part of the Device Registry's
+/// single-threaded state (§4).
+/// </summary>
+public sealed class ServiceDiagnostics(TimeProvider timeProvider)
+{
+    /// <summary>
+    /// Enough to see what was tried and rejected without becoming a log. A machine with many non-Auris USB devices
+    /// would otherwise grow this without bound, and the oldest entries are the least interesting.
+    /// </summary>
+    private const int MaxRejectedDevices = 64;
+
+    private readonly ConcurrentDictionary<(DiscoverySourceKind Kind, string Name), DiscoverySourceInfo> _sources = new();
+    private readonly object _rejectedLock = new();
+    private readonly Dictionary<string, RejectedDeviceInfo> _rejected = new(StringComparer.OrdinalIgnoreCase);
+
+    private PersistenceLoadFacts _persistence = new(null, false, null);
+
+    public void SourceStarted(DiscoverySourceKind kind, string name) =>
+        _sources[(kind, name)] = new DiscoverySourceInfo(name, kind, Started: true, Error: null);
+
+    public void SourceFailed(DiscoverySourceKind kind, string name, string error) =>
+        _sources[(kind, name)] = new DiscoverySourceInfo(name, kind, Started: false, Error: error);
+
+    /// <summary>
+    /// What <see cref="IPersistenceManager.LoadAsync"/> found. <paramref name="quarantinePath"/> is the single most
+    /// important one: without it a corrupt <c>state.json</c> and a fresh install look identical from the pipe.
+    /// </summary>
+    public void PersistenceLoaded(SchemaVersion? fileSchemaVersion, bool quarantined, string? quarantinePath) =>
+        _persistence = new PersistenceLoadFacts(fileSchemaVersion, quarantined, quarantinePath);
+
+    /// <summary>
+    /// A USB device was seen and not surfaced as a Pod (§21). Repeats for the same interface path update the existing
+    /// entry rather than adding another — a device that keeps re-arriving is one device, not a hundred.
+    /// </summary>
+    public void DeviceRejected(string path, RejectionCategory category, string reason)
+    {
+        var now = timeProvider.GetUtcNow();
+        lock (_rejectedLock)
+        {
+            _rejected[path] = _rejected.TryGetValue(path, out var existing)
+                ? existing with { Category = category, Reason = reason, LastSeenUtc = now, Count = existing.Count + 1 }
+                : new RejectedDeviceInfo(path, category, reason, now, now, 1);
+
+            if (_rejected.Count > MaxRejectedDevices)
+            {
+                var oldest = _rejected.Values.OrderBy(r => r.LastSeenUtc).First();
+                _rejected.Remove(oldest.Path);
+            }
+        }
+    }
+
+    /// <summary>A device we had rejected turned out to be openable after all (a driver arriving late, a replug).</summary>
+    public void DeviceAccepted(string path)
+    {
+        lock (_rejectedLock)
+        {
+            _rejected.Remove(path);
+        }
+    }
+
+    public DiscoverySourceInfo? Source(DiscoverySourceKind kind, string name) =>
+        _sources.TryGetValue((kind, name), out var info) ? info : null;
+
+    public IReadOnlyList<DiscoverySourceInfo> Sources() =>
+        _sources.Values.OrderBy(s => s.Kind).ThenBy(s => s.Name, StringComparer.Ordinal).ToArray();
+
+    public IReadOnlyList<RejectedDeviceInfo> RejectedDevices()
+    {
+        lock (_rejectedLock)
+        {
+            return _rejected.Values.OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+    }
+
+    public PersistenceInfo Persistence(bool stateFileExists, bool dirty)
+    {
+        var facts = _persistence;
+        return new PersistenceInfo(
+            PersistedState.CurrentSchemaVersion.ToString(),
+            facts.FileSchemaVersion?.ToString(),
+            stateFileExists,
+            facts.Quarantined,
+            facts.QuarantinePath,
+            dirty);
+    }
+
+    private readonly record struct PersistenceLoadFacts(SchemaVersion? FileSchemaVersion, bool Quarantined, string? QuarantinePath);
+}

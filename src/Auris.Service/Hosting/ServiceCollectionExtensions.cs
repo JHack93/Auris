@@ -1,5 +1,6 @@
 using Auris.Service.Audio;
 using Auris.Service.Commands;
+using Auris.Service.Diagnostics;
 using Auris.Service.Discovery;
 using Auris.Service.Discovery.CoreAudio;
 #if AURIS_DEBUG_BRIDGE
@@ -32,6 +33,8 @@ public static class ServiceCollectionExtensions
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<AurisPaths>();
+        services.TryAddSingleton<ServiceDiagnostics>();
+        services.TryAddSingleton<TraceSubscriptions>();
         services.TryAddSingleton<IPersistenceManager, JsonFilePersistenceManager>();
         services.TryAddSingleton<IPipeClientAuthorizer, ActiveConsoleSessionAuthorizer>();
 
@@ -57,6 +60,7 @@ public static class ServiceCollectionExtensions
         // Pipe transport.
         services.AddSingleton<UiPipeRegistry>();
         services.AddSingleton<IEventBroadcaster>(sp => sp.GetRequiredService<UiPipeRegistry>());
+        services.AddSingleton<ITraceBroadcaster>(sp => sp.GetRequiredService<UiPipeRegistry>());
         services.AddSingleton<PipeServerFactory>();
 
         AddBackends(services, configuration);
@@ -67,8 +71,13 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ISettingsManager>(sp => sp.GetRequiredService<SettingsManager>());
         services.AddHostedService(sp => sp.GetRequiredService<SettingsManager>());
         services.AddHostedService<PipeListener>();
-        services.AddHostedService<PodWatcher>();
-        services.AddHostedService<AudioWatcher>();
+
+        // Singleton + hosted-service facade: `re-enumerate` (§21) drives the same watcher instance the host started,
+        // so a source it restarts is the one actually feeding the Orchestrator.
+        services.AddSingleton<PodWatcher>();
+        services.AddHostedService(sp => sp.GetRequiredService<PodWatcher>());
+        services.AddSingleton<AudioWatcher>();
+        services.AddHostedService(sp => sp.GetRequiredService<AudioWatcher>());
         services.AddSingleton<Orchestrator>();
         services.AddHostedService(sp => sp.GetRequiredService<Orchestrator>());
 

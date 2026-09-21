@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Auris.Contracts.Pipe;
 using Auris.Service.Common;
+using Auris.Service.Diagnostics;
 using Auris.Service.Hosting;
 using Auris.Service.Pods;
 using Microsoft.Extensions.Logging;
@@ -96,7 +97,11 @@ public interface IPersistenceManager
     Task SaveAsync(PersistedState state, CancellationToken cancellationToken);
 }
 
-public sealed class JsonFilePersistenceManager(AurisPaths paths, TimeProvider timeProvider, ILogger<JsonFilePersistenceManager> logger)
+public sealed class JsonFilePersistenceManager(
+    AurisPaths paths,
+    TimeProvider timeProvider,
+    ServiceDiagnostics diagnostics,
+    ILogger<JsonFilePersistenceManager> logger)
     : IPersistenceManager
 {
     private static readonly JsonSerializerOptions FileJsonOptions = new(PipeProtocol.JsonOptions) { WriteIndented = true };
@@ -107,6 +112,7 @@ public sealed class JsonFilePersistenceManager(AurisPaths paths, TimeProvider ti
         if (!File.Exists(path))
         {
             logger.LogInformation("No persisted state at {Path}; starting empty", path);
+            diagnostics.PersistenceLoaded(null, quarantined: false, quarantinePath: null);
             return PersistedState.Empty;
         }
 
@@ -121,6 +127,9 @@ public sealed class JsonFilePersistenceManager(AurisPaths paths, TimeProvider ti
         {
             var quarantined = AtomicFile.Quarantine(path, timeProvider);
             logger.LogError(ex, "state.json is unreadable; moved to {QuarantinePath} and starting empty", quarantined);
+
+            // §21: an empty registry after a quarantine looks exactly like a fresh install from the pipe. It should not.
+            diagnostics.PersistenceLoaded(null, quarantined: true, quarantinePath: quarantined);
             return PersistedState.Empty;
         }
 
@@ -140,6 +149,7 @@ public sealed class JsonFilePersistenceManager(AurisPaths paths, TimeProvider ti
             Audios = state.Audios?.Where(a => a is not null).Select(a => a with { FriendlyName = a.FriendlyName ?? "" }).ToArray() ?? [],
         };
 
+        diagnostics.PersistenceLoaded(state.SchemaVersion, quarantined: false, quarantinePath: null);
         if (state.SchemaVersion != expected)
         {
             logger.LogInformation("state.json has schema version {Found}; read as {Expected}", state.SchemaVersion, expected);

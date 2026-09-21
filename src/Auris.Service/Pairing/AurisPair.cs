@@ -3,6 +3,7 @@ using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
 using Auris.Service.Audio;
 using Auris.Service.Commands;
+using Auris.Service.Diagnostics;
 using Auris.Service.Orchestration;
 using Auris.Service.Pods;
 using Microsoft.Extensions.Logging;
@@ -36,6 +37,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private readonly TimeProvider _timeProvider;
     private readonly Func<TimeSpan> _changeTimeout;
     private readonly ILogger _logger;
+    private readonly PairTracer _tracer;
     private readonly ITimer _changeTimer;
     private readonly Task _loop;
 
@@ -57,9 +59,10 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     /// input already in flight for the old endpoint must not actuate on the new one.
     /// </summary>
     public AurisPair(PodLink pod, AudioLink audio, IOrchestratorInbox inbox, TimeProvider timeProvider, Func<TimeSpan> changeTimeout, ILogger logger,
-        bool swallowStaleInput = false)
+        PairTracer tracer, bool swallowStaleInput = false)
     {
         _swallowingStaleInput = swallowStaleInput;
+        _tracer = tracer;
         Pod = pod;
         Audio = audio;
         _inbox = inbox;
@@ -89,6 +92,13 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     /// <param name="endpointId">The raw endpoint the audio entity currently resolves to (§17.1); null while absent.</param>
     public void UpdateAvailability(bool podLive, string? endpointId, AudioIdentity identity) =>
         Post(new Message(MessageKind.Availability, PodLive: podLive, EndpointId: endpointId, Identity: identity));
+
+    /// <summary>
+    /// Orchestrator → pair: how much of this pair's work to stream (§20.4). Delivered as a mailbox message like any
+    /// other input, so the level ends up as a plain field on this loop — no lock, no volatile, and no lookup at emit
+    /// time. Off is the default, and while it is Off the pair builds nothing at all.
+    /// </summary>
+    public void SetTraceLevel(TraceLevel level) => Post(new Message(MessageKind.TraceLevel, TraceLevel: level));
 
     /// <summary>Command Router → pair: reply is completed from the pair's loop (the hub never awaits it).</summary>
     public void Submit(PairCommand command, TaskCompletionSource<CommandResult> reply)
@@ -154,12 +164,15 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 if (_suppressing && _timeProvider.GetElapsedTime(_lastChangePacket) >= _changeTimeout())
                 {
                     _logger.LogDebug("Pair {Serial}: change timed out without ChangeEnd", Serial);
-                    EndSuppression();
+                    EndSuppression(BracketOutcome.TimedOut);
                 }
 
                 break;
             case MessageKind.Command:
                 HandleCommand(message.Command!, message.Reply!);
+                break;
+            case MessageKind.TraceLevel:
+                _tracer.Level = message.TraceLevel;
                 break;
         }
     }
@@ -200,6 +213,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             _operational = false;
             CancelSuppression();
             Audio.Deactivate();
+            _tracer.Atomic(TraceOrigin.Pair, "suspended", $"pod live: {podLive}, audio present: {audioPresent}");
             _logger.LogInformation("Pair {Serial}<->{AudioId} suspended (pod live: {PodLive}, audio present: {AudioPresent})",
                 Serial, AudioId, podLive, audioPresent);
         }
@@ -230,6 +244,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
             _lastAudio = Audio.ReadState();
             _operational = true;
+            _tracer.Atomic(TraceOrigin.Pair, "operational", $"endpoint {endpointId}", _lastAudio.Volume, _lastAudio.Muted);
             _logger.LogInformation("Pair {Serial}<->{AudioId} operational on endpoint {EndpointId}", Serial, AudioId, endpointId);
         }
         catch (AudioEndpointUnavailableException)
@@ -242,6 +257,8 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private void SuspendAfterAudioFault(string endpointId)
     {
         _logger.LogWarning("Pair {Serial}<->{AudioId} suspended: endpoint {EndpointId} became unavailable", Serial, AudioId, endpointId);
+        _tracer.Atomic(TraceOrigin.Audio, "endpoint-fault", $"endpoint {endpointId} became unavailable");
+        _tracer.AbandonBracket(); // whatever was open died with the endpoint; its summary would be fiction
         _operational = false;
         _audioPresent = false;
         CancelSuppression();
@@ -273,6 +290,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 _lastAudio = Audio.ReadState(); // answer from the settled value, as the end of a bracket does
             }
 
+            _tracer.Atomic(TraceOrigin.Pod, "resync-request", _operational ? null : "answered from a suspended pair");
             SendStateSync(force: true);
             return;
         }
@@ -287,18 +305,22 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             if (input.Kind is not (PodInputKind.ChangeStart or PodInputKind.ChangeEnd))
             {
                 _logger.LogDebug("Pair {Serial}<->{AudioId}: swallowed {Kind} left over from the previous pairing", Serial, AudioId, input.Kind);
+                _tracer.Atomic(TraceOrigin.Pod, "swallowed", $"{input.Kind} left over from the previous pairing (§3.15)");
                 return;
             }
 
             _swallowingStaleInput = false;
+            _tracer.Atomic(TraceOrigin.Pair, "stale-input-swallow-ended", $"ended by {input.Kind}");
             if (input.Kind == PodInputKind.ChangeEnd)
             {
-                return; // nothing is open on this side to close
+                Report(); // the swallow ended, which §21 makes visible; nothing is open on this side to close
+                return;
             }
         }
 
         if (!_operational)
         {
+            _tracer.Atomic(TraceOrigin.Pod, "dropped", $"{input.Kind} while not operational");
             return;
         }
 
@@ -307,15 +329,21 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             case PodInputKind.ChangeStart:
                 _suppressing = true;
                 MarkChangePacket();
+                _tracer.BracketOpen(_lastAudio.Volume, _lastAudio.Muted);
+                Report(); // a bracket opening changes IsChangeInProgress, which clients now see without asking (§21)
                 break;
 
             case PodInputKind.ChangeEnd:
                 if (_suppressing)
                 {
-                    EndSuppression();
+                    EndSuppression(BracketOutcome.Completed);
+                }
+                else
+                {
+                    _tracer.Frame(TraceOrigin.Pod, "change-end", "no bracket was open"); // stray: harmless no-op (§3.6)
                 }
 
-                break; // stray ChangeEnd: harmless no-op (§3.6)
+                break;
 
             case PodInputKind.VolumeChanged:
                 if (_suppressing)
@@ -323,6 +351,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                     MarkChangePacket();
                 }
 
+                _tracer.BracketSample("volume-changed", input.Volume, null);
                 Audio.SetVolume(input.Volume); // actuation is never throttled, only the echo is
                 break;
 
@@ -332,6 +361,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                     MarkChangePacket();
                 }
 
+                _tracer.BracketSample("mute-toggled", null, input.Muted);
                 Audio.SetMute(input.Muted);
                 break;
         }
@@ -348,6 +378,8 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         // intermediate value from earlier in a drag; the settled value read now is what the Pod must converge to (§3.6).
         // A late echo then reads the same value as the resync already sent and is skipped as a duplicate.
         _lastAudio = Audio.ReadState();
+        _tracer.Frame(TraceOrigin.Audio, "audio-changed", _suppressing ? "held: a change bracket is open" : null,
+            _lastAudio.Volume, _lastAudio.Muted);
         if (_suppressing)
         {
             return;
@@ -367,6 +399,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
         if (command.Kind == PairCommandKind.ForceResync)
         {
+            _tracer.Atomic(TraceOrigin.Command, "force-resync");
             var sent = _podLive && SendStateSync(force: true);
             reply.TrySetResult(sent
                 ? CommandResult.Ok(Snapshot(), "StateSync sent.")
@@ -380,6 +413,14 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 $"Pair {Serial}<->{AudioId} is not operational (pod live: {_podLive}, audio present: {_audioPresent})."));
             return;
         }
+
+        _tracer.Atomic(TraceOrigin.Command, command.Kind switch
+        {
+            PairCommandKind.SetVolume => "set-volume",
+            PairCommandKind.SetMute => "set-mute",
+            _ => "toggle-mute",
+        }, volume: command.Kind == PairCommandKind.SetVolume ? command.Volume : null,
+           muted: command.Kind == PairCommandKind.SetMute ? command.Muted : null);
 
         // Actuated immediately like any other write; its confirmation follows the normal (possibly suppressed) path (§3.6).
         switch (command.Kind)
@@ -405,10 +446,15 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         _changeTimer.Change(_changeTimeout(), Timeout.InfiniteTimeSpan);
     }
 
-    private void EndSuppression()
+    /// <summary>
+    /// <paramref name="outcome"/> is what §20.2 refuses to collapse: a bracket the Pod closed with a ChangeEnd and one
+    /// the sliding timeout closed for it mean very different things, and the second is the more interesting.
+    /// </summary>
+    private void EndSuppression(BracketOutcome outcome)
     {
         CancelSuppression();
         _lastAudio = Audio.ReadState();
+        _tracer.BracketClose(outcome, _lastAudio.Volume, _lastAudio.Muted);
         SendStateSync(force: true); // exactly one authoritative resync, from the real settled value
         Report();
     }
@@ -434,20 +480,26 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         if (!force && _lastSent is { } last
             && last.Volume == sync.Volume && last.Muted == sync.Muted && last.Flags == sync.Flags)
         {
+            // §20.2 level 2: a sync skipped as a duplicate and one that was never generated are indistinguishable
+            // from outside, and telling them apart is most of the value of watching this at all.
+            _tracer.Frame(TraceOrigin.Pair, "state-sync-skipped", "identical to the last one sent");
             return false;
         }
 
         if (!Pod.TrySend(in sync))
         {
+            _tracer.Frame(TraceOrigin.Pair, "state-sync-not-sent", "the Pod link would not accept it");
             return false;
         }
 
+        _tracer.Frame(TraceOrigin.Pair, force ? "state-sync-forced" : "state-sync",
+            volume: _operational ? _lastAudio.Volume : null, muted: _operational ? _lastAudio.Muted : null);
         _lastSent = sync;
         return true;
     }
 
     private void Report() =>
-        _inbox.Post(new PairStateReported(Serial, _operational, _operational ? _lastAudio : null));
+        _inbox.Post(new PairStateReported(Serial, _operational ? _lastAudio : null, Snapshot()));
 
     private PairStateInfo Snapshot() =>
         new(
@@ -456,7 +508,10 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             _operational ? PairChannelState.Operational : PairChannelState.Suspended,
             _suppressing,
             _operational ? _lastAudio.Volume : null,
-            _operational ? _lastAudio.Muted : null);
+            _operational ? _lastAudio.Muted : null,
+            _podLive,
+            _audioPresent,
+            _swallowingStaleInput);
 
     private enum MessageKind : byte
     {
@@ -465,6 +520,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         AudioChanged,
         ChangeTimeout,
         Command,
+        TraceLevel,
     }
 
     /// <summary>Value-type message: Pod input and audio echoes arrive at touch-sampling rate (§4.1).</summary>
@@ -475,5 +531,6 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         string? EndpointId = null,
         AudioIdentity? Identity = null,
         PairCommand? Command = null,
-        TaskCompletionSource<CommandResult>? Reply = null);
+        TaskCompletionSource<CommandResult>? Reply = null,
+        TraceLevel TraceLevel = TraceLevel.Off);
 }

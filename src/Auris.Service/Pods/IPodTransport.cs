@@ -59,4 +59,18 @@ public interface IPodDiscoverySource
     Task StartAsync(IPodDiscoverySink sink, CancellationToken cancellationToken);
 
     Task StopAsync(CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Whether this source can repeat its enumeration on demand (§21). False by default: a source that cannot is
+    /// reported as such by <c>re-enumerate</c> rather than silently doing nothing.
+    /// </summary>
+    bool CanReenumerate => false;
+
+    /// <summary>
+    /// Re-runs the §7 step 2 enumeration against the sink registered at start, without restarting live notifications.
+    /// Every arrival it reports is an idempotent upsert, so a Pod already attached is a no-op and only something the
+    /// service missed actually changes anything. Completes once the re-enumeration has been processed, as
+    /// <see cref="StartAsync"/> does.
+    /// </summary>
+    Task ReenumerateAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }

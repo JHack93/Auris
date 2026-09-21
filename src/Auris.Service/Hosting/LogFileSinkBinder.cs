@@ -21,6 +21,13 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
     /// <summary>Must match the source Auris Setup registers at install time (§11, §12) — the service name.</summary>
     private const string EventLogSourceName = "AurisService";
 
+    /// <summary>
+    /// Whether the Event Log sink is actually active (§21). <c>event-log-verbosity</c> is readable and settable either
+    /// way, but has no effect at all while the source is unregistered — so a client showing that setting without this
+    /// would be showing a control that does nothing. Read live: Auris Setup may register the source between runs.
+    /// </summary>
+    public static bool EventLogSourceRegistered => IsEventLogSourceRegistered(EventLogSourceName);
+
     private int _retentionDays;
     private int _maxFileSizeMb;
     private LogVerbosity _eventLogVerbosity;

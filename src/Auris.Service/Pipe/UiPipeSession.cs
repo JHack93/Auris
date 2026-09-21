@@ -25,20 +25,50 @@ public sealed class UiPipeSession : IUiPipeClient
     private readonly CancellationTokenSource _cts = new();
     private volatile int _mode = (int)PipeOutputMode.Text;
     private Task _writer = Task.CompletedTask;
+    private int _traceDropped;
 
-    public UiPipeSession(Stream stream, ICommandCaller caller, ICommandDispatcher dispatcher, ILogger logger)
+    public UiPipeSession(Stream stream, ICommandCaller caller, ICommandDispatcher dispatcher, ILogger logger, Guid? id = null)
     {
         _stream = stream;
         _caller = caller;
         _dispatcher = dispatcher;
         _logger = logger;
+        Id = id ?? Guid.NewGuid();
     }
 
-    public Guid Id { get; } = Guid.NewGuid();
+    public Guid Id { get; }
 
     public PipeOutputMode Mode => (PipeOutputMode)_mode;
 
     public bool TryEnqueue(string line) => _outbound.Writer.TryWrite(line);
+
+    /// <summary>
+    /// §20.6. The outbound queue is one ordered channel shared by responses, state events and trace lines, so
+    /// "drop the oldest" would mean discarding whatever is at its head — possibly a response or a state event, which
+    /// is precisely the divergence the hard disconnect exists to prevent. Dropping the *newest trace line* is the only
+    /// variant that leaves those untouched, and the count is delivered before the next trace line that fits, so a
+    /// viewer can render "12 of 15 shown" rather than presenting a partial bracket as a complete one.
+    /// </summary>
+    public void EnqueueTrace(string line)
+    {
+        var dropped = Interlocked.Exchange(ref _traceDropped, 0);
+        if (dropped > 0)
+        {
+            var marker = JsonSerializer.Serialize(
+                new PipeEvent(PipeEventNames.TraceDropped, new TraceDroppedInfo(dropped)), PipeProtocol.JsonOptions);
+            if (!_outbound.Writer.TryWrite(marker))
+            {
+                // Still full: put the count back so it is reported rather than lost, and drop this line too.
+                Interlocked.Add(ref _traceDropped, dropped + 1);
+                return;
+            }
+        }
+
+        if (!_outbound.Writer.TryWrite(line))
+        {
+            Interlocked.Increment(ref _traceDropped);
+        }
+    }
 
     /// <summary>Stops reading, flushes what is already queued (e.g. the final service-stopping event), then closes.</summary>
     public async Task CloseAsync()

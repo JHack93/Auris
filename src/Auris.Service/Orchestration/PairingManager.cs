@@ -1,4 +1,6 @@
+using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
+using Auris.Service.Diagnostics;
 using Auris.Service.Hosting;
 using Auris.Service.Pairing;
 using Microsoft.Extensions.Logging;
@@ -10,7 +12,7 @@ namespace Auris.Service.Orchestration;
 /// already exist in Device Registry; never creates Pod/Audio entries. A pair lives as long as its association —
 /// when a side disappears it is suspended (told via availability), not destroyed. Orchestrator-thread only.
 /// </summary>
-public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory factory, ILogger<PairingManager> logger)
+public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory factory, TraceSubscriptions traceSubscriptions, ILogger<PairingManager> logger)
 {
     private readonly Dictionary<string, AurisPair> _pairs = new(StringComparer.Ordinal);
 
@@ -90,11 +92,29 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         }
     }
 
+    /// <summary>Pushes each pair the level its subscribers ask for (§20.4). Called when a subscription changes.</summary>
+    public void RefreshTraceLevels()
+    {
+        foreach (var (serial, pair) in _pairs)
+        {
+            pair.SetTraceLevel(traceSubscriptions.EffectiveLevel(serial));
+        }
+    }
+
     private AurisPair Create(PodEntry pod, AudioEntry audio, bool swallowStaleInput = false)
     {
         var pair = factory.Create(pod.Link, audio.Id, swallowStaleInput);
         _pairs.Add(pod.Serial, pair);
         pod.Link.SetInputSink(pair);
+
+        // §20.4: a `trace --all`, or a subscription armed before this Pod was paired, applies to the pair the moment
+        // it exists — which is what makes it possible to watch a re-pair from the very first frame.
+        var level = traceSubscriptions.EffectiveLevel(pod.Serial);
+        if (level != TraceLevel.Off)
+        {
+            pair.SetTraceLevel(level);
+        }
+
         return pair;
     }
 

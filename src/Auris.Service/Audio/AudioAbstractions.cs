@@ -130,6 +130,16 @@ public interface IAudioDiscoverySource
     Task StartAsync(IAudioDiscoverySink sink, CancellationToken cancellationToken);
 
     Task StopAsync(CancellationToken cancellationToken);
+
+    /// <summary>Whether this source can repeat its enumeration on demand (§21).</summary>
+    bool CanReenumerate => false;
+
+    /// <summary>
+    /// Re-runs the §7 step 2 enumeration against the sink registered at start. Arrivals are idempotent upserts, so this
+    /// only changes anything for an endpoint the service does not already know — which is exactly the case a missed
+    /// notification leaves behind, and today the only cure for it is restarting the service.
+    /// </summary>
+    Task ReenumerateAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 /// <summary>Routes an open to whichever registered backend knows the endpoint (real Core Audio, simulation, or both).</summary>

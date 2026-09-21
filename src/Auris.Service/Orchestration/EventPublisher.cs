@@ -31,6 +31,8 @@ public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager 
 
     public void AudioChanged(AudioEntry audio) => broadcaster.Broadcast(PipeEventNames.AudioChanged, registry.ToInfo(audio));
 
+    public void PairChanged(PairStateInfo state) => broadcaster.Broadcast(PipeEventNames.PairChanged, state);
+
     public void PodRemoved(string serial) => broadcaster.Broadcast(PipeEventNames.PodRemoved, new RemovedInfo(serial));
 
     public void AudioRemoved(Guid audioId) => broadcaster.Broadcast(PipeEventNames.AudioRemoved, new RemovedInfo(audioId.ToString()));

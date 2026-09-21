@@ -86,11 +86,15 @@ public sealed class PipeListener(
 
     private void Accept(NamedPipeServerStream server, CancellationToken stoppingToken)
     {
+        // The caller's id is the session's own, not a fresh one: a session-scoped command such as `trace` (§20.4) has
+        // to subscribe the connection it actually arrived on, and a log line that names a different id is a wrong lead.
+        var sessionId = Guid.NewGuid();
         var session = new UiPipeSession(
             server,
-            new PipeCommandCaller($"pipe client (session {Guid.NewGuid():N})"),
+            new PipeCommandCaller(sessionId, $"pipe client (session {sessionId:N})"),
             dispatcher,
-            loggerFactory.CreateLogger<UiPipeSession>());
+            loggerFactory.CreateLogger<UiPipeSession>(),
+            sessionId);
 
         registry.Register(session);
         _logger.LogDebug("Pipe session {SessionId} connected ({Count} active)", session.Id, registry.Count);

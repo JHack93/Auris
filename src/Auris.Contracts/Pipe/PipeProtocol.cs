@@ -79,7 +79,31 @@ public static class PipeEventNames
     public const string ServiceStopping = "service-stopping";
     public const string PodChanged = "pod-changed";
     public const string PodRemoved = "pod-removed";
+
+    /// <summary>
+    /// One AurisPair's live state changed (src/Auris.Service/CLAUDE.md §21). Pair state used to be readable only by
+    /// asking for it, which made a client poll for the one thing root §4.1 forbids polling for.
+    /// </summary>
+    public const string PairChanged = "pair-changed";
     public const string AudioChanged = "audio-changed";
     public const string AudioRemoved = "audio-removed";
     public const string SettingChanged = "setting-changed";
+
+    /// <summary>
+    /// One frame or decision an AurisPair handled (src/Auris.Service/CLAUDE.md §20). Dev builds only, and only to a
+    /// session that asked for level <c>frames</c>.
+    /// </summary>
+    public const string TraceFrame = "trace-frame";
+
+    /// <summary>
+    /// One semantic occurrence — a whole change bracket collapsed into what the user did (§20.2). A distinct name from
+    /// <see cref="TraceFrame"/> on purpose: a viewer must never mistake a retrospective summary for a later event.
+    /// </summary>
+    public const string TraceSummary = "trace-summary";
+
+    /// <summary>
+    /// Trace lines this session could not be handed because its outbound queue was full (§20.6). Delivered before the
+    /// next trace line that fits, so a gap is visible rather than silent.
+    /// </summary>
+    public const string TraceDropped = "trace-dropped";
 }

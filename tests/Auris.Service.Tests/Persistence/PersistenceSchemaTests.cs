@@ -1,4 +1,5 @@
 using Auris.Contracts.Pipe;
+using Auris.Service.Diagnostics;
 using Auris.Service.Hosting;
 using Auris.Service.Persistence;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -14,7 +15,9 @@ public class PersistenceSchemaTests
         var directory = Path.Combine(Path.GetTempPath(), "auris-tests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(directory);
         var paths = new AurisPaths(Options.Create(new AurisOptions { DataDirectory = directory }));
-        return (new JsonFilePersistenceManager(paths, TimeProvider.System, NullLogger<JsonFilePersistenceManager>.Instance), paths.StateFile);
+        var manager = new JsonFilePersistenceManager(
+            paths, TimeProvider.System, new ServiceDiagnostics(TimeProvider.System), NullLogger<JsonFilePersistenceManager>.Instance);
+        return (manager, paths.StateFile);
     }
 
     [Fact]

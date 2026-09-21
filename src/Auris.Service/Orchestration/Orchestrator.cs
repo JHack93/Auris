@@ -1,6 +1,7 @@
 using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
 using Auris.Service.Commands;
+using Auris.Service.Diagnostics;
 using Auris.Service.Hosting;
 using Auris.Service.Persistence;
 using Microsoft.Extensions.Hosting;
@@ -20,6 +21,7 @@ public sealed class Orchestrator(
     PairingManager pairing,
     CommandRouter router,
     EventPublisher publisher,
+    TraceSubscriptions traceSubscriptions,
     IHostApplicationLifetime lifetime,
     IShutdownCheckpoint checkpoint,
     ILogger<Orchestrator> logger) : BackgroundService
@@ -37,6 +39,10 @@ public sealed class Orchestrator(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         _ = GatherBootstrapInputsAsync(stoppingToken);
+
+        // §20.4: a subscription can change from any pipe session's thread; the pairs are reached from this loop only.
+        void OnTraceSubscriptionsChanged() => mailbox.Post(new TraceLevelsChanged());
+        traceSubscriptions.Changed += OnTraceSubscriptionsChanged;
 
         try
         {
@@ -63,6 +69,10 @@ public sealed class Orchestrator(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+        }
+        finally
+        {
+            traceSubscriptions.Changed -= OnTraceSubscriptionsChanged;
         }
 
         await DrainAfterShutdownAsync();
@@ -134,11 +144,80 @@ public sealed class Orchestrator(
             case BootstrapInputsReady ready:
                 OnBootstrapInputsReady(ready);
                 break;
+            case TraceLevelsChanged:
+                pairing.RefreshTraceLevels();
+                break;
             case ShutdownRequested shutdown:
                 await OnShutdownAsync(shutdown, ct);
                 break;
+#if AURIS_DEV_TOOLS
+            case PodDropRequested drop:
+                await OnPodDropRequestedAsync(drop);
+                break;
+            case StateReloadRequested reload:
+                await OnStateReloadRequestedAsync(reload, ct);
+                break;
+#endif
         }
     }
+
+#if AURIS_DEV_TOOLS
+    /// <summary>
+    /// §21: the detach a departure would have caused, without unplugging anything. Deliberately one-way for a real USB
+    /// Pod — the device interface is still present, so nothing re-reports it and the Pod stays gone until it is
+    /// physically replugged. That is the same shape as Windows' own "safely remove", and is the point of the command.
+    /// </summary>
+    private async ValueTask OnPodDropRequestedAsync(PodDropRequested message)
+    {
+        if (!registry.TryGetPod(message.Serial, out var pod) || !pod.IsPresent)
+        {
+            message.Reply.TrySetResult(CommandResult.Error(CommandStatus.Conflict, $"Pod {message.Serial} has no live session to drop."));
+            return;
+        }
+
+        logger.LogInformation("Pod {Serial} dropped on request", message.Serial);
+        await DetachAsync(pod);
+        message.Reply.TrySetResult(CommandResult.Ok(
+            message: $"Dropped Pod {message.Serial}. Its transport is closed; a real USB Pod needs a physical replug to come back."));
+    }
+
+    /// <summary>
+    /// §21: re-reads <c>state.json</c> and reconciles it exactly as bootstrap does (§7 step 3) — every runtime pair is
+    /// destroyed and rebuilt from the file. A working pair really is torn down and recreated, which is why this is a
+    /// developer command and not something a normal release carries.
+    /// </summary>
+    private async ValueTask OnStateReloadRequestedAsync(StateReloadRequested message, CancellationToken ct)
+    {
+        var state = await persistence.LoadAsync(ct);
+
+        await pairing.DisposeAllAsync();
+        registry.ClearPersistedAttributes();
+        ApplyAbsorptions(registry.ApplyPersisted(state));
+        pairing.RebuildFromRegistry();
+        foreach (var pod in registry.Pods)
+        {
+            pairing.RefreshAvailability(pod);
+        }
+
+        // Memory now mirrors the file: anything still marked dirty would write back what was just read.
+        registry.IsDirty = false;
+        publisher.PruneAndAnnounce();
+        foreach (var pod in registry.Pods)
+        {
+            publisher.PodChanged(pod);
+        }
+
+        foreach (var audio in registry.Audios)
+        {
+            publisher.AudioChanged(audio);
+        }
+
+        logger.LogInformation("State reloaded: {PodCount} pods, {AudioCount} audio endpoints, {PairCount} pairs",
+            registry.Pods.Count, registry.Audios.Count, pairing.Count);
+        message.Reply.TrySetResult(CommandResult.Ok(router.BuildStatus(),
+            $"Reloaded state.json: {registry.Pods.Count} pods, {registry.Audios.Count} audio endpoints, {pairing.Count} pairs."));
+    }
+#endif
 
     private async ValueTask OnPodArrivedAsync(PodArrived message)
     {
@@ -162,6 +241,7 @@ public sealed class Orchestrator(
         pod.IsLive = false;
         pod.ProtocolVersion = null;
         pod.FirmwareVersion = null;
+        pod.StatusDetail = null; // a fresh transport carries none of the previous session's verdict (§21)
         pod.Link.Attach(message.Transport); // sends HandshakeRequest on every fresh transport (§16.2)
         publisher.PodChanged(pod);
     }
@@ -182,6 +262,7 @@ public sealed class Orchestrator(
         var wasLive = pod.IsLive;
         pod.SessionState = Pods.PodSessionState.Detached;
         pod.IsLive = false;
+        pod.StatusDetail = null;
 
         if (Phase == ServicePhase.Ready)
         {
@@ -231,6 +312,7 @@ public sealed class Orchestrator(
         pod.IsLive = message.IsLive;
         pod.ProtocolVersion = message.ProtocolVersion;
         pod.FirmwareVersion = message.FirmwareVersion;
+        pod.StatusDetail = message.Detail; // §21: PodLink computes this and it used to end here
 
         if (Phase == ServicePhase.Ready && wasLive != pod.IsLive)
         {
@@ -301,6 +383,7 @@ public sealed class Orchestrator(
         {
             pod.LastAudioState = message.Audio;
             publisher.PodChanged(pod);
+            publisher.PairChanged(message.State);
         }
     }
 

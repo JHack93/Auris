@@ -172,4 +172,7 @@ public sealed class AurisTestHost : IAsyncDisposable
 public sealed class TestCaller : ICommandCaller
 {
     public string Description => "test";
+
+    /// <summary>Stable per instance, so a test driving `trace` (§20.4) subscribes one identifiable "session".</summary>
+    public Guid Id { get; } = Guid.NewGuid();
 }

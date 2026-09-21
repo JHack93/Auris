@@ -101,7 +101,9 @@ public sealed class ActiveConsoleSessionAuthorizer(ISettingsManager settings, IL
 /// used to perform is gone with the privilege gate it served: a command's availability is a property of the
 /// build, not of the token on the other end of the pipe.
 /// </summary>
-public sealed class PipeCommandCaller(string description) : ICommandCaller
+public sealed class PipeCommandCaller(Guid id, string description) : ICommandCaller
 {
+    public Guid Id { get; } = id;
+
     public string Description { get; } = description;
 }
