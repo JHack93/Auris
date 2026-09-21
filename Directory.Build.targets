@@ -1,14 +1,36 @@
 <Project>
 
   <!--
-    Debug bridge compile gate (src/Auris.Service/CLAUDE.md §9, §10.3). A dedicated symbol, distinct from DEBUG:
-    on by default for every non-Release configuration, never in Release, and switchable off explicitly with
-    -p:AurisDebugBridge=false. Evaluated here (after the project body) so $(Configuration) is already final.
+    The three build configurations (src/Auris.Service/CLAUDE.md §18.3) and the two independent compile gates they
+    turn on. Evaluated here, after the project body, so $(Configuration) is already final.
+
+    Debug        bring-up: everything, including the debug bridge and its Virtual Pod transport.
+    Dev-Release  a release build that additionally carries the developer surface — injection, tunable editing.
+    Release      what a normal user installs: neither.
+
+    The two symbols are deliberately independent, and neither is derived from "not Release" (§18.3 rules that
+    shape out): the debug bridge is bring-up instrumentation, an alternate transport standing in for hardware,
+    while the dev surface is what a developer uses against a *real* Pod. Different audiences, so Debug happens to
+    get both only by being the superset, never by one implying the other.
   -->
   <PropertyGroup>
-    <AurisDebugBridge Condition="'$(AurisDebugBridge)' == '' and '$(Configuration)' != 'Release'">true</AurisDebugBridge>
-    <AurisDebugBridge Condition="'$(Configuration)' == 'Release'">false</AurisDebugBridge>
+    <AurisDebugBridge Condition="'$(AurisDebugBridge)' == ''">$([System.String]::Equals('$(Configuration)', 'Debug'))</AurisDebugBridge>
+    <AurisDevTools Condition="'$(AurisDevTools)' == '' and ('$(Configuration)' == 'Debug' or '$(Configuration)' == 'Dev-Release')">true</AurisDevTools>
+    <AurisDevTools Condition="'$(AurisDevTools)' == ''">false</AurisDevTools>
+
     <DefineConstants Condition="'$(AurisDebugBridge)' == 'true'">$(DefineConstants);AURIS_DEBUG_BRIDGE</DefineConstants>
+    <DefineConstants Condition="'$(AurisDevTools)' == 'true'">$(DefineConstants);AURIS_DEV_TOOLS</DefineConstants>
+  </PropertyGroup>
+
+  <!--
+    Dev-Release is a release build, and the SDK only knows that about the configuration literally named "Release":
+    an unrecognised name silently inherits the unoptimised defaults. Stated explicitly so the two release variants
+    differ in the code they include and in nothing else.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Dev-Release'">
+    <Optimize>true</Optimize>
+    <DebugType>portable</DebugType>
+    <DebugSymbols>true</DebugSymbols>
   </PropertyGroup>
 
 </Project>

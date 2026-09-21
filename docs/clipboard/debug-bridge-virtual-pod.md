@@ -49,7 +49,10 @@ Built (2026-09-13):
       `tools/debug/Auris.VirtualPod` (console REPL, §9.1 catalog)
 - [x] `DebugPipePodDiscovery` / `DebugPipePodTransport`
 - [x] Compile-time exclusion via `AURIS_DEBUG_BRIDGE` (`Directory.Build.targets`;
-      verified absent from the Release binary)
+      verified absent from the Release binary). Narrowed to `Debug` only on
+      2026-09-21, when `Dev-Release` was added (§18.3): the bridge is bring-up
+      instrumentation, not part of the developer surface shipped to a real
+      machine, so it is not implied by `AURIS_DEV_TOOLS`.
 - [x] Tests: VID/PID mismatch never surfaced; malformed preamble closed;
       handshake timeout uses the bridge's own value (and a late Handshake
       recovers); connection loss for several independent Pods; duplicate

@@ -2,7 +2,7 @@
 
 Console che si presenta ad Auris Service come un Auris Pod attraverso il debug bridge (src/Auris.Service/CLAUDE.md §9, §9.1), senza hardware né firmware. È una superficie di protocollo, non un emulatore: ogni frame inviato corrisponde a un comando digitato, e i frame ricevuti vengono solo stampati.
 
-Richiede un Auris Service compilato con `AURIS_DEBUG_BRIDGE` (qualsiasi configurazione non-Release) e avviato con `Auris:DebugBridge:Enabled = true` (già attivo nell'ambiente Development).
+Richiede un Auris Service compilato con `AURIS_DEBUG_BRIDGE` (solo la configurazione `Debug`: né `Release` né `Dev-Release` contengono il bridge — src/Auris.Service/CLAUDE.md §18.3) e avviato con `Auris:DebugBridge:Enabled = true` (già attivo nell'ambiente Development).
 
 ```
 dotnet run --project src/Auris.Service

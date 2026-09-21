@@ -2,6 +2,9 @@
 
   <!-- Shared by every .NET project in the Auris monorepo (Auris.Service, Auris.Contracts, Auris.Nexus, tests, tools). -->
   <PropertyGroup>
+    <!-- src/Auris.Service/CLAUDE.md §18.3. Declared here so every project accepts `-c Dev-Release`; what each one
+         means is in Directory.Build.targets, where $(Configuration) is final. -->
+    <Configurations>Debug;Release;Dev-Release</Configurations>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

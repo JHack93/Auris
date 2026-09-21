@@ -1,4 +1,10 @@
 <Solution>
+  <!-- The three configurations of src/Auris.Service/CLAUDE.md §18.3; Dev-Release is not one the SDK knows by name. -->
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Dev-Release" />
+    <BuildType Name="Release" />
+  </Configurations>
   <Folder Name="/src/">
     <Project Path="src/Auris.Contracts/Auris.Contracts.csproj" />
     <Project Path="src/Auris.Service/Auris.Service.csproj" />
