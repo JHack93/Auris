@@ -454,7 +454,7 @@ Installing/registering the service requires administrator rights once; running i
 - **Two channels, different purposes, no overlap:**
   - **Windows Event Log** for significant, low-frequency, high-signal events (connection rejected, service start/stop, Pod transitioned to incompatible/warning). Natively queryable via `Get-WinEvent` from PowerShell — no custom query/filter code needed in Auris Service, consistent with reusing native tooling instead of building bespoke interfaces (§5).
   - **Rotating file logs** under `%ProgramData%\Auris\logs\` for verbose diagnostic tracing (every command, internal state transitions) — too high-volume for Event Log. Opened with explicit file-sharing (`FileShare.Read`/`ReadWrite`) so Auris Nexus (or any tool) can read/tail the file directly while the service keeps writing to it — avoids needing a "read logs" command on the pipe protocol entirely (§10.5 for the ACL that makes this possible for an unprivileged reader).
-- Deliberately **no log-query command in the command surface** — logs are diagnostic data, not device state, and native tools (`Get-WinEvent`, `Get-Content -Tail`, `Select-String`) already do this well; adding a bespoke query/filter/pagination layer would be scope creep.
+- Deliberately **no log-query command in the command surface** — logs are diagnostic data, not device state, and native tools (`Get-WinEvent`, `Get-Content -Tail`, `Select-String`) already do this well; adding a bespoke query/filter/pagination layer would be scope creep. The AurisPair trace stream (§20) is not an exception to this and does not touch either channel — see §20.7 for why, and for why mirroring Serilog into the pipe was rejected.
 - Rotation/retention thresholds and both channels' verbosity are runtime settings (`log-verbosity`, `log-retention-days`, `log-max-file-size-mb`, `event-log-verbosity` — §3.8.1).
 - **Implemented (2026-09-14), `LogFileSinkBinder`.** Service never creates or manages the Event Log source (`manageEventSource: false` on the Serilog sink) — only Auris Setup does that, at install time (§10.7). Before adding the sink, Service checks whether the source is already registered; if not, the Event Log sink is skipped for that run — no exception, no startup failure, just one informational line to the file sink noting it's disabled — since an unregistered source is the expected state before install, not a fault. The check reads `HKLM\SYSTEM\CurrentControlSet\Services\EventLog\Application\<source>` directly rather than calling `EventLog.SourceExists`: that API enumerates every log on the machine and throws `SecurityException` if any one of them (e.g. Security) isn't readable under the caller's account, which the least-privilege virtual service account (§10.7) is not — the registry key for one specific, standard log has no such problem. Any failure to read that key (permissions, a locked-down environment) is likewise treated as "not registered," never surfaced as a startup fault.
 
@@ -500,6 +500,11 @@ Carried forward because the brainstorming session was deliberately frozen before
 - Whether Virtual Pod grows a GUI (slider/mute mirroring the Pod's on-device controls) for real-time interactive testing, beyond its initial console form (§9).
 - Whether/how the debug bridge should mirror the reserved Bulk data channel (root §5.3) — paused mid-discussion, see docs/clipboard/debug-bridge-virtual-pod.md.
 - Whether it's worth also watching `settings.json` for out-of-band manual edits (`FileSystemWatcher`), on top of the already-decided in-process notification for command-driven changes (§3.8).
+- **Whether the trace stream (§20) also carries commands arriving from *other* pipe sessions.** Raised twice and left open: a dev terminal watching a pair while a second client issues `set-mute` sees the effect with no visible cause. It is a scope question rather than a technical one — the source sits outside AurisPair, but the event shape already accommodates it (`bracket: null`, §20.3), so nothing about the viewer's grouping model would change.
+- **Which of §21's proposals are actually built, and in which release variant** — in particular whether `list-rejected` belongs in the normal surface (a user's first question when a Pod does nothing) or in dev tools (keeping the normal surface minimal).
+- **A monotonic sequence number on state events.** Raised during the §21 audit and not adopted. A client dropped by UI Pipe Registry for being slow cannot detect the gap — the disconnect is the only signal and it is logged server-side only. It is not a correctness problem today, because every state event payload is a full idempotent snapshot rather than a delta, so a client upserts and the last value wins; it is a *knowing you diverged* problem. Cheap now, a wire change once Auris Nexus ships. The §20 trace stream carries `seq` for its own reasons and does not settle this.
+
+**Decided, not open, and recorded here because it was asked and answered (2026-09-21): events carry no originator.** A client cannot tell whether an event was caused by its own command, by another session, by a Pod touch or by the Windows mixer, and the originating session receives its own echo like everyone else. This is deliberate. §3.6's "the final resync reflects the true merged outcome regardless of who caused it" is the same principle on the Pod side: broadcasting one authoritative snapshot to everyone is what keeps clients from diverging, and an origin field would invite a client to filter its own echo and then trust its local optimistic state instead — the staleness this design exists to prevent. Nothing is exposed that would make attribution possible anyway: a UI Pipe Session's id is never disclosed to the client. If it is ever wanted, the missing plumbing is a client-visible session id, an `origin` field on `PipeEvent`, and a caller threaded from the command through Event Publisher into the broadcast.
 
 Some of the items above have a **provisional** implementation in the scaffold — see §15.3. Provisional means "chosen so the code compiles and the flows can be tested, isolated so it is cheap to change"; it does not close the item.
 
@@ -576,7 +581,7 @@ Per §5, this grows with each implemented command. Text mode: first line `OK[: m
 
 | Command | Target | Notes |
 |---|---|---|
-| `help [--verb <verb>]` | Router | Available while initializing. With no `--verb`, lists every command; with it, one command's declaration (synopsis, privilege, and its option schema — name/required/type/choices/range, §5) |
+| `help [--verb <verb>]` | Router | Available while initializing. With no `--verb`, lists every command; with it, one command's declaration (synopsis and its option schema — name/required/type/choices/range, §5). There is no privilege field; it went with the elevation gate (§10.2, §18.3) |
 | `status` | Router | Phase, versions, counts. Available while initializing |
 | `mode --output <text\|json>` | Session | Session-local, never reaches the Orchestrator |
 | `exit` | Session | Closes the connection |
@@ -630,6 +635,8 @@ Where the scaffold still differs from a decision recorded in this document. Remo
 | Install-time bake of `require-active-console-session` (§10.2) | The setting's definition is dev-only, so a normal release already cannot change it; nothing writes the installed value, so every installation gets the record default (`true`, single-user) | **Auris Setup**: ask single-user / multi-user, write the answer into `settings.json` at install. Until then a multi-user machine has no supported way to relax the check, which is the safe direction to be wrong in |
 | Installer-owned schema migration (§3.7) | No installer exists yet. `state.json` is at `2.2` (2.0: audio identity, §17; 2.1, additive: slot, form factor and name halves in the snapshot; 2.2, additive: per-Pod tunable overrides, §19) and Service fails fast on any other major, including the flat `1` it replaced — which only ever existed in development data directories | Owned by **Auris Setup** (same component as the virtual-service-account row above); a 1→2 migration step only if a deployment on schema 1 turns out to exist |
 | Delivery of a per-Pod tunable override (§19.2, §18.2) | Overrides are declared, validated, persisted and reported; nothing sends one. `PodTunableInfo.Delivered` is always false and `set-pod-tunable` says so in its reply | The Bulk data channel (root §5.3): the whole set, after the link is established and the initial `StateSync` has gone out. Unimplemented on both sides — see `src/Auris.Pod/CLAUDE.md` §9.2 |
+| AurisPair trace stream (§20) | Nothing exists — no `trace` command, no `trace-frame`/`trace-summary` events, no emit sites, no tracer | The whole of §20: the `[Conditional("AURIS_DEV_TOOLS")]` tracer, per-pair effective level pushed through the pair's mailbox, session-held subscriptions keyed by serial, bracket coalescing, and drop-oldest with a dropped-count marker for trace events only (§20.6) |
+| Pipe surface additions (§21) | Audited, nothing added. The catalog is complete as documented; what is missing is observability and recovery | Per bucket, once §14's "which of §21's proposals are built" is settled. `re-enumerate` and `PodInfo.status-detail` are the two flagged as highest value |
 | `STOP_PENDING` checkpoint hint values (§8) | Implemented and wired at every real shutdown-phase boundary, but every `ShutdownPhaseHints` constant is guessed from the code's own internal bounds — never measured against a real Pod or an installed service | Validate (and adjust) each hint once Auris Pod hardware and Auris Setup both exist — watch Event Viewer's System log for an overrun during a real stop, ideally with more than one Pod attached |
 
 Also still to do (from earlier sections, not new decisions): manual verification of live Core Audio behavior with real hardware (unplug/replug, rename while running, port move, driver update — the logic is covered by tests over the native seam, the real callbacks only for volume changes; deliberately postponed, docs/clipboard/audio-live-hardware-tests.md), hardware bring-up verification of the WinUSB backend (docs/clipboard/winusb-backend.md), and test coverage for a Pod disconnecting mid-handshake, mid-change-bracket or mid-send (a known gap, not a design question — docs/clipboard/pod-disconnect-race-tests.md).
@@ -916,4 +923,102 @@ The defaults above are **reported, never used**. Service does not compare an ove
 Nothing carries an override to a Pod. Delivery is the whole set, over the Bulk data channel, after the link is established and the initial `StateSync` has gone out (§16.6, root §5.3, `src/Auris.Pod/CLAUDE.md` §9.2) — and that channel has no application logic behind it on either side. `set-pod-tunable` therefore says so in its reply, and `PodTunableInfo.Delivered` is `false` everywhere, rather than a saved override looking like an applied one.
 
 This is the expected steady state rather than a defect in the feature: both sides sit on defaults that agree by construction (Service's `change-timeout-ms` of 1500 ms against the Pod's `resync_timeout_ms` of 2000 ms, the notch §16.6 wants), so nothing needs sending until someone deliberately tunes a unit. What is missing is the last step of a path that is otherwise complete: the values are declared, validated, saved, reloaded and reported.
+
+## 20. AurisPair Trace Stream (designed 2026-09-21, not implemented)
+
+A read-only live view of what an AurisPair is doing, pushed over the ordinary pipe as events, for a dev-tools terminal in Auris Nexus. Everything here is `#if AURIS_DEV_TOOLS` (§18.3) — a normal release does not carry the commands, the events, or the emit sites.
+
+### 20.1 What Is Traced, and Why AurisPair
+
+The subject is **AurisPair** (§3.6), not the two links it owns. PodLink and AudioLink move bytes; AurisPair is where the decisions live — whether a Pod event is forwarded to the endpoint, whether an audio change is echoed back as a `StateSync` or swallowed as our own, whether a change bracket is suppressing, whether input is being discarded as residue from a previous pairing (§3.15). Those decisions are exactly what is invisible today: a suppressed event and an event that never happened look identical from outside the process.
+
+Firmware-internal counters are explicitly **not** in scope. They belong to the Pod, and Service does not know them.
+
+### 20.2 Two Verbosity Levels: an Abstraction Axis, Not an Interestingness One
+
+The level chooses **granularity**, not which occurrences matter:
+
+| Level | What it emits |
+|---|---|
+| 0 | Nothing. Default. |
+| 1 | One event per **semantic occurrence**. A whole change bracket (`ChangeStart` → n × `VolumeChanged` → `ChangeEnd`, §16.3) collapses into a single "volume changed 40 → 55" event. |
+| 2 | Every frame as it is handled, **plus** the level-1 summary emitted on bracket close. |
+
+Coalescing costs almost nothing to build because AurisPair already tracks the bracket for functional reasons (`_suppressing`, `_lastChangePacket`, the `ChangeStart`/`ChangeEnd` handling). Level 2 taps each frame; level 1 taps the same state machine on close. One source, two taps, level 1 being level 2 with the frames suppressed.
+
+Three consequences that are part of the design, not accidents of it:
+
+- **Level 1 is retrospective.** A summary can only be emitted once the bracket closes, so a drag in progress shows nothing until the user lets go. Level 2 is live. That is the real trade between them, and it is worth a word in the viewer's UI, because otherwise a slow gesture looks like a wedged service.
+- **A bracket closes two different ways**, and the summary must say which: a real `ChangeEnd`, or the sliding `change-timeout-ms` expiring without one (§3.6). The second means a Pod that stopped talking mid-gesture, which is the more interesting case, and collapsing both into "volume changed" would hide it.
+- **Level 1 must never be silent when something happened.** A bracket discarded entirely — swallowed as stale residue (§3.15), or dropped because the pair was not operational — still emits one event saying it was discarded and why. An abstraction that lies by omission is untrustworthy exactly when it is needed.
+
+Occurrences that are already atomic — handshake outcome, a forced resync (and **which** of its call sites fired, which nothing records today), operational ↔ suspended transitions, endpoint faults — have nothing to bundle. They appear identically at both levels. The rule is therefore "one event per semantic occurrence", which means coalescing for brackets and identity for everything else.
+
+### 20.3 Event Shape
+
+Two distinct event names rather than one event with a flag, so a client cannot confuse them by accident and a viewer can style them without parsing anything:
+
+- **`trace-frame`** — one handled frame or decision. Fields: `serial`, `bracket` (nullable), `seq`, `ts`, and the decoded payload.
+- **`trace-summary`** — one semantic occurrence. Fields: `serial`, the same `bracket`, `seq`, `ts`, plus the span it covers (`first-ts`, `last-ts`, `frame-count`), how it terminated, start and end value, direction of origin (Pod touch vs. external mixer change), and duration.
+
+The fields that carry the grouping:
+
+- **`serial`** — which pair the event came from. Required for `--all`, where several pairs interleave.
+- **`bracket`** — an id issued when a bracket opens, stamped on every frame in it, repeated on its summary. This is the join key, and it exists **before** the summary does, which is what makes live grouping possible: a viewer seeing an unknown `bracket` opens a provisional group and indents subsequent frames under it, then fills the header in when the summary lands. Scoped **per pair**, so the viewer's key is `(serial, bracket)` and each AurisPair owns its own counter as a field on its own loop — no shared counter, no cross-pair contention on a hot path.
+- **`bracket: null`** for the atomic occurrences above. They render flat and never get a header, which must be explicit or a viewer waits forever for a summary that is not coming.
+- **`seq`** — per-pair monotonic, for stable ordering and gap detection.
+- **`ts`** — Service-side, sub-millisecond. Pipe delivery order under load is not occurrence order.
+
+The rendering — summary pushed above its frames, indented, coloured — is Nexus's problem. What this section fixes is that the data makes it *possible* without inferring anything from arrival order or timing, which both `--all` interleaving and timeout-closed brackets would break.
+
+**Emitting the summary at level 2 as well** was considered for confusion risk and kept: the distinct event name and the explicit covered span make it unmistakably retrospective, and a reader can verify a group at a glance by checking the frame count against what was printed. It also means a raw trace is readable without a second terminal running alongside it. The covered span earns its place twice over — for a timeout-closed bracket, the gap between `last-ts` and `ts` is visible, and that dead time is itself the reason the bracket closed.
+
+### 20.4 Subscription and Addressing
+
+`trace --serial <S> --level <0|1|2>`, and `--all` meaning every pair **including ones created later** — otherwise multi-Pod testing means re-subscribing by hand after every pairing.
+
+- **Subscriptions live on the UI Pipe Session, keyed by serial — not on the AurisPair instance.** Pairs are constructed and destroyed by `pair`/`unpair`/`forget`, so an instance-held subscription would go dark across a re-pair, which is precisely the moment §3.15's residue swallowing is worth watching. For the same reason `trace --serial` on a Pod with no pairing is **accepted**, not refused: it arms the trace and starts emitting once the pair exists.
+- **Effective level per pair = the maximum any subscribed session asks for.** Two terminals at different levels do not fight, and production stops entirely when the last subscriber drops.
+- **Recomputation must also fire on disconnect, including an abrupt one.** A dev terminal that is killed rather than closed would otherwise leave its pair tracing forever with nobody listening. `UI Pipe Registry` already unregisters on disconnect; this hooks the same place.
+
+### 20.5 Zero Cost When Off
+
+Two layers, because "off" means two different things.
+
+**In `Release`, the code is not there.** `[Conditional("AURIS_DEV_TOOLS")]` on the tracer methods: the compiler removes the call sites *and* their argument expressions, so nothing survives into the binary. This is the sanctioned pattern for gating **outside** the command layer — §18.3's "declares itself Dev-only by not being declared" works for a catalog entry, but trace emit sites sit inside AurisPair's hot path, and scattering `#if` through a state machine invites a gated block drifting out of step with the code around it.
+
+**In `Dev-Release` with tracing off, the pair builds nothing.** The decision is local and happens *before* construction — no trace object allocated, no bracket id issued, no timestamp taken, nothing handed to the Orchestrator for a downstream filter to discard. Filtering at the registry would still pay an allocation and a mailbox hop per frame, which is the cost this design exists to refuse.
+
+What makes that structurally true rather than merely intended: the effective level is **pushed to each pair** when subscriptions change, as a message through that pair's existing mailbox, and held as a plain field on its loop. The pair never asks anyone at emit time — no registry lookup, no subscriber count, no shared state read, and therefore no `volatile`, no `Interlocked` and no lock, since only the loop ever touches it (§4). The guard is a field compare, and failing it means control never enters the block that would build anything.
+
+Two traps that would quietly undo this:
+
+- **Argument evaluation must sit behind the guard.** `Trace(2, new FrameTraced(...))` allocates the record before the call decides to discard it. The check comes first; the payload is constructed inside it.
+- **Trace-only bookkeeping must not be maintained when off.** The bracket state that already exists for functional reasons costs nothing extra, but the bracket id counter, the first/last timestamps and the frame count are the tracer's own, and incrementing them for nobody is exactly the creeping overhead being guarded against. The consequence is that arming a trace **mid-bracket** yields a summary whose counters missed the frames already gone by; per §20.2's never-silent rule it is emitted flagged `partial`, rather than suppressed.
+
+### 20.6 Backpressure
+
+A trace flood can only hurt the session doing the tracing, since outbound queues are per-session (§3.10) — a normal client is unaffected, which falls out of the existing design for free.
+
+For trace events specifically the policy is **drop-oldest plus a dropped-count marker**, not the hard disconnect that a full queue triggers today. Dropping the terminal during the exact burst being observed is the worst available outcome; the hard disconnect stays for state events, where a gap really does mean divergence. `trace-summary`'s `frame-count` then closes the loop: a viewer that received fewer frames than the summary claims knows some were eaten and can render "12 of 15 shown" rather than presenting a partial bracket as a complete one.
+
+### 20.7 Not Log Access
+
+This does not contradict §11's "no log-query command in the command surface". A trace event is structured state about one pair's decisions, produced on demand and never written to disk; the file and Event Log channels are untouched, and nothing here reads, queries, filters or paginates them. Mirroring Serilog into the pipe was considered for this purpose and rejected: it would have needed the sink to suppress its own subsystem to avoid a feedback loop (a log line about a pipe write causing a pipe write), would truncate against `MaxLineBytes`, and would hand a client formatted text to re-parse instead of a typed event.
+
+## 21. Pipe Surface Audit (2026-09-21)
+
+An audit driven by the question "what can a client **not** see or do", run against the whole Service rather than against the catalog. The finding on completeness: **the implemented catalog matches §15.4 exactly, and no bare-minimum command is missing** — what is missing is observability and recovery. Recorded here as an agenda; nothing below is implemented, and the buckets are the user's, from the session that produced §20.
+
+Two defects found in passing, both in `CommandRouter`'s declarations: `set-name` with neither `--serial` nor `--endpoint` falls into `Require("endpoint")` and reports a misleading `invalid-arguments` instead of a schema error; and `set-volume`'s `--level` is declared optional and then required at runtime, so a missing `--level` produces a different error shape from every other required option.
+
+**Broadcast when it changes.** `pair-changed` is the notable absence — pair state is pull-only today (`pair-status`), so a client must poll it, which contradicts root §4.1. `source-health-changed` for a discovery source dying or returning. Two DTOs want widening with state that already exists and is currently unreachable or reachable only inside an error string: `PairStateInfo` with `pod-live`, `audio-present` and `swallowing-stale-input` (§3.15); `PodInfo` with `status-detail`, the reason behind `warning`/`incompatible`/`handshaking` that PodLink computes and the Orchestrator then discards — the single most useful missing field for anyone driving the pipe.
+
+**Reads that do not exist.** `describe-environment` (data/settings/log paths, build variant, real-USB vs simulated backend, debug bridge on/off — a client cannot currently tell which Service it is talking to). Per-source health, and whether the Event Log sink is actually registered or was skipped (§11). Persistence facts: on-disk schema version, dirty flag, and **whether `state.json` was quarantined at load** — a corrupt state file currently looks exactly like a fresh install (§3.7). `list-rejected` for USB devices seen and refused (wrong VID/PID, unopenable, no usable Interrupt pair), since "I plugged it in and nothing happened" is undiagnosable today.
+
+**Recovery.** `re-enumerate [--pods|--audio]` — re-running the root §5.5 bootstrap pass, and the strongest candidate on this list: a dead Core Audio watcher or a missed arrival is today recoverable **only** by restarting the Service. This is a genuine user-facing repair, not a test lever, and belongs in the normal release. `retry-pair --serial` for a pair stuck non-operational because AudioLink failed to subscribe — today it retries only on the next availability change (§15.3), so an endpoint that never changes state again is stuck indefinitely.
+
+**Dev-Tools only.** `drop-pod --serial`, forcing a detach to simulate departure without unplugging — note `forget` does not do this, it clears saved attributes and leaves the session live. `reload-state`, which can contradict in-memory truth and so has no business in a normal release. `save-now`, to exercise the persistence round-trip. The §20 trace subscriptions. Possibly `list-rejected`, if the normal surface is to stay minimal.
+
+**Deliberately not pursued**, each for a reason: a `can-pair` dry-run (`AudioInfo.PairedSerials` already answers it), per-event subscription filters, and volume/mute on an unpaired endpoint — the last because Nexus is a pairing console rather than a mixer (§18.2's division of labour), which is the user's call and is what makes `AudioInfo` carrying no live volume/mute acceptable.
 
