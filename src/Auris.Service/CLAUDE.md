@@ -360,6 +360,8 @@ Explicit `PipeSecurity`/DACL, never the default. Two layers, both applied:
 
 ### 10.2 Privileged Command Elevation
 
+> **Superseded as the gate for dangerous commands (2026-09-21) — see §18.** Elevation is no longer how injection and developer-only commands are kept out of an ordinary installation; a **Dev-Release** build is. What survives unchanged is §10.1 (who may connect to the pipe at all). The mechanism below is still what the code does today, and stays until §18.3's open mechanism questions are answered; it is described here as implemented, not as the intended end state.
+
 Per-invocation (not per-connection) impersonation via `NamedPipeServerStream.RunAsClient(...)`, checking membership in the local **Administrators** group (`WindowsPrincipal.IsInRole(WindowsBuiltInRole.Administrator)`) on the impersonated token — no dedicated "Auris Admins" group, plain local Administrators is sufficient.
 
 **Implemented, matches this exactly**: `PipeCommandCaller.IsElevated()` (`Pipe/PipeSecurity.cs`) does the impersonation and role check; `CommandRouter` gates both `Privileged` commands and any setting with `RequiresElevation` on it.
@@ -432,7 +434,9 @@ This session found and fixed a real ambiguity in the root `CLAUDE.md`, recorded 
 Carried forward because the brainstorming session was deliberately frozen before reaching them. Items since decided were removed from this list and their decision written into the owning section: endpoint exclusivity (§3.1), output-mode selection and parser (§5), settings catalog and per-setting elevation (§3.8.1), log rotation/retention (§11), single-instance enforcement (§7 step 0), service account (§10.7), the Pod control-channel protocol v1 — handshake initiation, message catalog, frame format, change brackets, audio identity, service-down detection (§16) — `state.json` schema versioning (§3.7), audio-endpoint persisted identity, including sibling endpoints, same-name devices, renames and replacement units (§17), and privileged-command impersonation/elevation, implemented exactly as designed (§10.2). Decided-but-unimplemented work is tracked in §15.6.
 
 - ~~The firmware-side "a `StateSync` must never itself trigger an outgoing Pod event" contract (§3.6) needs to actually be written down in Auris Pod's own doc once it exists~~ — **done**: `src/Auris.Pod/CLAUDE.md` §2.7, and hardware-confirmed 2026-09-19 (the Pod answered ~20 unsolicited `StateSync` messages with nothing).
-- **A Dev-Release of Auris Service, and calibration settings only it exposes** (user's direction, 2026-09-19; nothing designed yet). Low-level calibrations — `change-timeout-ms` and the Pod's resync wait as one paired setting (§16.6), and anything similar that follows — are to be fine-tuned by the developer and then fixed, not offered to ordinary users. The shape proposed: a separate Dev build of Service, paired with a Dev build of Nexus, which exposes these over the ordinary pipe; the normal release simply does not carry them. Service would then communicate its chosen figure to the Pod by its own means, with the Pod holding an opaque number and none of the reasoning (`src/Auris.Pod/CLAUDE.md` §9).
+- ~~**A Dev-Release of Auris Service, and calibration settings only it exposes**~~ — **decided 2026-09-21, now owned by §18**: two release variants of both Service and Nexus, a Dev Installer, dangerous commands present only in the Dev build, elevation dropped as the gate, and calibrations editable per-Pod as well as for Service itself. The mechanism questions that remain are §18.3's, not this list's. The original entry is kept below for its reasoning, which §18 does not restate.
+
+  Low-level calibrations — `change-timeout-ms` and the Pod's resync wait as one paired setting (§16.6), and anything similar that follows — are to be fine-tuned by the developer and then fixed, not offered to ordinary users. The shape proposed: a separate Dev build of Service, paired with a Dev build of Nexus, which exposes these over the ordinary pipe; the normal release simply does not carry them. Service would then communicate its chosen figure to the Pod by its own means, with the Pod holding an opaque number and none of the reasoning (`src/Auris.Pod/CLAUDE.md` §9).
 
   Shape of the flow, as far as it is decided: Nexus presents the settings and an explicit **Save** that sends the whole set to Service over the pipe; Service persists its own half and forwards the whole set to the Pod over Bulk (§16.6). Service-owned calibrations are re-sent each session rather than persisted on the device, so the PC installation owns them — a Pod moved to another machine must not arrive carrying the previous one's tuning (`src/Auris.Pod/CLAUDE.md` §9.1).
 
@@ -507,7 +511,7 @@ Only choices still tied to an open §14 item, or filling a gap a decided section
 | `AudioName.Alias` is UTF-8, truncated on a character boundary; `Flow` uses Core Audio `EDataFlow` values (Render 0, Capture 1) | `ControlMessages.g.cs` | §16.1/§16.4 give the widths, not the encodings; the Pod's font may argue for ASCII |
 | A handshake timeout yields `Warning`; a late compatible `Handshake` still completes the session | `PodLink` | §16.2 says the Pod must leave `Handshaking`, not where to, nor whether it can recover |
 | `Idle` also covers "present, paired, but the Pod is not live" | `DeviceRegistry.ToInfo` | §6.3's table has no row for that combination |
-| `SetVolume`/`SetMute` are a **debug-injection pair**, not a narrower `StateSync` — Service never sends them in ordinary operation | — | §16.1 listed them without a use; their purpose is recorded there as of 2026-09-19, and Service does not implement the privileged command that would emit one |
+| `SetVolume`/`SetMute` are a **debug-injection pair**, not a narrower `StateSync` — Service never sends them in ordinary operation | — | §16.1 listed them without a use; their purpose is recorded there as of 2026-09-19. The command that would emit one is now decided to be Dev-Release-only (§18.1) and is unbuilt pending §18.3 |
 | `--endpoint` accepts either the Service audio ID or the raw endpoint ID of a present entity | `CommandRouter` | §5 fixes syntax, not this argument; the raw form is convenient from PowerShell and cannot collide with a GUID |
 | A pair whose endpoint fails while still present stays suspended until its next availability change — no timed retry | `AurisPair` | Retry policy for a present-but-failing endpoint (e.g. access denied under the service account, §10.7) is unspecified; a timer would be a form of polling (root §4.1) |
 
@@ -530,7 +534,7 @@ Per §5, this grows with each implemented command. Text mode: first line `OK[: m
 | `set-volume --serial S --level 0-100` | AurisPair | Requires an operational pair |
 | `set-mute --serial S --state on\|off\|toggle` | AurisPair | Requires an operational pair |
 | `get-setting [--key K]` / `set-setting --key K --value V` / `reset-setting --key K` | Settings Manager | Forwarded; `set-setting`/`reset-setting` broadcast `setting-changed` |
-| `force-resync --serial S` | AurisPair | **Privileged** — sends an authoritative StateSync |
+| `force-resync --serial S` | AurisPair | **Privileged** — sends an authoritative StateSync. Whether this becomes Dev-Release-only instead is part of §18.3; it is the one command carrying the flag today |
 
 Events: `service-status-changed`, `service-stopping`, `pod-changed`, `pod-removed`, `audio-changed`, `audio-removed`, `setting-changed`.
 
@@ -595,7 +599,7 @@ No dedicated `Heartbeat` message exists — see §16.5 for why, and for how "Ser
 
 **`SetVolume`/`SetMute` are debug injection, not state** (clarified 2026-09-19; they were listed above from v1 with no stated purpose). They tell the Pod to behave *as though the user had just done this on its display*: the Pod replays each one through its own interaction path and answers with a full `ChangeStart` → `VolumeChanged`/`MuteToggled` → `ChangeEnd` bracket, and the value stays provisional until a `StateSync` confirms it, exactly like a real touch (root §5.1). They exist so Pod-originated behaviour can be driven before a real UI exists, and to reproduce it deterministically afterwards.
 
-They are therefore **not** a narrower `StateSync` and must never be used as one: a change to the audio endpoint always reaches the Pod as a whole `StateSync` (§3.6, §6.5) and never as one of these. Because they make the Pod act as the user, they belong behind the elevated/privileged command gate (root §4.3) — the check lives in Service's command surface, since a Pod cannot see a caller's integrity level. Firmware implements this as of 2026-09-19 (`src/Auris.Pod/CLAUDE.md` §2.7); the Service-side privileged command that would emit one does not exist yet (§15).
+They are therefore **not** a narrower `StateSync` and must never be used as one: a change to the audio endpoint always reaches the Pod as a whole `StateSync` (§3.6, §6.5) and never as one of these. Because they make the Pod act as the user, they are **Dev-Release-only** — present in that build and absent from the normal one (§18.1, decided 2026-09-21, superseding the elevated/privileged command gate this paragraph previously named). Firmware implements the receiving side as of 2026-09-19 (`src/Auris.Pod/CLAUDE.md` §2.7), replaying each one through its real intent path; the Service-side command that would emit one still does not exist, and now waits on §18.3's mechanism rather than on being written.
 
 ### 16.2 Handshake, Compatibility, and Stability
 
@@ -753,3 +757,38 @@ Audio Watcher's system-wide `IMMNotificationClient` registration (§3.3) carries
 ### 17.5 Deferred: Reconciliation UX
 
 An ambiguous match is currently resolved silently (treated as new) rather than surfaced for a human to resolve, because there is no UI to surface it to yet (Auris Nexus, §3 table, is not built). Revisit once Nexus exists if silent-refuse turns out to surprise users in practice.
+
+## 18. Release Variants, and Where Dangerous Commands Live
+
+**Direction decided by the user 2026-09-21; the mechanism is not, and §18.3 lists what still has to be chosen.** This section is the single owner of the decision — §3.1, §3.8, §3.8.1, §4, §5, §10.2, §15.3, §15.4 and §16.1 all still describe elevation as the gate and are **superseded here**, not independently revised, until the mechanism exists to revise them against. Root §4.3/§5.2 carry the cross-cutting half.
+
+### 18.1 The Decision
+
+**Elevation is no longer the boundary for dangerous commands.** Instead there are **two release variants of each PC-side component** — a normal release and a **Dev-Release** — of both Auris Service and Auris Nexus, installed by their own **Dev Installer** (a variant of Auris Setup, root §3/§6). Injection (`SetVolume`/`SetMute`, §16.1) and every other dangerous or developer-only command exist **only in the Dev-Release**: the normal release does not carry them at all.
+
+This replaces the elevation gate rather than layering on it, and it is the conclusion of the reasoning §14 had left open ("elevation should gate things that affect the OS, not tuning of a device the Service itself owns"). A build boundary is the stronger control for this class of command, for the same reason `AURIS_DEBUG_BRIDGE` (§9) is: code that is not in the binary cannot be reached by any caller, elevated or not. It is also the honest one — the risk in `set-volume`-as-the-user or a calibration edit is "a developer breaking their own tuning", not "a non-admin escalating on this machine", and an admin check was never really measuring that.
+
+What this does **not** touch: the pipe's own DACL and the active-console-session check (§10.1). Those answer "may this local process talk to Auris at all", which is a genuine security question and unchanged. Whether `PipeCommandCaller.IsElevated()` and the `Privileged`/`RequiresElevation` flags survive in some reduced form, or go entirely, is part of §18.3.
+
+### 18.2 Calibrations: Fine-Tuned Defaults Everywhere, Editable Only in Dev
+
+**Both Service and Pod ship fine-tuned default magic values** — calibrations, timings, thresholds — and run on them. That is the normal, complete configuration, not a fallback: a normal-release installation never needs a calibration edited, and offers no way to. The Dev-Release is what exposes them for tuning, and it exposes **two distinct scopes**:
+
+- **Service's own values** — `change-timeout-ms` (§3.8.1) and whatever joins it.
+- **Each individual Pod's values** — per Pod, not one set shared by all of them.
+
+That per-Pod scope is new as of this decision and has a consequence §16.6 did not anticipate: Service's side of the Pod calibration set becomes **keyed by Pod serial**, so its persistence is per-Pod state rather than one global block (§3.7's `state.json` shape, not §3.8's `settings.json`, is the likelier home — undecided, §18.3). The existing ownership split is unaffected and is what makes this coherent: the Pod persists only Pod-owned settings (brightness, theme, orientation — `pod_settings.h`), while Service-owned timing values live in the Pod's RAM and are re-sent every session (`src/Auris.Pod/CLAUDE.md` §9.1), so a Pod moved to another machine arrives carrying none of the previous machine's tuning. "Per-Pod" therefore means *Service remembers a set per serial*, not *the Pod stores its own*.
+
+Delivery is unchanged and still unbuilt: the whole set over the Bulk data channel, never deltas, after the link is established and the initial `StateSync` has gone out (§16.6, `src/Auris.Pod/CLAUDE.md` §9.2). Today nothing carries it, and both sides sit on defaults that agree by construction — Service's `change-timeout-ms` default of 1500 ms against the Pod's `resync_timeout_ms` default of 2000 ms, the notch §16.6 requires (`src/Auris.Pod/src/tunables.c` derives its default from that number and says so).
+
+### 18.3 What Is Not Decided
+
+Listed here rather than in §14 because they are all consequences of §18.1/§18.2 and want deciding together:
+
+- **How a variant is expressed.** A compile symbol in the vein of `AURIS_DEBUG_BRIDGE` (§9, §15.2) is the obvious candidate and has precedent in this codebase, but "Dev-Release" is a *release* configuration rather than a debug one, so the existing `Directory.Build.targets` rule (non-Release only) is exactly wrong for it — the gate has to survive `-c Release`. Whether that is a third configuration, a property, or separate project files is open.
+- **How a command declares that it is Dev-only**, given §5's declared option schema and `help` are generated from one place: the cleanest outcome is that a normal-release `help` cannot even name a Dev command, which argues for the declaration itself being conditional rather than a runtime flag on it.
+- **What happens to the `Privileged` flag and `SettingInfo.RequiresElevation`** (`Auris.Contracts`, root §5.2) — the latter is already on the wire and Nexus's generic settings renderer is specified to read it. Removing it, keeping it as a vestigial `false`, or repurposing it, all affect a contract with a component that does not exist yet.
+- **Where per-Pod calibrations are persisted and what their record looks like**, including whether adding it is a `state.json` minor or major bump (§3.7).
+- **Whether the Dev Installer is a variant of Auris Setup or a second component**, and whether the two installations can coexist on one machine — the single-instance guard is scoped to the data directory (§7 step 0), so they can in principle, but nothing has decided they should.
+- **Whether Nexus's Dev-Release is only a UI for the above or carries dangerous behaviour of its own.**
+

@@ -744,6 +744,8 @@ Decided 2026-09-19. The split above answers this, and answers it differently for
 
 **Service-owned calibrations are not persisted on the Pod.** Service re-sends them each session. Burning them to flash would put a copy of someone else's fact on the device — the same mistake §9 exists to avoid — and it would be actively wrong the moment the Pod is plugged into a different PC whose Service is tuned differently: it would start on the previous machine's calibration, silently. The value belongs to a relationship with one Service installation, so that installation holds it. There is also no window where the Pod needs one before Service could supply it, since it emits nothing until told it is controllable, and defaults cover the gap.
 
+**Sharpened 2026-09-21**: Service's copy is now decided to be **per Pod serial**, not one set shared across Pods, and is editable only in a Dev-Release build of Service (`src/Auris.Service/CLAUDE.md` §18.2). Nothing changes on this side — the Pod still holds an opaque number in RAM, still keeps no copy of `change-timeout-ms`, and still cannot tell whether the figure it was sent is a default or a per-Pod override. It is worth recording only because "the PC installation owns them" now means "per Pod, on the PC", which is a finer grain than that sentence alone implies.
+
 **Pod-owned settings are persisted in flash.** Brightness and idle dimming must survive a reboot with no PC present at all — a Pod on a phone charger is still a Pod. Persistence has to be local or it is not persistence.
 
 **Built 2026-09-20 — see §9.3 for the map and the two stores.** The hazards this section anticipated all turned out to be real, and each is answered there rather than restated here:
