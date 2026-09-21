@@ -1,11 +1,9 @@
 # WinUSB Pod backend
 
-Real hardware transport + discovery. **Implemented (2026-09-13), not yet
-verified against a physical Pod.** Firmware now exists to test with
-(`src/Auris.Pod/`, first draft 2026-09-17) but this Service-side backend
-itself hasn't been run against real hardware yet — `tests/Auris.PodTestBench/`
-did that verification directly over WinUSB instead, bypassing Service
-entirely; the "to verify at hardware bring-up" list below is still open.
+Real hardware transport + discovery. **Implemented (2026-09-13), verified
+end to end against a physical Pod on 2026-09-22** — full results and
+findings in src/Auris.Service/CLAUDE.md §22. What stays open below is only
+what that run could not reach.
 
 See: src/Auris.Service/CLAUDE.md §3.2 (USB Watcher), §9 (IPodTransport /
 IPodDiscoverySource boundary), §15.1/§15.2 (where it lives, how it is wired),
@@ -30,14 +28,20 @@ Done:
       timeout from deployment config); CM registration/enumeration smoke tests
 
 To verify at hardware bring-up:
-- [ ] End-to-end against a real Pod: arrival, descriptor read, handshake,
+- [x] End-to-end against a real Pod: arrival, descriptor read, handshake,
       traffic, unplug, replug, Service restart with the Pod already plugged
-- [ ] Interrupt IN behavior with short packets and `ALLOW_PARTIAL_READS`
-      defaults; whether `AUTO_CLEAR_STALL` is wanted on the IN pipe
-- [ ] Error codes actually returned on surprise removal (mapped today to
+      — **all passed 2026-09-22** (Service §22.1)
+- [x] Interrupt IN behavior with short packets and `ALLOW_PARTIAL_READS`
+      defaults — every frame size in the catalog round-tripped on the
+      defaults, including a 42-tick drag and a 12-frame burst. No stall
+      was ever seen, so `AUTO_CLEAR_STALL` stays unset until one is
+- [~] Error codes actually returned on surprise removal (mapped today to
       "closed": `ERROR_DEVICE_NOT_CONNECTED`, `ERROR_NO_SUCH_DEVICE`,
       `ERROR_BAD_COMMAND`, `ERROR_GEN_FAILURE`, `ERROR_FILE_NOT_FOUND`,
-      `ERROR_INVALID_HANDLE`, `ERROR_OPERATION_ABORTED`)
+      `ERROR_INVALID_HANDLE`, `ERROR_OPERATION_ABORTED`) — **half-verified
+      2026-09-22**: three unplugs (one mid-drag) and a Disable all ended as
+      "closed", never as an `IOException`, so the code is in the set. Which
+      one is unknown: `IsClosed` does not log it (Service §22.2 finding 4)
 - [ ] Verify WinUSB device access works under the virtual service account
       `NT SERVICE\AurisService` (§10.7) — expected (WebUSB precedent), unverified
 - [x] ~~Known gap: no `CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE` registration~~ —
@@ -48,13 +52,16 @@ To verify at hardware bring-up:
       no arrival would otherwise ever be reported. Logic is tested through
       the `IUsbPodDeviceHandle` seam — **the native half is not**, so it
       joins the list below rather than leaving it.
-- [ ] Verify the query-remove path on hardware: "Disable device" in Device
+- [x] Verify the query-remove path on hardware: "Disable device" in Device
       Manager should close the handle and disable cleanly with no reboot
       prompt, "Enable" should bring the Pod back, and the Pod should be
-      reported disconnected in between. Also worth forcing the vetoed case
-      if a way can be found to provoke one — that branch is the one with
-      no natural trigger and the worst failure mode (a Pod that stays dead
-      until it is physically replugged).
+      reported disconnected in between — **passed 2026-09-22**, nothing in
+      the System log. (The Pod's own screen kept showing operational while
+      disabled: it cannot see a driver unload until `tud_suspend_cb` exists,
+      Service §22.2 finding 5.)
+- [ ] The vetoed query-remove case — still unprovoked; that branch is the
+      one with no natural trigger and the worst failure mode (a Pod that
+      stays dead until it is physically replugged).
 
 **Resolved (2026-09-17): real `VendorId`/`ProductId`/`DeviceInterfaceGuid`
 chosen** (`Contracts/Protocol/PodIdentity.cs`), user delegated the exact

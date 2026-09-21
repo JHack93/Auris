@@ -39,3 +39,11 @@ handshake-timer race deterministic, which the bridge's real pipe would not.
 No product defect found (the only failures on the way were the tests' own mistakes). The send race is repeated 20
 times in one test, since any single run can land on either side of the
 window. The WinUSB item stays open for the hardware run.
+
+**2026-09-22 — hardware run done, WinUSB item still open, but narrower.** A
+cable pull in the middle of a 21-tick drag against the real Pod
+(src/Auris.Service/CLAUDE.md §22.1): the read in flight ended as "closed",
+teardown neither hung nor threw, the open bracket closed as `discarded`, and
+the replug resynced cleanly. That shows disposal under live traffic is sound;
+it does not show that the specific ordering — a transfer completing *after*
+`CancelIoEx` — actually occurred, and nothing we have can force it.

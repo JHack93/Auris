@@ -38,7 +38,7 @@ Three consequences shape the code, and all three are why this is not simply "han
 - **The registration must never unregister itself.** `CM_Unregister_Notification` waits for running callbacks, so calling it from inside one deadlocks. Disposal belongs to `WinUsbPodTransport.DisposeAsync`, which runs on a teardown thread. This is also why the transport now distinguishes *closed* from *disposed*: a query-remove closes the handles from a thread that cannot finish the job, and the ordinary teardown still has to run afterwards.
 - **A vetoed removal has to be reopened by us.** If someone else vetoes after we have already let go, the interface never goes away — so no arrival is ever reported and, without acting, the Pod would stay dead until physically replugged, which is worse than the reboot prompt this replaces. `CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED` therefore posts an *arrival* for that path. Every lifecycle event goes through the same serialized queue as ordinary arrivals and removals, so one can never overtake the other.
 
-Registration is **best-effort**: a refusal is logged and the Pod works normally, minus this behaviour. The logic is covered by tests through the `IUsbPodDeviceHandle` seam (`UsbDeviceLifecycle`); the native half is **unverified against hardware** like the rest of the WinUSB backend (§14, docs/clipboard/winusb-backend.md).
+Registration is **best-effort**: a refusal is logged and the Pod works normally, minus this behaviour. The logic is covered by tests through the `IUsbPodDeviceHandle` seam (`UsbDeviceLifecycle`); the native half was **verified against a real Pod on 2026-09-22** via Device Manager Disable/Enable — clean release, no veto, no restart prompt (§22). The vetoed branch remains unprovoked (§22.3).
 
 ### 3.3 Audio Watcher — *singleton*
 
@@ -493,7 +493,7 @@ Carried forward because the brainstorming session was deliberately frozen before
 - **Recovering a Pod that wrongly concluded Service is gone** (found 2026-09-21 by cross-reading both sides; deferred by the user the same day — "a later job", to be attempted in Service if a good mechanism exists). The Pod leaves `SERVICE_UNAVAILABLE` only on a fresh `HandshakeRequest` (`src/Auris.Pod/CLAUDE.md` §2.7), and Service sends exactly one per transport session (§16.2). So a Pod that false-positives goes quiet **permanently** while Service sees a healthy link and never re-introduces itself; only a replug or a Service restart clears it. No trigger has been constructed — it needs a frame uncompleted for the Pod's 1000 ms stall window, and `PodLink`'s read loop never blocks (it decodes and posts to a channel, nothing more) — so this is "no known trigger, and no recovery either", not an observed defect. The candidate fix is Service-side and cheap in principle: re-send `HandshakeRequest` on a live transport that has gone silent past some bound. What makes it a decision rather than a patch is that the Pod treats every `HandshakeRequest` as a session boundary that resets `flags`/`flags_known` and swallows any open bracket (`src/Auris.Pod/CLAUDE.md` §2.7), so a probe sent at the wrong moment is not free — and "has gone silent" must not be measured in a way that amounts to the polling root §4.1 forbids.
 - Backpressure/overflow policy for an individual AurisPair's mailbox (deferred — considered AurisPair-internal, not architectural) (§4).
 - Whether a dedicated connection-fault supervisor is needed beyond structured `try`/`finally` cleanup (§10.4).
-- Whether WinUSB device access and Core Audio endpoint volume/mute actually work under the virtual service account (§10.7) — both backends are now implemented (§15.1); Core Audio is verified against real endpoints under an interactive account, WinUSB not at all (no real Pod), and neither under that account specifically, since there is no install story yet (§15.6); see docs/clipboard/winusb-backend.md for the bring-up checklist. If either turns out not to work, the account choice is revisited explicitly.
+- Whether WinUSB device access and Core Audio endpoint volume/mute actually work under the virtual service account (§10.7) — both backends are now implemented (§15.1); both are verified against real devices under an interactive account (WinUSB since 2026-09-22, §22), and neither under that account specifically, since there is no install story yet (§15.6); see docs/clipboard/winusb-backend.md for the bring-up checklist. If either turns out not to work, the account choice is revisited explicitly.
 - Audio bundles — one Pod driving several mirrored cards (§3.13): future feature, not planned; its policy questions are listed there.
 - Selective per-property echo suppression using Core Audio's `EventContext` GUID (§3.14): future feature, not planned; blocked on a wire-protocol `Kind` field for change brackets that doesn't exist yet.
 - Service self-update/deployment story (distinct from the Pod firmware update flow, which the root document already defers — root §9) — now owned by **Auris Setup** (root §3/§6), a newly named installer component; its own design (technology, install/upgrade/uninstall steps, migration flow) is undesigned → `src/Auris.Setup/CLAUDE.md` (not yet written).
@@ -512,7 +512,7 @@ Some of the items above have a **provisional** implementation in the scaffold �
 
 ## 15. Implementation Scaffold
 
-The architecture in §2–§11 is implemented as a compiling, tested skeleton. Pod management is real code end to end: the v1 control-channel protocol (§16), the PodLink session and state model (§6.2/§6.6), the WinUSB backend (§3.2 — **compiled and unit-tested through its native seams, not yet verified against real hardware**) and the debug bridge with Virtual Pod (§9). Audio is real code end to end too: the Core Audio backend (§3.3, §3.5 — **verified against real endpoints**, not yet under the service account) and the GUID-keyed audio identity model with its match cascade (§17). Simulated Pods and audio endpoints remain for automated tests and hardware-free runs.
+The architecture in §2–§11 is implemented as a compiling, tested skeleton. Pod management is real code end to end: the v1 control-channel protocol (§16), the PodLink session and state model (§6.2/§6.6), the WinUSB backend (§3.2 — unit-tested through its native seams and **verified end to end against a real Pod on 2026-09-22**, §22) and the debug bridge with Virtual Pod (§9). Audio is real code end to end too: the Core Audio backend (§3.3, §3.5 — **verified against real endpoints**, not yet under the service account) and the GUID-keyed audio identity model with its match cascade (§17). Simulated Pods and audio endpoints remain for automated tests and hardware-free runs.
 
 ### 15.1 Layout
 
@@ -648,7 +648,7 @@ Where the scaffold still differs from a decision recorded in this document. Remo
 | Delivery of a per-Pod tunable override (§19.2, §18.2) | Overrides are declared, validated, persisted and reported; nothing sends one. `PodTunableInfo.Delivered` is always false and `set-pod-tunable` says so in its reply | The Bulk data channel (root §5.3): the whole set, after the link is established and the initial `StateSync` has gone out. Unimplemented on both sides — see `src/Auris.Pod/CLAUDE.md` §9.2 |
 | `STOP_PENDING` checkpoint hint values (§8) | Implemented and wired at every real shutdown-phase boundary, but every `ShutdownPhaseHints` constant is guessed from the code's own internal bounds — never measured against a real Pod or an installed service | Validate (and adjust) each hint once Auris Pod hardware and Auris Setup both exist — watch Event Viewer's System log for an overrun during a real stop, ideally with more than one Pod attached |
 
-Also still to do (from earlier sections, not new decisions): manual verification of live Core Audio behavior with real hardware (unplug/replug, rename while running, port move, driver update — the logic is covered by tests over the native seam, the real callbacks only for volume changes; deliberately postponed, docs/clipboard/audio-live-hardware-tests.md), hardware bring-up verification of the WinUSB backend (docs/clipboard/winusb-backend.md), and the one disconnect race that needs it: an overlapped WinUSB transfer completing after `CancelIoEx` during `WinUsbPodTransport.DisposeAsync` (docs/clipboard/pod-disconnect-race-tests.md — the transport-agnostic three, mid-handshake, mid-bracket and mid-send, are covered by `PodDisconnectRaceTests` as of 2026-09-21).
+Also still to do (from earlier sections, not new decisions): manual verification of live Core Audio behavior with real hardware (unplug/replug, rename while running, port move, driver update — the logic is covered by tests over the native seam, the real callbacks only for volume changes; deliberately postponed, docs/clipboard/audio-live-hardware-tests.md), the residue of the WinUSB backend's hardware verification (done 2026-09-22, §22; what is left is §22.3 and docs/clipboard/winusb-backend.md), the four small observability findings of §22.2, and the one disconnect race that needs hardware: an overlapped WinUSB transfer completing after `CancelIoEx` during `WinUsbPodTransport.DisposeAsync` (docs/clipboard/pod-disconnect-race-tests.md — the transport-agnostic three, mid-handshake, mid-bracket and mid-send, are covered by `PodDisconnectRaceTests` as of 2026-09-21).
 
 ## 16. Pod Control-Channel Protocol (v1, decided)
 
@@ -1061,4 +1061,43 @@ One defect found in passing and fixed: `set-name` with neither `--serial` nor `-
 `list-rejected` went into the **normal** release rather than dev tools: "I plugged it in and nothing happened" is a user's first question, and answering it needs no developer context.
 
 **Deliberately not pursued**, each for a reason: a `can-pair` dry-run (`AudioInfo.PairedSerials` already answers it), per-event subscription filters, and volume/mute on an unpaired endpoint — the last because Nexus is a pairing console rather than a mixer (§18.2's division of labour), which is the user's call and is what makes `AudioInfo` carrying no live volume/mute acceptable.
+
+## 22. First Run Against a Real Pod (2026-09-22)
+
+Auris Service's own WinUSB backend (§3.2), driven for the first time against a physical Pod — until now `tests/Auris.PodTestBench/` had proven the path, not this code. Debug build via its own exe (Development environment, real Core Audio), one Pod (serial `716F4DA814D79F65`, firmware 0.1.0 at HEAD), paired with the Headset G635 capture endpoint. Observed through a persistent JSON-mode pipe session with `trace --all --level frames` (§20), plus the Pod's own screen, reported by the user. The bring-up checklist this closes is `docs/clipboard/winusb-backend.md`.
+
+### 22.1 Results — every step passed
+
+| Scenario | What was observed |
+|---|---|
+| Arrival | Descriptor read, identity check, `HandshakeRequest` → `Handshake` → `orphaned` in ~14 ms; Pod shows "not paired" |
+| Pair | `operational`, forced `StateSync`; `AudioName` confirmed on screen (endpoint half of the Windows name, mic icon, 100%, unmuted) |
+| Service → Pod | `set-volume`/`set-mute` → endpoint → `StateSync` in ~8 ms. A Windows-mixer drag 40→70 arrived as 30 one-percent ticks, each relayed within ~5 ms |
+| Pod → Service | A 42-tick drag in one bracket, every Core Audio echo held (§3.6); forced `StateSync` within 1 ms of `ChangeEnd`, so the Pod never needed its `ResyncRequest`. Mute taps: single-toggle brackets, the late echo skipped as identical |
+| Injection (§16.1) | `inject-volume`/`inject-mute` came back ~10 ms later as well-formed Pod brackets and actuated the endpoint |
+| Unplug / replug | Departure in <1 ms, pair `suspended` with association kept; replug → `operational` + forced `StateSync` ~9 ms after arrival |
+| Service killed | Pod kept showing connected (expected, §16.5); first touch → "no service" after ~1 s |
+| Restart, Pod already plugged | Bootstrap (§7) matched the endpoint by `HardwareSerial`, pair operational, no `warning` — the orphan frame left by the killed session (§16.2) did no harm (dropped frames are deliberately unreported, so its presence is not proven) |
+| Graceful stop | `service-stopping` on the pipe, and the Pod showed "no service" at once, untouched — `ServiceStopping` reaches the Pod |
+| Device Manager Disable/Enable | Query-remove path (§3.2): handle released, Pod `disconnected`, no veto or restart prompt, nothing in the System log; Enable → operational. The Pod itself kept showing operational while disabled — see §22.2 |
+| Unplug mid-drag | The open bracket closed as `discarded — the Pod went away mid-gesture` (§20.8), suppression cleared, no residue after replug; the read in flight ended as closed (no `IOException`, no hang); the replug synced the last *actuated* value, matching the Pod's screen |
+
+An unplanned burst worth recording: two seconds after the first pair, the G635's mute flipped 12 times in ~80 ms — its worn flip-to-mute boom bouncing, not Auris. Every flip was relayed as its own `StateSync` and the Pod ended correct; no Service-side debouncing is wanted for this (the Pod's mirror is a newest-value mailbox, `src/Auris.Pod/CLAUDE.md` §3.3).
+
+### 22.2 Findings — none of them broke anything
+
+1. **`AudioName` is never traced.** `AurisPair.SendAudioName` sends the frame without a trace event, so §20 cannot show it; the screen was the only evidence. To be staged in a following session (user, 2026-09-22).
+2. **`inject-volume`/`inject-mute` leave no `command`-origin summary**, unlike `set-volume`, so an injected bracket is indistinguishable in a trace from a real finger.
+3. **`pod-changed` is pushed twice on some transitions** — seen for `handshaking` on every arrival and for `disconnected` on every departure, same payload. Harmless given idempotent snapshots (§14), but noise for Nexus.
+4. **The Win32 code behind a "closed" transport is not logged.** `WinUsbPodTransport.IsClosed` swallows it, so a surprise removal is known to map to one of the recognised codes (it did not surface as an `IOException`) but not to which one.
+5. **A disabled device is invisible to the Pod.** Disabling unloads the driver without resetting or suspending the link, so — like a killed Service — the Pod learns only at its next touch. §16.5's primary mechanism, `tud_suspend_cb`/`tud_resume_cb`, is still unimplemented on the Pod; adding it is planned soon (user, 2026-09-22), and this is the case to check it against (`src/Auris.Pod/CLAUDE.md` §2.7).
+
+### 22.3 Still not verified
+
+- Everything under `NT SERVICE\AurisService` (§10.7, §14) — needs Auris Setup.
+- The vetoed query-remove branch — no natural trigger was found.
+- The WinUSB `CancelIoEx` ordering race as such (`docs/clipboard/pod-disconnect-race-tests.md`): the mid-drag unplug showed teardown under traffic is clean, not that the specific late-completion ordering occurred.
+- The §8 `ShutdownPhaseHints`: a console-hosted stop took ~20 ms, which says nothing about SCM behaviour.
+
+A harness note for whoever repeats this: `taskkill /PID` (without `/F`) on a Service hosted in Windows Terminal **kills** it — no shutdown sequence runs. Host it under `conhost.exe` and deliver a real Ctrl+C (`AttachConsole` + `GenerateConsoleCtrlEvent`) to get a graceful stop.
 
