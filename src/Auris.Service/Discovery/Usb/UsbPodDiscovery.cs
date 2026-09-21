@@ -15,13 +15,37 @@ public interface IUsbDeviceInterfaceMonitor : IDisposable
     IReadOnlyList<string> EnumeratePresent(Guid interfaceClass);
 }
 
+/// <summary>
+/// What the PnP manager can say about a device we hold an open handle to (§3.2). These arrive only for a handle the
+/// transport has registered for; an ordinary unplug is reported as an interface removal instead and never appears here.
+/// </summary>
+public enum UsbDeviceLifecycle
+{
+    /// <summary>
+    /// Something asked to remove or disable the device and Windows is asking whether we will let go. The handle has
+    /// **already been closed** by the time this is reported — the answer has to be given inside the PnP callback, and
+    /// the only answer that avoids "you must reboot" is to close and allow.
+    /// </summary>
+    QueryRemove,
+
+    /// <summary>The removal was vetoed by someone else after we had already let go, so the device is still here and needs reopening.</summary>
+    QueryRemoveFailed,
+
+    /// <summary>The removal is going ahead. The handle is closed; the interface-removal notification normally follows.</summary>
+    RemovePending,
+}
+
 /// <summary>An opened USB device whose descriptors have been read but whose control channel is not in use yet.</summary>
 public interface IUsbPodDeviceHandle : IDisposable
 {
     PodIdentity Identity { get; }
 
-    /// <summary>Hands the opened device over to a transport. The handle must not be disposed afterwards.</summary>
-    IPodTransport CreateTransport(TimeSpan handshakeTimeout);
+    /// <summary>
+    /// Hands the opened device over to a transport. The handle must not be disposed afterwards.
+    /// <paramref name="onLifecycle"/> is invoked from a PnP callback on an arbitrary thread and must return promptly —
+    /// it is expected only to queue work, never to perform teardown inline.
+    /// </summary>
+    IPodTransport CreateTransport(TimeSpan handshakeTimeout, Action<UsbDeviceLifecycle> onLifecycle);
 }
 
 public interface IUsbPodDeviceOpener
@@ -133,7 +157,7 @@ public sealed class UsbPodDiscovery(
         IPodTransport transport;
         try
         {
-            transport = device.CreateTransport(options.Value.Pod.HandshakeTimeout);
+            transport = device.CreateTransport(options.Value.Pod.HandshakeTimeout, lifecycle => OnLifecycle(path, lifecycle));
         }
         catch (Exception ex)
         {
@@ -153,6 +177,33 @@ public sealed class UsbPodDiscovery(
         {
             logger.LogInformation("USB Pod {Serial} removed", pod.Serial);
             _sink?.OnPodDeparted(pod.Serial, pod.Transport);
+        }
+    }
+
+    /// <summary>
+    /// The PnP manager spoke about a handle we hold (§3.2). Everything here is a *post*: the answer Windows was waiting
+    /// for was already given, synchronously, by closing the handle before this ran. What is left is to let the rest of
+    /// the service catch up, which is the same queue an ordinary arrival or removal goes through — so a lifecycle event
+    /// and an interface notification for the same path can never overtake one another.
+    /// </summary>
+    private void OnLifecycle(string path, UsbDeviceLifecycle lifecycle)
+    {
+        switch (lifecycle)
+        {
+            case UsbDeviceLifecycle.QueryRemove:
+            case UsbDeviceLifecycle.RemovePending:
+                // Treated as a departure even though the device may still be physically present: our handle is gone, so
+                // the Pod is unreachable, which is exactly what "departed" means here. A real unplug follows with an
+                // interface removal for the same path, which finds nothing attached and is a no-op.
+                Post(UsbEventKind.Removed, path);
+                break;
+
+            case UsbDeviceLifecycle.QueryRemoveFailed:
+                // Someone else vetoed after we had already let go. The interface never went away, so no arrival will
+                // ever be reported for it — without this the Pod would stay dead until it was physically replugged.
+                logger.LogInformation("Removal of the Pod at {Path} was cancelled; reopening", path);
+                Post(UsbEventKind.Arrived, path);
+                break;
         }
     }
 

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using Auris.Service.Pods;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
@@ -13,6 +14,7 @@ namespace Auris.Service.Discovery.Usb;
 /// is opened overlapped and bound to the thread pool's completion port, so no thread is ever blocked on USB I/O (§4.2).
 /// Designed for one concurrent reader and one concurrent writer, which is how PodLink uses it.
 /// </summary>
+[SupportedOSPlatform("windows8.0")] // holds a DeviceHandleNotification (§3.2); only ever constructed by WinUsbPodDeviceOpener
 internal sealed class WinUsbPodTransport : IPodTransport
 {
     private static readonly unsafe IOCompletionCallback OnCompletion = Complete;
@@ -25,7 +27,16 @@ internal sealed class WinUsbPodTransport : IPodTransport
     private readonly Lock _submitGate = new();
     private readonly TaskCompletionSource _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _inFlight;
+
+    /// <summary>
+    /// No further transfers may be submitted and the handles are closed (or about to be). Deliberately distinct from
+    /// <see cref="_disposed"/>: a query-remove (§3.2) closes the handles from a PnP callback that cannot wait for the
+    /// drain, and the ordinary teardown still has to run afterwards to unregister and free what is left.
+    /// </summary>
+    private bool _closed;
+
     private bool _disposed;
+    private DeviceHandleNotification? _notification;
 
     public WinUsbPodTransport(SafeFileHandle file, WinUsb_FreeSafeHandle usb, UsbPipeInfo interruptIn, UsbPipeInfo interruptOut, TimeSpan handshakeTimeout)
     {
@@ -91,6 +102,40 @@ internal sealed class WinUsbPodTransport : IPodTransport
         }
     }
 
+    /// <summary>
+    /// The PnP registration this transport answers query-remove through (§3.2). Set once, right after construction,
+    /// because the notification needs the transport and the transport needs the handle: the cycle is broken by
+    /// attaching rather than by passing it in.
+    /// </summary>
+    internal void Attach(DeviceHandleNotification notification) => _notification = notification;
+
+    /// <summary>
+    /// Windows is asking whether we will let the device go, from a PnP callback that blocks the removal until it
+    /// returns (§3.2). Everything here is synchronous and bounded for that reason: cancel outstanding I/O, close both
+    /// handles, return. There is deliberately no waiting for the drain — a transfer still completing will come back
+    /// as <c>ERROR_OPERATION_ABORTED</c> or <c>ERROR_INVALID_HANDLE</c>, which <see cref="IsClosed"/> already reads as
+    /// a closed transport, so the read loop ends and the session tears down on its own thread the way it would for
+    /// any other disconnect. <see cref="DisposeAsync"/> then runs as usual and finds the handles already shut.
+    ///
+    /// The notification is *not* unregistered here: doing so from inside its own callback deadlocks.
+    /// </summary>
+    internal void CloseForQueryRemove()
+    {
+        lock (_submitGate)
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            _closed = true;
+            CancelAll();
+        }
+
+        _usb.Dispose();
+        _file.Dispose();
+    }
+
     public async ValueTask DisposeAsync()
     {
         lock (_submitGate)
@@ -100,9 +145,13 @@ internal sealed class WinUsbPodTransport : IPodTransport
                 return;
             }
 
-            // Under the gate: no transfer can be submitted after this cancellation.
             _disposed = true;
-            CancelAll();
+            if (!_closed)
+            {
+                // Under the gate: no transfer can be submitted after this cancellation.
+                _closed = true;
+                CancelAll();
+            }
         }
 
         if (Volatile.Read(ref _inFlight) == 0)
@@ -111,12 +160,19 @@ internal sealed class WinUsbPodTransport : IPodTransport
         }
 
         var drained = await Task.WhenAny(_drained.Task, Task.Delay(TimeSpan.FromSeconds(2))) == _drained.Task;
+
+        // Idempotent, and already done when a query-remove got here first.
         _usb.Dispose();
         _file.Dispose(); // closing the handle completes anything the driver did not cancel
         if (!drained)
         {
             drained = await Task.WhenAny(_drained.Task, Task.Delay(TimeSpan.FromSeconds(2))) == _drained.Task;
         }
+
+        // Safe here and nowhere else: this runs on a teardown thread, never inside the PnP callback, so waiting for
+        // an in-flight callback to finish cannot deadlock against ourselves.
+        _notification?.Dispose();
+        _notification = null;
 
         // Freeing the bound handle with a completion still outstanding would crash its callback: leak it instead.
         if (drained)
@@ -142,7 +198,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
         Transfer op;
         lock (_submitGate)
         {
-            if (_disposed)
+            if (_closed)
             {
                 transfer = null!;
                 return false;
@@ -195,7 +251,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
 
     private void OnTransferFinished()
     {
-        if (Interlocked.Decrement(ref _inFlight) == 0 && Volatile.Read(ref _disposed))
+        if (Interlocked.Decrement(ref _inFlight) == 0 && Volatile.Read(ref _closed))
         {
             _drained.TrySetResult();
         }

@@ -40,9 +40,21 @@ To verify at hardware bring-up:
       `ERROR_INVALID_HANDLE`, `ERROR_OPERATION_ABORTED`)
 - [ ] Verify WinUSB device access works under the virtual service account
       `NT SERVICE\AurisService` (§10.7) — expected (WebUSB precedent), unverified
-- [ ] Known gap: no `CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE` registration, so a
-      "disable device" in Device Manager (query-remove) is not honored by
-      closing the handle first — it may ask for a reboot. Unplug is fine.
+- [x] ~~Known gap: no `CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE` registration~~ —
+      **built 2026-09-21** (`DeviceHandleNotification`, Service §3.2). Each
+      opened Pod now gets a second registration on its own handle;
+      query-remove is answered by cancelling I/O and closing both handles
+      inside the callback, and a vetoed removal reopens the device because
+      no arrival would otherwise ever be reported. Logic is tested through
+      the `IUsbPodDeviceHandle` seam — **the native half is not**, so it
+      joins the list below rather than leaving it.
+- [ ] Verify the query-remove path on hardware: "Disable device" in Device
+      Manager should close the handle and disable cleanly with no reboot
+      prompt, "Enable" should bring the Pod back, and the Pod should be
+      reported disconnected in between. Also worth forcing the vetoed case
+      if a way can be found to provoke one — that branch is the one with
+      no natural trigger and the worst failure mode (a Pod that stays dead
+      until it is physically replugged).
 
 **Resolved (2026-09-17): real `VendorId`/`ProductId`/`DeviceInterfaceGuid`
 chosen** (`Contracts/Protocol/PodIdentity.cs`), user delegated the exact

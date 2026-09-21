@@ -94,6 +94,55 @@ public class UsbPodDiscoveryTests
         Assert.Equal(ControlMessageId.HandshakeRequest, replugged.ReceivedIds[0]);
     }
 
+    /// <summary>
+    /// §3.2 — "Disable device" in Device Manager. Windows asks whether we will let go; the handle is closed inside
+    /// that callback, and the Pod must then be reported as departed like any other disconnect rather than lingering
+    /// attached to a transport that can no longer reach it.
+    /// </summary>
+    [Fact]
+    public async Task QueryRemove_ReportsTheDeparture_AndTheLaterInterfaceRemovalIsANoOp()
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+        usb.Connect(@"\\?\usb#pod1", "USB-POD-1");
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
+        await host.RunOkAsync("set-name --serial USB-POD-1 --name Desk");
+
+        usb.Lifecycle(@"\\?\usb#pod1", UsbDeviceLifecycle.QueryRemove);
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Disconnected);
+
+        // The device really does go away afterwards; nothing is attached for that path any more, so it changes nothing.
+        usb.Remove(@"\\?\usb#pod1");
+        usb.Connect(@"\\?\usb#pod2", "USB-POD-2"); // processed after it: a sync point
+        await host.Events.WaitForPodStatusAsync("USB-POD-2", PodStatus.Orphaned);
+        Assert.False((await host.GetPodAsync("USB-POD-1")).Connected);
+    }
+
+    /// <summary>
+    /// §3.2 — the case that makes the reopen path necessary rather than tidy. Someone else vetoed the removal after
+    /// we had already let go, so no interface removal or arrival will ever be reported: without reopening on our own
+    /// the Pod would stay dead until physically replugged, which is worse than the reboot prompt we started from.
+    /// </summary>
+    [Fact]
+    public async Task QueryRemoveFailed_ReopensTheDevice_BecauseNoArrivalWillEverBeReported()
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+        usb.Connect(@"\\?\usb#pod1", "USB-POD-1");
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
+        await host.RunOkAsync("set-name --serial USB-POD-1 --name Desk"); // §6.1: otherwise the orphan is pruned, not disconnected
+
+        usb.Lifecycle(@"\\?\usb#pod1", UsbDeviceLifecycle.QueryRemove);
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Disconnected);
+
+        // The device never left, so the interface is still there to be opened again.
+        var mark = host.Events.Mark();
+        usb.Lifecycle(@"\\?\usb#pod1", UsbDeviceLifecycle.QueryRemoveFailed);
+
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned, mark);
+        Assert.Equal(2, usb.OpenCount(@"\\?\usb#pod1"));
+    }
+
     [Fact]
     public async Task RemovalOfAnUnknownPath_IsIgnored()
     {
@@ -163,6 +212,29 @@ public class UsbPodDiscoveryTests
             _removed!(path);
         }
 
+        /// <summary>
+        /// Stands in for the PnP callback of §3.2. The real one has already closed the handle by the time it reports,
+        /// so the simulated Pod is disconnected here for the two actions where that is true. A vetoed removal leaves
+        /// the interface present and openable, which the fake models by giving the same device a fresh session.
+        /// </summary>
+        public void Lifecycle(string path, UsbDeviceLifecycle lifecycle)
+        {
+            var device = _devices[path];
+            var callback = device.OnLifecycle!; // captured first: renewing below replaces the session, not the wiring
+            switch (lifecycle)
+            {
+                case UsbDeviceLifecycle.QueryRemove:
+                case UsbDeviceLifecycle.RemovePending:
+                    device.Pod.Disconnect();
+                    break;
+                case UsbDeviceLifecycle.QueryRemoveFailed:
+                    device.Renew();
+                    break;
+            }
+
+            callback(lifecycle);
+        }
+
         public int OpenCount(string path) => _opens.GetValueOrDefault(path);
 
         public TimeSpan? HandshakeTimeoutFor(string path) => _devices[path].HandshakeTimeout;
@@ -201,13 +273,18 @@ public class UsbPodDiscoveryTests
         {
             public PodIdentity Identity { get; } = identity;
 
-            public SimulatedPodDevice Pod { get; } = pod;
+            public SimulatedPodDevice Pod { get; private set; } = pod;
+
+            /// <summary>The device is still here and about to be opened again: give it a session that is not the dead one.</summary>
+            public void Renew() => Pod = new SimulatedPodDevice(Identity.Serial, TimeSpan.FromSeconds(3));
 
             public bool Disposed { get; private set; }
 
             public TimeSpan? HandshakeTimeout { get; private set; }
 
-            public IPodTransport CreateTransport(TimeSpan handshakeTimeout)
+            public Action<UsbDeviceLifecycle>? OnLifecycle { get; private set; }
+
+            public IPodTransport CreateTransport(TimeSpan handshakeTimeout, Action<UsbDeviceLifecycle> onLifecycle)
             {
                 if (createTransportFails)
                 {
@@ -215,6 +292,7 @@ public class UsbPodDiscoveryTests
                 }
 
                 HandshakeTimeout = handshakeTimeout;
+                OnLifecycle = onLifecycle;
                 return new TimeoutOverride(Pod.HostTransport, handshakeTimeout);
             }
 
