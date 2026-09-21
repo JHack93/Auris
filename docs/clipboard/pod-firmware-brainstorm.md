@@ -93,10 +93,11 @@ both — nothing below touches them. Touch (FT6146) stayed in scope.
 - Firmware update / OTA flow and the reserved Bulk USB channel — ecosystem
   §5.3/§9 already flags this as a future dedicated session, nothing new to
   add from this round.
-- `tools/protocol-gen/` schema + generator itself (still not built, per
-  `docs/clipboard/protocol-design.md`) — these files assume the v1 message
-  catalog in src/Auris.Service/CLAUDE.md §16 as given, don't touch the
-  generator question.
+- `tools/protocol-gen/` schema + generator itself (~~still not built, per
+  `docs/clipboard/protocol-design.md`~~ — **built since; corrected
+  2026-09-21**) — these files assume the v1 message catalog in
+  src/Auris.Service/CLAUDE.md §16 as given, don't touch the generator
+  question.
 
 ## Closing thoughts and TODO for whoever picks this up next
 

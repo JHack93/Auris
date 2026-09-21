@@ -634,7 +634,9 @@ Consolidates every decision made about the Service↔Pod wire protocol (root §5
 
 `FrameSize = 64` bytes (unchanged from the placeholder), but frames are **never zero-padded** — the actual USB transfer is always exactly `HeaderSize (1) + sizeof(payload)` bytes. USB interrupt transfers support short packets natively, so this costs nothing to do and is the real throughput lever during a rapid drag (§3.6); the *declared* max packet size mostly bounds MCU buffer footprint and host bandwidth reservation, both negligible for a single low-rate device on the RP2350's 520KB SRAM — so there was no benefit to shrinking it below 64, only headroom lost.
 
-Message IDs are split by direction — Service→Pod uses `0x01–0x7F`, Pod→Service uses `0x81–0xFF` — and allocation is **append-only**: a retired ID is never reused, enforced by the (not yet built, root §5.4) generator.
+Message IDs are split by direction — Service→Pod uses `0x01–0x7F`, Pod→Service uses `0x81–0xFF` — and allocation is **append-only**: a retired ID is never reused.
+
+**Corrected 2026-09-21**: this sentence previously said append-only was "enforced by the (not yet built, root §5.4) generator", which was wrong twice over. The generator *is* built (`tools/protocol-gen/generate.py`, and it is what produces both sides — §15.1), and it does **not** enforce append-only. What it validates is that every ID falls in its direction's range, and that no two messages share an ID or a name. Nothing records a *retired* ID, so nothing can notice one being reused; append-only is a convention today, held by whoever edits the schema. Adding a `retired:` list to the schema and a check against it is the obvious fix and is not yet done — cheap now, and cheaper than it will be once the catalog has outgrown the six-plus-seven it has.
 
 | ID | Message | Direction | Payload | Frame bytes |
 |---|---|---|---|---|

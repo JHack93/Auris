@@ -41,6 +41,14 @@ a heartbeat, so no periodic Service→Pod traffic exists at all (§16.5).
 `PodLink`, `AurisPair` now follow the v1 catalog (still hand-written — the
 `tools/protocol-gen/` generator is not built). The `state.json` Major.Minor
 versioning is still not implemented (src/Auris.Service/CLAUDE.md §15.6).
+
+**Both sentences above have since come true, noted 2026-09-21** (left in
+place as the dated record they are). The generator exists
+(`tools/protocol-gen/generate.py`) and emits `ControlMessages.g.cs` and
+`generated/auris_protocol.h`; `state.json` is at Major.Minor 2.2. The one
+thing the generator still does not do is enforce append-only IDs — it
+checks direction ranges, duplicate IDs and duplicate names, but nothing
+records a retired ID (src/Auris.Service/CLAUDE.md §16.1).
 `AudioName`'s wire *encoding* (UTF-8 alias, `Flow` byte values) is still
 provisional — src/Auris.Service/CLAUDE.md §15.3.
 
