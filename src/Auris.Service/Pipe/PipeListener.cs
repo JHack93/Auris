@@ -88,7 +88,7 @@ public sealed class PipeListener(
     {
         var session = new UiPipeSession(
             server,
-            new PipeCommandCaller(server, $"pipe client (session {Guid.NewGuid():N})"),
+            new PipeCommandCaller($"pipe client (session {Guid.NewGuid():N})"),
             dispatcher,
             loggerFactory.CreateLogger<UiPipeSession>());
 

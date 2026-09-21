@@ -55,7 +55,10 @@ public sealed record ServiceSettings
     /// <summary>Sliding timeout of echo suppression (§3.6); applies to the next re-armed change bracket.</summary>
     public int ChangeTimeoutMs { get; init; } = 1500;
 
-    /// <summary>Security control of §10.1 — reject pipe clients outside the active console session.</summary>
+    /// <summary>
+    /// Security control of §10.1 — reject pipe clients outside the active console session. Read in every build;
+    /// chosen at install time (single-user/multi-user) and changeable over the pipe only in a dev build (§10.2).
+    /// </summary>
     public bool RequireActiveConsoleSession { get; init; } = true;
 }
 
@@ -87,17 +90,16 @@ public enum SettingValueType
 }
 
 /// <summary>
-/// One runtime setting. <see cref="RequiresElevation"/> is per setting because which settings need the privileged
-/// gate is still open (§14) — the router already enforces whatever each definition says. <see cref="Category"/> groups
-/// it for display (root CLAUDE.md §5.2); the default shown to a client is always <c>Read(new ServiceSettings())</c> —
-/// one source of truth (the record's own property initializers), never duplicated here.
+/// One runtime setting. <see cref="Category"/> groups it for display (root CLAUDE.md §5.2); the default shown to a
+/// client is always <c>Read(new ServiceSettings())</c> — one source of truth (the record's own property initializers),
+/// never duplicated here. A setting only a developer may change is not marked as such, it is simply not declared
+/// outside a Dev-Release build (§18.1).
 /// </summary>
 public sealed record SettingDefinition(
     string Key,
     string Description,
     SettingCategory Category,
     SettingValueType Type,
-    bool RequiresElevation,
     Func<ServiceSettings, string> Read,
     Func<ServiceSettings, string, ServiceSettings?> TryApply,
     IReadOnlyList<string>? AllowedValues = null,
@@ -119,7 +121,6 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             "Minimum level written to the rotating file log.",
             SettingCategory.Logging,
             SettingValueType.Choice,
-            RequiresElevation: false,
             s => s.LogVerbosity.ToString().ToLowerInvariant(),
             (s, v) => TryParseVerbosity(v, out var level) ? s with { LogVerbosity = level } : null,
             AllowedValues: VerbosityNames),
@@ -128,7 +129,6 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             "How many rolled-over log files to keep.",
             SettingCategory.Logging,
             SettingValueType.Number,
-            RequiresElevation: false,
             s => s.LogRetentionDays.ToString(CultureInfo.InvariantCulture),
             (s, v) => TryParseInRange(v, 1, 365, out var days) ? s with { LogRetentionDays = days } : null,
             Min: 1,
@@ -138,7 +138,6 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             "Roll to a new log file once the current one exceeds this size.",
             SettingCategory.Logging,
             SettingValueType.Number,
-            RequiresElevation: false,
             s => s.LogMaxFileSizeMb.ToString(CultureInfo.InvariantCulture),
             (s, v) => TryParseInRange(v, 1, 1000, out var mb) ? s with { LogMaxFileSizeMb = mb } : null,
             Min: 1,
@@ -148,29 +147,37 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             "Minimum level written to the Windows Event Log, when its source is registered (§11).",
             SettingCategory.Logging,
             SettingValueType.Choice,
-            RequiresElevation: false,
             s => s.EventLogVerbosity.ToString().ToLowerInvariant(),
             (s, v) => TryParseVerbosity(v, out var level) ? s with { EventLogVerbosity = level } : null,
             AllowedValues: VerbosityNames),
+#if AURIS_DEV_TOOLS
+        // §18.2: one of Service's *own* calibrations. The shipped default is the fine-tuned figure a normal
+        // installation runs on and never needs to touch, so the definition — and with it the ability to read or
+        // change it over the pipe — exists only in a build that carries the developer surface. The value itself
+        // lives in ServiceSettings unconditionally; it is being *editable* that is the dev-only part.
         new(
             "change-timeout-ms",
             "Sliding timeout of echo suppression during a Pod-driven drag or tap (§3.6).",
             SettingCategory.Protocol,
             SettingValueType.Number,
-            RequiresElevation: false,
             s => s.ChangeTimeoutMs.ToString(CultureInfo.InvariantCulture),
             (s, v) => TryParseInRange(v, 100, 30_000, out var ms) ? s with { ChangeTimeoutMs = ms } : null,
             Min: 100,
             Max: 30_000),
+        // §10.2: baked at install time in a normal release and not reachable over the pipe there. The value is read
+        // live by ActiveConsoleSessionAuthorizer in *every* build — only this definition, and with it the
+        // get-setting/set-setting path, is dev-only. What makes that a real boundary rather than a cosmetic one is
+        // settings.json's own ACL (§10.5): admin-write-only, so the pipe was the only way a normal user could have
+        // reached it. Note that in a dev build `reset-setting` restores the record default, not the installed value.
         new(
             "require-active-console-session",
             "Reject pipe clients that are not in the active console session (§10.1).",
             SettingCategory.Security,
             SettingValueType.Choice,
-            RequiresElevation: true,
             s => s.RequireActiveConsoleSession ? "true" : "false",
             (s, v) => bool.TryParse(v, out var enabled) ? s with { RequireActiveConsoleSession = enabled } : null,
             AllowedValues: ["true", "false"]),
+#endif
     }.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
 
     private static bool TryParseVerbosity(string value, out LogVerbosity level) =>
@@ -342,6 +349,5 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             definition.AllowedValues,
             definition.Min,
             definition.Max,
-            definition.RequiresElevation,
             definition.RequiresRestart);
 }

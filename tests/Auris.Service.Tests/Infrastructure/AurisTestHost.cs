@@ -53,7 +53,8 @@ public sealed class AurisTestHost : IAsyncDisposable
         IPersistenceManager? persistence = null,
         bool waitUntilReady = true,
         IReadOnlyDictionary<string, string?>? settings = null,
-        Action<IServiceCollection>? services = null)
+        Action<IServiceCollection>? services = null,
+        ServiceSettings? seedSettings = null)
     {
         dataDirectory ??= Path.Combine(Path.GetTempPath(), "auris-tests", Guid.NewGuid().ToString("N"));
         var pipeName = $"Auris.Test.{Guid.NewGuid():N}";
@@ -77,10 +78,13 @@ public sealed class AurisTestHost : IAsyncDisposable
         builder.Configuration.AddInMemoryCollection(configuration);
 
         // change-timeout-ms is now a runtime setting (§3.8.1), not deployment configuration — seed settings.json
-        // directly so SettingsManager picks up a short, deterministic timeout on its own startup load.
+        // directly so SettingsManager picks up a short, deterministic timeout on its own startup load. `seedSettings`
+        // lets a test write the whole file instead, which is also how Auris Setup will bake an install-time choice
+        // (§10.2) — the only way to reach a setting whose definition this build does not carry.
         var paths = new AurisPaths(dataDirectory);
         Directory.CreateDirectory(paths.Root);
-        await File.WriteAllTextAsync(paths.SettingsFile, JsonSerializer.Serialize(new ServiceSettings { ChangeTimeoutMs = 1000 }, PipeProtocol.JsonOptions));
+        var seed = seedSettings ?? new ServiceSettings { ChangeTimeoutMs = 1000 };
+        await File.WriteAllTextAsync(paths.SettingsFile, JsonSerializer.Serialize(seed, PipeProtocol.JsonOptions));
 
         // Registered before AddAurisService, which only TryAdds these.
         services?.Invoke(builder.Services);
@@ -108,7 +112,7 @@ public sealed class AurisTestHost : IAsyncDisposable
         return testHost;
     }
 
-    public Task<CommandResult> RunAsync(string commandLine, bool elevated = false)
+    public Task<CommandResult> RunAsync(string commandLine)
     {
         if (!CommandParser.TryParse(commandLine, out var command, out var error))
         {
@@ -116,13 +120,13 @@ public sealed class AurisTestHost : IAsyncDisposable
         }
 
         return Services.GetRequiredService<ICommandDispatcher>()
-            .DispatchAsync(command, new TestCaller(elevated), CancellationToken.None)
+            .DispatchAsync(command, new TestCaller(), CancellationToken.None)
             .WaitAsync(TimeSpan.FromSeconds(5));
     }
 
-    public async Task<CommandResult> RunOkAsync(string commandLine, bool elevated = false)
+    public async Task<CommandResult> RunOkAsync(string commandLine)
     {
-        var result = await RunAsync(commandLine, elevated);
+        var result = await RunAsync(commandLine);
         Assert.True(result.IsOk, $"'{commandLine}' failed: {result.Status} {result.Message}");
         return result;
     }
@@ -165,9 +169,7 @@ public sealed class AurisTestHost : IAsyncDisposable
     }
 }
 
-public sealed class TestCaller(bool elevated) : ICommandCaller
+public sealed class TestCaller : ICommandCaller
 {
-    public string Description => elevated ? "test (elevated)" : "test";
-
-    public bool IsElevated() => elevated;
+    public string Description => "test";
 }

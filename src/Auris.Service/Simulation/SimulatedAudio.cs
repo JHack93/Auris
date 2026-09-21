@@ -13,6 +13,7 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
     private readonly Lock _gate = new();
     private readonly List<Action<AudioChange>> _subscribers = [];
     private readonly List<(Func<AudioState, bool> Predicate, TaskCompletionSource<AudioState> Waiter)> _waiters = [];
+    private readonly List<(int Count, TaskCompletionSource Waiter)> _subscriberWaiters = [];
     private readonly List<AudioChange> _heldNotifications = [];
     private AudioState _state = initial;
     private AudioEndpointInfo _info = info;
@@ -89,6 +90,22 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
             {
                 subscriber(change);
             }
+        }
+    }
+
+    /// <summary>Waits until exactly <paramref name="count"/> subscriptions are open on this endpoint.</summary>
+    public Task WaitForSubscriberCountAsync(int count, TimeSpan? timeout = null)
+    {
+        lock (_gate)
+        {
+            if (_subscribers.Count == count)
+            {
+                return Task.CompletedTask;
+            }
+
+            var waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            _subscriberWaiters.Add((count, waiter));
+            return waiter.Task.WaitAsync(timeout ?? TimeSpan.FromSeconds(5));
         }
     }
 
@@ -196,9 +213,27 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
         {
             ThrowIfFailing();
             _subscribers.Add(onChanged);
+            ReleaseSubscriberWaiters();
         }
 
         return new Unsubscriber(this, onChanged);
+    }
+
+    /// <summary>
+    /// Called with the gate held. A pair activates and deactivates its AudioLink from its own mailbox loop, so a
+    /// subscription arrives and departs strictly after whatever event told the rest of the service about it — an
+    /// assertion on the count has to wait for the count, not for the announcement.
+    /// </summary>
+    private void ReleaseSubscriberWaiters()
+    {
+        for (var i = _subscriberWaiters.Count - 1; i >= 0; i--)
+        {
+            if (_subscriberWaiters[i].Count == _subscribers.Count)
+            {
+                _subscriberWaiters[i].Waiter.TrySetResult();
+                _subscriberWaiters.RemoveAt(i);
+            }
+        }
     }
 
     private void ThrowIfFailing()
@@ -216,6 +251,7 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
             lock (owner._gate)
             {
                 owner._subscribers.Remove(callback);
+                owner.ReleaseSubscriberWaiters();
             }
         }
     }

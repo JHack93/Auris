@@ -183,6 +183,9 @@ public class AudioBackendFlowTests
         Assert.Equal(2, ((AudioInfo[])(await second.RunOkAsync("list-audio")).Data!).Length);
     }
 
+#if AURIS_DEV_TOOLS
+    // Gated on the dev surface only for its probe: the assertion needs a StateSync it can order everything else
+    // against, and force-resync is the one command that produces one on demand (§18.1).
     [Fact]
     public async Task WindowsRename_IsNotPushed_WhenASavedNameIsShownInstead()
     {
@@ -198,11 +201,12 @@ public class AudioBackendFlowTests
         await host.Events.WaitForAsync(PipeEventNames.AudioChanged, d => d.GetProperty("endpointName").GetString() == "Studio Microphone");
 
         // Probe: the rename's forced sync, then the resync's — anything the rename sent arrived before them.
-        await host.RunOkAsync("force-resync --serial POD-1", elevated: true);
+        await host.RunOkAsync("force-resync --serial POD-1");
         await pod.NextStateSyncAsync();
         await pod.NextStateSyncAsync();
         Assert.Equal(before, AudioNamesSoFar());
     }
+#endif
 
     [Fact]
     public async Task EndpointFailingBeforeItsRemovalIsNotified_SuspendsAtOnce_AndDiscoveryConfirmsTheDeparture()

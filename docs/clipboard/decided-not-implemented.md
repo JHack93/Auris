@@ -92,6 +92,14 @@ recorded in src/Auris.Service/CLAUDE.md. Full detail: §15.6 backlog table.
       `PodReconnect_ResumesPairWithFreshSync`, is flaky under full-suite
       parallel execution — reproduced failing/passing with no code change in
       between, unrelated to this work, not investigated further here).
+      **Explained and fixed 2026-09-21**: the test read `mic.SubscriberCount`
+      the instant the `pod-changed(disconnected)` event landed, but the pair
+      deactivates its AudioLink on its own mailbox loop, which is not the
+      thread that announced the departure — a bug in the test, never in the
+      product. `SimulatedAudioEndpoint.WaitForSubscriberCountAsync` now waits
+      for the subscription itself. It became reliably reproducible once a new
+      test class shifted the parallel schedule, which is what made it
+      findable.
 - [ ] Auris Setup (root §3/§6, new component, `src/Auris.Setup/CLAUDE.md` not
       yet written): installs Service+Nexus, virtual service account
       registration, `%ProgramData%\Auris` ACLs, Event Log source, migrates

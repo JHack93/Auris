@@ -33,7 +33,7 @@ public class PersistenceSchemaTests
         var json = await File.ReadAllTextAsync(file);
         var loaded = await manager.LoadAsync(CancellationToken.None);
 
-        Assert.Contains("\"schemaVersion\": \"2.1\"", json);
+        Assert.Contains("\"schemaVersion\": \"2.2\"", json);
         Assert.DoesNotContain("endpointId", json, StringComparison.OrdinalIgnoreCase); // the raw ID is live-only (§17.1)
         Assert.Equal(state.Pods, loaded.Pods);
         Assert.Equal(state.Audios, loaded.Audios);

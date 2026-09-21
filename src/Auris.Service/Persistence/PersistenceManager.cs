@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using Auris.Contracts.Pipe;
 using Auris.Service.Common;
 using Auris.Service.Hosting;
+using Auris.Service.Pods;
 using Microsoft.Extensions.Logging;
 
 namespace Auris.Service.Persistence;
@@ -57,13 +58,18 @@ public sealed record PersistedState(SchemaVersion SchemaVersion, IReadOnlyList<P
     /// <summary>
     /// 2.0: audio entities keyed by a Service-generated ID with an identity snapshot (§17), instead of 1's raw endpoint ID.
     /// 2.1 (additive): endpoint and adapter names, slot and form factor in the snapshot.
+    /// 2.2 (additive): per-Pod timing overrides (§19); absent for every Pod that has none, which is the normal case.
     /// </summary>
-    public static readonly SchemaVersion CurrentSchemaVersion = new(2, 1);
+    public static readonly SchemaVersion CurrentSchemaVersion = new(2, 2);
 
     public static PersistedState Empty { get; } = new(CurrentSchemaVersion, [], []);
 }
 
-public sealed record PersistedPod(string Serial, string? Name, Guid? PairedAudioId);
+/// <summary>
+/// One Pod. <c>Tunables</c> is the optional per-Pod override set of §19 — null for every Pod nobody has tuned, and
+/// on the PC rather than the device on purpose (§18.2), so moving a Pod to another machine leaves its tuning behind.
+/// </summary>
+public sealed record PersistedPod(string Serial, string? Name, Guid? PairedAudioId, PodTunables? Tunables = null);
 
 /// <summary>
 /// One audio entity (§17.1): its Service-generated ID and the identity metadata it was last seen with. The raw Core

@@ -28,10 +28,16 @@ public sealed class PodEntry(PodLink link)
     /// <summary>Cache of the last state reported by the AurisPair, for queries only.</summary>
     public AudioState? LastAudioState { get; set; }
 
+    /// <summary>
+    /// The timing overrides saved for this Pod (§19), or null when it runs on its own firmware defaults — which is
+    /// the normal case and what a Pod nobody has tuned looks like forever.
+    /// </summary>
+    public PodTunables? Tunables { get; set; }
+
     public bool IsPresent => Link.IsAttached;
 
     /// <summary>§6.1 — any saved attribute makes the entity survive absence.</summary>
-    public bool IsPersisted => Name is not null || PairedAudioId is not null;
+    public bool IsPersisted => Name is not null || PairedAudioId is not null || Tunables is not null;
 }
 
 /// <summary>
@@ -166,6 +172,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
             var entry = GetOrAddPod(pod.Serial);
             entry.Name = pod.Name;
             entry.PairedAudioId = pod.PairedAudioId;
+            entry.Tunables = pod.Tunables is { IsEmpty: false } tunables ? tunables : null;
 
             if (pod.PairedAudioId is { } audioId && !_audios.ContainsKey(audioId))
             {
@@ -193,7 +200,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
         new(
             PersistedState.CurrentSchemaVersion,
             _pods.Values.Where(p => p.IsPersisted).OrderBy(p => p.Serial, StringComparer.Ordinal)
-                .Select(p => new PersistedPod(p.Serial, p.Name, p.PairedAudioId)).ToArray(),
+                .Select(p => new PersistedPod(p.Serial, p.Name, p.PairedAudioId, p.Tunables)).ToArray(),
             _audios.Values.Where(IsAudioPersisted).OrderBy(a => a.Id)
                 .Select(a => new PersistedAudio(
                     a.Id, a.FriendlyName, a.Flow, a.Name, a.Identity.HardwareInstanceId, a.Identity.ContainerId,

@@ -4,6 +4,7 @@ using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
 using Auris.Service.Commands;
 using Auris.Service.Pairing;
+using Auris.Service.Pods;
 using Auris.Service.Settings;
 using Microsoft.Extensions.Logging;
 
@@ -11,9 +12,13 @@ namespace Auris.Service.Orchestration;
 
 /// <summary>
 /// Resolves a parsed command to its target — Device Registry, Pairing Manager, a specific AurisPair, or Settings
-/// Manager — and performs the per-invocation elevation check (src/Auris.Service/CLAUDE.md §3.1, §10.2).
-/// Runs inside the Orchestrator's loop; anything owned by another mailbox is forwarded with the reply slot,
-/// never awaited here. The catalog is documented in src/Auris.Service/CLAUDE.md §15.4 and grows with it.
+/// Manager (src/Auris.Service/CLAUDE.md §3.1). Runs inside the Orchestrator's loop; anything owned by another
+/// mailbox is forwarded with the reply slot, never awaited here. The catalog is documented in
+/// src/Auris.Service/CLAUDE.md §15.4 and grows with it.
+///
+/// Nothing here checks the caller's privileges, by design (§18.1): the developer-only commands are the ones inside
+/// <c>#if AURIS_DEV_TOOLS</c>, and a normal release cannot run them because it does not contain them — <c>help</c>
+/// is built from this same list, so it cannot even name one.
 /// </summary>
 public sealed class CommandRouter
 {
@@ -67,8 +72,30 @@ public sealed class CommandRouter
                 Options: [CommandOptionDefinition.Text("key", required: true), CommandOptionDefinition.Text("value", required: true)]),
             new("reset-setting", "reset-setting --key <key>", ResetSetting,
                 Options: [CommandOptionDefinition.Text("key", required: true)]),
-            new("force-resync", "force-resync --serial <serial>", ForceResync, Privileged: true,
+#if AURIS_DEV_TOOLS
+            // --- developer surface (§18.1): present only in Debug and Dev-Release builds ---
+            new("force-resync", "force-resync --serial <serial>", ForceResync,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            new("inject-volume", "inject-volume --serial <serial> --level <0-100>", InjectVolume,
+                Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.Range("level", 0, 100)]),
+            new("inject-mute", "inject-mute --serial <serial> --state <on|off>", InjectMute,
+                Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.OneOf("state", true, "on", "off")]),
+            new("get-pod-tunable", "get-pod-tunable --serial <serial> [--key <key>]", GetPodTunable,
+                Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.Text("key")]),
+            new("set-pod-tunable", "set-pod-tunable --serial <serial> --key <key> --value <ms>", SetPodTunableAsync,
+                Options:
+                [
+                    CommandOptionDefinition.Text("serial", required: true),
+                    CommandOptionDefinition.OneOf("key", true, [.. PodTunableCatalog.All.Select(t => t.Key)]),
+                    CommandOptionDefinition.Range("value", PodTunableCatalog.MinMs, PodTunableCatalog.MaxMs),
+                ]),
+            new("reset-pod-tunable", "reset-pod-tunable --serial <serial> [--key <key>]", ResetPodTunableAsync,
+                Options:
+                [
+                    CommandOptionDefinition.Text("serial", required: true),
+                    CommandOptionDefinition.OneOf("key", false, [.. PodTunableCatalog.All.Select(t => t.Key)]),
+                ]),
+#endif
         }.ToDictionary(c => c.Verb, StringComparer.OrdinalIgnoreCase);
 
         // --output is reserved globally (§5) — the UI Pipe Session consumes and strips it before routing, so no
@@ -103,13 +130,6 @@ public sealed class CommandRouter
         if (Phase == ServicePhase.Initializing && !definition.AvailableWhileInitializing)
         {
             reply.TrySetResult(CommandResult.Error(CommandStatus.Initializing, "Auris Service is still initializing."));
-            return;
-        }
-
-        if (definition.Privileged && !IsElevated(message.Caller))
-        {
-            _logger.LogWarning("Elevation denied for '{Verb}' from {Caller}", definition.Verb, message.Caller.Description);
-            reply.TrySetResult(CommandResult.Error(CommandStatus.Unauthorized, $"'{definition.Verb}' requires an elevated (Administrator) session."));
             return;
         }
 
@@ -165,7 +185,7 @@ public sealed class CommandRouter
     }
 
     private static CommandInfo ToInfo(CommandDefinition c) =>
-        new(c.Verb, c.Synopsis, c.Privileged, c.Options.Select(ToInfo).ToArray());
+        new(c.Verb, c.Synopsis, c.Options.Select(ToInfo).ToArray());
 
     private static CommandOptionInfo ToInfo(CommandOptionDefinition o) =>
         new(o.Name, o.Required, o.Type.ToString().ToLowerInvariant(), o.Choices, o.Min, o.Max);
@@ -284,6 +304,7 @@ public sealed class CommandRouter
         await _pairing.UnpairAsync(pod);
         _pairing.RefreshAvailability(pod);
         pod.Name = null;
+        pod.Tunables = null; // "every saved attribute" includes a per-Pod override (§19)
         _registry.IsDirty = true;
         await _publisher.FlushAsync(ctx.CancellationToken);
 
@@ -320,8 +341,144 @@ public sealed class CommandRouter
     private ValueTask<CommandResult?> PairStatus(CommandContext ctx) =>
         ForwardToPair(ctx, new PairCommand(PairCommandKind.Query));
 
+#if AURIS_DEV_TOOLS
+    // ------------------------------------------------- developer surface (§18.1, §19)
+
     private ValueTask<CommandResult?> ForceResync(CommandContext ctx) =>
         ForwardToPair(ctx, new PairCommand(PairCommandKind.ForceResync));
+
+    /// <summary>
+    /// §16.1: injection, not state. The frame tells the Pod to behave as though the user had just done this on its
+    /// display, so it goes straight to the PodLink rather than through the pair — the Pod's own replayed bracket comes
+    /// back up the normal input path and is what actuates anything. Deliberately usable on an unpaired Pod, where the
+    /// firmware's own handling of input it has nowhere to send is exactly what one would want to exercise.
+    /// </summary>
+    private ValueTask<CommandResult?> InjectVolume(CommandContext ctx)
+    {
+        var level = double.Parse(ctx.Command.Require("level"), NumberStyles.Float, CultureInfo.InvariantCulture);
+        return Done(Inject(ctx, new SetVolume { Volume = VolumeScale.ToWire((float)(level / 100.0)) }, $"level {level}"));
+    }
+
+    private ValueTask<CommandResult?> InjectMute(CommandContext ctx)
+    {
+        var on = ctx.Command.Require("state").Equals("on", StringComparison.OrdinalIgnoreCase);
+        return Done(Inject(ctx, new SetMute { Muted = on ? (byte)1 : (byte)0 }, on ? "mute on" : "mute off"));
+    }
+
+    private CommandResult Inject<T>(CommandContext ctx, in T message, string what)
+        where T : unmanaged, IControlMessage
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return error!;
+        }
+
+        if (!pod.Link.TrySend(in message))
+        {
+            return CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} has no live session to inject into.");
+        }
+
+        _logger.LogInformation("Injected {What} into Pod {Serial}", what, pod.Serial);
+        return CommandResult.Ok(_registry.ToInfo(pod), $"Injected {what}; the Pod answers on its own input path.");
+    }
+
+    private ValueTask<CommandResult?> GetPodTunable(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return Done(error);
+        }
+
+        var key = ctx.Command.Get("key");
+        if (key is null)
+        {
+            return Done(CommandResult.Ok(PodTunableCatalog.All.Select(d => ToInfo(pod, d)).ToArray()));
+        }
+
+        return Done(PodTunableCatalog.TryGet(key, out var definition)
+            ? CommandResult.Ok(ToInfo(pod, definition))
+            : CommandResult.Error(CommandStatus.NotFound, $"Unknown Pod tunable '{key}'."));
+    }
+
+    private async ValueTask<CommandResult?> SetPodTunableAsync(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return error;
+        }
+
+        var key = ctx.Command.Require("key");
+        if (!PodTunableCatalog.TryGet(key, out var definition))
+        {
+            return CommandResult.Error(CommandStatus.NotFound, $"Unknown Pod tunable '{key}'.");
+        }
+
+        // The declared schema already bounded --value; parsing it again here only narrows double to the wire's u16.
+        if (!PodTunableCatalog.TryParseValue(ctx.Command.Require("value"), out var value))
+        {
+            return CommandResult.Error(CommandStatus.InvalidArguments,
+                $"'{key}' must be a whole number of milliseconds between {PodTunableCatalog.MinMs} and {PodTunableCatalog.MaxMs}.");
+        }
+
+        pod.Tunables = definition.Write(pod.Tunables ?? new PodTunables(), value);
+        return await SaveTunablesAsync(ctx, pod, ToInfo(pod, definition),
+            $"Saved {key} = {value} for Pod {pod.Serial}.");
+    }
+
+    private async ValueTask<CommandResult?> ResetPodTunableAsync(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return error;
+        }
+
+        var key = ctx.Command.Get("key");
+        if (key is null)
+        {
+            // No key: drop the whole override set, which is what returning a Pod to its firmware defaults means (§18.2).
+            pod.Tunables = null;
+            return await SaveTunablesAsync(ctx, pod, PodTunableCatalog.All.Select(d => ToInfo(pod, d)).ToArray(),
+                $"Cleared every saved tunable for Pod {pod.Serial}; it runs on its own defaults.");
+        }
+
+        if (!PodTunableCatalog.TryGet(key, out var definition))
+        {
+            return CommandResult.Error(CommandStatus.NotFound, $"Unknown Pod tunable '{key}'.");
+        }
+
+        var remaining = definition.Write(pod.Tunables ?? new PodTunables(), null);
+        pod.Tunables = remaining.IsEmpty ? null : remaining;
+        return await SaveTunablesAsync(ctx, pod, ToInfo(pod, definition),
+            $"Cleared {key} for Pod {pod.Serial}; it runs on the Pod's own default of {definition.PodDefault}.");
+    }
+
+    private async Task<CommandResult> SaveTunablesAsync(CommandContext ctx, PodEntry pod, object data, string message)
+    {
+        _registry.IsDirty = true;
+        await _publisher.FlushAsync(ctx.CancellationToken);
+        if (pod.IsPresent)
+        {
+            _publisher.PodChanged(pod);
+        }
+
+        _publisher.PruneAndAnnounce();
+
+        // §19.2: nothing carries an override to the Pod yet — the Bulk data channel that will is unimplemented, and
+        // saying so in the reply is the honest alternative to a command that looks like it took effect.
+        return CommandResult.Ok(data, $"{message} Not sent: the Pod receives overrides over the data channel, which is not implemented yet.");
+    }
+
+    private static PodTunableInfo ToInfo(PodEntry pod, PodTunableDefinition definition) =>
+        new(
+            pod.Serial,
+            definition.Key,
+            (pod.Tunables is { } t ? definition.Read(t) : null)?.ToString(CultureInfo.InvariantCulture),
+            definition.PodDefault.ToString(CultureInfo.InvariantCulture),
+            definition.Description,
+            PodTunableCatalog.MinMs,
+            PodTunableCatalog.MaxMs,
+            Delivered: false);
+#endif
 
     private ValueTask<CommandResult?> GetSetting(CommandContext ctx) =>
         Forward(ctx, async () => CommandResult.Ok(await _settings.GetAsync(ctx.Command.Get("key"), ctx.CancellationToken)));
@@ -331,14 +488,9 @@ public sealed class CommandRouter
         var key = ctx.Command.Require("key");
         var value = ctx.Command.Require("value");
 
-        if (!_settings.TryGetDefinition(key, out var definition))
+        if (!_settings.TryGetDefinition(key, out _))
         {
             return Done(CommandResult.Error(CommandStatus.NotFound, $"Unknown setting '{key}'."));
-        }
-
-        if (definition.RequiresElevation && !IsElevated(ctx.Caller))
-        {
-            return Done(CommandResult.Error(CommandStatus.Unauthorized, $"Setting '{key}' requires an elevated (Administrator) session."));
         }
 
         return Forward(ctx, async () =>
@@ -353,14 +505,9 @@ public sealed class CommandRouter
     {
         var key = ctx.Command.Require("key");
 
-        if (!_settings.TryGetDefinition(key, out var definition))
+        if (!_settings.TryGetDefinition(key, out _))
         {
             return Done(CommandResult.Error(CommandStatus.NotFound, $"Unknown setting '{key}'."));
-        }
-
-        if (definition.RequiresElevation && !IsElevated(ctx.Caller))
-        {
-            return Done(CommandResult.Error(CommandStatus.Unauthorized, $"Setting '{key}' requires an elevated (Administrator) session."));
         }
 
         return Forward(ctx, async () =>
@@ -451,19 +598,6 @@ public sealed class CommandRouter
         return false;
     }
 
-    private bool IsElevated(ICommandCaller caller)
-    {
-        try
-        {
-            return caller.IsElevated();
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Elevation check failed for {Caller}; treating as not elevated", caller.Description);
-            return false;
-        }
-    }
-
     private static ValueTask<CommandResult?> Done(CommandResult? result) => ValueTask.FromResult(result);
 
     private sealed record CommandContext(
@@ -476,7 +610,6 @@ public sealed class CommandRouter
         string Verb,
         string Synopsis,
         Func<CommandContext, ValueTask<CommandResult?>> Handler,
-        bool Privileged = false,
         bool AvailableWhileInitializing = false,
         IReadOnlyList<CommandOptionDefinition>? Options = null)
     {

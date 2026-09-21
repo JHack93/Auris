@@ -96,19 +96,12 @@ public sealed class ActiveConsoleSessionAuthorizer(ISettingsManager settings, IL
     }
 }
 
-/// <summary>Per-invocation elevation check through pipe impersonation (§10.2).</summary>
-public sealed class PipeCommandCaller(NamedPipeServerStream pipe, string description) : ICommandCaller
+/// <summary>
+/// Identifies the caller of a command for the log, and nothing more (§10.2, §18.1). The impersonation this type
+/// used to perform is gone with the privilege gate it served: a command's availability is a property of the
+/// build, not of the token on the other end of the pipe.
+/// </summary>
+public sealed class PipeCommandCaller(string description) : ICommandCaller
 {
     public string Description { get; } = description;
-
-    public bool IsElevated()
-    {
-        var elevated = false;
-        pipe.RunAsClient(() =>
-        {
-            using var identity = WindowsIdentity.GetCurrent(TokenAccessLevels.Query);
-            elevated = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
-        });
-        return elevated;
-    }
 }

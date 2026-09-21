@@ -126,8 +126,12 @@ public enum SettingOwner
 
 /// <summary>
 /// One self-describing setting (src/Auris.Service/CLAUDE.md §3.8.1) — key, current value, default, description, type
-/// and its constraint (allowed values or numeric range), whether changing it needs elevation or a restart. A client
-/// builds its settings UI from this instead of hard-coding anything about a specific setting.
+/// and its constraint (allowed values or numeric range), and whether changing it needs a restart. A client builds its
+/// settings UI from this instead of hard-coding anything about a specific setting.
+///
+/// There is no "requires elevation" here, and deliberately no "is a developer setting" either (§18.1): a setting only
+/// a developer may change is simply absent from the catalog a normal release returns, so a flag saying so would be
+/// true of everything a client ever saw it on.
 /// </summary>
 public sealed record SettingInfo(
     string Key,
@@ -140,12 +144,31 @@ public sealed record SettingInfo(
     IReadOnlyList<string>? AllowedValues,
     double? Min,
     double? Max,
-    bool RequiresElevation,
     bool RequiresRestart);
+
+/// <summary>
+/// One overridable Pod timing value, for one Pod (src/Auris.Service/CLAUDE.md §19). <c>Value</c> is null when nothing
+/// has been saved for this Pod, which is the normal case: the Pod then runs on <c>PodDefault</c>, its own compiled-in
+/// figure, and Service sends it nothing at all (§18.2). <c>Delivered</c> says whether what is saved has actually
+/// reached the Pod — false wherever the Bulk data channel that would carry it is still unimplemented.
+/// </summary>
+public sealed record PodTunableInfo(
+    string Serial,
+    string Key,
+    string? Value,
+    string PodDefault,
+    string Description,
+    double Min,
+    double Max,
+    bool Delivered);
 
 /// <summary>One option a command declares (src/Auris.Service/CLAUDE.md §5), for a client to build validation/forms from.</summary>
 public sealed record CommandOptionInfo(string Name, bool Required, string Type, IReadOnlyList<string>? Choices, double? Min, double? Max);
 
-public sealed record CommandInfo(string Verb, string Synopsis, bool Privileged, IReadOnlyList<CommandOptionInfo> Options);
+/// <summary>
+/// One command a client may send (src/Auris.Service/CLAUDE.md §5). Nothing here marks a command as restricted:
+/// the catalog a normal release reports is the whole of what it can do (§18.1).
+/// </summary>
+public sealed record CommandInfo(string Verb, string Synopsis, IReadOnlyList<CommandOptionInfo> Options);
 
 public sealed record RemovedInfo(string Id);

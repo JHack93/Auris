@@ -113,6 +113,9 @@ public class EchoSuppressionTests
         Sync.AssertVolume(0.4f, await pod.NextStateSyncAsync());
     }
 
+#if AURIS_DEV_TOOLS
+    // change-timeout-ms is one of Service's own calibrations, editable only where the dev surface exists (§18.2);
+    // a normal release runs on its shipped default, which the other tests in this file already exercise.
     [Fact]
     public async Task ChangeTimeoutMsSetting_AppliesLiveToTheNextArmedBracket()
     {
@@ -132,6 +135,7 @@ public class EchoSuppressionTests
         Assert.False(await ChangeInProgressAsync(host));
         Sync.AssertVolume(0.3f, await pod.NextStateSyncAsync());
     }
+#endif
 
     /// <summary>§16.6 — the Pod asks when its mirror is stale; the answer is a forced StateSync, never deduplicated.</summary>
     [Fact]

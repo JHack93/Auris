@@ -11,12 +11,15 @@ public sealed record CommandResult(CommandStatus Status, string? Message = null,
     public static CommandResult Error(CommandStatus status, string message) => new(status, message);
 }
 
-/// <summary>Who issued a command. Elevation is checked per invocation, never cached per connection (src/Auris.Service/CLAUDE.md §4, §10.2).</summary>
+/// <summary>
+/// Who issued a command — for logging and diagnostics only. There is deliberately nothing here to authorize
+/// against: no command is gated on the caller's token (src/Auris.Service/CLAUDE.md §10.2, §18.1). What a caller
+/// may do is decided by which build they are talking to, and the pipe's own DACL decides whether they may talk
+/// to it at all (§10.1).
+/// </summary>
 public interface ICommandCaller
 {
     string Description { get; }
-
-    bool IsElevated();
 }
 
 /// <summary>Entry point used by UI Pipe Sessions to hand a parsed command to the Orchestrator's mailbox.</summary>
