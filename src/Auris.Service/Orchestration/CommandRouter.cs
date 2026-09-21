@@ -660,6 +660,13 @@ public sealed class CommandRouter
         var target = all ? TraceSubscriptions.AllPairs : serial!;
         _traceSubscriptions.Set(ctx.Caller.Id, target, level);
 
+        // Applied here, not left to the TraceLevelsChanged message Set just queued: that one is handled after this reply,
+        // so "OK: tracing" would otherwise reach the client before any pair knew it — and whatever happened in between
+        // would be missing from a trace the client was told was running. This handler already runs on the Orchestrator's
+        // loop, so reaching the pairs directly is allowed; the level lands in each pair's mailbox ahead of anything the
+        // client does next. The queued message stays, for the subscription changes that do not come through here (§20.4).
+        _pairing.RefreshTraceLevels();
+
         var info = new TraceSubscriptionInfo(target, level, _traceSubscriptions.TracedPairs(ctx.Caller.Id));
         var message = level == TraceLevel.Off
             ? $"Stopped tracing {target}."

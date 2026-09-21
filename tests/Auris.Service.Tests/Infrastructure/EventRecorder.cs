@@ -16,6 +16,30 @@ public sealed class EventRecorder : IUiPipeClient
 
     public Guid Id { get; } = Guid.NewGuid();
 
+    /// <summary>A caller with this recorder's session id, so a `trace` it sends subscribes this recorder (§20.4).</summary>
+    public TestCaller AsCaller() => new(Id);
+
+    /// <summary>Every recorded event of this name from <paramref name="after"/> on, in arrival order.</summary>
+    public IReadOnlyList<JsonElement> All(string eventName, int after = 0)
+    {
+        lock (_gate)
+        {
+            return _events.Skip(after).Where(e => e.GetProperty("event").GetString() == eventName).ToArray();
+        }
+    }
+
+    /// <summary>Every recorded event whose name starts with <c>trace-</c>, in arrival order, as (name, data) pairs.</summary>
+    public IReadOnlyList<(string Event, JsonElement Data)> Trace(int after = 0)
+    {
+        lock (_gate)
+        {
+            return _events.Skip(after)
+                .Where(e => e.GetProperty("event").GetString()!.StartsWith("trace-", StringComparison.Ordinal))
+                .Select(e => (e.GetProperty("event").GetString()!, e.GetProperty("data")))
+                .ToArray();
+        }
+    }
+
     public PipeOutputMode Mode => PipeOutputMode.Json;
 
     /// <summary>Position to pass as <c>after</c> so a wait ignores everything that already happened.</summary>
@@ -72,6 +96,10 @@ public sealed class EventRecorder : IUiPipeClient
             return waiter.Task.WaitAsync(TimeSpan.FromSeconds(5));
         }
     }
+
+    /// <summary>As <see cref="WaitForAsync"/>, but returns the event's <c>data</c> rather than its envelope.</summary>
+    public async Task<JsonElement> WaitForDataAsync(string eventName, Func<JsonElement, bool>? dataPredicate = null, int after = 0) =>
+        (await WaitForAsync(eventName, dataPredicate, after)).GetProperty("data");
 
     public Task<JsonElement> WaitForPodStatusAsync(string serial, PodStatus status, int after = 0)
     {

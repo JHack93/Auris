@@ -112,7 +112,13 @@ public sealed class AurisTestHost : IAsyncDisposable
         return testHost;
     }
 
-    public Task<CommandResult> RunAsync(string commandLine)
+    public Task<CommandResult> RunAsync(string commandLine) => RunAsync(commandLine, new TestCaller());
+
+    /// <summary>
+    /// Runs a command as a specific session. `trace` (§20.4) subscribes whichever session sends it, so a test that wants
+    /// trace events delivered to a recorder sends the command as that recorder: <c>RunAsync(line, recorder.AsCaller())</c>.
+    /// </summary>
+    public Task<CommandResult> RunAsync(string commandLine, ICommandCaller caller)
     {
         if (!CommandParser.TryParse(commandLine, out var command, out var error))
         {
@@ -120,15 +126,25 @@ public sealed class AurisTestHost : IAsyncDisposable
         }
 
         return Services.GetRequiredService<ICommandDispatcher>()
-            .DispatchAsync(command, new TestCaller(), CancellationToken.None)
+            .DispatchAsync(command, caller, CancellationToken.None)
             .WaitAsync(TimeSpan.FromSeconds(5));
     }
 
-    public async Task<CommandResult> RunOkAsync(string commandLine)
+    public Task<CommandResult> RunOkAsync(string commandLine) => RunOkAsync(commandLine, new TestCaller());
+
+    public async Task<CommandResult> RunOkAsync(string commandLine, ICommandCaller caller)
     {
-        var result = await RunAsync(commandLine);
+        var result = await RunAsync(commandLine, caller);
         Assert.True(result.IsOk, $"'{commandLine}' failed: {result.Status} {result.Message}");
         return result;
+    }
+
+    /// <summary>A second in-process JSON client, for tests about what one session receives that another does not.</summary>
+    public EventRecorder AddClient()
+    {
+        var recorder = new EventRecorder();
+        Services.GetRequiredService<UiPipeRegistry>().Register(recorder);
+        return recorder;
     }
 
     public async Task<PodInfo> GetPodAsync(string serial)
@@ -169,10 +185,10 @@ public sealed class AurisTestHost : IAsyncDisposable
     }
 }
 
-public sealed class TestCaller : ICommandCaller
+public sealed class TestCaller(Guid? id = null) : ICommandCaller
 {
     public string Description => "test";
 
     /// <summary>Stable per instance, so a test driving `trace` (§20.4) subscribes one identifiable "session".</summary>
-    public Guid Id { get; } = Guid.NewGuid();
+    public Guid Id { get; } = id ?? Guid.NewGuid();
 }

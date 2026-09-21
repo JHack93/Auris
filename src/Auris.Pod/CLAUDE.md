@@ -70,7 +70,7 @@ Every `wSubsetLength`/`wTotalLength` counts its own header bytes as well as its 
 - **`dwWindowsVersion = 0x06030000`** (Windows 8.1). This is the *minimum* version the set applies to, not a target.
 - **Registry property name length is 42** — `"DeviceInterfaceGUIDs\0"` is 21 UTF-16 code units × 2 bytes. The trailing NUL is counted.
 - **`wPropertyDataType = 7` (`REG_MULTI_SZ`)**, so the data needs **two** terminators: one NUL ending the GUID string, one NUL ending the list. Pod's data length is 80 = 76 (38-char GUID × 2) + 2 + 2.
-- **The GUID string includes braces and is UTF-16LE**: `{C8DDAAA3-A0C3-4218-BA77-56904F1DAAF7}`, matching `PodIdentity.DeviceInterfaceGuid` (`src/Auris.Contracts/Protocol/PodIdentity.cs`).
+- **The GUID string includes braces and is UTF-16LE**: `{C8DDAAA3-A0C3-4218-BA77-56904F1DAAF7}`, matching `PodIdentity.DeviceInterfaceGuid` (`src/Auris.Contracts/Protocol/PodIdentity.cs`). This GUID and the VID/PID are duplicated by hand on both sides, not generated — root `CLAUDE.md` §5.4's generator covers control-channel messages only — and a mismatch is silent: the Pod enumerates and binds WinUSB, and Service simply never discovers it, since discovery is keyed on the GUID (inferred from the discovery path 2026-09-21, not provoked on hardware).
 - **If a Configuration Subset Header is ever used** (it is not, in Pod's shape), its `bConfigurationValue` field is a **zero-based index** — `0` for the first configuration, *not* the configuration descriptor's own `bConfigurationValue` of `1`.
 
 #### Diagnosing a rejection

@@ -64,7 +64,7 @@ public sealed class PairTracer(string serial, ITraceBroadcaster broadcaster, Tim
         }
 
         var now = timeProvider.GetUtcNow();
-        Emit(Level, PipeEventNames.TraceSummary,
+        Emit(TraceLevel.Semantic, PipeEventNames.TraceSummary,
             new TraceSummaryInfo(serial, ++_seq, now, null, origin, @event, BracketOutcome.Completed, detail,
                 null, volume, null, muted, now, now, 1, Partial: false));
     }
@@ -117,16 +117,17 @@ public sealed class PairTracer(string serial, ITraceBroadcaster broadcaster, Tim
     [Conditional("AURIS_DEV_TOOLS")]
     public void BracketClose(BracketOutcome outcome, double? volume, bool? muted)
     {
+        var pending = _open;
+        _open = null; // even while off: see BracketDiscard
         if (Level == TraceLevel.Off)
         {
             return;
         }
 
         var now = timeProvider.GetUtcNow();
-        var open = _open ?? new OpenBracket(++_brackets, now, now, 0, null, null, volume, muted, Partial: true);
-        _open = null;
+        var open = pending ?? new OpenBracket(++_brackets, now, now, 0, null, null, volume, muted, Partial: true);
 
-        Emit(Level, PipeEventNames.TraceSummary, new TraceSummaryInfo(
+        Emit(TraceLevel.Semantic, PipeEventNames.TraceSummary, new TraceSummaryInfo(
             serial,
             ++_seq,
             now,
@@ -145,9 +146,44 @@ public sealed class PairTracer(string serial, ITraceBroadcaster broadcaster, Tim
             open.Partial));
     }
 
-    /// <summary>Drops an open bracket without a summary — used when the pair itself is going away.</summary>
+    /// <summary>
+    /// The bracket died without closing — the pair lost a side mid-gesture, so no ChangeEnd or timeout will ever end
+    /// it. §20.2's third outcome: reported as <see cref="BracketOutcome.Discarded"/> rather than dropped silently, and
+    /// the id is released so nothing the pair does afterwards is filed under a gesture that no longer exists.
+    ///
+    /// The id is cleared even while tracing is off: a bracket opened before the level dropped would otherwise survive
+    /// into the next time it is raised, and stamp its dead id on unrelated frames.
+    /// </summary>
     [Conditional("AURIS_DEV_TOOLS")]
-    public void AbandonBracket() => _open = null;
+    public void BracketDiscard(string reason, double? volume, bool? muted)
+    {
+        var open = _open;
+        _open = null;
+        if (Level == TraceLevel.Off)
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        open ??= new OpenBracket(++_brackets, now, now, 0, null, null, volume, muted, Partial: true);
+        Emit(TraceLevel.Semantic, PipeEventNames.TraceSummary, new TraceSummaryInfo(
+            serial,
+            ++_seq,
+            now,
+            open.Value.Id,
+            TraceOrigin.Pod,
+            "change",
+            BracketOutcome.Discarded,
+            reason,
+            open.Value.FromVolume,
+            volume ?? open.Value.ToVolume,
+            open.Value.FromMuted,
+            muted ?? open.Value.ToMuted,
+            open.Value.FirstTs,
+            open.Value.LastTs,
+            open.Value.FrameCount,
+            open.Value.Partial));
+    }
 
     private void Emit(TraceLevel level, string eventName, object data) => broadcaster.BroadcastTrace(serial, level, eventName, data);
 

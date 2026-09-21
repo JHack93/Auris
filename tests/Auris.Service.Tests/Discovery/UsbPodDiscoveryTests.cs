@@ -173,12 +173,95 @@ public class UsbPodDiscoveryTests
         Assert.Single((PodInfo[])(await host.RunOkAsync("list-pods")).Data!);
     }
 
+    /// <summary>§21: "I plugged it in and nothing happened" now has an answer a client can read.</summary>
+    [Fact]
+    public async Task ListRejected_SaysWhatWasRefused_AndWhy()
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+
+        usb.FailOpen(@"\\?\usb#busy");
+        usb.Connect(@"\\?\usb#mouse", "MOUSE-1", vendorId: 0x046D);
+        usb.Connect(@"\\?\usb#nopipes", "USB-NOPIPES", createTransportFails: true);
+        usb.Connect(@"\\?\usb#good", "USB-POD-1");
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned); // processed after the three refusals
+
+        var rejected = (IReadOnlyList<RejectedDeviceInfo>)(await host.RunOkAsync("list-rejected")).Data!;
+
+        Assert.Equal(3, rejected.Count);
+        Assert.Equal(RejectionCategory.OpenFailed, Assert.Single(rejected, r => r.Path == @"\\?\usb#busy").Category);
+        Assert.Equal(RejectionCategory.NotAPod, Assert.Single(rejected, r => r.Path == @"\\?\usb#mouse").Category);
+        var noPipes = Assert.Single(rejected, r => r.Path == @"\\?\usb#nopipes");
+        Assert.Equal(RejectionCategory.NoControlChannel, noPipes.Category);
+        Assert.Contains("Interrupt", noPipes.Reason);
+        Assert.DoesNotContain(rejected, r => r.Path == @"\\?\usb#good");
+    }
+
+    [Fact]
+    public async Task ReEnumerate_CountsARepeatedRefusalAsOneDevice()
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+        usb.Connect(@"\\?\usb#mouse", "MOUSE-1", vendorId: 0x046D);
+        usb.Connect(@"\\?\usb#good", "USB-POD-1");
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
+
+        var result = await host.RunOkAsync("re-enumerate --pods");
+        Assert.Equal(ReenumerateOutcome.Reenumerated, Assert.Single((ReenumerateResultInfo[])result.Data!, r => r.Name == "winusb").Outcome);
+
+        var mouse = Assert.Single((IReadOnlyList<RejectedDeviceInfo>)(await host.RunOkAsync("list-rejected")).Data!);
+        Assert.Equal(2, mouse.Count);
+        Assert.True(mouse.LastSeenUtc >= mouse.FirstSeenUtc);
+        Assert.Equal(1, usb.OpenCount(@"\\?\usb#good")); // an attached Pod is skipped, not reopened
+    }
+
+    /// <summary>§21: a missed arrival used to be recoverable only by restarting the service.</summary>
+    [Fact]
+    public async Task ReEnumerate_PicksUpAPodWhoseArrivalWasMissed()
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+
+        usb.Connect(@"\\?\usb#pod1", "USB-POD-1", present: true); // present, but no notification was ever delivered
+        await host.RunOkAsync("re-enumerate --pods");
+
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
+    }
+
+    [Fact]
+    public async Task ADeviceThatOpensAfterAllIsNoLongerListedAsRejected()
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+        usb.FailOpen(@"\\?\usb#pod1");
+        usb.Connect(@"\\?\usb#other", "USB-POD-2");
+        await host.Events.WaitForPodStatusAsync("USB-POD-2", PodStatus.Orphaned);
+        Assert.Single((IReadOnlyList<RejectedDeviceInfo>)(await host.RunOkAsync("list-rejected")).Data!);
+
+        usb.Heal(@"\\?\usb#pod1");
+        usb.Connect(@"\\?\usb#pod1", "USB-POD-1"); // the driver arrived late; the same interface now opens
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
+
+        Assert.Empty((IReadOnlyList<RejectedDeviceInfo>)(await host.RunOkAsync("list-rejected")).Data!);
+    }
+
+    [Fact]
+    public async Task Health_ReportsTheUsbSourceStarted()
+    {
+        var (host, _) = await StartAsync();
+        await using var owned = host;
+
+        var health = (HealthInfo)(await host.RunOkAsync("health")).Data!;
+
+        Assert.Contains(health.Sources, s => s is { Name: "winusb", Kind: DiscoverySourceKind.Pod, Started: true });
+    }
+
     /// <summary>Stands in for both native seams; devices behind it are in-memory simulated Pods.</summary>
     private sealed class FakeUsb : IUsbDeviceInterfaceMonitor, IUsbPodDeviceOpener
     {
         private readonly ConcurrentDictionary<string, Device> _devices = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, int> _opens = new(StringComparer.OrdinalIgnoreCase);
-        private readonly ConcurrentBag<string> _failing = [];
+        private readonly ConcurrentDictionary<string, bool> _failing = new(StringComparer.OrdinalIgnoreCase);
         private Action<string>? _arrived;
         private Action<string>? _removed;
 
@@ -198,9 +281,12 @@ public class UsbPodDiscoveryTests
 
         public void FailOpen(string path)
         {
-            _failing.Add(path);
+            _failing[path] = true;
             _arrived!(path);
         }
+
+        /// <summary>The device stops failing to open; the next arrival for it succeeds.</summary>
+        public void Heal(string path) => _failing.TryRemove(path, out _);
 
         public void Remove(string path)
         {
@@ -257,7 +343,7 @@ public class UsbPodDiscoveryTests
         IUsbPodDeviceHandle IUsbPodDeviceOpener.Open(string devicePath)
         {
             _opens.AddOrUpdate(devicePath, 1, (_, n) => n + 1);
-            if (_failing.Contains(devicePath) || !_devices.TryGetValue(devicePath, out var device))
+            if (_failing.ContainsKey(devicePath) ||!_devices.TryGetValue(devicePath, out var device))
             {
                 throw new IOException("The device is busy.");
             }

@@ -242,9 +242,14 @@ public class PairingFlowTests
             h.Pods.PlugIn("GOOD");
         });
 
+        // Only after the handshake: a frame arriving before it is dropped by design (§16.2), not flagged, so sending
+        // straight after bootstrap raced BAD's own handshake and occasionally waited for a warning that never comes.
+        await host.Events.WaitForPodStatusAsync("BAD", PodStatus.Orphaned);
+        var mark = host.Events.Mark();
+
         bad.SendRaw([0xFF, 0x00, 0x01]);
 
-        await host.Events.WaitForPodStatusAsync("BAD", PodStatus.Warning);
+        await host.Events.WaitForPodStatusAsync("BAD", PodStatus.Warning, mark);
         Assert.Equal(PodStatus.Orphaned, (await host.GetPodAsync("GOOD")).Status);
     }
 }

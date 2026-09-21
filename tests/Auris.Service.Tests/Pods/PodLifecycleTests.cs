@@ -54,7 +54,10 @@ public class PodLifecycleTests
 
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Disconnected);
         await host.Events.WaitForAsync(PipeEventNames.AudioChanged, d => d.GetProperty("status").GetString() == "idle");
-        Assert.Equal(0, mic.SubscriberCount);
+
+        // Awaited, not asserted: the Orchestrator announces "idle" while the pair unsubscribes on its own loop, and
+        // nothing orders the two — the unsubscribe is certain, not necessarily finished by the time the event lands.
+        await mic.WaitForSubscriberCountAsync(0);
     }
 
     [Fact]

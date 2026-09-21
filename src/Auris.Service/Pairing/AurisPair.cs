@@ -214,7 +214,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         {
             // The audio entity now resolves to a different physical endpoint: start over on the new one.
             _operational = false;
-            CancelSuppression();
+            DiscardSuppression("the endpoint changed under the gesture");
             Audio.Deactivate();
         }
 
@@ -225,7 +225,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         else if (!shouldOperate && _operational)
         {
             _operational = false;
-            CancelSuppression();
+            DiscardSuppression(podLive ? "the endpoint went away mid-gesture" : "the Pod went away mid-gesture");
             Audio.Deactivate();
             _tracer.Atomic(TraceOrigin.Pair, "suspended", $"pod live: {podLive}, audio present: {audioPresent}");
             _logger.LogInformation("Pair {Serial}<->{AudioId} suspended (pod live: {PodLive}, audio present: {AudioPresent})",
@@ -272,10 +272,9 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     {
         _logger.LogWarning("Pair {Serial}<->{AudioId} suspended: endpoint {EndpointId} became unavailable", Serial, AudioId, endpointId);
         _tracer.Atomic(TraceOrigin.Audio, "endpoint-fault", $"endpoint {endpointId} became unavailable");
-        _tracer.AbandonBracket(); // whatever was open died with the endpoint; its summary would be fiction
         _operational = false;
         _audioPresent = false;
-        CancelSuppression();
+        DiscardSuppression("the endpoint faulted mid-gesture");
         Audio.Deactivate();
         if (_podLive)
         {
@@ -475,6 +474,21 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         _tracer.BracketClose(outcome, _lastAudio.Volume, _lastAudio.Muted);
         SendStateSync(force: true); // exactly one authoritative resync, from the real settled value
         Report();
+    }
+
+    /// <summary>
+    /// A bracket that ends because the pair lost a side, not because the Pod or the timeout closed it (§20.2). Nothing
+    /// is resynced — there is nothing operational to resync from — but the trace still says the gesture died, and
+    /// releases its id.
+    /// </summary>
+    private void DiscardSuppression(string reason)
+    {
+        if (_suppressing)
+        {
+            _tracer.BracketDiscard(reason, _lastAudio.Volume, _lastAudio.Muted);
+        }
+
+        CancelSuppression();
     }
 
     private void CancelSuppression()
