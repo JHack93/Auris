@@ -12,6 +12,9 @@
     <Deterministic>true</Deterministic>
     <Authors>jhack93</Authors>
     <Product>Auris</Product>
+    <!-- One version for Auris Service, Auris Nexus and Auris Setup, bumped together at every release
+         (src/Auris.Setup/CLAUDE.md §2). tools/release reads it from here; nothing else restates it. -->
+    <Version>0.1.0-beta.1</Version>
   </PropertyGroup>
 
 </Project>

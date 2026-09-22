@@ -1,0 +1,167 @@
+<#
+    Auris Setup — the provisioning steps an installer must perform once, as Administrator
+    (src/Auris.Setup/CLAUDE.md §5). Called by Auris-Setup.iss; also runnable by hand from an elevated
+    PowerShell, which is the point of keeping it a script rather than inline installer code.
+
+      provision.ps1 -Action Install   -ServiceExe <path> -InstallDir <path> [-MultiUser]
+      provision.ps1 -Action Uninstall [-DeleteData]
+      provision.ps1 -Action Stop
+
+    Each step is idempotent: re-running Install over an existing installation (upgrade, repair) converges on the
+    same end state rather than failing on "already exists".
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateSet('Install', 'Uninstall', 'Stop')][string]$Action,
+    [string]$ServiceExe,
+    [string]$InstallDir,
+    [switch]$MultiUser,
+    [switch]$DeleteData
+)
+
+$ErrorActionPreference = 'Stop'
+
+# Fixed by the code, not configurable: Program.cs (AddWindowsService), Nexus's ServiceStarter, LogFileSinkBinder.
+$ServiceName = 'AurisService'
+$ServiceAccount = "NT SERVICE\$ServiceName"
+$DataRoot = Join-Path $env:ProgramData 'Auris'
+$SettingsFile = Join-Path $DataRoot 'settings.json'
+
+function Invoke-Sc {
+    # sc.exe reports failure through its exit code and stdout, never an exception.
+    $output = & sc.exe @args
+    if ($LASTEXITCODE -ne 0) { throw "sc.exe $($args -join ' ') failed ($LASTEXITCODE): $output" }
+    $output
+}
+
+function Stop-AurisService {
+    $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($null -eq $svc -or $svc.Status -eq 'Stopped') { return }
+    Stop-Service -Name $ServiceName -Force
+    $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
+}
+
+function Install-AurisService {
+    if (-not (Test-Path $ServiceExe)) { throw "Service executable not found: $ServiceExe" }
+    $binPath = "`"$ServiceExe`""
+
+    if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
+        Invoke-Sc config $ServiceName binPath= $binPath start= auto obj= $ServiceAccount DisplayName= 'Auris Service' | Out-Null
+    } else {
+        # A virtual account needs no password, and sc grants it "Log on as a service" itself
+        # (src/Auris.Service/CLAUDE.md §10.7).
+        Invoke-Sc create $ServiceName binPath= $binPath start= auto obj= $ServiceAccount DisplayName= 'Auris Service' | Out-Null
+    }
+    Invoke-Sc description $ServiceName 'Auris: mute and volume control for audio devices from Auris Pod.' | Out-Null
+    # Restart on crash (5 s, 5 s, 30 s; counter resets after a day). Not polling — the SCM acts on process exit.
+    Invoke-Sc failure $ServiceName reset= 86400 actions= restart/5000/restart/5000/restart/30000 | Out-Null
+}
+
+function Grant-ServiceControlToInteractiveUsers {
+    # SERVICE_START (RP) and SERVICE_STOP (WP) for Interactive Users, so Auris Nexus can start a stopped service
+    # without elevation (src/Auris.Nexus/CLAUDE.md §3.4). Every other ACE is left as the SCM created it.
+    $sddl = ((Invoke-Sc sdshow $ServiceName) -join '').Trim()
+    $ace = [regex]::Match($sddl, '\(A;;([A-Z]*);;;IU\)')
+    if ($ace.Success) {
+        # SDDL rights are two-letter tokens; split into pairs so "RP" is never matched across a boundary.
+        $rights = @([regex]::Matches($ace.Groups[1].Value, '..') | ForEach-Object { $_.Value })
+        foreach ($right in 'RP', 'WP') {
+            if ($rights -notcontains $right) { $rights += $right }
+        }
+        $sddl = $sddl.Replace($ace.Value, "(A;;$($rights -join '');;;IU)")
+    } else {
+        $newAce = '(A;;CCLCSWRPWPLOCRRC;;;IU)'
+        $sIndex = $sddl.IndexOf('S:')
+        $sddl = if ($sIndex -ge 0) { $sddl.Insert($sIndex, $newAce) } else { $sddl + $newAce }
+    }
+    Invoke-Sc sdset $ServiceName $sddl | Out-Null
+}
+
+function Initialize-DataDirectory {
+    # src/Auris.Service/CLAUDE.md §10.5: state and settings writable only by the service and Administrators;
+    # interactive users read (Nexus reads logs\ directly, §11). Inheritance from %ProgramData% is cut so its own
+    # "Users: create files" ACE does not leak write access in.
+    #
+    # Explicit ACEs go on the root only; everything below is reset to inherit from it. Applying the root's grant
+    # with /T instead (the first version of this) strips a pre-existing *file's* inherited ACEs and then fails to
+    # grant it (OI)(CI) ACEs, which only mean something on a directory — leaving that file with an empty DACL
+    # that nobody, the service included, can open. A leftover .lock from a console run hit exactly that.
+    New-Item -ItemType Directory -Force -Path $DataRoot | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $DataRoot 'logs') | Out-Null
+    & icacls.exe $DataRoot /inheritance:r `
+        /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${ServiceAccount}:(OI)(CI)M" '*S-1-5-32-545:(OI)(CI)RX' /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls on $DataRoot failed ($LASTEXITCODE)" }
+    & icacls.exe (Join-Path $DataRoot '*') /reset /T /C /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls /reset under $DataRoot failed ($LASTEXITCODE)" }
+}
+
+function Protect-InstallDirectory {
+    # The install folder holds the service binary and the (elevated-at-uninstall) uninstaller, so a user who can
+    # write there can run code as the service, or as the next admin who uninstalls. Program Files already
+    # prevents that and is left exactly as inherited; a folder elsewhere (e.g. D:\Auris, where Windows lets
+    # Authenticated Users modify by default) gets Program Files' shape set explicitly.
+    if (-not $InstallDir -or -not (Test-Path $InstallDir)) { throw "Install directory not found: $InstallDir" }
+
+    $writeRights = [Security.AccessControl.FileSystemRights]'Write, AppendData, CreateFiles, CreateDirectories, Delete, DeleteSubdirectoriesAndFiles, ChangePermissions, TakeOwnership'
+    # Everyone, Authenticated Users, Interactive, Users, and the creator-owner placeholder.
+    $untrusted = 'S-1-1-0', 'S-1-5-11', 'S-1-5-4', 'S-1-5-32-545', 'S-1-3-0'
+    # Rules read as SIDs directly: no name translation, which can throw on an orphaned account.
+    $rules = (Get-Acl $InstallDir).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+    $exposed = $rules | Where-Object {
+        $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band $writeRights) -and
+        $untrusted -contains $_.IdentityReference.Value
+    }
+    if (-not $exposed) { return }
+
+    Write-Output "Install directory $InstallDir is writable by non-administrators; restricting it"
+    # SYSTEM, Administrators full; Users and ALL APPLICATION PACKAGES read/execute — what Program Files grants.
+    & icacls.exe $InstallDir /inheritance:r `
+        /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' '*S-1-15-2-1:(OI)(CI)RX' /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls on $InstallDir failed ($LASTEXITCODE)" }
+    # Same reason as Initialize-DataDirectory: children inherit from the root, never get the root's grant via /T.
+    & icacls.exe (Join-Path $InstallDir '*') /reset /T /C /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls /reset under $InstallDir failed ($LASTEXITCODE)" }
+}
+
+function Set-ConsoleSessionSetting {
+    # The install-time bake of require-active-console-session (src/Auris.Service/CLAUDE.md §10.2). Only this one
+    # key is touched; everything else already in settings.json survives an upgrade untouched.
+    $settings = if (Test-Path $SettingsFile) { Get-Content -Raw -Encoding UTF8 $SettingsFile | ConvertFrom-Json } else { [pscustomobject]@{ schemaVersion = 1 } }
+    $value = -not $MultiUser.IsPresent
+    if ($settings.PSObject.Properties.Name -contains 'requireActiveConsoleSession') {
+        $settings.requireActiveConsoleSession = $value
+    } else {
+        $settings | Add-Member -NotePropertyName requireActiveConsoleSession -NotePropertyValue $value
+    }
+    # UTF-8 without BOM, like Service's own writer; PS 5.1's Set-Content would add one.
+    [IO.File]::WriteAllText($SettingsFile, ($settings | ConvertTo-Json -Depth 10), [Text.UTF8Encoding]::new($false))
+}
+
+function Register-EventLogSource {
+    # Registered under Application, where LogFileSinkBinder looks for it (src/Auris.Service/CLAUDE.md §11).
+    if (-not [Diagnostics.EventLog]::SourceExists($ServiceName)) {
+        New-EventLog -LogName Application -Source $ServiceName
+    }
+}
+
+switch ($Action) {
+    'Stop' {
+        Stop-AurisService
+    }
+    'Install' {
+        Stop-AurisService
+        Protect-InstallDirectory
+        Install-AurisService
+        Grant-ServiceControlToInteractiveUsers
+        Initialize-DataDirectory
+        Set-ConsoleSessionSetting
+        Register-EventLogSource
+        Start-Service -Name $ServiceName
+    }
+    'Uninstall' {
+        Stop-AurisService
+        if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { Invoke-Sc delete $ServiceName | Out-Null }
+        if ([Diagnostics.EventLog]::SourceExists($ServiceName)) { Remove-EventLog -Source $ServiceName }
+        if ($DeleteData -and (Test-Path $DataRoot)) { Remove-Item -Recurse -Force $DataRoot }
+    }
+}

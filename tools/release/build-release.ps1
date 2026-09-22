@@ -1,0 +1,118 @@
+<#
+    Builds one Auris beta release (src/Auris.Setup/CLAUDE.md §3, §8):
+
+      tools\release\build-release.ps1              build everything into artifacts\release\<version>\
+      tools\release\build-release.ps1 -Publish     ...then create the GitHub pre-release with gh
+
+    The version comes from Directory.Build.props and nowhere else. -Publish is outward-facing: it creates a tag
+    and a release on GitHub, so it is only run on the user's explicit go-ahead.
+#>
+[CmdletBinding()]
+param(
+    [switch]$Publish,
+    # The GitHub App used for the light installer's browser sign-in (§7). A Client ID is public by design (device
+    # flow uses no secret); pass '' to build a light installer without the browser option.
+    [string]$GitHubClientId = 'Iv23liL7t34JiPPi6y2G',
+    # Code signing (§9): off during beta. Reserved so enabling SignPath later fills in one step.
+    [switch]$Sign
+)
+
+$ErrorActionPreference = 'Stop'
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$repo = 'JHack93/Auris'
+$iscc = '<ProgramFiles>\Inno Setup 6\ISCC.exe'
+
+# --- 1. version -------------------------------------------------------------------------------------------------
+$version = ([xml](Get-Content -Raw (Join-Path $repoRoot 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+if ($version -notmatch '^(\d+)\.(\d+)\.(\d+)-beta\.\d+$') { throw "Version '$version' is not of the form X.Y.Z-beta.N (§2)" }
+$numericVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
+$tag = "v$version"
+Write-Host "Auris $version ($tag)" -ForegroundColor Cyan
+
+# "release not found" arrives on stderr, which PS 5.1 turns into a terminating error under Stop.
+$ErrorActionPreference = 'Continue'
+& gh release view $tag --repo $repo *> $null
+$exists = $LASTEXITCODE -eq 0
+$ErrorActionPreference = 'Stop'
+if ($exists) { throw "Release $tag already exists on GitHub; bump Version in Directory.Build.props" }
+
+$out = Join-Path $repoRoot "artifacts\release\$version"
+$stage = Join-Path $out 'stage'
+if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage 'prereqs') | Out-Null
+
+# --- 2. publish -------------------------------------------------------------------------------------------------
+foreach ($component in 'Service', 'Nexus') {
+    Write-Host "Publishing Auris.$component (Dev-Release)..."
+    & dotnet publish (Join-Path $repoRoot "src\Auris.$component") -c Dev-Release -r win-x64 --self-contained false `
+        -o (Join-Path $stage $component) --nologo -v q
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish Auris.$component failed" }
+}
+
+# --- 3. zips ----------------------------------------------------------------------------------------------------
+$serviceZip = Join-Path $out "Auris.Service-$version-dev.zip"
+$nexusZip = Join-Path $out "Auris.Nexus-$version-dev.zip"
+Compress-Archive -Path (Join-Path $stage 'Service\*') -DestinationPath $serviceZip
+Compress-Archive -Path (Join-Path $stage 'Nexus\*') -DestinationPath $nexusZip
+$serviceSha = (Get-FileHash $serviceZip -Algorithm SHA256).Hash.ToLowerInvariant()
+$nexusSha = (Get-FileHash $nexusZip -Algorithm SHA256).Hash.ToLowerInvariant()
+
+# --- 4. prerequisites for the full installer (§6) ---------------------------------------------------------------
+# Fetched fresh each release (the .NET link always points at the latest 10.0 patch) and refused unless
+# Authenticode-signed by Microsoft — nothing unverified goes into the installer.
+$prereqs = @(
+    @{ Name = 'dotnet-runtime-win-x64.exe'; Url = 'https://aka.ms/dotnet/10.0/dotnet-runtime-win-x64.exe' },
+    @{ Name = 'MicrosoftEdgeWebview2Setup.exe'; Url = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' }
+)
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+foreach ($p in $prereqs) {
+    $target = Join-Path $stage "prereqs\$($p.Name)"
+    Write-Host "Downloading $($p.Name)..."
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $p.Url -OutFile $target -UseBasicParsing
+    $signature = Get-AuthenticodeSignature $target
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+        throw "$($p.Name) is not validly signed by Microsoft ($($signature.Status), $($signature.SignerCertificate.Subject))"
+    }
+}
+
+# --- 5. installers ----------------------------------------------------------------------------------------------
+$iss = Join-Path $repoRoot 'src\Auris.Setup\Auris-Setup.iss'
+$common = @("/DAppVersion=$version", "/DNumericVersion=$numericVersion", "/O$out", '/Q')
+
+Write-Host 'Compiling full installer...'
+& $iscc @common '/DLight=0' "/DPayloadDir=$stage" $iss
+if ($LASTEXITCODE -ne 0) { throw 'ISCC (full) failed' }
+
+Write-Host 'Compiling light installer...'
+& $iscc @common '/DLight=1' "/DServiceSha256=$serviceSha" "/DNexusSha256=$nexusSha" "/DGitHubClientId=$GitHubClientId" $iss
+if ($LASTEXITCODE -ne 0) { throw 'ISCC (light) failed' }
+
+# --- 6. signing (§9) --------------------------------------------------------------------------------------------
+if ($Sign) { throw 'Signing is not configured yet (src/Auris.Setup/CLAUDE.md §9: SignPath, once the repo is public)' }
+
+# --- 7. checksums -----------------------------------------------------------------------------------------------
+$assets = Get-ChildItem $out -File | Where-Object { $_.Extension -in '.zip', '.exe' } | Sort-Object Name
+$sums = $assets | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" }
+[IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS.txt'), [string[]]$sums, [Text.UTF8Encoding]::new($false))
+
+Write-Host ''
+Write-Host "Built in $out" -ForegroundColor Green
+$assets | ForEach-Object { '  {0,-45} {1,8:N1} MB' -f $_.Name, ($_.Length / 1MB) }
+
+# --- 8. publish -------------------------------------------------------------------------------------------------
+if (-not $Publish) {
+    Write-Host ''
+    Write-Host 'Not published. Re-run with -Publish to create the GitHub pre-release.'
+    return
+}
+
+if (& git -C $repoRoot status --porcelain) { throw 'Working tree is not clean; commit before publishing' }
+$head = (& git -C $repoRoot rev-parse HEAD).Trim()
+& git -C $repoRoot fetch origin --quiet
+if (-not (& git -C $repoRoot branch -r --contains $head)) { throw "HEAD $head is not pushed to origin; push before publishing" }
+
+$files = @($assets.FullName) + (Join-Path $out 'SHA256SUMS.txt')
+& gh release create $tag --repo $repo --target $head --prerelease --title "Auris $version (Dev)" `
+    --notes "Beta Dev-Release of Auris Service and Auris Nexus. Installers are unsigned: expect a SmartScreen warning." @files
+if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

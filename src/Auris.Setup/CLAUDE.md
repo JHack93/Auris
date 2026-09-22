@@ -1,0 +1,136 @@
+# Auris Setup — CLAUDE.md
+
+> Status: v1 draft. Written 2026-09-22 from a design session that settled versioning, installer technology, release layout and the private-repo download flow; built the same day (§11). **The full installer is verified on the user's PC** through install, upgrade, repair, change-folder and uninstall; the light installer awaits the first published release. §11 lists exactly what is and is not verified; what remains undecided is §10. The ecosystem contract this document is bound by is the root `CLAUDE.md` (§3, §4.3, §9).
+
+## 1. Purpose and Scope
+
+Auris Setup installs, upgrades and uninstalls Auris Service and Auris Nexus on a Windows PC, and performs every one-time, administrator-only provisioning step those two components assume already happened (§5). It also owns the **release pipeline** that produces the GitHub release the installers ship in (§3, §8), because the installers and the release artifacts are versioned and named together and cannot drift apart.
+
+Auris Pod firmware is **out of scope** for now: it gets beta releases of its own, separately, and is not installed by Setup.
+
+## 2. Versioning
+
+- **Format**: SemVer 2.0 with a pre-release suffix — tag `v0.1.0-beta.1`, version `0.1.0-beta.1`. Chosen over the looser `v0.1.0beta` because only the hyphenated form sorts correctly in NuGet, MSBuild, Inno Setup and GitHub (`beta.1 < beta.2 < 0.1.0`). `0.x` because the ecosystem is not yet at a 1.0 contract.
+- **One shared version for Auris Service, Auris Nexus and Auris Setup**, bumped together at every release: every release ships a matched Service + Nexus pair and the installers for exactly that pair. The single source is `Directory.Build.props` (`Version`); the Inno script and the release script read it from there rather than restating it. Auris Pod firmware versions independently (and separately from `protocol_version`, root §5.6).
+- **Variant marker**: every beta is a **Dev-Release** (built with the `Dev-Release` configuration, `src/Auris.Service/CLAUDE.md` §18.3). "dev" is a **file-name** marker, not part of the version: the version stays `0.1.0-beta.1`, the files are `…-0.1.0-beta.1-dev.…` (§3). A normal `Release` variant is not produced during beta — "beta" means still under test, which is exactly what the Dev surface is for.
+
+## 3. Release Layout
+
+One GitHub release per version, tag `vX.Y.Z-beta.N`, flagged **pre-release**, on `JHack93/Auris`. Assets:
+
+| Asset | Content |
+|---|---|
+| `Auris.Service-<ver>-dev.zip` | Standalone Auris Service (framework-dependent publish output, not installed) |
+| `Auris.Nexus-<ver>-dev.zip` | Standalone Auris Nexus (same) |
+| `Auris-Setup-<ver>-dev.exe` | **Full installer** — both zips' content embedded, plus the .NET and WebView2 installers (§6); works offline |
+| `Auris-Setup-Light-<ver>-dev.exe` | **Light installer** — same install logic, downloads the two zips from *this same release* (§7) |
+| `SHA256SUMS.txt` | SHA-256 of every other asset |
+
+The light installer has the expected SHA-256 of both zips **compiled into it** at release-build time and refuses a download that does not match, so a replaced or corrupted asset cannot be installed. One release per version (rather than separate app and setup releases) is what makes the light installer's target unambiguous: same tag, known file names.
+
+## 4. Technology
+
+**Inno Setup 6**, one `.iss` script with a preprocessor switch producing both the full and the light installer, so the install logic exists once. Chosen over WiX (MSI) because Inno has a native download page (`CreateDownloadPage`) for the light variant, and everything Auris needs beyond file copying (service registration, ACLs, Event Log source, SCM descriptor) is a handful of `[Run]`/`[Code]` steps either way; MSI's advantages (GPO deployment, transactional repair) do not apply to this project.
+
+The installer runs elevated (`PrivilegesRequired=admin`) — installing a service needs it once; nothing Auris runs afterwards does (`src/Auris.Service/CLAUDE.md` §10.7).
+
+## 5. Install Steps
+
+What Setup must do, collected from the component docs that already assume it (each is cited, not restated):
+
+1. **Prerequisites** (§6): .NET 10 runtime(s) and, when missing, WebView2 Runtime.
+2. **Files**: Service and Nexus to `{commonpf}\Auris\` (`Service\`, `Nexus\`).
+3. **Data directory**: create `%ProgramData%\Auris` with the differentiated ACLs of `src/Auris.Service/CLAUDE.md` §10.5 (state/settings writable only by the service SID and Administrators; `logs\` readable by interactive users).
+4. **Service registration**: `AurisService`, Automatic start, running as the virtual account `NT SERVICE\AurisService` (`src/Auris.Service/CLAUDE.md` §10.7). The name is fixed by the code (`Program.cs`, and Nexus's `ServiceStarter.ServiceName`).
+5. **SCM descriptor**: grant the interactive users `SERVICE_START`/`SERVICE_STOP` on `AurisService`, which Nexus's startup relies on (`src/Auris.Nexus/CLAUDE.md` §3.4).
+6. **Event Log source** `AurisService` (`src/Auris.Service/CLAUDE.md` §10.7, §11; Service disables that sink when the source is missing).
+7. **Single-user / multi-user question**, asked during the wizard; the answer is written as `require-active-console-session` into `%ProgramData%\Auris\settings.json` (`src/Auris.Service/CLAUDE.md` §10.2, backlog §15.6). On upgrade, the previous answer is the default.
+8. **Shortcuts** for Nexus (Start menu; desktop optional).
+9. Start the service.
+
+**Upgrade** stops the service, replaces files, runs any major `state.json` migration (`src/Auris.Service/CLAUDE.md` §3.7 — mechanism still open, §10), restarts. **Uninstall** stops and deletes the service, removes the Event Log source, files and shortcuts, then **asks whether to delete saved data** (`%ProgramData%\Auris`, and Nexus's per-user `%LocalAppData%\Auris\Nexus` for the uninstalling user — `src/Auris.Nexus/CLAUDE.md` §10); default is keep.
+
+**Coexistence**: during beta only the Dev variant exists, so a normal and a Dev installation never meet; the question is deferred (§10).
+
+## 6. Prerequisites
+
+- **.NET 10**: both apps are published **framework-dependent** — one shared runtime, small artifacts. Setup **must** check and install the runtime itself: the "this app needs .NET" prompt Windows shows only for an interactively launched desktop app; a Windows Service with a missing runtime just fails to start. Verified 2026-09-22 from both published `runtimeconfig.json` files: each needs **`Microsoft.NETCore.App` 10.0 only** — Photino.Blazor adds no shared framework (no ASP.NET Core, no Windows Desktop runtime). Published size: Service 3.8 MB, Nexus 6.2 MB. Full installer: bundled Microsoft installer. Light installer: downloaded from Microsoft.
+- **WebView2 Runtime** (Nexus): preinstalled on Windows 11; bootstrapped when absent (Windows 10), via Microsoft's Evergreen bootstrapper (full installer: the standalone installer, bundled).
+
+## 7. Light Installer: Downloading From a Possibly-Private Repo
+
+Assets are fetched through the GitHub REST API (`/repos/JHack93/Auris/releases/tags/<tag>`, then each asset with `Accept: application/octet-stream`), because plain browser download URLs do not work for a private repo. Credentials are tried in order, stopping at the first that works:
+
+1. **Anonymous** — works once the repo is public; then no prompt ever appears.
+2. **The `gh` CLI's existing login** (`gh auth token`), if `gh` is installed and logged in.
+3. **Browser login via GitHub device flow** against a dedicated **GitHub App** (not an OAuth App: an OAuth App would need the `repo` scope, i.e. read/write on every private repo). The App has *Contents: Read-only* and is installed only on `JHack93/Auris`; the installer shows a code, opens `github.com/login/device`, and receives a token scoped to that alone (8-hour expiry). The App's **Client ID** is compiled in — it is public by design; device flow uses no client secret. The App must be registered by the user (§10).
+4. **Paste a token** — fallback behind a "use a token instead" link: a fine-grained PAT with *Contents: Read-only* on `JHack93/Auris`.
+
+Any token is held in memory only, sent only to `api.github.com`, and never persisted or logged. Asset downloads follow GitHub's redirect to a pre-signed storage URL **without** the token (`github-download.ps1`); the token reaches that script through an environment variable of the child process, never its command line.
+
+The device flow's wait is a bounded poll (GitHub's interval, until the code expires). That is the protocol itself — GitHub has no push for "the user approved" — and it runs inside the installer, not in any Auris component, so root §4.1 is not in play.
+
+## 8. Release Pipeline
+
+A local script under `tools/release/` (PowerShell), run by hand:
+
+1. Read the version from `Directory.Build.props`; refuse if the tag already exists.
+2. `dotnet publish` Service and Nexus with `-c Dev-Release`, framework-dependent.
+3. Zip them, compute SHA-256s, write `SHA256SUMS.txt`.
+4. Compile both installers with `ISCC`, passing version and hashes.
+5. **Signing** — one optional step, disabled for now (§9).
+6. `gh release create <tag> --prerelease` with all assets — **only after explicit confirmation from the user**, as with commits: publishing is outward-facing.
+
+Moving this to a GitHub Actions workflow becomes necessary when signing moves to SignPath (§9), which only signs CI-built artifacts.
+
+## 9. Code Signing
+
+**Not signed during beta** — expect SmartScreen "unknown publisher" warnings. Self-signing was considered and rejected: it removes the warning only on machines that trust the certificate, and trusting it turns the private key into a liability on those machines. Target for the public release: **SignPath Foundation** (free for open-source projects; requires the public repo and a CI build, §8). Nothing done now prevents that switch — signatures are per file, per release.
+
+## 10. Open Items
+
+- ~~Registering the GitHub App for the device flow~~ — **done 2026-09-22** by the user (Device Flow enabled, *Contents: Read-only*, installed on `JHack93/Auris`). Client ID `Iv23liL7t34JiPPi6y2G` is `build-release.ps1`'s default for `-GitHubClientId`. Verified: `POST github.com/login/device/code` with it returns a device and user code. Approval and token exchange are not yet exercised end to end (they need a published release to be meaningful).
+- Mechanism for major `state.json` migrations on upgrade (`src/Auris.Service/CLAUDE.md` §3.7, §15.6).
+- Normal (non-Dev) installer variant and normal/Dev coexistence — after beta (`src/Auris.Service/CLAUDE.md` §18.3).
+- Auris Pod firmware beta releases — separate, not part of Setup.
+
+## 11. Implementation (built 2026-09-22)
+
+| File | Role |
+|---|---|
+| `src/Auris.Setup/Auris-Setup.iss` | The one Inno script; `/DLight=1` selects the light variant. Every other define comes from the release script |
+| `src/Auris.Setup/provision.ps1` | The administrator-only steps of §5 (service, SCM descriptor, data-dir ACLs, `settings.json` bake, Event Log source), idempotent, installed to `{app}\Setup\` so the uninstaller can run it and a human can re-run it elevated |
+| `src/Auris.Setup/github-download.ps1` | Light installer's asset download (§7) |
+| `tools/release/build-release.ps1` | §8; output in `artifacts/release/<version>/` (git-ignored) |
+
+Choices made while building, not discussed beforehand:
+- Publish is `-r win-x64 --self-contained false`: the RID drops every other platform's native files (zips: Service 1.4 MB, Nexus 1.7 MB; full installer 34 MB, almost all of it the .NET runtime; light installer 2 MB), still framework-dependent.
+- Prerequisites are fetched fresh at each release build and **refused unless Authenticode-signed by Microsoft**. The full installer bundles the WebView2 **bootstrapper**, not the ~170 MB offline installer, so a Windows 10 PC without WebView2 still needs internet for that one step.
+- Upgrade wipes `{app}\Service` and `{app}\Nexus` before copying, so no file removed between versions lingers. Nexus is closed (graceful, then forced after 2 s) before install and uninstall.
+- The service gets SCM failure actions (restart after 5 s, 5 s, 30 s).
+- The Apps & Features entry reads "Auris 0.1.0-beta.1 (Dev)" — the variant is visible there too, not only in the file name.
+- `%ProgramData%\Auris` gets inheritance cut, then SYSTEM/Administrators full, the service SID modify, Users read — every file readable by interactive users, writable only by the service and admins (§10.5 of the Service doc restricts only writes).
+
+**First real install (2026-09-22) found one bug, fixed**: the data-dir ACL step applied the root's grant with `icacls /T`, which stripped a pre-existing file's inherited ACEs and then could not give it (OI)(CI) ones, leaving a leftover `.lock` from an earlier console run with an **empty DACL** — Service died at `SingleInstanceGuard` with `UnauthorizedAccessException`, and the SCM reported only a 30 s start timeout. Now: explicit ACEs on the root only, then `icacls <root>\* /reset /T` so everything below inherits. A clean machine would never have shown it; any machine that ever ran Service from a console does.
+
+**Install folder (added 2026-09-22, at the user's request)**:
+- The folder is **Auris's alone**: the wizard refuses a drive root, and a non-empty folder that is not the previous Auris installation — because of the next point, and because upgrade wipes `Service\`/`Nexus\` in it. (Interactive only: a `/SILENT` install skips the wizard's check.)
+- **Permissions are enforced wherever it is**: if Everyone, Authenticated Users, Interactive, Users or Creator Owner can write the folder, `provision.ps1` replaces its ACL with Program Files' shape (SYSTEM and Administrators full; Users and ALL APPLICATION PACKAGES read/execute) and resets everything under it to inherit. A folder that is already safe — the real Program Files — is left exactly as inherited. The folder holds the service binary *and* the uninstaller an admin later runs elevated, so a writable one is a privilege-escalation path. **Found on the user's own machine**: `<ProgramFiles>` is a hand-made mirror of the standard layout (root §7) and inherits `D:\`'s ACL, which gives Authenticated Users *Modify* — the first install landed in exactly that hole.
+- **Upgrade into a different folder** removes the old copy (`Service\`, `Nexus\`, `Setup\`, the old uninstaller files, then the folder if empty) — only after `provision.ps1` has re-pointed the service, so a failed provisioning leaves the old working copy alone.
+
+**Maintenance page (added 2026-09-22, at the user's request)** — Inno has no MSI-style maintenance mode, so running Setup over an existing Auris used to go straight to an in-place reinstall with the folder page hidden. Now, when Inno's uninstall entry for this AppId exists, the first page offers:
+- **Repair / Upgrade / Downgrade** (label from a SemVer 2.0 comparison of the installed and the installer's version): same folder, and the single/multi-user page is **skipped** — the current answer is kept.
+- **Change**: shows the folder page (a move is cleaned up as above) and the single/multi-user page, pre-set to the current answer.
+- **Uninstall**: starts the installed uninstaller (with its own delete-data question) and closes Setup.
+
+A **downgrade is warned about, not blocked** (Yes/No, default No) — during beta, going back to test something is legitimate. On a fresh machine the page does not exist and the wizard is unchanged. Silent installs behave as Repair.
+
+**Verified**: both installers compile; the published exe carries `0.1.0-beta.1`; all native Nexus dependencies are in the RID-specific publish; both scripts parse; the SDDL merge produces the expected descriptor against the default SCM shape. **Verified on the user's PC (2026-09-22, full installer)**: fresh install (after the ACL fix) and two in-place upgrades; the service registered as `NT SERVICE\AurisService`, Automatic, running — the first time Auris Service ever ran as an installed service; `settings.json` baked from the wizard answer; `IU` gained `RP`/`WP` with every other ACE untouched; Event Log source registered and written to; the install-folder lock-down triggered on the writable `<ProgramFiles>\Auris` and produced Program Files' ACL; under the service account, 6 audio endpoints enumerated, the Pod discovered over WinUSB, paired, unplugged/replugged, and its pair restored from `state.json` after a restart.
+
+**Verified by the user's maintenance run (2026-09-22)**: Repair (folder and user-mode pages skipped); Change into a new folder (service re-pointed, old folder removed); Uninstall keeping data; fresh reinstall picking the preserved `state.json` back up.
+
+**Bug found by that run, fixed**: the old-folder cleanup read `WizardForm.PrevAppDir`, which on the fresh reinstall — nothing installed — held `C:\Program Files\Auris`, and the log shows the cleanup targeting it. Nothing was there, so nothing was lost; on another machine it could have deleted `Service\`, `Nexus\`, `Setup\` and `unins*` from someone else's folder. The previous folder now comes only from this AppId's own uninstall entry (`InstallLocation`), read once at startup and empty when there is no entry — the same record the maintenance page is built from. **Fix verified the same day** by a second maintenance round: Repair (no cleanup), Change into `C:\Program Files\Auris` (old `D:\` folder removed; no lock-down, the real Program Files being safe), Uninstall launched from the maintenance page, fresh install (no previous-folder cleanup at all).
+
+**Pod-driven mute/volume under the service account**: reported working by the user (2026-09-22), with one Pod-side observation — the first tap after a long idle is lost (`src/Auris.Pod/CLAUDE.md` §8).
+
+**Not yet verified**: uninstall *with* deleting data; Nexus starting a stopped service unelevated; the light installer's whole download path (needs a published release).

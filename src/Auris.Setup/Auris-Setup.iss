@@ -1,0 +1,877 @@
+; Auris Setup — src/Auris.Setup/CLAUDE.md. One script, two installers:
+;   full  (Light=0): Service, Nexus and the prerequisite installers embedded; works offline.
+;   light (Light=1): downloads Service and Nexus from this version's GitHub release, prerequisites from Microsoft.
+; Built by tools/release/build-release.ps1, which passes every define below; not meant to be compiled by hand
+; without them.
+
+#ifndef AppVersion
+  #error AppVersion is required (ISCC /DAppVersion=0.1.0-beta.1) — tools/release passes it from Directory.Build.props
+#endif
+#ifndef NumericVersion
+  #error NumericVersion is required (ISCC /DNumericVersion=0.1.0.0)
+#endif
+#ifndef Light
+  #define Light "0"
+#endif
+#ifndef Repo
+  #define Repo "JHack93/Auris"
+#endif
+; The GitHub App used for the browser sign-in (§7 step 3). Public by design; empty disables that option.
+#ifndef GitHubClientId
+  #define GitHubClientId ""
+#endif
+
+#define Tag "v" + AppVersion
+#define ServiceZip "Auris.Service-" + AppVersion + "-dev.zip"
+#define NexusZip "Auris.Nexus-" + AppVersion + "-dev.zip"
+
+#if Light == "1"
+  #ifndef ServiceSha256
+    #error ServiceSha256 is required for the light installer
+  #endif
+  #ifndef NexusSha256
+    #error NexusSha256 is required for the light installer
+  #endif
+  #define OutputName "Auris-Setup-Light-" + AppVersion + "-dev"
+#else
+  #ifndef PayloadDir
+    #error PayloadDir is required for the full installer (Service\, Nexus\, prereqs\)
+  #endif
+  #define OutputName "Auris-Setup-" + AppVersion + "-dev"
+#endif
+
+[Setup]
+; Dev variant's identity. A normal (non-Dev) installer, when one exists, decides whether it shares this AppId —
+; which is the coexistence question still open in §10.
+AppId={{6BC613DE-019E-49FC-90D0-C7D5985211C3}
+AppName=Auris
+AppVersion={#AppVersion}
+AppVerName=Auris {#AppVersion} (Dev)
+AppPublisher=jhack93
+AppPublisherURL=https://github.com/{#Repo}
+VersionInfoVersion={#NumericVersion}
+VersionInfoProductTextVersion={#AppVersion}
+DefaultDirName={autopf}\Auris
+; Always available; the maintenance page (Repair / Change / Uninstall) decides whether it is shown.
+DisableDirPage=no
+DisableProgramGroupPage=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+; Windows 10 1809: the oldest build WebView2 and .NET 10 both support.
+MinVersion=10.0.17763
+WizardStyle=modern
+OutputDir=output
+OutputBaseFilename={#OutputName}
+Compression=lzma2/max
+SolidCompression=yes
+UninstallDisplayName=Auris {#AppVersion} (Dev)
+UninstallDisplayIcon={app}\Nexus\Auris.Nexus.exe
+; Nexus is closed by hand in PrepareToInstall (the light variant's files are not in [Files], so the Restart
+; Manager would not know about them); the service is stopped by provision.ps1.
+CloseApplications=no
+
+[Tasks]
+Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+; A clean slate on upgrade: a file dropped between versions must not linger. Service is already stopped
+; (PrepareToInstall runs before this).
+Type: filesandordirs; Name: "{app}\Service"
+Type: filesandordirs; Name: "{app}\Nexus"
+
+[Files]
+Source: "provision.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion
+#if Light == "1"
+Source: "github-download.ps1"; Flags: dontcopy
+#else
+Source: "{#PayloadDir}\Service\*"; DestDir: "{app}\Service"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PayloadDir}\Nexus\*"; DestDir: "{app}\Nexus"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#PayloadDir}\prereqs\dotnet-runtime-win-x64.exe"; Flags: dontcopy
+Source: "{#PayloadDir}\prereqs\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
+#endif
+
+[UninstallDelete]
+; The light variant extracts these outside [Files], so the uninstaller has no record of them.
+Type: filesandordirs; Name: "{app}\Service"
+Type: filesandordirs; Name: "{app}\Nexus"
+
+[Icons]
+Name: "{autoprograms}\Auris Nexus"; Filename: "{app}\Nexus\Auris.Nexus.exe"
+Name: "{autodesktop}\Auris Nexus"; Filename: "{app}\Nexus\Auris.Nexus.exe"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\Nexus\Auris.Nexus.exe"; Description: "{cm:LaunchProgram,Auris Nexus}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+
+[Code]
+const
+  NexusExe = 'Auris.Nexus.exe';
+  ProvisionScript = 'provision.ps1';
+  DotNetInstaller = 'dotnet-runtime-win-x64.exe';
+  WebView2Installer = 'MicrosoftEdgeWebview2Setup.exe';
+  WebView2ClientKey = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+  { Inno's own uninstall entry for this AppId — the one record of an existing installation and its version. }
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6BC613DE-019E-49FC-90D0-C7D5985211C3}_is1';
+  MaintenanceRepair = 0;
+  MaintenanceChange = 1;
+  MaintenanceUninstall = 2;
+
+var
+  MaintenancePage: TInputOptionWizardPage;
+  { InstalledDir, not WizardForm.PrevAppDir: on a fresh machine PrevAppDir was observed to hold a default-looking
+    path (C:\Program Files\Auris) with nothing installed, and the old-folder cleanup trusted it. }
+  InstalledVersion, InstalledUninstaller, InstalledDir: String;
+  ClosingForUninstall: Boolean;
+  UserModePage: TInputOptionWizardPage;
+  NeedDotNet, NeedWebView2: Boolean;
+  UninstallDeleteData: Boolean;
+#if Light == "1"
+  AccessPage: TInputQueryWizardPage;
+  AccessStatusLabel: TNewStaticText;
+  AccessChecked, AccessGranted: Boolean;
+  GitHubToken: String;
+  MicrosoftDownloadPage: TDownloadWizardPage;
+
+function SetEnvironmentVariable(lpName, lpValue: String): BOOL;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+function GetTickCount: DWORD;
+  external 'GetTickCount@kernel32.dll stdcall';
+#endif
+
+{ ---------- helpers ---------- }
+
+function PowerShellExe: String;
+begin
+  Result := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+end;
+
+{ Runs a PowerShell script hidden, logging its output; True on exit code 0. ErrorText gets stderr, or stdout
+  when stderr is empty, so a failure can be shown to the user as-is. }
+function RunPowerShell(const Arguments: String; var ErrorText: String): Boolean;
+var
+  ResultCode, I: Integer;
+  Output: TExecOutput;
+begin
+  ErrorText := '';
+  Log('powershell ' + Arguments);
+  Result := ExecAndCaptureOutput(PowerShellExe, '-NoProfile -NonInteractive -ExecutionPolicy Bypass ' + Arguments,
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode, Output) and (ResultCode = 0);
+  for I := 0 to GetArrayLength(Output.StdOut) - 1 do Log('  ' + Output.StdOut[I]);
+  for I := 0 to GetArrayLength(Output.StdErr) - 1 do
+  begin
+    Log('  ! ' + Output.StdErr[I]);
+    ErrorText := ErrorText + Output.StdErr[I] + #13#10;
+  end;
+  if (not Result) and (ErrorText = '') then
+    for I := 0 to GetArrayLength(Output.StdOut) - 1 do ErrorText := ErrorText + Output.StdOut[I] + #13#10;
+end;
+
+function RunProvision(const Arguments: String; var ErrorText: String): Boolean;
+begin
+  Result := RunPowerShell('-File "' + ExpandConstant('{tmp}\') + ProvisionScript + '" ' + Arguments, ErrorText);
+end;
+
+{ Graceful first (WM_CLOSE lets Nexus save its window state), forced only if it is still there. }
+procedure CloseNexus;
+var
+  ResultCode: Integer;
+begin
+  if Exec('taskkill.exe', '/IM ' + NexusExe, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+  begin
+    Sleep(2000);
+    Exec('taskkill.exe', '/F /IM ' + NexusExe, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;
+
+{ ---------- prerequisites (§6) ---------- }
+
+{ Only Microsoft.NETCore.App 10.x is needed — verified from both apps' runtimeconfig.json. The installer
+  records itself under the 32-bit registry view even on x64; the folder check covers a manual/xcopy install. }
+function IsDotNet10Installed: Boolean;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  FindRec: TFindRec;
+begin
+  Result := False;
+  if RegGetValueNames(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.NETCore.App', Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if Copy(Names[I], 1, 3) = '10.' then Result := True;
+  if not Result then
+    if FindFirst(ExpandConstant('{commonpf64}\dotnet\shared\Microsoft.NETCore.App\10.*'), FindRec) then
+    begin
+      Result := True;
+      FindClose(FindRec);
+    end;
+end;
+
+function IsValidWebView2Version(const Root: Integer; const Key: String): Boolean;
+var
+  Version: String;
+begin
+  Result := RegQueryStringValue(Root, Key, 'pv', Version) and (Version <> '') and (Version <> '0.0.0.0');
+end;
+
+function IsWebView2Installed: Boolean;
+begin
+  Result := IsValidWebView2Version(HKLM32, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}')
+    or IsValidWebView2Version(HKCU, WebView2ClientKey);
+end;
+
+{ 3010 = success, reboot requested; 1638 = a newer version is already there. Neither is a failure here. }
+function RunPrerequisite(const Path, Params, Name: String): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  Log('Installing ' + Name + ': ' + Path + ' ' + Params);
+  if not Exec(Path, Params, '', SW_SHOW, ewWaitUntilTerminated, ResultCode) then
+    Result := Name + ' installer could not be started: ' + SysErrorMessage(ResultCode)
+  else if (ResultCode <> 0) and (ResultCode <> 3010) and (ResultCode <> 1638) then
+    Result := Name + ' installer failed with exit code ' + IntToStr(ResultCode) + '.';
+end;
+
+{ ---------- single-user / multi-user (§5 step 7) ---------- }
+
+{ On upgrade, the previous answer is the default. Spaces are stripped so both Service's writer and
+  PowerShell's ConvertTo-Json (which pads after the colon) are recognised. }
+function PreviouslyMultiUser: Boolean;
+var
+  Content: AnsiString;
+  Text: String;
+begin
+  Result := False;
+  if LoadStringFromFile(ExpandConstant('{commonappdata}\Auris\settings.json'), Content) then
+  begin
+    Text := String(Content);
+    StringChangeEx(Text, ' ', '', True);
+    Result := Pos('"requireActiveConsoleSession":false', Text) > 0;
+  end;
+end;
+
+{ ---------- GitHub access, light installer only (§7) ---------- }
+#if Light == "1"
+
+function ReleaseApiUrl: String;
+begin
+  Result := 'https://api.github.com/repos/{#Repo}/releases/tags/{#Tag}';
+end;
+
+function HttpRequest(const Method, Url, Body, Accept, Token: String; var Status: Integer; var Response: String): Boolean;
+var
+  Request: Variant;
+begin
+  Result := False;
+  Status := 0;
+  Response := '';
+  try
+    Request := CreateOleObject('WinHttp.WinHttpRequest.5.1');
+    Request.Open(Method, Url, False);
+    Request.SetRequestHeader('User-Agent', 'Auris-Setup');
+    if Accept <> '' then Request.SetRequestHeader('Accept', Accept);
+    if Token <> '' then Request.SetRequestHeader('Authorization', 'Bearer ' + Token);
+    if Body <> '' then Request.SetRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+    Request.Send(Body);
+    Status := Request.Status;
+    Response := Request.ResponseText;
+    Result := True;
+  except
+    Log(Method + ' ' + Url + ' failed: ' + GetExceptionMessage);
+  end;
+end;
+
+function CanReadRelease(const Token: String): Boolean;
+var
+  Status: Integer;
+  Response: String;
+begin
+  Result := HttpRequest('GET', ReleaseApiUrl, '', 'application/vnd.github+json', Token, Status, Response) and (Status = 200);
+  { Never log the token itself — only whether one was used. }
+  if Token = '' then
+    Log('Release access, anonymous: HTTP ' + IntToStr(Status))
+  else
+    Log('Release access, with token: HTTP ' + IntToStr(Status));
+end;
+
+{ GitHub's login endpoints answer form-encoded unless asked for JSON, which keeps this parser trivial. }
+function FormValue(const Form, Key: String): String;
+var
+  Rest, Pair: String;
+  P: Integer;
+begin
+  Result := '';
+  Rest := Form + '&';
+  while Rest <> '' do
+  begin
+    P := Pos('&', Rest);
+    Pair := Copy(Rest, 1, P - 1);
+    Delete(Rest, 1, P);
+    if Copy(Pair, 1, Length(Key) + 1) = Key + '=' then
+    begin
+      Result := Copy(Pair, Length(Key) + 2, MaxInt);
+      Exit;
+    end;
+  end;
+end;
+
+function TryGhToken: String;
+var
+  ResultCode: Integer;
+  Output: TExecOutput;
+begin
+  Result := '';
+  if ExecAndCaptureOutput('gh.exe', 'auth token', '', SW_HIDE, ewWaitUntilTerminated, ResultCode, Output)
+     and (ResultCode = 0) and (GetArrayLength(Output.StdOut) > 0) then
+    Result := Trim(Output.StdOut[0]);
+end;
+
+{ GitHub device flow (§7 step 3). The waiting loop is the flow itself — GitHub offers no push for "the user
+  approved" — and it is bounded by the code's own expiry. }
+function DeviceFlowLogin: String;
+var
+  Status, Interval, ExpiresIn, ErrorCode: Integer;
+  Response, DeviceCode, UserCode, Error: String;
+  Deadline, NextPoll: DWORD;
+  Progress: TOutputProgressWizardPage;
+begin
+  Result := '';
+  if not HttpRequest('POST', 'https://github.com/login/device/code', 'client_id={#GitHubClientId}', '', '', Status, Response)
+     or (Status <> 200) then
+  begin
+    MsgBox('Could not start the GitHub sign-in (HTTP ' + IntToStr(Status) + ').', mbError, MB_OK);
+    Exit;
+  end;
+  DeviceCode := FormValue(Response, 'device_code');
+  UserCode := FormValue(Response, 'user_code');
+  Interval := StrToIntDef(FormValue(Response, 'interval'), 5);
+  ExpiresIn := StrToIntDef(FormValue(Response, 'expires_in'), 900);
+
+  MsgBox('Your browser will open GitHub''s device sign-in page.' + #13#10#13#10 +
+    'Enter this code there:    ' + UserCode + #13#10#13#10 +
+    'Then approve Auris Setup. This window continues on its own once you have.', mbInformation, MB_OK);
+  ShellExec('open', 'https://github.com/login/device', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
+
+  Progress := CreateOutputProgressPage('Signing in to GitHub', 'Waiting for you to approve code ' + UserCode + ' in the browser...');
+  Progress.Show;
+  try
+    Deadline := GetTickCount + DWORD(ExpiresIn) * 1000;
+    NextPoll := GetTickCount + DWORD(Interval) * 1000;
+    while GetTickCount < Deadline do
+    begin
+      Progress.SetProgress(0, 0);
+      Sleep(200);
+      if GetTickCount < NextPoll then Continue;
+      if HttpRequest('POST', 'https://github.com/login/oauth/access_token',
+           'client_id={#GitHubClientId}&device_code=' + DeviceCode + '&grant_type=urn:ietf:params:oauth:grant-type:device_code',
+           '', '', Status, Response) then
+      begin
+        Result := FormValue(Response, 'access_token');
+        if Result <> '' then Exit;
+        Error := FormValue(Response, 'error');
+        if Error = 'slow_down' then
+          Interval := Interval + 5
+        else if Error <> 'authorization_pending' then
+        begin
+          MsgBox('GitHub sign-in ended: ' + Error + '.', mbError, MB_OK);
+          Exit;
+        end;
+      end;
+      NextPoll := GetTickCount + DWORD(Interval) * 1000;
+    end;
+    MsgBox('The sign-in code expired before it was approved.', mbError, MB_OK);
+  finally
+    Progress.Hide;
+  end;
+end;
+
+procedure SignInButtonClick(Sender: TObject);
+var
+  Token: String;
+begin
+  Token := DeviceFlowLogin;
+  if (Token <> '') and CanReadRelease(Token) then
+  begin
+    GitHubToken := Token;
+    AccessGranted := True;
+    AccessStatusLabel.Caption := 'Signed in. Click Next to continue.';
+  end
+  else if Token <> '' then
+    AccessStatusLabel.Caption := 'Signed in, but that account cannot read {#Repo}.';
+end;
+
+{ Anonymous first (a public repo never shows this page), then the gh CLI's own login. }
+procedure CheckAutomaticAccess;
+var
+  Token: String;
+begin
+  if AccessChecked then Exit;
+  AccessChecked := True;
+  if CanReadRelease('') then
+  begin
+    AccessGranted := True;
+    Exit;
+  end;
+  Token := TryGhToken;
+  if (Token <> '') and CanReadRelease(Token) then
+  begin
+    GitHubToken := Token;
+    AccessGranted := True;
+  end;
+end;
+
+function DownloadFromGitHub(var ErrorText: String): Boolean;
+begin
+  ExtractTemporaryFile('github-download.ps1');
+  { Inherited by the child process only; cleared straight after. }
+  SetEnvironmentVariable('AURIS_GH_TOKEN', GitHubToken);
+  try
+    Result := RunPowerShell('-File "' + ExpandConstant('{tmp}\github-download.ps1') + '" -Repo "{#Repo}" -Tag "{#Tag}"' +
+      ' -OutDir "' + ExpandConstant('{tmp}') + '" -Assets "{#ServiceZip}","{#NexusZip}"', ErrorText);
+  finally
+    SetEnvironmentVariable('AURIS_GH_TOKEN', '');
+  end;
+  if not Result then Exit;
+
+  if GetSHA256OfFile(ExpandConstant('{tmp}\{#ServiceZip}')) <> LowerCase('{#ServiceSha256}') then
+    ErrorText := '{#ServiceZip} does not match the checksum this installer was built with.'
+  else if GetSHA256OfFile(ExpandConstant('{tmp}\{#NexusZip}')) <> LowerCase('{#NexusSha256}') then
+    ErrorText := '{#NexusZip} does not match the checksum this installer was built with.';
+  Result := ErrorText = '';
+end;
+
+function ExtractZip(const Zip, Destination: String; var ErrorText: String): Boolean;
+begin
+  Result := RunPowerShell('-Command "Expand-Archive -LiteralPath ''' + Zip + ''' -DestinationPath ''' + Destination + ''' -Force"', ErrorText);
+end;
+#endif
+
+{ ---------- install folder ---------- }
+
+function SamePath(const A, B: String): Boolean;
+begin
+  Result := CompareText(RemoveBackslashUnlessRoot(A), RemoveBackslashUnlessRoot(B)) = 0;
+end;
+
+function IsDirEmpty(const Dir: String): Boolean;
+var
+  FindRec: TFindRec;
+begin
+  Result := True;
+  if FindFirst(AddBackslash(Dir) + '*', FindRec) then
+  try
+    repeat
+      if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+      begin
+        Result := False;
+        Exit;
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+{ provision.ps1 may restrict the install folder's permissions (§5), and upgrade wipes its Service\ and Nexus\,
+  so the folder must be Auris's alone: a new or empty folder, or the previous Auris installation. }
+function CheckInstallDir(const Dir: String): Boolean;
+begin
+  Result := True;
+  { "D:" or "D:\" — a drive root is never Auris's alone. }
+  if Length(RemoveBackslashUnlessRoot(Dir)) <= 3 then
+  begin
+    MsgBox('Auris cannot be installed directly in a drive''s root. Choose a folder, for example ' +
+      AddBackslash(ExtractFileDrive(Dir)) + 'Auris.', mbError, MB_OK);
+    Result := False;
+  end
+  else if DirExists(Dir) and not IsDirEmpty(Dir) and not SamePath(Dir, InstalledDir)
+          and not FileExists(AddBackslash(Dir) + 'unins000.dat') then
+  begin
+    MsgBox('The folder' + #13#10 + Dir + #13#10 + 'already contains other files.' + #13#10#13#10 +
+      'Auris needs a folder of its own, because Setup may restrict who can write to it. ' +
+      'Choose an empty or new folder.', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
+{ After an upgrade into a different folder: the service and shortcuts now point at the new one, so the old
+  copy is dead weight. Only what Auris Setup puts there is removed; the folder itself only if that empties it. }
+procedure RemovePreviousInstallDir;
+var
+  Previous: String;
+begin
+  Previous := InstalledDir;
+  if (Previous = '') or SamePath(Previous, ExpandConstant('{app}')) or not DirExists(Previous) then Exit;
+  Log('Removing previous installation folder ' + Previous);
+  DelTree(AddBackslash(Previous) + 'Service', True, True, True);
+  DelTree(AddBackslash(Previous) + 'Nexus', True, True, True);
+  DelTree(AddBackslash(Previous) + 'Setup', True, True, True);
+  DelTree(AddBackslash(Previous) + 'unins*.*', False, True, False);
+  RemoveDir(Previous);
+end;
+
+{ ---------- maintenance: Repair / Change / Uninstall ---------- }
+
+function NextIdentifier(var Rest: String): String;
+var
+  P: Integer;
+begin
+  P := Pos('.', Rest);
+  if P = 0 then
+  begin
+    Result := Rest;
+    Rest := '';
+  end
+  else
+  begin
+    Result := Copy(Rest, 1, P - 1);
+    Delete(Rest, 1, P);
+  end;
+end;
+
+function IsNumeric(const S: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := S <> '';
+  for I := 1 to Length(S) do
+    if (S[I] < '0') or (S[I] > '9') then Result := False;
+end;
+
+function Sign(const Value: Integer): Integer;
+begin
+  if Value < 0 then Result := -1 else if Value > 0 then Result := 1 else Result := 0;
+end;
+
+{ SemVer 2.0 precedence (§2): core numerically; a release outranks any pre-release of it; pre-release
+  identifiers compared one by one, numeric ones numerically and below alphanumeric ones, and a shorter
+  list below a longer one it prefixes. Build metadata (+...) is ignored. }
+function CompareSemVer(A, B: String): Integer;
+var
+  PreA, PreB, X, Y: String;
+  I, P: Integer;
+begin
+  P := Pos('+', A); if P > 0 then A := Copy(A, 1, P - 1);
+  P := Pos('+', B); if P > 0 then B := Copy(B, 1, P - 1);
+  PreA := ''; P := Pos('-', A); if P > 0 then begin PreA := Copy(A, P + 1, MaxInt); A := Copy(A, 1, P - 1); end;
+  PreB := ''; P := Pos('-', B); if P > 0 then begin PreB := Copy(B, P + 1, MaxInt); B := Copy(B, 1, P - 1); end;
+
+  for I := 1 to 3 do
+  begin
+    Result := Sign(StrToIntDef(NextIdentifier(A), 0) - StrToIntDef(NextIdentifier(B), 0));
+    if Result <> 0 then Exit;
+  end;
+
+  if (PreA = '') and (PreB = '') then begin Result := 0; Exit; end;
+  if PreA = '' then begin Result := 1; Exit; end;
+  if PreB = '' then begin Result := -1; Exit; end;
+
+  while True do
+  begin
+    if (PreA = '') and (PreB = '') then begin Result := 0; Exit; end;
+    if PreA = '' then begin Result := -1; Exit; end;
+    if PreB = '' then begin Result := 1; Exit; end;
+    X := NextIdentifier(PreA);
+    Y := NextIdentifier(PreB);
+    if IsNumeric(X) and IsNumeric(Y) then
+      Result := Sign(StrToIntDef(X, 0) - StrToIntDef(Y, 0))
+    else if IsNumeric(X) then
+      Result := -1
+    else if IsNumeric(Y) then
+      Result := 1
+    else
+      Result := Sign(CompareStr(X, Y));
+    if Result <> 0 then Exit;
+  end;
+end;
+
+function IsInstalled: Boolean;
+begin
+  Result := InstalledVersion <> '';
+end;
+
+function IsRepair: Boolean;
+begin
+  { Nested, not "and": MaintenancePage exists only when something is installed. }
+  Result := False;
+  if IsInstalled then Result := MaintenancePage.SelectedValueIndex = MaintenanceRepair;
+end;
+
+procedure CreateMaintenancePage;
+var
+  Order: Integer;
+begin
+  Order := CompareSemVer('{#AppVersion}', InstalledVersion);
+  MaintenancePage := CreateInputOptionPage(wpWelcome,
+    'Auris is already installed', 'Version ' + InstalledVersion + ' is installed in ' + InstalledDir + '.',
+    'What do you want to do?', True, False);
+  if Order = 0 then
+    MaintenancePage.Add('Repair: reinstall version ' + InstalledVersion + ' in the same folder, keeping all settings')
+  else if Order > 0 then
+    MaintenancePage.Add('Upgrade from ' + InstalledVersion + ' to {#AppVersion}, in the same folder, keeping all settings')
+  else
+    MaintenancePage.Add('Downgrade from ' + InstalledVersion + ' to the OLDER {#AppVersion}, in the same folder, keeping all settings');
+  MaintenancePage.Add('Change: choose a different folder, or who may use Auris on this PC');
+  MaintenancePage.Add('Uninstall Auris ' + InstalledVersion);
+  MaintenancePage.SelectedValueIndex := MaintenanceRepair;
+end;
+
+{ Returns False to stay on the page. }
+function MaintenanceNext: Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := True;
+  if MaintenancePage.SelectedValueIndex = MaintenanceUninstall then
+  begin
+    { The uninstaller relaunches itself from a temporary copy, so there is nothing to wait for; Setup closes. }
+    if not Exec(InstalledUninstaller, '', '', SW_SHOWNORMAL, ewNoWait, ResultCode) then
+    begin
+      MsgBox('Could not start the uninstaller (' + InstalledUninstaller + '): ' + SysErrorMessage(ResultCode) + '.' + #13#10 +
+        'Use Settings > Apps instead.', mbError, MB_OK);
+      Result := False;
+      Exit;
+    end;
+    ClosingForUninstall := True;
+    WizardForm.Close;
+    Result := False;
+    Exit;
+  end;
+
+  if CompareSemVer('{#AppVersion}', InstalledVersion) < 0 then
+    Result := MsgBox('Version ' + InstalledVersion + ' is newer than this installer''s {#AppVersion}.' + #13#10#13#10 +
+      'Downgrading keeps your data, but the older version may not understand settings or state the newer one wrote. ' +
+      'Continue?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if ClosingForUninstall then Confirm := False;
+end;
+
+{ ---------- wizard ---------- }
+
+procedure InitializeWizard;
+#if Light == "1"
+var
+  SignInButton: TNewButton;
+#endif
+begin
+  if RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', InstalledVersion)
+     and RegQueryStringValue(HKLM64, UninstallKey, 'UninstallString', InstalledUninstaller) then
+  begin
+    InstalledUninstaller := RemoveQuotes(InstalledUninstaller);
+    if RegQueryStringValue(HKLM64, UninstallKey, 'InstallLocation', InstalledDir) then
+      InstalledDir := RemoveBackslashUnlessRoot(InstalledDir)
+    else
+      InstalledDir := ExtractFileDir(InstalledUninstaller);
+    CreateMaintenancePage;
+  end
+  else
+  begin
+    InstalledVersion := '';
+    InstalledDir := '';
+  end;
+
+  UserModePage := CreateInputOptionPage(wpSelectDir,
+    'Who uses this PC?', 'Decides which Windows sessions may control Auris.',
+    'This is fixed at install time; run Setup again to change it.', True, False);
+  UserModePage.Add('Only me: only the session at this PC''s screen can use Auris (recommended)');
+  UserModePage.Add('Several people: any signed-in session can use Auris, including Remote Desktop and ' +
+    'users switched to the background');
+  if PreviouslyMultiUser then UserModePage.SelectedValueIndex := 1 else UserModePage.SelectedValueIndex := 0;
+
+#if Light == "1"
+  AccessPage := CreateInputQueryPage(UserModePage.ID,
+    'GitHub access', 'This installer downloads Auris from a private GitHub repository.',
+    'Sign in with your browser, or paste a fine-grained personal access token with "Contents: Read-only" on {#Repo}.');
+  AccessPage.Add('Personal access token:', True);
+
+  SignInButton := TNewButton.Create(AccessPage);
+  SignInButton.Parent := AccessPage.Surface;
+  SignInButton.Caption := 'Sign in with GitHub in the browser...';
+  SignInButton.Top := AccessPage.Edits[0].Top + AccessPage.Edits[0].Height + ScaleY(16);
+  SignInButton.Width := ScaleX(260);
+  SignInButton.Height := ScaleY(26);
+  SignInButton.OnClick := @SignInButtonClick;
+  SignInButton.Enabled := '{#GitHubClientId}' <> '';
+
+  AccessStatusLabel := TNewStaticText.Create(AccessPage);
+  AccessStatusLabel.Parent := AccessPage.Surface;
+  AccessStatusLabel.Top := SignInButton.Top + SignInButton.Height + ScaleY(12);
+  AccessStatusLabel.Caption := '';
+
+  MicrosoftDownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Downloading prerequisites from Microsoft...', nil);
+#endif
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  { Repair / upgrade keeps the folder and the single/multi-user answer; Change is what shows them. }
+  Result := IsRepair and ((PageID = wpSelectDir) or (PageID = UserModePage.ID));
+#if Light == "1"
+  if PageID = AccessPage.ID then
+  begin
+    CheckAutomaticAccess;
+    Result := AccessGranted;
+  end;
+#endif
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+#if Light == "1"
+var
+  ErrorText: String;
+#endif
+begin
+  Result := True;
+  if IsInstalled then
+    if CurPageID = MaintenancePage.ID then
+    begin
+      Result := MaintenanceNext;
+      Exit;
+    end;
+  if CurPageID = wpSelectDir then
+  begin
+    Result := CheckInstallDir(WizardDirValue);
+    if not Result then Exit;
+  end;
+#if Light == "1"
+  if (CurPageID = AccessPage.ID) and not AccessGranted then
+  begin
+    if (Trim(AccessPage.Values[0]) <> '') and CanReadRelease(Trim(AccessPage.Values[0])) then
+    begin
+      GitHubToken := Trim(AccessPage.Values[0]);
+      AccessGranted := True;
+    end
+    else
+    begin
+      MsgBox('Auris Setup still cannot read {#Repo}. Sign in with the browser, or check the token''s access.', mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+
+  if CurPageID = wpReady then
+  begin
+    NeedDotNet := not IsDotNet10Installed;
+    NeedWebView2 := not IsWebView2Installed;
+    MicrosoftDownloadPage.Clear;
+    if NeedDotNet then MicrosoftDownloadPage.Add('https://aka.ms/dotnet/10.0/dotnet-runtime-win-x64.exe', DotNetInstaller, '');
+    if NeedWebView2 then MicrosoftDownloadPage.Add('https://go.microsoft.com/fwlink/p/?LinkId=2124703', WebView2Installer, '');
+    if NeedDotNet or NeedWebView2 then
+    begin
+      MicrosoftDownloadPage.Show;
+      try
+        try
+          MicrosoftDownloadPage.Download;
+        except
+          if not MicrosoftDownloadPage.AbortedByUser then
+            MsgBox('Downloading prerequisites failed: ' + GetExceptionMessage, mbError, MB_OK);
+          Result := False;
+        end;
+      finally
+        MicrosoftDownloadPage.Hide;
+      end;
+      if not Result then Exit;
+    end;
+
+    WizardForm.StatusLabel.Caption := 'Downloading Auris from GitHub...';
+    if not DownloadFromGitHub(ErrorText) then
+    begin
+      MsgBox('Downloading Auris failed:' + #13#10#13#10 + ErrorText, mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+#endif
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ErrorText: String;
+begin
+  Result := '';
+  CloseNexus;
+  ExtractTemporaryFile(ProvisionScript);
+  if not RunProvision('-Action Stop', ErrorText) then
+  begin
+    Result := 'Auris Service could not be stopped:' + #13#10 + ErrorText;
+    Exit;
+  end;
+
+#if Light != "1"
+  NeedDotNet := not IsDotNet10Installed;
+  NeedWebView2 := not IsWebView2Installed;
+  if NeedDotNet then ExtractTemporaryFile(DotNetInstaller);
+  if NeedWebView2 then ExtractTemporaryFile(WebView2Installer);
+#endif
+  if NeedDotNet then
+  begin
+    Result := RunPrerequisite(ExpandConstant('{tmp}\') + DotNetInstaller, '/install /quiet /norestart', '.NET 10 Runtime');
+    if Result <> '' then Exit;
+  end;
+  if NeedWebView2 then
+    Result := RunPrerequisite(ExpandConstant('{tmp}\') + WebView2Installer, '/silent /install', 'WebView2 Runtime');
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Arguments, ErrorText: String;
+begin
+  if CurStep <> ssPostInstall then Exit;
+
+#if Light == "1"
+  if not ExtractZip(ExpandConstant('{tmp}\{#ServiceZip}'), ExpandConstant('{app}\Service'), ErrorText)
+     or not ExtractZip(ExpandConstant('{tmp}\{#NexusZip}'), ExpandConstant('{app}\Nexus'), ErrorText) then
+  begin
+    MsgBox('Extracting Auris failed:' + #13#10#13#10 + ErrorText, mbError, MB_OK);
+    Exit;
+  end;
+#endif
+
+  Arguments := '-Action Install -ServiceExe "' + ExpandConstant('{app}\Service\Auris.Service.exe') + '"' +
+    ' -InstallDir "' + ExpandConstant('{app}') + '"';
+  if UserModePage.SelectedValueIndex = 1 then Arguments := Arguments + ' -MultiUser';
+  if not RunProvision(Arguments, ErrorText) then
+  begin
+    MsgBox('Auris was copied, but setting up Auris Service failed:' + #13#10#13#10 + ErrorText + #13#10 +
+      'The full log is in the Setup log (run Setup with /LOG to keep it).', mbError, MB_OK);
+    Exit;
+  end;
+
+  { Only once the service points at the new folder: until then the old copy is the working one. }
+  RemovePreviousInstallDir;
+end;
+
+{ ---------- uninstall (§5) ---------- }
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Arguments, ErrorText: String;
+  ResultCode, I: Integer;
+  Output: TExecOutput;
+begin
+  if CurUninstallStep <> usUninstall then Exit;
+
+  UninstallDeleteData := (not UninstallSilent) and
+    (MsgBox('Also delete Auris''s saved data?' + #13#10#13#10 +
+      'This removes Pod associations and settings (' + ExpandConstant('{commonappdata}\Auris') + ') and ' +
+      'Auris Nexus''s own settings for your account. Keep them if you plan to reinstall.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
+
+  CloseNexus;
+  Arguments := '-Action Uninstall';
+  if UninstallDeleteData then Arguments := Arguments + ' -DeleteData';
+  // The uninstaller has no temporary copy of the script; it runs the installed one, before files are removed.
+  Log('powershell provision ' + Arguments);
+  if not ExecAndCaptureOutput(PowerShellExe, '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+       ExpandConstant('{app}\Setup\') + ProvisionScript + '" ' + Arguments, '', SW_HIDE, ewWaitUntilTerminated, ResultCode, Output)
+     or (ResultCode <> 0) then
+  begin
+    for I := 0 to GetArrayLength(Output.StdErr) - 1 do ErrorText := ErrorText + Output.StdErr[I] + #13#10;
+    if not UninstallSilent then
+      MsgBox('Removing Auris Service reported a problem:' + #13#10#13#10 + ErrorText, mbError, MB_OK);
+  end;
+
+  if UninstallDeleteData then
+    DelTree(ExpandConstant('{localappdata}\Auris\Nexus'), True, True, True);
+end;

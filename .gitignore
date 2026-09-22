@@ -6,6 +6,8 @@
 
 # ---------- .NET / Visual Studio (Auris.Service, Auris.Nexus) ----------
 bin/
+artifacts/
+src/Auris.Setup/output/
 obj/
 *.user
 *.suo

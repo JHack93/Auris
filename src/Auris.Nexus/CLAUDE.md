@@ -110,9 +110,9 @@ integrity level. Starting a stopped Windows Service normally needs `SERVICE_STAR
 permission, which a standard user does not have by default. **Decided**: `AurisService` is Automatic-start, so
 step 2 above is a recovery path, not the normal flow — and **Auris Setup**, at install time, grants the
 interactive user/group `SERVICE_START`/`SERVICE_STOP` rights on the service's own SCM security descriptor, so
-`ServiceController.Start()` works from Nexus without elevation. This is a real dependency on a component whose own
-doc does not exist yet (`src/Auris.Setup/CLAUDE.md`, root §3/§9) — recorded here as an assumption Nexus's startup
-sequence requires, and it belongs in Setup's own doc once written (root §8's citation convention).
+`ServiceController.Start()` works from Nexus without elevation. Setup does this as of 2026-09-22
+(`src/Auris.Setup/CLAUDE.md` §5 step 5); the grant is confirmed on the descriptor, Nexus using it to start a stopped
+service is not yet exercised.
 
 ### 3.5 Window Chrome
 
@@ -690,8 +690,9 @@ reader can see what was decided by building rather than by discussing:
 - Nexus's own diagnostic log file location/format — never discussed beyond the settings file's own location (§10),
   and now slightly more pressing: the app logs to a console sink only, which a windowed `WinExe` mostly discards.
 - Firmware update flow in full (§11) → `docs/clipboard/nexus-firmware-update.md`.
-- Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — a real
-  dependency on a component whose own doc (`src/Auris.Setup/CLAUDE.md`) does not exist yet.
+- Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — **built
+  2026-09-22** and confirmed on the service's descriptor (`src/Auris.Setup/CLAUDE.md` §5 step 5, §11). Not yet
+  exercised end to end: Nexus actually starting a *stopped* service unelevated.
 - **`SettingCategory` has no "Appearance", and the mockup's Settings page shows one** (§5.4, §10, root §5.2). Theme
   and language are real, user-facing Nexus settings and no existing category fits them: `LocalSettingsCatalog`
   files them under `Logging`, which reads plainly wrong on screen. Deliberately not fixed unilaterally — the enum
