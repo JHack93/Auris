@@ -52,9 +52,9 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
 
         _readLoop = ReadLoopAsync(_cts.Token);
 
-        // JSON for this connection's whole lifetime (src/Auris.Nexus/CLAUDE.md §4), sent once at connect. It is
-        // answered in text mode — the mode switch takes effect from the *next* line — so it is written raw and its
-        // single-line reply is consumed by the read loop as a non-envelope line rather than correlated.
+        // JSON for this connection's whole lifetime (src/Auris.Nexus/CLAUDE.md §4), sent once at connect. Written
+        // raw rather than as an envelope, so its reply carries no id and the read loop discards it as a response
+        // nobody asked for — which is what we want, since there is nothing in it to act on either way.
         await SendRawAsync("mode --output json", cancellationToken);
     }
 

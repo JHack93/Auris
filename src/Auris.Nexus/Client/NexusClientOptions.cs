@@ -21,7 +21,11 @@ public sealed record NexusClientOptions
 
     public TimeSpan ReconnectMaxDelay { get; init; } = TimeSpan.FromSeconds(5);
 
-    /// <summary>Attempts before giving up and staying <see cref="NexusConnectionState.Disconnected"/>.</summary>
+    /// <summary>
+    /// Attempts in the fast burst, after which the state goes <see cref="NexusConnectionState.Disconnected"/> so the
+    /// UI can say so. Not a budget after which Nexus stops trying: retries continue at
+    /// <see cref="ReconnectMaxDelay"/> until Service is back, because a companion app should notice that by itself.
+    /// </summary>
     public int ReconnectMaxAttempts { get; init; } = 12;
 
     /// <summary>

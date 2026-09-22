@@ -168,9 +168,19 @@ owns the pipe connection for Nexus's entire lifetime once past startup (§3.3):
   on success re-run the same `list-pods`/`list-audio`-then-`pair-status` hydration §3.3 step 4 does at startup
   before trusting its in-memory mirror again. Until reconnected, the UI should show a disconnected state rather
   than a silently stale one. **Implemented** in `NexusClient`: a supervisor task watches the live connection, and
-  on a drop reconnects with bounded backoff (250 ms doubling to 5 s, 12 attempts) before re-running hydration and
-  raising `Hydrated` with the full re-read — consumers replace their mirror from it rather than merging. Only the
-  disconnected-state UI is still open, §13; the cadence is a shipped default a user never configures (§7.2).
+  on a drop reconnects (250 ms doubling to a 5 s cap) before re-running hydration and raising `Hydrated` with the
+  full re-read — consumers replace their mirror from it rather than merging. Two properties of that loop are worth
+  stating because a live Service proved both matter, and neither was obvious from the design:
+  - **Reconnection never gives up.** After 12 attempts the state goes `Disconnected` so the UI can say so, but
+    attempts continue at the capped delay until Service returns. A companion app whose service comes back a minute
+    later must notice by itself; making the user restart Nexus would be a worse answer than a slow retry. (The
+    first implementation treated a *connect timeout* — which surfaces as a cancellation, since the timeout is a
+    linked `CancelAfter` — as its own shutdown, and abandoned reconnection on the first attempt.)
+  - **Events are held while hydrating and replayed after.** A snapshot is several round trips, so an event landing
+    mid-hydration describes state newer than part of it; raised immediately, the snapshot then overwrites it and
+    that change is lost until something unrelated happens to change again.
+
+  Only the disconnected-state UI is still open, §13; the cadence is a shipped default a user never configures (§7.2).
 
 ## 5. Navigation and Screens
 

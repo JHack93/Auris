@@ -23,15 +23,23 @@ public static class Program
 
         // The back end is finished and testable before any screen exists, so it has a way to run without one.
         return args.Contains("--headless", StringComparer.OrdinalIgnoreCase)
-            ? await RunHeadlessAsync(cancellation.Token)
+            ? await RunHeadlessAsync(args, cancellation.Token)
             : RunWindowed(args);
     }
 
-    private static async Task<int> RunHeadlessAsync(CancellationToken cancellationToken)
+    private static async Task<int> RunHeadlessAsync(string[] args, CancellationToken cancellationToken)
     {
+        // A Service started with `dotnet run` picks up appsettings.Development.json and listens on a different pipe
+        // name, so the harness has to be pointable at it — otherwise the one configuration a developer actually has
+        // running locally is the one it cannot talk to.
+        var pipeIndex = Array.FindIndex(args, a => a.Equals("--pipe", StringComparison.OrdinalIgnoreCase));
+        var options = pipeIndex >= 0 && pipeIndex + 1 < args.Length
+            ? new NexusClientOptions { PipeName = args[pipeIndex + 1] }
+            : new NexusClientOptions();
+
         var services = new ServiceCollection()
             .AddLogging(logging => logging.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information))
-            .AddNexusBackend()
+            .AddNexusBackend(options)
             .BuildServiceProvider();
 
         await using var scope = services;
@@ -39,6 +47,7 @@ public static class Program
             services.GetRequiredService<StartupSequence>(),
             services.GetRequiredService<NexusClient>(),
             services.GetRequiredService<NexusState>(),
+            args.Contains("--no-service-check", StringComparer.OrdinalIgnoreCase),
             cancellationToken);
     }
 

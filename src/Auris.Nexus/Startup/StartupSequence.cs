@@ -20,6 +20,14 @@ public sealed class StartupSequence(
 {
     public event Action<StartupStep>? Progress;
 
+    /// <summary>
+    /// Skips the SCM step (§3.3 step 2). For a developer running Auris Service straight from `dotnet run`, which is
+    /// a live Service that the Service Control Manager has never heard of — the pipe is up, but there is no
+    /// <c>AurisService</c> to query or start. Never set in a real launch, where the absence of the service is
+    /// exactly the failure this step exists to report.
+    /// </summary>
+    public bool SkipServiceStart { get; set; }
+
     public async Task<StartupResult> RunAsync(CancellationToken cancellationToken = default)
     {
         Report(StartupStep.LoadingSettings);
@@ -33,7 +41,7 @@ public sealed class StartupSequence(
 #endif
 
         Report(StartupStep.StartingService);
-        var outcome = serviceStarter.EnsureRunning(TimeSpan.FromSeconds(20));
+        var outcome = SkipServiceStart ? ServiceStartOutcome.AlreadyRunning : serviceStarter.EnsureRunning(TimeSpan.FromSeconds(20));
         if (outcome is ServiceStartOutcome.Failed or ServiceStartOutcome.TimedOut)
         {
             return StartupResult.Failure(

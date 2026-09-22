@@ -173,6 +173,40 @@ public class NexusClientTests
         Assert.Contains("re-enumerate", service.Received);
     }
 
+    /// <summary>
+    /// Also found against a live Service: the endpoint count visibly climbed to 6 during a reconnect and snapped
+    /// back to 3. The snapshot is several round trips, so an event landing mid-hydration describes state newer than
+    /// part of it — raised immediately, the snapshot then overwrites it and that change is lost.
+    /// </summary>
+    [Fact]
+    public async Task AnEventArrivingDuringHydrationIsAppliedAfterTheSnapshot_NotBeforeIt()
+    {
+        await using var service = ReadyService();
+        var order = new List<string>();
+
+        // Push an event from inside a hydration round trip, so it provably races the snapshot.
+        service.On("list-audio", _ =>
+        {
+            service.PublishAsync(PipeEventNames.PodChanged, Fixtures.Pod(status: PodStatus.Warning)).GetAwaiter().GetResult();
+            return new[] { Fixtures.Audio("audio-1", "POD-1") };
+        });
+
+        await using var client = Fixtures.Client(service);
+        var seen = new TaskCompletionSource<PodInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.Hydrated += _ => order.Add("hydrated");
+        client.PodChanged += pod =>
+        {
+            order.Add("pod-changed");
+            seen.TrySetResult(pod);
+        };
+
+        await client.ConnectAsync();
+        var pod = await seen.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(["hydrated", "pod-changed"], order);
+        Assert.Equal(PodStatus.Warning, pod.Status);
+    }
+
     [Fact]
     public async Task SurfacesANonOkStatusAsAFailedCommand()
     {
@@ -233,8 +267,56 @@ public class NexusClientTests
         Assert.Equal(NexusConnectionState.Connected, client.State);
     }
 
+    /// <summary>
+    /// Found against a live Service, not here: a connect that times out surfaces as an `OperationCanceledException`
+    /// (the connect timeout is a linked `CancelAfter`), which the reconnect loop took for its own shutdown and gave
+    /// up on the first attempt. A Service that came back a few seconds later was then never noticed at all.
+    /// </summary>
     [Fact]
-    public async Task ReportsDisconnectedWhenServiceNeverComesBack()
+    public async Task KeepsRetryingAfterAConnectTimeout_AndRecoversWhenServiceReturns()
+    {
+        var service = ReadyService();
+        var pipeName = service.PipeName;
+        await using var client = Fixtures.Client(service, new NexusClientOptions
+        {
+            // Short enough that a few timeouts pass quickly, long enough to be a real timeout and not an instant fail.
+            ConnectTimeout = TimeSpan.FromMilliseconds(200),
+            ReconnectInitialDelay = TimeSpan.FromMilliseconds(20),
+            ReconnectMaxDelay = TimeSpan.FromMilliseconds(50),
+            ReconnectMaxAttempts = 2,
+        });
+        await client.ConnectAsync();
+
+        var disconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rehydrated = new TaskCompletionSource<NexusSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.ConnectionStateChanged += state =>
+        {
+            if (state == NexusConnectionState.Disconnected)
+            {
+                disconnected.TrySetResult();
+            }
+        };
+        client.Hydrated += snapshot => rehydrated.TrySetResult(snapshot);
+
+        // Service goes away entirely, long enough that the fast burst is spent and the UI is told.
+        await service.DisposeAsync();
+        await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(15));
+
+        // ...and comes back on the same pipe, with no help from the user.
+        await using var restarted = new FakeService(pipeName)
+            .On("status", Fixtures.Ready())
+            .On("list-pods", new[] { Fixtures.Pod() })
+            .On("list-audio", new[] { Fixtures.Audio("audio-1", "POD-1") })
+            .On("pair-status", Fixtures.Pair());
+        restarted.Start();
+
+        var snapshot = await rehydrated.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        Assert.Single(snapshot.Pods);
+        Assert.Equal(NexusConnectionState.Connected, client.State);
+    }
+
+    [Fact]
+    public async Task ReportsDisconnectedWhileServiceIsAway()
     {
         var service = ReadyService();
         await using var client = Fixtures.Client(service, new NexusClientOptions

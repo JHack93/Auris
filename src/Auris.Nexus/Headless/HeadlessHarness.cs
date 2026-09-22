@@ -14,8 +14,15 @@ namespace Auris.Nexus.Headless;
 /// </summary>
 public static class HeadlessHarness
 {
-    public static async Task<int> RunAsync(StartupSequence startup, NexusClient client, NexusState state, CancellationToken cancellationToken)
+    public static async Task<int> RunAsync(
+        StartupSequence startup,
+        NexusClient client,
+        NexusState state,
+        bool skipServiceStart,
+        CancellationToken cancellationToken)
     {
+        startup.SkipServiceStart = skipServiceStart;
+
         client.ConnectionStateChanged += s => Console.WriteLine($"[connection] {s}");
         client.RawEvent += e => Console.WriteLine($"[event] {e.Event}");
         client.Hydrated += _ => Console.WriteLine("[hydrate] full re-read applied");
@@ -32,7 +39,20 @@ public static class HeadlessHarness
 
         Console.WriteLine();
         Console.WriteLine("Watching for events — Ctrl+C to exit.");
-        state.Changed += () => Console.WriteLine($"[state] {state.Pods.Count} pod(s), {state.Audio.Count} endpoint(s), connection {state.ConnectionState}");
+        state.Changed += () =>
+        {
+            // Pair state, not Pod state: volume/mute live on PairStateInfo only (§8.6), and watching them move is
+            // most of the point of running this against a real Service.
+            var pairs = string.Join(
+                " | ",
+                state.Pods.Select(p => (Pod: p, Pair: state.FindPair(p.Serial)))
+                    .Where(x => x.Pair is not null)
+                    .Select(x => $"{x.Pod.Serial} vol={x.Pair!.Volume:0.##} muted={x.Pair.Muted} {x.Pair.ChannelState}"));
+
+            Console.WriteLine(
+                $"[state] {state.Pods.Count} pod(s), {state.Audio.Count} endpoint(s), {state.ConnectionState}"
+                + (pairs.Length > 0 ? $" — {pairs}" : string.Empty));
+        };
 
         try
         {

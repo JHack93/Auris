@@ -19,6 +19,9 @@ public sealed class NexusClient : IAsyncDisposable
     private readonly ILogger<NexusClient> _logger;
     private readonly SemaphoreSlim _connectionLock = new(1, 1);
     private readonly CancellationTokenSource _shutdown = new();
+    private readonly Lock _bufferGate = new();
+    private readonly List<PipeEvent> _buffered = [];
+    private bool _hydrating;
     private NexusPipeConnection? _connection;
     private Task _supervisor = Task.CompletedTask;
     private volatile bool _disposed;
@@ -69,14 +72,29 @@ public sealed class NexusClient : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var snapshot = await OpenAndHydrateAsync(cancellationToken);
+        var snapshot = await OpenAndHydrateAsync(initial: true, cancellationToken);
         _supervisor = SuperviseAsync();
         return snapshot;
     }
 
-    private async Task<NexusSnapshot> OpenAndHydrateAsync(CancellationToken cancellationToken)
+    private async Task<NexusSnapshot> OpenAndHydrateAsync(bool initial, CancellationToken cancellationToken)
     {
-        SetState(State == NexusConnectionState.Disconnected ? NexusConnectionState.Connecting : NexusConnectionState.Reconnecting);
+        // A retry that happens while the UI already says Disconnected leaves it saying that, rather than flapping
+        // Disconnected → Connecting → Disconnected once per attempt for as long as Service is away.
+        if (initial)
+        {
+            SetState(NexusConnectionState.Connecting);
+        }
+
+        // From the moment the read loop can deliver anything until the snapshot has been handed out, events are
+        // held rather than raised. The snapshot is read across several round trips, so an event that lands during
+        // it describes a state *newer* than part of what the snapshot says — raise it first and the snapshot
+        // overwrites it, and the change is simply lost until something unrelated happens to change again.
+        lock (_bufferGate)
+        {
+            _hydrating = true;
+            _buffered.Clear();
+        }
 
         await _connectionLock.WaitAsync(cancellationToken);
         try
@@ -94,7 +112,30 @@ public sealed class NexusClient : IAsyncDisposable
         var snapshot = await HydrateAsync(status, cancellationToken);
         SetState(NexusConnectionState.Connected);
         Hydrated?.Invoke(snapshot);
+        DrainBufferedEvents();
         return snapshot;
+    }
+
+    /// <summary>Replays what arrived during hydration, in arrival order, on top of the snapshot it raced.</summary>
+    private void DrainBufferedEvents()
+    {
+        PipeEvent[] pending;
+        lock (_bufferGate)
+        {
+            pending = [.. _buffered];
+            _buffered.Clear();
+            _hydrating = false;
+        }
+
+        if (pending.Length > 0)
+        {
+            _logger.LogDebug("Replaying {Count} event(s) that arrived during hydration", pending.Length);
+        }
+
+        foreach (var @event in pending)
+        {
+            Dispatch(@event);
+        }
     }
 
     private async Task<ServiceStatusInfo> WaitForReadyAsync(CancellationToken cancellationToken)
@@ -184,36 +225,57 @@ public sealed class NexusClient : IAsyncDisposable
 
             if (!await ReconnectAsync())
             {
-                SetState(NexusConnectionState.Disconnected);
                 return;
             }
         }
     }
 
+    /// <summary>
+    /// Reconnects, and keeps reconnecting. <see cref="NexusClientOptions.ReconnectMaxAttempts"/> is not a budget
+    /// after which Nexus stops caring — it is when it stops pretending: the first attempts are a fast burst that
+    /// covers the common case (Service restarting), and once they are spent the state goes
+    /// <see cref="NexusConnectionState.Disconnected"/> so the UI can say so, while attempts continue at the capped
+    /// delay until the connection is back or Nexus is shutting down. A companion app whose service returns after a
+    /// minute should notice by itself; requiring the user to restart Nexus would be a worse answer than a slow retry.
+    /// </summary>
     private async Task<bool> ReconnectAsync()
     {
         var delay = Options.ReconnectInitialDelay;
-        for (var attempt = 1; attempt <= Options.ReconnectMaxAttempts; attempt++)
+        for (var attempt = 1; !_shutdown.IsCancellationRequested; attempt++)
         {
             try
             {
                 await Task.Delay(delay, _shutdown.Token);
-                await OpenAndHydrateAsync(_shutdown.Token);
+                await OpenAndHydrateAsync(initial: false, _shutdown.Token);
                 _logger.LogInformation("Reconnected to Auris Service after {Attempts} attempt(s)", attempt);
                 return true;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (_shutdown.IsCancellationRequested)
             {
+                // Only our own shutdown ends this loop. A connect that timed out also surfaces as a cancellation —
+                // the connect timeout is a linked CancelAfter — and that is an ordinary failed attempt, not a reason
+                // to stop reconnecting. Conflating the two is what made an unreachable Service permanent.
                 return false;
             }
             catch (Exception ex)
             {
-                _logger.LogDebug(ex, "Reconnect attempt {Attempt} failed", attempt);
+                if (attempt == Options.ReconnectMaxAttempts)
+                {
+                    _logger.LogWarning(
+                        "Auris Service still unreachable after {Attempts} attempts; showing disconnected and retrying every {Delay}",
+                        attempt,
+                        Options.ReconnectMaxDelay);
+                    SetState(NexusConnectionState.Disconnected);
+                }
+                else
+                {
+                    _logger.LogDebug(ex, "Reconnect attempt {Attempt} failed", attempt);
+                }
+
                 delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, Options.ReconnectMaxDelay.TotalMilliseconds));
             }
         }
 
-        _logger.LogError("Giving up reconnecting to Auris Service after {Attempts} attempts", Options.ReconnectMaxAttempts);
         return false;
     }
 
@@ -466,6 +528,20 @@ public sealed class NexusClient : IAsyncDisposable
     // ---- Event fan-out --------------------------------------------------------------------------------------
 
     private void OnEvent(PipeEvent @event)
+    {
+        lock (_bufferGate)
+        {
+            if (_hydrating)
+            {
+                _buffered.Add(@event);
+                return;
+            }
+        }
+
+        Dispatch(@event);
+    }
+
+    private void Dispatch(PipeEvent @event)
     {
         try
         {

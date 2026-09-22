@@ -21,7 +21,7 @@ public sealed class FakeService : IAsyncDisposable
     private StreamWriter? _writer;
     private Task _accept = Task.CompletedTask;
 
-    public FakeService() => PipeName = $"Auris.Nexus.Tests.{Guid.NewGuid():N}";
+    public FakeService(string? pipeName = null) => PipeName = pipeName ?? $"Auris.Nexus.Tests.{Guid.NewGuid():N}";
 
     public string PipeName { get; }
 
