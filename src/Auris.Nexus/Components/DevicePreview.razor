@@ -31,6 +31,16 @@
                 <Icon Name="offline" Size="18" Class="faint" />
                 <span class="device-note">@T["Dashboard_NoCard"]</span>
             }
+            else if (_state == PreviewState.PodOffline)
+            {
+                <Icon Name="offline" Size="18" Class="faint" />
+                <span class="device-note">@T["Dashboard_PodOffline"]</span>
+            }
+            else if (_state == PreviewState.Waiting)
+            {
+                <Icon Name="@_icon" Size="18" Class="faint" />
+                <span class="device-note">@T["Dashboard_Waiting"]</span>
+            }
             else if (_state == PreviewState.Unpaired)
             {
                 <Icon Name="plus" Size="20" />
@@ -51,6 +61,9 @@
 
     [Parameter] public bool Dimmed { get; set; }
 
+    /// <summary>The paired card's direction, for the icon: a microphone for capture, a speaker for output.</summary>
+    [Parameter] public AudioFlow? Flow { get; set; }
+
     private PreviewState _state;
     private string _icon = "microphone";
     private bool _muted;
@@ -60,6 +73,7 @@
 
     protected override void OnParametersSet()
     {
+        _icon = Flow == AudioFlow.Render ? "speaker" : "microphone";
         _state = Resolve();
         _muted = Pair?.Muted ?? false;
         _changing = Pair?.IsChangeInProgress ?? false;
@@ -83,8 +97,6 @@
             PreviewState.Faulted => "background: var(--danger-bg);",
             _ => "background: var(--border);",
         };
-
-        _icon = "microphone";
     }
 
     private PreviewState Resolve()
@@ -93,6 +105,13 @@
         if (Pod.Status is PodStatus.Incompatible)
         {
             return PreviewState.Faulted;
+        }
+
+        // The Pod itself is not here (Pods list, a detail page): nothing on its screen to mirror, and "waiting"
+        // would suggest values are about to arrive.
+        if (Pod.Status is PodStatus.Disconnected)
+        {
+            return PreviewState.PodOffline;
         }
 
         if (Pod.PairedAudioId is null)
@@ -105,14 +124,18 @@
             return PreviewState.NoCard;
         }
 
-        // Paired and present, but nothing hydrated yet: show the frame rather than a wrong value.
-        return Pair?.Volume is null ? PreviewState.NoCard : PreviewState.Live;
+        // Paired and the card is there, but no live values: not hydrated yet, or the channel is suspended with both
+        // sides present (a pair still coming up, or one whose endpoint failed to open). Saying "no card" here was
+        // untrue — the card is right there — so it gets its own neutral state rather than a wrong value.
+        return Pair?.Volume is null ? PreviewState.Waiting : PreviewState.Live;
     }
 
     private enum PreviewState
     {
         Live,
         NoCard,
+        PodOffline,
+        Waiting,
         Unpaired,
         Faulted,
     }

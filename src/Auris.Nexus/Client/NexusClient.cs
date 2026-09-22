@@ -220,8 +220,11 @@ public sealed class NexusClient : IAsyncDisposable
 
             _logger.LogWarning("Lost the connection to Auris Service; reconnecting");
             SetState(NexusConnectionState.Reconnecting);
+
+            // Clear the field only if it still holds this connection, so a racing DisposeAsync that already took it
+            // owns disposing it; the dispose itself is idempotent either way.
+            Interlocked.CompareExchange(ref _connection, null, connection);
             await connection.DisposeAsync();
-            _connection = null;
 
             if (!await ReconnectAsync())
             {
@@ -605,10 +608,10 @@ public sealed class NexusClient : IAsyncDisposable
         _disposed = true;
         await _shutdown.CancelAsync();
 
-        if (_connection is not null)
+        // Taken atomically: the supervisor may be disposing a dropped connection at this very moment.
+        if (Interlocked.Exchange(ref _connection, null) is { } connection)
         {
-            await _connection.DisposeAsync();
-            _connection = null;
+            await connection.DisposeAsync();
         }
 
         try

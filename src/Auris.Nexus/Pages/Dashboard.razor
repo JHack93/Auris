@@ -8,12 +8,12 @@
 @using Auris.Nexus.State
 
 @*
-    Â§5.1. The landing screen, showing only Pods with a live PodLink â€” every PodStatus except Disconnected.
+    §5.1. The landing screen, showing only Pods with a live PodLink — every PodStatus except Disconnected.
     (Removed never appears anywhere by definition: a forgotten Pod is announced with pod-removed and stops being
-    listed.) One card per Pod, with the read-only device preview of Â§8.6 and no controls on it: quick mute and
-    volume stay the Pod's own job and the OS's, which is the whole premise of the product (root Â§2).
+    listed.) One card per Pod, with the read-only device preview of §8.6 and no controls on it: quick mute and
+    volume stay the Pod's own job and the OS's, which is the whole premise of the product (root §2).
 
-    Diagnostics are available here, not mandatory (Â§5.1, decided 2026-09-22). The one concrete case that section
+    Diagnostics are available here, not mandatory (§5.1, decided 2026-09-22). The one concrete case that section
     anticipates is the one built: when nothing is connected, offer a rescan, because "I plugged it in and nothing
     happened" is exactly the situation an empty Dashboard describes. No other diagnostic gets a permanent control.
 *@
@@ -53,17 +53,19 @@
                         <StatusPill Pod="pod" IconOnly="true" />
                     </div>
 
-                    <DevicePreview Pod="pod" Pair="pair" />
+                    <DevicePreview Pod="pod" Pair="pair" Flow="card?.Flow" />
 
-                    @* The caption under the preview, which says what the card situation is in one line. *@
-                    @if (pod.PairedAudioId is null)
+                    @* The caption under the preview, which says what the card situation is in one line.
+                       Incompatible comes first: such a Pod cannot drive any card, so inviting the user to pair one
+                       would be offering an action that cannot work. *@
+                    @if (pod.Status == PodStatus.Incompatible)
+                    {
+                        <div class="device-caption">@T[IncompatibleCaptionKey(pod)]</div>
+                    }
+                    else if (pod.PairedAudioId is null)
                     {
                         <a class="btn" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing")"
                            style="align-self: center;">@T["Dashboard_PairCard"]</a>
-                    }
-                    else if (pod.Status == PodStatus.Incompatible)
-                    {
-                        <div class="device-caption">@T["Dashboard_UpdateFirmware"]</div>
                     }
                     else if (card is { Present: false })
                     {
@@ -82,6 +84,18 @@
 @code {
     private IReadOnlyList<PodInfo> _live = [];
     private bool _rescanning;
+
+    /// <summary>
+    /// Which side is out of date, from the two protocol versions (src/Auris.Service/CLAUDE.md §16.2 derives the
+    /// direction the same way, without a reason code): a Pod newer than Service needs Auris updated, not its
+    /// firmware. "Update firmware" for a Pod that is ahead would send the user to fix the wrong thing.
+    /// </summary>
+    private string IncompatibleCaptionKey(PodInfo pod) =>
+        pod.ProtocolVersion is { } podVersion
+        && State.ServiceStatus?.ProtocolVersion is { } serviceVersion
+        && podVersion > serviceVersion
+            ? "Dashboard_UpdateAuris"
+            : "Dashboard_UpdateFirmware";
 
     protected override void OnInitialized()
     {

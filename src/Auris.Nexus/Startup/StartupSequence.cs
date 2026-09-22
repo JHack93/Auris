@@ -41,7 +41,11 @@ public sealed class StartupSequence(
 #endif
 
         Report(StartupStep.StartingService);
-        var outcome = SkipServiceStart ? ServiceStartOutcome.AlreadyRunning : serviceStarter.EnsureRunning(TimeSpan.FromSeconds(20));
+        // ServiceController is synchronous, and WaitForStatus can block for the whole timeout. The caller is the
+        // splash, on the UI thread, so it runs on the pool — otherwise the window freezes while it waits.
+        var outcome = SkipServiceStart
+            ? ServiceStartOutcome.AlreadyRunning
+            : await Task.Run(() => serviceStarter.EnsureRunning(TimeSpan.FromSeconds(20)), cancellationToken);
         if (outcome is ServiceStartOutcome.Failed or ServiceStartOutcome.TimedOut)
         {
             return StartupResult.Failure(

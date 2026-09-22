@@ -16,17 +16,17 @@
 @using Microsoft.JSInterop
 
 @*
-    Â§3.3's startup screen. It runs the real sequence â€” local settings, make sure Auris Service is running, connect,
-    wait out Service's own bootstrap phase, hydrate â€” and narrates each step, because every one of them can take a
+    §3.3's startup screen. It runs the real sequence — local settings, make sure Auris Service is running, connect,
+    wait out Service's own bootstrap phase, hydrate — and narrates each step, because every one of them can take a
     visible moment and a silent window is indistinguishable from a hung one.
 
     Every failure lands as a named outcome rather than a hang: StartupSequence already reports one, and this shows
     it with a retry rather than spinning forever. The one place Nexus is allowed a retry loop (Service answering
     Initializing) is inside that sequence, bounded, and is not a loop this screen adds on top.
 
-    On success the window grows into the main window and navigates to the Dashboard. Â§3.3 describes a separate
+    On success the window grows into the main window and navigates to the Dashboard. §3.3 describes a separate
     splash window that closes as the main one opens; Photino.Blazor hosts a single Blazor window, so this is one
-    window changing size and route â€” see Hosting/NexusWindow.cs, which owns that transition and says so.
+    window changing size and route — see Hosting/NexusWindow.cs, which owns that transition and says so.
 *@
 
 <div class="splash">
@@ -75,7 +75,7 @@
         }
 
         // The theme is resolved before anything is drawn for real, so the splash never flashes light and then
-        // repaints dark on a machine set to dark (Â§8.2).
+        // repaints dark on a machine set to dark (§8.2).
         await Theme.InitializeAsync(JS);
 
         if (!_started)
@@ -100,13 +100,18 @@
             Ui.StartupError = result.Error;
             Ui.Phase = ShellPhase.Failed;
             _status = T["Splash_Failed"];
+
+            // Not optional: RunAsync is reached from OnAfterRenderAsync as well as from the Retry button, and only
+            // an event handler re-renders by itself. Without this the first failure never reached the screen — the
+            // splash sat on its last progress line forever, which is exactly the hang this screen exists to rule out.
+            StateHasChanged();
             return;
         }
 
         Ui.Phase = ShellPhase.Ready;
 
-        // Â§3.3 step 4: the main window opens already populated. StartupSequence has applied the snapshot, so the
-        // Dashboard's first render is the real state â€” never an empty grid that fills in a moment later.
+        // §3.3 step 4: the main window opens already populated. StartupSequence has applied the snapshot, so the
+        // Dashboard's first render is the real state — never an empty grid that fills in a moment later.
         Window.GrowToMainWindow(LocalSettings);
         Nav.NavigateTo("/dashboard", replace: true);
     }

@@ -11,17 +11,19 @@
     where it should, which §8's accessibility line asks for even in a desktop shell.
 *@
 
-<nav class="nav-rail">
-    @foreach (var item in Items)
-    {
-        var active = IsActive(item.Href);
-        <a class="nav-item @(active ? "active" : null)" href="@item.Href" title="@T[item.LabelKey]"
-           aria-current="@(active ? "page" : null)">
-            <Icon Name="@item.Icon" Size="19" />
-            <span class="label">@T[item.LabelKey]</span>
-        </a>
-    }
-</nav>
+<div class="nav-rail-slot">
+    <nav class="nav-rail">
+        @foreach (var item in Items)
+        {
+            var active = IsActive(item.Href);
+            <a class="nav-item @(active ? "active" : null)" href="@item.Href" title="@T[item.LabelKey]"
+               aria-current="@(active ? "page" : null)">
+                <Icon Name="@item.Icon" Size="19" />
+                <span class="label">@T[item.LabelKey]</span>
+            </a>
+        }
+    </nav>
+</div>
 
 @code {
     private static readonly NavItem[] Items =

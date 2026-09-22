@@ -37,7 +37,7 @@ public static class Program
     private static async Task<int> RunHeadlessAsync(string[] args, CancellationToken cancellationToken)
     {
         // A Service started with `dotnet run` picks up appsettings.Development.json and listens on a different pipe
-        // name, so the harness has to be pointable at it â€” otherwise the one configuration a developer actually has
+        // name, so the harness has to be pointable at it — otherwise the one configuration a developer actually has
         // running locally is the one it cannot talk to.
         var options = OptionsFrom(args);
 
@@ -65,7 +65,7 @@ public static class Program
 
         var app = builder.Build();
 
-        // Â§3.2: a second launch never opens a window â€” it asks this instance to come forward, then exits.
+        // §3.2: a second launch never opens a window — it asks this instance to come forward, then exits.
         var guard = SingleInstanceGuard.Acquire(app.Services.GetRequiredService<ILogger<SingleInstanceGuard>>());
         if (guard is null)
         {
@@ -78,34 +78,50 @@ public static class Program
             var settings = app.Services.GetRequiredService<LocalSettingsStore>();
             window.Attach(app.MainWindow);
 
+            // The same developer switch the headless harness takes, for a Service started with `dotnet run` that the
+            // SCM has never heard of (README). Without it the windowed app cannot be pointed at a development Service
+            // at all: the "is AurisService running?" step fails before the pipe is ever tried.
+            app.Services.GetRequiredService<StartupSequence>().SkipServiceStart =
+                args.Contains("--no-service-check", StringComparer.OrdinalIgnoreCase);
+
             guard.ActivationRequested += () => app.MainWindow.SetMinimized(false).SetTopMost(true).SetTopMost(false);
             guard.ListenForActivation();
 
             app.MainWindow
                 .SetTitle("Auris Nexus")
-                // Â§3.5: the native chrome is hidden and replaced by the custom titlebar. Everything that chrome
-                // used to do â€” move, minimise, maximise, close â€” is now Components/TitleBar.razor's, through
+                // §3.5: the native chrome is hidden and replaced by the custom titlebar. Everything that chrome
+                // used to do — move, minimise, maximise, close — is now Components/TitleBar.razor's, through
                 // NexusWindow.
                 .SetChromeless(true)
-                // Â§3.3: the window opens at splash size and grows into the main window once startup succeeds.
+                // §3.3: the window opens at splash size and grows into the main window once startup succeeds.
                 // Photino.Blazor hosts one Blazor window, so this is one window playing both parts rather than a
-                // splash window and a main window â€” see Hosting/NexusWindow.cs, which owns that transition.
+                // splash window and a main window — see Hosting/NexusWindow.cs, which owns that transition.
                 .SetSize(NexusWindow.SplashWidth, NexusWindow.SplashHeight)
                 .SetResizable(false)
                 .SetUseOsDefaultLocation(false)
                 .SetUseOsDefaultSize(false)
                 .Center();
 
-            // Â§3.5: devtools and the browser context menu are for a developer, and Debug is exactly where the
-            // distinction between "ordinary debugging" and "a developer surface" collapses â€” unlike Service, Nexus
+            // §3.5: devtools and the browser context menu are for a developer, and Debug is exactly where the
+            // distinction between "ordinary debugging" and "a developer surface" collapses — unlike Service, Nexus
             // has no reason to keep them apart, so the plain Debug/Release conditional is the right gate here.
 #if DEBUG
             app.MainWindow.SetDevToolsEnabled(true).SetContextMenuEnabled(true);
+
+            // `--devtools-port N` exposes the WebView over the Chrome DevTools Protocol, so the running UI can be
+            // inspected and driven from outside (DOM, console, screenshots) — how the UI debug pass is done. It has
+            // to go through Photino: the WebView2 environment variable for extra browser arguments is overridden by
+            // the arguments Photino passes itself. Debug only, like the in-window devtools above.
+            var devtoolsPortIndex = Array.FindIndex(args, a => a.Equals("--devtools-port", StringComparison.OrdinalIgnoreCase));
+            if (devtoolsPortIndex >= 0 && devtoolsPortIndex + 1 < args.Length && int.TryParse(args[devtoolsPortIndex + 1], out var devtoolsPort))
+            {
+                app.MainWindow.SetBrowserControlInitParameters($"--remote-debugging-port={devtoolsPort}");
+            }
 #else
             app.MainWindow.SetDevToolsEnabled(false).SetContextMenuEnabled(false);
 #endif
 
-            // The splash is the root route, which is what the host loads, so there is no start-URL to set: Â§3.3's
+            // The splash is the root route, which is what the host loads, so there is no start-URL to set: §3.3's
             // sequence runs there and navigates on to the Dashboard when it succeeds. Photino resolves StartUrl as
             // a file path rather than a Blazor route, so pointing it at "/splash" would 404 before the router ran.
 
@@ -114,7 +130,7 @@ public static class Program
 
             app.Run();
 
-            // Â§10: where the window ended up, saved once on the way out rather than on every frame of a drag.
+            // §10: where the window ended up, saved once on the way out rather than on every frame of a drag.
             window.SaveBoundsAsync(settings).GetAwaiter().GetResult();
         }
 

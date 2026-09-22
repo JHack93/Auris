@@ -15,7 +15,7 @@ public sealed class SettingsView(NexusClient client, NexusState state, LocalSett
 {
     public IReadOnlyList<SettingsCategoryGroup> Grouped() =>
         state.ServiceSettings
-            .Concat(local.All())
+            .Concat(local.All().Where(setting => !LocalSettingsCatalog.IsHiddenFromSettingsPage(setting.Key)))
             .GroupBy(setting => setting.Category)
             .OrderBy(group => group.Key)
             .Select(group => new SettingsCategoryGroup(

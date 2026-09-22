@@ -48,14 +48,27 @@
             else
             {
                 <div class="detail-head">
-                    <h1>@_name</h1>
-                    <StatusPill Pod="_pod" LabelOverride="@StatusWord(_pod)" />
-                    <span class="spacer"></span>
-                    <DevicePreview Pod="_pod" Pair="_pair" />
+                    <div class="detail-head-text">
+                        <div class="detail-title-row">
+                            <h1>@_name</h1>
+                            <StatusPill Pod="_pod" LabelOverride="@StatusWord(_pod)" />
+                        </div>
+                        <p class="detail-sub">@SubLine(_pod)</p>
+                    </div>
+                    <DevicePreview Pod="_pod" Pair="_pair"
+                                   Flow="@(_pod.PairedAudioId is { } audioId ? State.FindAudio(audioId)?.Flow : null)" />
                 </div>
-                <p class="detail-sub">@SubLine(_pod)</p>
 
-                @if (_pair is { SwallowingStaleInput: true })
+                @if (_pod.Status is PodStatus.Incompatible or PodStatus.Warning)
+                {
+                    @* The reason behind a fault state (Service §21's StatusDetail) — on the Dashboard it only fits in a
+                       tooltip, and this page is where there is room to say it outright. *@
+                    <div class="inline-note @(_pod.Status == PodStatus.Incompatible ? "tone-danger" : "tone-warning")">
+                        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+                        @(_pod.StatusDetail ?? T[StatusPresentation.For(_pod.Status).LabelKey].Value)
+                    </div>
+                }
+                else if (_pair is { SwallowingStaleInput: true })
                 {
                     @* §6: a real, named Service state, not cosmetic guesswork — this pair replaced a previous
                        association and is discarding the old one's in-flight frames until the Pod shows a bracket

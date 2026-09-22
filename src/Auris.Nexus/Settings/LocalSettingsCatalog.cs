@@ -18,6 +18,13 @@ public static class LocalSettingsCatalog
     public const string WindowBoundsKey = "nexus.window-bounds";
 
     /// <summary>
+    /// Keys the store persists but the Settings screen must never offer. Window bounds are remembered state, not a
+    /// preference: typing "x,y,width,height" into a text field is not something a user should be asked to do, and
+    /// a half-typed value there moved the window. They stay in the catalog because the store drops unknown keys.
+    /// </summary>
+    public static bool IsHiddenFromSettingsPage(string key) => key == WindowBoundsKey;
+
+    /// <summary>
     /// Where the user-facing local settings sit for now. <see cref="SettingCategory"/> has no "Appearance"-like
     /// value, and adding one belongs in Auris.Contracts with Service in the room (root §5.2) — until then these use
     /// the nearest existing category rather than inventing a heading the merge could not reconcile.

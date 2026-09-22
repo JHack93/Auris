@@ -41,10 +41,14 @@
             else
             {
                 <div class="detail-head">
-                    <h1>@_name</h1>
-                    <StatusPill Audio="_card" />
+                    <div class="detail-head-text">
+                        <div class="detail-title-row">
+                            <h1>@_name</h1>
+                            <StatusPill Audio="_card" />
+                        </div>
+                        <p class="detail-sub">@SubLine(_card)</p>
+                    </div>
                 </div>
-                <p class="detail-sub">@SubLine(_card)</p>
 
                 @* Who owns it now, and the way across to that Pod. *@
                 <div class="card" style="flex-direction: row; align-items: center; justify-content: space-between;">
@@ -89,7 +93,7 @@
                             <span class="radio @(_selected is null ? "on" : null)"></span>
                             <span style="flex-grow: 1;">
                                 <span style="font-size: 13px; font-weight: 600;">@T["CardDetail_Unpair"]</span>
-                                <span class="row-sub">@T["CardDetail_NotPairedHelp"]</span>
+                                <span class="row-sub">@T["CardDetail_UnpairHelp"]</span>
                             </span>
                         </label>
 

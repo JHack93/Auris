@@ -12,7 +12,7 @@
     sections never exist rather than appearing empty.
 *@
 
-@if (Group.Settings.Count > 0)
+@if (Group.Settings.Count > 0 || Footer is not null)
 {
     <p class="cat-label">
         @T["Settings_Category_" + Group.Category]
@@ -27,11 +27,20 @@
         {
             <SettingRow Setting="setting" Busy="Busy" OnChanged="OnChanged" OnReset="OnReset" />
         }
+
+        @Footer
     </div>
 }
 
 @code {
     [Parameter, EditorRequired] public SettingsCategoryGroup Group { get; set; } = default!;
+
+    /// <summary>
+    /// Rows that belong to this category but are not settings — Developer Tools' actions (trace, save-now,
+    /// reload-state). They sit inside the same card under the same heading, so one category is one section on the
+    /// page rather than a settings section plus a look-alike second one.
+    /// </summary>
+    [Parameter] public RenderFragment? Footer { get; set; }
 
     [Parameter] public bool Busy { get; set; }
 

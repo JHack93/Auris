@@ -31,12 +31,11 @@
     }
     else
     {
-        @foreach (var group in _groups)
+        @foreach (var group in WithDeveloperGroup(_groups))
         {
-            <SettingsCategorySection Group="group" Busy="_busy" OnChanged="ApplyAsync" OnReset="ResetAsync" />
+            <SettingsCategorySection Group="group" Busy="_busy" OnChanged="ApplyAsync" OnReset="ResetAsync"
+                                     Footer="@(group.Category == SettingCategory.Developer ? DeveloperActions : null)" />
         }
-
-        @DeveloperActions
 
         @if (_error is { } error)
         {
@@ -138,10 +137,19 @@
     /// commands, not settings, which is why they are a fragment beside the generic renderer rather than rows
     /// inside it: SettingRow renders values, and a button that does something is not a value.
     /// </summary>
-    private RenderFragment DeveloperActions =>
+    private RenderFragment? DeveloperActions =>
 #if AURIS_DEV_TOOLS
         @<DeveloperToolsCard OnError="e => _error = e" />;
 #else
-        @<text></text>;
+        null;
 #endif
+
+    /// <summary>
+    /// The actions render inside the Developer category's card, so that category must exist whenever there are
+    /// actions to show — even in the unlikely build where it has no settings of its own.
+    /// </summary>
+    private IEnumerable<SettingsCategoryGroup> WithDeveloperGroup(IReadOnlyList<SettingsCategoryGroup> groups) =>
+        DeveloperActions is null || groups.Any(g => g.Category == SettingCategory.Developer)
+            ? groups
+            : [.. groups, new SettingsCategoryGroup(SettingCategory.Developer, [])];
 }

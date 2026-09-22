@@ -19,13 +19,8 @@
     state the panel moves into afterwards, not a different way of opening it.
 *@
 
-<p class="cat-label">
-    @T["Settings_Category_Developer"]
-    <span class="dev-chip">@T["Dev_Badge"]</span>
-</p>
-
-<div class="card flush" style="margin-bottom: 22px; padding: 6px 20px;">
-    <div class="setting-row">
+@* Rows only: the heading and the card are the Developer category section's, which renders this as its footer. *@
+<div class="setting-row">
         <div style="flex-grow: 1;">
             <div class="setting-label">@T["Trace_Title"]</div>
             <div class="setting-desc">@T["Trace_OpenHelp"]</div>
@@ -53,7 +48,6 @@
             @T["Dev_ReloadStateAction"]
         </button>
     </div>
-</div>
 
 <ConfirmDialog Visible="_confirmReload"
                Title="@T["Dev_ReloadStateConfirm"]"
@@ -72,7 +66,8 @@
     protected override void OnInitialized() =>
         Subscribe(h => Ui.Changed += h, h => Ui.Changed -= h);
 
-    private void OpenTrace() => Ui.TraceDock = TraceDock.Bottom;
+    // Docked, as §7.3 says Open does — at the last docked position rather than always the bottom.
+    private void OpenTrace() => Ui.TraceDock = Ui.TraceDockPreference;
 
     private async Task SaveNowAsync()
     {

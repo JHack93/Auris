@@ -38,6 +38,11 @@ h1, h2, h3 { font-weight: 700; }
     outline-offset: 2px;
 }
 
+/* Elements focused only programmatically — the page <h1> that FocusOnNavigate moves focus to after every
+   navigation, so a screen reader announces the new page — are not controls and must not draw a ring. Chromium
+   counts a programmatic focus with no preceding pointer input as :focus-visible, which boxed every page title. */
+[tabindex="-1"]:focus { outline: none; }
+
 /* ---------------------------------------------------------------- scrollbars (§8.9)
    No arrow buttons, transparent track so the themed background shows through, thumb from the existing
    border/faint tokens — which is what makes the contrast correct in both themes without inventing a color. */
@@ -153,19 +158,33 @@ h1, h2, h3 { font-weight: 700; }
    label only begins to fade in once that growth has mostly settled — growth then reveal, never a snap. The
    delay belongs to the label, not the rail. */
 
+/* The rail's footprint in the layout never changes: the slot holds the 64px, and the rail expands *over* the page
+   inside it. Letting the rail itself widen reflowed the whole page on every hover — the centred content jumped
+   sideways each time the pointer crossed the left edge. */
+.nav-rail-slot {
+    position: relative;
+    width: 64px;
+    flex-shrink: 0;
+}
+
 .nav-rail {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 20;
     display: flex;
     flex-direction: column;
     width: 64px;
-    flex-shrink: 0;
     padding: 12px 8px;
     gap: 2px;
     overflow: hidden;
+    background: var(--bg);
     border-right: 1px solid var(--border);
-    transition: width var(--dur-slow) var(--ease-emphasis);
+    transition: width var(--dur-slow) var(--ease-emphasis), box-shadow var(--dur-slow) var(--ease-emphasis);
 }
 
-.nav-rail:hover { width: 188px; }
+.nav-rail:hover { width: 188px; box-shadow: var(--shadow); }
 
 .nav-item {
     display: flex;
@@ -216,6 +235,9 @@ h1, h2, h3 { font-weight: 700; }
     overflow-y: auto;
     overflow-x: hidden;
     min-height: 0;
+    /* Reserve the scrollbar's width whether or not it is showing, so the centred, width-capped content does not
+       jump sideways between a page that scrolls and one that does not (visible switching Pod detail tabs). */
+    scrollbar-gutter: stable;
 }
 
 .page-content {
@@ -743,11 +765,15 @@ h1, h2, h3 { font-weight: 700; }
 .tab.active { background: var(--accent-bg); color: var(--accent); }
 .tab.active:hover { background: var(--accent-bg); color: var(--accent); }
 
-.detail-head { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+.detail-head { display: flex; align-items: center; gap: 14px; margin-bottom: 20px; }
 .detail-head h1 { margin: 0; font-size: 21px; }
+/* Title row and sub-line stacked on the left, device preview on the right: the preview is far taller than the
+   title, so a sub-line placed under the whole row sat stranded below a wide gap. */
+.detail-head-text { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.detail-title-row { display: flex; align-items: center; gap: 14px; }
 
 .detail-sub {
-    margin: 0 0 20px;
+    margin: 0;
     font-size: 12px;
     color: var(--text-faint);
     font-family: var(--mono, 'Cascadia Code', Consolas, monospace);

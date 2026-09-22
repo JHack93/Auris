@@ -25,6 +25,7 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
     private StreamWriter? _writer;
     private Task _readLoop = Task.CompletedTask;
     private long _nextId;
+    private int _disposed;
 
     public NexusPipeConnection(string pipeName, Action<PipeEvent> onEvent, ILogger logger)
     {
@@ -195,6 +196,13 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        // Idempotent: the client's supervisor disposes a dropped connection while NexusClient.DisposeAsync may be
+        // disposing the very same one on shutdown, and the second call used to hit an already-disposed CTS.
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
         await _cts.CancelAsync();
         try
         {
@@ -204,7 +212,18 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
         {
         }
 
-        _writer?.Dispose();
+        // A StreamWriter flushes on dispose, and disposing a connection whose pipe has already gone is exactly what
+        // this method is for — a write cut short by the drop can leave bytes in its buffer, and flushing them into a
+        // closed pipe throws. There is nothing left to deliver them to, so the failure is the expected outcome, not
+        // an error (it escaped NexusClient.DisposeAsync intermittently in the reconnect tests).
+        try
+        {
+            _writer?.Dispose();
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+        }
+
         await _stream.DisposeAsync();
         _writeLock.Dispose();
         _cts.Dispose();

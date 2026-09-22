@@ -120,6 +120,15 @@
   <data name="Dashboard_CardNotPresent" xml:space="preserve">
     <value>{0} · not present</value>
   </data>
+  <data name="Dashboard_UpdateAuris" xml:space="preserve">
+    <value>This Pod needs a newer Auris</value>
+  </data>
+  <data name="Dashboard_PodOffline" xml:space="preserve">
+    <value>offline</value>
+  </data>
+  <data name="Dashboard_Waiting" xml:space="preserve">
+    <value>waiting</value>
+  </data>
   <data name="Dashboard_UpdateFirmware" xml:space="preserve">
     <value>Update firmware to continue</value>
   </data>
@@ -348,6 +357,9 @@
   <data name="CardDetail_Breadcrumb" xml:space="preserve">
     <value>Sound Cards / {0}</value>
   </data>
+  <data name="CardDetail_SubLine" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
   <data name="CardDetail_PairedWith" xml:space="preserve">
     <value>Paired with {0}</value>
   </data>
@@ -408,6 +420,9 @@
   <data name="CardDetail_NotPaired" xml:space="preserve">
     <value>Not paired with any Pod</value>
   </data>
+  <data name="CardDetail_UnpairHelp" xml:space="preserve">
+    <value>Leave this card without a Pod.</value>
+  </data>
   <data name="CardDetail_NotPairedHelp" xml:space="preserve">
     <value>Pick a Pod below to give this card a physical control.</value>
   </data>
@@ -434,6 +449,53 @@
   </data>
   <data name="Settings_Category_Developer" xml:space="preserve">
     <value>Developer Tools</value>
+  </data>
+  <!--
+    Setting labels. SettingInfo carries a description but no display name, so SettingRow looks for
+    Setting_<key with '.' and '-' as '_'> and falls back to a humanized key. A setting Service adds later still
+    renders; it only reads less well until it gets a line here.
+  -->
+  <data name="Setting_log_verbosity" xml:space="preserve">
+    <value>Log file detail</value>
+  </data>
+  <data name="Setting_log_retention_days" xml:space="preserve">
+    <value>Keep log files for (days)</value>
+  </data>
+  <data name="Setting_log_max_file_size_mb" xml:space="preserve">
+    <value>Maximum log file size (MB)</value>
+  </data>
+  <data name="Setting_event_log_verbosity" xml:space="preserve">
+    <value>Event Log detail</value>
+  </data>
+  <data name="Setting_change_timeout_ms" xml:space="preserve">
+    <value>Change timeout (ms)</value>
+  </data>
+  <data name="Setting_require_active_console_session" xml:space="preserve">
+    <value>Active console session only</value>
+  </data>
+  <data name="Setting_nexus_theme" xml:space="preserve">
+    <value>Theme</value>
+  </data>
+  <data name="Setting_nexus_language" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="Setting_nexus_dev_connect_timeout_ms" xml:space="preserve">
+    <value>Connect timeout (ms)</value>
+  </data>
+  <data name="Setting_nexus_dev_command_timeout_ms" xml:space="preserve">
+    <value>Command timeout (ms)</value>
+  </data>
+  <data name="Setting_nexus_dev_reconnect_initial_delay_ms" xml:space="preserve">
+    <value>First reconnect delay (ms)</value>
+  </data>
+  <data name="Setting_nexus_dev_reconnect_max_delay_ms" xml:space="preserve">
+    <value>Maximum reconnect delay (ms)</value>
+  </data>
+  <data name="Setting_nexus_dev_reconnect_max_attempts" xml:space="preserve">
+    <value>Reconnect attempts before showing disconnected</value>
+  </data>
+  <data name="SettingOption_match_os" xml:space="preserve">
+    <value>Match Windows</value>
   </data>
   <data name="Settings_RequiresRestart" xml:space="preserve">
     <value>Takes effect after a restart</value>

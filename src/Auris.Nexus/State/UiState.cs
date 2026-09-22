@@ -11,6 +11,7 @@ public sealed class UiState
     private ShellPhase _phase = ShellPhase.Starting;
     private string? _startupError;
     private TraceDock _traceDock = TraceDock.Hidden;
+    private TraceDock _traceDockPreference = TraceDock.Bottom;
 
     public event Action? Changed;
 
@@ -35,7 +36,32 @@ public sealed class UiState
     public TraceDock TraceDock
     {
         get => _traceDock;
-        set => Set(ref _traceDock, value);
+        set
+        {
+            if (value is TraceDock.Bottom or TraceDock.Right)
+            {
+                _traceDockPreference = value;
+            }
+
+            Set(ref _traceDock, value);
+        }
+    }
+
+    /// <summary>
+    /// Where the panel lands when it is next docked — the last docked position, or whatever was picked while it
+    /// floated. §7.3: the floating panel shows the same position control, "so where it'll land is chosen before
+    /// re-docking, not decided for you"; picking a position there must not dock it on the spot.
+    /// </summary>
+    public TraceDock TraceDockPreference
+    {
+        get => _traceDockPreference;
+        set
+        {
+            if (value is TraceDock.Bottom or TraceDock.Right)
+            {
+                Set(ref _traceDockPreference, value);
+            }
+        }
     }
 
     public bool TraceOpen => TraceDock != TraceDock.Hidden;

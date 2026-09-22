@@ -138,7 +138,9 @@
             ? T["Pods_NotPaired"].Value
             : card.Present ? Display.AudioName(card) : T["Dashboard_CardNotPresent", Display.AudioName(card)].Value;
 
-        return $"{pod.Serial} · {suffix}";
+        // The serial only when the title is not already it — an unnamed Pod's title *is* its serial, and repeating
+        // it read as "AUR-3B77E0 AUR-3B77E0".
+        return string.IsNullOrWhiteSpace(pod.Name) ? suffix : $"{pod.Serial} · {suffix}";
     }
 
     private void Open(PodInfo pod) => Nav.NavigateTo($"/pods/{Uri.EscapeDataString(pod.Serial)}");

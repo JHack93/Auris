@@ -47,6 +47,9 @@
                     <span class="dock-title">@T["Trace_Title"]</span>
                     <span class="dev-chip">@T["Dev_Badge"]</span>
                     <span class="spacer"></span>
+                    @PanelActions
+                </div>
+                <div class="dock-header-line">
                     @DockControls
                 </div>
                 <div class="dock-header-line">
@@ -70,6 +73,7 @@
                 <span class="spacer"></span>
                 @StatusText
                 @DockControls
+                @PanelActions
             </div>
         }
 
@@ -104,6 +108,25 @@
 
     private bool Narrow => Position is TraceDock.Right or TraceDock.Floating;
 
+    /// <summary>The highlighted position: where the panel is while docked, where it will land while floating.</summary>
+    private TraceDock DockTarget => Position == TraceDock.Floating ? Ui.TraceDockPreference : Position;
+
+    /// <summary>
+    /// Docked, a position button moves the panel. Floating, it only chooses where the next Dock lands (§7.3) —
+    /// it used to dock on the spot, and the Dock button then always went to the bottom whatever had been picked.
+    /// </summary>
+    private void ChoosePosition(TraceDock position)
+    {
+        if (Position == TraceDock.Floating)
+        {
+            Ui.TraceDockPreference = position;
+        }
+        else
+        {
+            Ui.TraceDock = position;
+        }
+    }
+
     private string PositionClass => Position switch
     {
         TraceDock.Right => "right",
@@ -116,6 +139,7 @@
         Subscribe(h => Trace.Log.Changed += h, h => Trace.Log.Changed -= h);
         Subscribe(h => Trace.Changed += h, h => Trace.Changed -= h);
         Subscribe(h => State.Changed += h, h => State.Changed -= h);
+        Subscribe(h => Ui.Changed += h, h => Ui.Changed -= h);
 
         // Opening the panel arms the subscription at the default level, so it starts producing immediately
         // rather than showing an empty terminal until the user finds the level control.
@@ -176,14 +200,14 @@
     private RenderFragment DockControls => @<span style="display: inline-flex; align-items: center; gap: 6px;">
         <span style="font-size: 10.5px; color: var(--text-faint);">@T["Trace_DockLabel"]</span>
         <span class="pos-seg">
-            <button class="icon-link @(Position == TraceDock.Bottom ? "active" : null)" style="width: 24px; height: 22px;"
+            <button class="icon-link @(DockTarget == TraceDock.Bottom ? "active" : null)" style="width: 24px; height: 22px;"
                     aria-label="@T["Trace_DockBottom"]" title="@T["Trace_DockBottom"]"
-                    @onclick="() => Ui.TraceDock = TraceDock.Bottom">
+                    @onclick="() => ChoosePosition(TraceDock.Bottom)">
                 <Icon Name="dock-bottom" Size="13" StrokeWidth="2" />
             </button>
-            <button class="icon-link @(Position == TraceDock.Right ? "active" : null)" style="width: 24px; height: 22px;"
+            <button class="icon-link @(DockTarget == TraceDock.Right ? "active" : null)" style="width: 24px; height: 22px;"
                     aria-label="@T["Trace_DockRight"]" title="@T["Trace_DockRight"]"
-                    @onclick="() => Ui.TraceDock = TraceDock.Right">
+                    @onclick="() => ChoosePosition(TraceDock.Right)">
                 <Icon Name="dock-right" Size="13" StrokeWidth="2" />
             </button>
         </span>
@@ -191,8 +215,8 @@
         @if (Position == TraceDock.Floating)
         {
             <button class="btn" style="padding: 5px 12px; font-size: 11.5px;"
-                    title="@T["Trace_UndockedNote"]" @onclick="() => Ui.TraceDock = TraceDock.Bottom">
-                <Icon Name="dock-bottom" Size="13" StrokeWidth="2" />
+                    title="@T["Trace_UndockedNote"]" @onclick="() => Ui.TraceDock = Ui.TraceDockPreference">
+                <Icon Name="@(Ui.TraceDockPreference == TraceDock.Right ? "dock-right" : "dock-bottom")" Size="13" StrokeWidth="2" />
                 @T["Trace_Dock"]
             </button>
         }
@@ -204,10 +228,16 @@
                 @T["Trace_Undock"]
             </button>
         }
+    </span>;
 
+    /// <summary>
+    /// Clear and close — kept apart from the dock controls so the narrow layouts can put them on the title line,
+    /// where they always fit, instead of letting the close button fall off the edge of a 340px panel.
+    /// </summary>
+    private RenderFragment PanelActions => @<span style="display: inline-flex; align-items: center; gap: 6px;">
         <button class="icon-link" aria-label="@T["Trace_Clear"]" title="@T["Trace_Clear"]"
                 @onclick="() => Trace.Log.Clear()">
-            <Icon Name="refresh" Size="13" StrokeWidth="2.2" />
+            <Icon Name="trash" Size="13" StrokeWidth="2.2" />
         </button>
         <button class="icon-link" aria-label="@T["Trace_Close"]" title="@T["Trace_Close"]"
                 @onclick="CloseAsync">
@@ -289,7 +319,11 @@
     </text>;
 
     private RenderFragment OutcomeBadge(TraceEntry entry) => @<text>
-        @if (entry.Summary is { } summary)
+        @if (IsAtomic(entry) && entry.Summary is { Outcome: BracketOutcome.Completed })
+        {
+            @* An atomic occurrence that simply happened has no bracket outcome to report. *@
+        }
+        else if (entry.Summary is { } summary)
         {
             <span class="t-badge @OutcomeClass(summary.Outcome)">@T["Trace_Outcome_" + summary.Outcome]</span>
             @if (summary.Partial)
@@ -318,6 +352,14 @@
 
     private static bool IsDiscarded(TraceEntry entry) =>
         entry.Summary is { Outcome: BracketOutcome.Discarded };
+
+    /// <summary>
+    /// A summary with no bracket: an atomic occurrence (a command, a forced resync, a suspension — Service §20.2),
+    /// delivered on the summary channel at semantic level. It has no gesture behind it, so "completed · 1 ticks ·
+    /// 0 ms" described something that never happened; it renders flat, badged only when its outcome is not the
+    /// ordinary one.
+    /// </summary>
+    private static bool IsAtomic(TraceEntry entry) => entry.Summary is { Bracket: null };
 
     private static string OutcomeClass(BracketOutcome outcome) => outcome switch
     {
@@ -358,13 +400,19 @@
 
         var text = summary.Event;
 
-        if (summary.FromVolume is { } from && summary.ToVolume is { } to)
+        // A summary carries both transitions, and a mute tap leaves the volume where it was: describe what the
+        // bracket actually did. Preferring volume unconditionally turned every mute tap into "100% → 100%".
+        var volumeMoved = summary.FromVolume is { } from && summary.ToVolume is { } to
+            && Math.Round(from * 100) != Math.Round(to * 100);
+        var muteDescribed = summary.FromMuted is not null && summary.ToMuted is not null;
+
+        if (volumeMoved || (!muteDescribed && summary.FromVolume is not null && summary.ToVolume is not null))
         {
-            text += $" {Math.Round(from * 100)}% → {Math.Round(to * 100)}%";
+            text += $" {Math.Round(summary.FromVolume!.Value * 100)}% → {Math.Round(summary.ToVolume!.Value * 100)}%";
         }
-        else if (summary.FromMuted is { } wasMuted && summary.ToMuted is { } nowMuted)
+        else if (muteDescribed)
         {
-            text += $" {(wasMuted ? "on" : "off")} → {(nowMuted ? "on" : "off")}";
+            text += $" mute {(summary.FromMuted!.Value ? "on" : "off")} → {(summary.ToMuted!.Value ? "on" : "off")}";
         }
 
         return summary.Detail is { } detail ? $"{text} — {detail}" : text;
@@ -376,7 +424,7 @@
     /// </summary>
     private string? Meta(TraceEntry entry)
     {
-        if (entry.Summary is not { } summary)
+        if (entry.Summary is not { } summary || IsAtomic(entry))
         {
             return null;
         }

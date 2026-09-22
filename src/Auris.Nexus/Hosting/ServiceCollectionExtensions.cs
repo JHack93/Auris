@@ -47,7 +47,8 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddNexusUi(this IServiceCollection services)
     {
-        services.AddLocalization(options => options.ResourcesPath = "Resources");
+        // No ResourcesPath: the marker type already sits in the .resx's own namespace (Resources/UiText.cs).
+        services.AddLocalization();
         services.AddSingleton<UiState>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<NexusWindow>();

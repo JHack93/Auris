@@ -28,20 +28,28 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
 
     private PhotinoWindow? _window;
 
+    /// <summary>Where the window was before it was maximised; non-null exactly while it is maximised.</summary>
+    private Rectangle? _restoreBounds;
+
     /// <summary>Raised after <see cref="ToggleMaximize"/> so the titlebar can swap its restore/maximise icon.</summary>
     public event Action? StateChanged;
 
-    public bool IsMaximized => _window?.Maximized ?? false;
+    public bool IsMaximized => _restoreBounds is not null;
 
     public void Attach(PhotinoWindow window)
     {
         _window = window;
-        window.RegisterMaximizedHandler((_, _) => StateChanged?.Invoke());
         window.RegisterMinimizedHandler((_, _) => StateChanged?.Invoke());
     }
 
     public void Minimize() => _window?.SetMinimized(true);
 
+    /// <summary>
+    /// Maximises into the work area of the monitor the window is on, and back. Not the OS maximise: a chromeless
+    /// window has no caption for Windows to size against, so a native maximise fills the whole monitor and covers
+    /// the taskbar — which is what <c>SetMaximized</c> did (3440×1440 on a 3440×1392 work area). Sizing to the work
+    /// area by hand is what a frameless app has to do instead.
+    /// </summary>
     public void ToggleMaximize()
     {
         if (_window is null)
@@ -49,11 +57,60 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
             return;
         }
 
-        _window.SetMaximized(!_window.Maximized);
+        if (_restoreBounds is { } restore)
+        {
+            _restoreBounds = null;
+            _window.SetSize(restore.Width, restore.Height);
+            _window.SetLocation(restore.Location);
+        }
+        else
+        {
+            var current = new Rectangle(_window.Left, _window.Top, _window.Width, _window.Height);
+            var workArea = WorkAreaUnder(current);
+            if (workArea is not { } area)
+            {
+                return;
+            }
+
+            _restoreBounds = current;
+            _window.SetLocation(area.Location);
+            _window.SetSize(area.Width, area.Height);
+        }
+
         StateChanged?.Invoke();
     }
 
-    public void Close() => _window?.Close();
+    public void Close()
+    {
+        // Captured while the window still exists: after the native window is destroyed its position and size read
+        // back as zero, and saving those afterwards overwrote the remembered bounds with "0,0,0,0".
+        _lastBounds = _restoreBounds ?? (_window is null ? null : new Rectangle(_window.Left, _window.Top, _window.Width, _window.Height));
+        _window?.Close();
+    }
+
+    private Rectangle? _lastBounds;
+
+    /// <summary>The work area of the monitor holding most of <paramref name="bounds"/> — its centre, in practice.</summary>
+    private Rectangle? WorkAreaUnder(Rectangle bounds)
+    {
+        if (_window is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            var centre = new Point(bounds.Left + (bounds.Width / 2), bounds.Top + (bounds.Height / 2));
+            var monitors = _window.Monitors.ToList();
+            var monitor = monitors.FirstOrDefault(m => m.MonitorArea.Contains(centre));
+            return (monitor.MonitorArea.IsEmpty ? monitors.FirstOrDefault() : monitor).WorkArea;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Couldn't read the monitor work area; not maximising");
+            return null;
+        }
+    }
 
     /// <summary>
     /// Moves the window by a delta the WebView reported from a pointer drag. A delta, not an absolute position:
@@ -62,7 +119,7 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
     /// </summary>
     public void MoveBy(int dx, int dy)
     {
-        if (_window is null || _window.Maximized)
+        if (_window is null || IsMaximized)
         {
             return;
         }
@@ -106,12 +163,22 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
     /// </summary>
     public async Task SaveBoundsAsync(LocalSettingsStore settings)
     {
-        if (_window is null || _window.Maximized || _window.Minimized)
+        // The bounds captured by Close (the titlebar's only way out), restored-size if it was maximised. Read live
+        // only as a fallback, and never saved when unusable: a destroyed window reports all zeros.
+        var rect = _lastBounds
+            ?? (_window is null ? null : new Rectangle(_window.Left, _window.Top, _window.Width, _window.Height));
+
+        if (rect is not { } r)
         {
             return;
         }
 
-        var bounds = new WindowBounds(_window.Left, _window.Top, _window.Width, _window.Height);
+        var bounds = new WindowBounds(r.X, r.Y, r.Width, r.Height);
+        if (!bounds.IsUsable)
+        {
+            logger.LogDebug("Not saving unusable window bounds {Bounds}", bounds);
+            return;
+        }
 
         try
         {

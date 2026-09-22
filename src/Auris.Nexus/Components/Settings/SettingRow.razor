@@ -114,6 +114,9 @@
 
     private ControlKind Kind => Setting.Type.ToLowerInvariant() switch
     {
+        // Service's catalog has no bool type: a flag arrives as a choice of exactly "true"/"false". That is a
+        // toggle by shape, not a two-button segmented control reading "True | False".
+        "choice" or "enum" when IsBooleanChoice => ControlKind.Toggle,
         "choice" or "enum" when Setting.AllowedValues is { Count: > 0 and <= 3 } => ControlKind.Segmented,
         "choice" or "enum" when Setting.AllowedValues is { Count: > 0 } => ControlKind.Dropdown,
         "bool" or "boolean" or "flag" => ControlKind.Toggle,
@@ -126,6 +129,11 @@
 
         _ => ControlKind.Text,
     };
+
+    private bool IsBooleanChoice =>
+        Setting.AllowedValues is { Count: 2 } values
+        && values.Contains("true", StringComparer.OrdinalIgnoreCase)
+        && values.Contains("false", StringComparer.OrdinalIgnoreCase);
 
     protected override void OnParametersSet() => _value = Setting.Value;
 

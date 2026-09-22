@@ -1,4 +1,4 @@
-using Auris.Nexus.Localization;
+using Auris.Nexus.Resources;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Localization;
 
@@ -24,13 +24,24 @@ public abstract class NexusComponentBase : ComponentBase, IDisposable
     protected IStringLocalizer<UiText> T { get; set; } = default!;
 
     /// <summary>
-    /// Re-renders this component whenever <paramref name="source"/> fires, and detaches on dispose. The handler is
+    /// Re-derives and re-renders this component whenever the source fires, and detaches on dispose. The handler is
     /// marshalled through <see cref="ComponentBase.InvokeAsync(Action)"/> because these events are raised from the
     /// pipe's own read loop, which is not the renderer's thread.
+    ///
+    /// "Re-derives" is the part that matters: every screen computes its view in <c>OnParametersSet</c> — the Pod
+    /// or card it shows, its pair, the sorted lists — from its route parameters plus the state mirror, and each one
+    /// is written to be re-run on a push (the ones with an edit in progress guard it). Blazor only calls
+    /// <c>OnParametersSet</c> when parameters arrive, and a page's route parameters do not change when state does,
+    /// so a bare <c>StateHasChanged</c> re-rendered the *old* derived view: a card moved to another Pod kept showing
+    /// its previous owner, and a Pod paired a moment ago kept its unpaired preview, until the user navigated away.
     /// </summary>
     protected void Subscribe(Action<Action> subscribe, Action<Action> unsubscribe)
     {
-        void Handler() => InvokeAsync(StateHasChanged);
+        void Handler() => InvokeAsync(() =>
+        {
+            OnParametersSet();
+            StateHasChanged();
+        });
 
         subscribe(Handler);
         _unsubscribes.Add(() => unsubscribe(Handler));
