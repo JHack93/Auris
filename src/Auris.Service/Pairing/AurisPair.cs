@@ -227,7 +227,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             _operational = false;
             DiscardSuppression(podLive ? "the endpoint went away mid-gesture" : "the Pod went away mid-gesture");
             Audio.Deactivate();
-            _tracer.Atomic(TraceOrigin.Pair, "suspended", $"pod live: {podLive}, audio present: {audioPresent}");
+            _tracer.Atomic(TraceOrigin.Pair, "suspended", $"pod live: {(podLive ? "yes" : "no")}, audio present: {(audioPresent ? "yes" : "no")}");
             _logger.LogInformation("Pair {Serial}<->{AudioId} suspended (pod live: {PodLive}, audio present: {AudioPresent})",
                 Serial, AudioId, podLive, audioPresent);
         }
@@ -432,7 +432,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             // §20.2: level 1 is never silent when something happened — a refused command is an occurrence too.
             _tracer.Atomic(TraceOrigin.Command, verb, "refused: pair not operational");
             reply.TrySetResult(CommandResult.Error(CommandStatus.Conflict,
-                $"Pair {Serial}<->{AudioId} is not operational (pod live: {_podLive}, audio present: {_audioPresent})."));
+                $"Pair {Serial}<->{AudioId} is not operational (pod live: {(_podLive ? "yes" : "no")}, audio present: {(_audioPresent ? "yes" : "no")})."));
             return;
         }
 

@@ -144,7 +144,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             Max: 1000),
         new(
             "event-log-verbosity",
-            "Minimum level written to the Windows Event Log, when its source is registered (§11).",
+            "Minimum level written to the Windows Event Log, when its source is registered.",
             SettingCategory.Logging,
             SettingValueType.Choice,
             s => s.EventLogVerbosity.ToString().ToLowerInvariant(),
@@ -157,7 +157,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
         // lives in ServiceSettings unconditionally; it is being *editable* that is the dev-only part.
         new(
             "change-timeout-ms",
-            "Sliding timeout of echo suppression during a Pod-driven drag or tap (§3.6).",
+            "Sliding timeout of echo suppression during a Pod-driven drag or tap.",
             SettingCategory.Protocol,
             SettingValueType.Number,
             s => s.ChangeTimeoutMs.ToString(CultureInfo.InvariantCulture),
@@ -171,7 +171,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
         // reached it. Note that in a dev build `reset-setting` restores the record default, not the installed value.
         new(
             "require-active-console-session",
-            "Reject pipe clients that are not in the active console session (§10.1).",
+            "Reject pipe clients that are not in the active console session.",
             SettingCategory.Security,
             SettingValueType.Choice,
             s => s.RequireActiveConsoleSession ? "true" : "false",

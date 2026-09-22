@@ -207,7 +207,12 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
                 Release(device);
             }
         }
-        catch (Exception ex) when (ex is COMException or InvalidCastException)
+        // ArgumentException too: the runtime maps E_INVALIDARG to it rather than to COMException, and GetDevice
+        // answers E_INVALIDARG for an id that is not an MMDevice id at all — which is every id belonging to another
+        // backend. With simulation running beside real Core Audio, CompositeAudioEndpointProvider asks this backend
+        // first, so a simulated endpoint's open threw here, escaped the provider chain, and left its pair suspended
+        // for good with both sides present.
+        catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException)
         {
             throw new AudioEndpointUnavailableException(endpointId, ex);
         }

@@ -73,6 +73,23 @@ public class CoreAudioInteropSmokeTests(ITestOutputHelper output)
         Assert.Throws<AudioEndpointUnavailableException>(() => system.Open("{0.0.1.00000000}.{00000000-0000-0000-0000-000000000000}"));
     }
 
+    /// <summary>
+    /// An id that is not an MMDevice id at all — a simulated endpoint's, asked of this backend first by the composite
+    /// provider when both run side by side. GetDevice answers E_INVALIDARG, which the runtime surfaces as an
+    /// ArgumentException rather than a COMException; it must still read as "not mine", not escape and suspend the
+    /// pair (found running Auris Nexus against a Development Service with simulation on, 2026-09-22).
+    /// </summary>
+    [Fact]
+    public void ForeignEndpointId_CannotBeOpened_AndSaysSoInsteadOfThrowingSomethingElse()
+    {
+        using var system = new WindowsCoreAudioSystem();
+        var backend = new CoreAudioBackend(new WindowsCoreAudioSystem(), NullLogger<CoreAudioBackend>.Instance);
+
+        Assert.Throws<AudioEndpointUnavailableException>(() => system.Open("sim-capture-headset"));
+        Assert.False(backend.TryOpen("sim-capture-headset", out var control));
+        Assert.Null(control);
+    }
+
     [Fact]
     public void NotificationRegistration_AndDisposal_Succeed()
     {
