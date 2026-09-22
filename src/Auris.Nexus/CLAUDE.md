@@ -6,6 +6,22 @@
 > contradict the root [`CLAUDE.md`](../../CLAUDE.md); it cites that document's sections rather than restating them,
 > per its own §8 convention, and does the same for `src/Auris.Service/CLAUDE.md` wherever a contract is already
 > decided there. Design/visual reference: the mockup canvas linked in §12.
+>
+> **Reconciled against Service's status as of 2026-09-22** (§4, §5.1–§5.3, §6, §7, §10, §13 touched). The most
+> consequential change: Service dropped elevation as a security boundary entirely on 2026-09-21 in favor of
+> **release variants** (`src/Auris.Service/CLAUDE.md` §18, root §4.3) — this document's old §7 was written against
+> the elevation model and has been rewritten around the variant model instead. Everything else touched is either a
+> pipe-surface addition (new commands/events/fields, §4) or a UI opportunity a new Service capability opens up
+> (§5, §6) — none of it changes this document's screens/nav/visual language decisions themselves.
+>
+> **Design pass, 2026-09-22 (same day, later session): the mockup canvas (§12) now covers nearly every screen.**
+> Two new screens were added and designed, not just mocked up from existing decisions: **Sound Cards** and
+> **Sound Card Detail** (§5.5, §5.6) — a dedicated place to manage audio endpoints, with pairing now possible from
+> either side (§6) via a bidirectional shortcut between a Pod's Pairing tab and its card's detail page. The nav
+> rail grew from 3 items to 4 as a direct consequence (§5). Separately, the trace stream terminal (§7.3) went from
+> a parked, undesigned surface to a fully worked interaction model — one dockable panel (bottom or right), not
+> three separate entry points — with its own mockups. Aesthetic detail (exact colors, spacing, icon choices) is
+> deliberately not repeated here; the mockup canvas is the source of truth for that, per instruction.
 
 ## 1. Purpose and Scope
 
@@ -68,12 +84,16 @@ ever opens:
    `src/Auris.Service/CLAUDE.md` §7), retry with backoff up to a bounded budget — this is the one place Nexus is
    allowed a retry loop, mirroring the same one-time-bootstrap carve-out Service itself gets from root §5.5, not a
    sustained polling loop.
-4. Once `Ready`, hydrate `list-pods` / `list-audio`, open the main window already populated, and close the splash
-   window.
+4. Once `Ready`, hydrate `list-pods` / `list-audio`, **then `pair-status --serial S` for every Pod that came back
+   paired** (§4) — `pair-changed` (§4) only reports the *next* change, so without this pull the volume/mute
+   mini-UI (§8.6) would render blank until something happens to change. Open the main window already populated,
+   and close the splash window.
 
 ### 3.4 Service Start Authorization (depends on Auris Setup)
 
-Nexus runs unelevated end-to-end (§7). Starting a stopped Windows Service normally needs `SERVICE_START`
+Nexus runs unelevated end-to-end — an OS-level fact about starting a Windows Service, unrelated to (and unaffected
+by) §7's release-variant story, which is about which *commands* exist in a build, not about the caller's own
+integrity level. Starting a stopped Windows Service normally needs `SERVICE_START`
 permission, which a standard user does not have by default. **Decided**: `AurisService` is Automatic-start, so
 step 2 above is a recovery path, not the normal flow — and **Auris Setup**, at install time, grants the
 interactive user/group `SERVICE_START`/`SERVICE_STOP` rights on the service's own SCM security descriptor, so
@@ -112,35 +132,92 @@ owns the pipe connection for Nexus's entire lifetime once past startup (§3.3):
   `IReadOnlyList<PodInfo>`, etc.) are responsible for that deserialization; there is no generic dispatch for it
   today — implementation work, not a design question, §13.
 - Command catalog and event names to build against are exactly `src/Auris.Service/CLAUDE.md` §15.4 as of this
-  writing (`help`, `status`, `mode`, `exit`, `list-pods`, `list-audio`, `pair`, `unpair`, `pair-status`,
-  `set-name`, `forget`, `set-volume`, `set-mute`, `get-setting`/`set-setting`/`reset-setting`, `force-resync`
-  [privileged]). If a screen in §5 needs a command that does not exist yet, that gap is left as an explicit
-  `// TODO(service):` note rather than worked around client-side — a separate session extends Service/Contracts.
+  writing. **Normal release** (every install has these): `help`, `status`, `health`, `describe-environment`,
+  `mode`, `exit`, `list-pods`, `list-audio`, `pair`, `unpair`, `pair-status`, `set-name`, `forget`, `set-volume`,
+  `set-mute`, `get-setting`/`set-setting`/`reset-setting`, `re-enumerate`, `list-rejected`. There is no privileged
+  subset any more — elevation as a gate is gone (§7); `force-resync` is an ordinary command that happens to be
+  **Dev-Release-only**, not a normal-release command requiring admin. **Dev-Release adds**: `force-resync`,
+  `inject-volume`, `inject-mute`, `get-pod-tunable`/`set-pod-tunable`/`reset-pod-tunable`, `drop-pod`, `save-now`,
+  `reload-state`, `trace` — see §7 for what a Dev-Release Nexus does with these. Events: `service-status-changed`,
+  `service-stopping`, `pod-changed`, `pod-removed`, `audio-changed`, `audio-removed`, `setting-changed`,
+  `pair-changed`; Dev-Release adds `trace-frame`, `trace-summary`, `trace-dropped` (§7.3). If a screen in §5 needs
+  a command that does not exist yet, that gap is left as an explicit `// TODO(service):` note rather than worked
+  around client-side — a separate session extends Service/Contracts.
+- **`pair-status` is the pull-side counterpart to `pair-changed`, the same shape as `list-pods`/`list-audio`
+  against `pod-changed`/`audio-changed`.** `pair-changed` only reports the *next* change to a pairing's live
+  state (volume, mute, `IsChangeInProgress`, …) — it does not hand a newly-subscribed client the current value,
+  the same way `pod-changed` doesn't retroactively describe a Pod's state at the moment of connection either.
+  **This is Nexus's own hydration responsibility, not a Service gap** — `pair-status --serial S` already exists
+  and already returns everything needed (§21's `pod-live`/`audio-present`/`swallowing-stale-input` included);
+  Nexus just has to call it, in three places: at startup for every already-paired Pod (§3.3 step 4), right after
+  a `pair` command succeeds (so a freshly-paired card isn't blank until its first change), and as part of the
+  reconnect rehydration below.
+- **Reconnection is not optional and needs designing, not just noting.** `PipeRequest`/`PipeResponse` and every
+  event above assume a live connection; Service's own decision *not* to put a sequence number on state events
+  (`src/Auris.Service/CLAUDE.md` §14) rests entirely on "a client does one full re-read after every reconnect" —
+  that re-read is `NexusClient`'s responsibility and nothing describes it yet. On an unexpected pipe drop (Service
+  restarted, crashed, or a `service-stopping` event followed by the connection actually closing),
+  `NexusClient` must detect the break, attempt to reconnect (bounded retry/backoff — exact policy open, §13), and
+  on success re-run the same `list-pods`/`list-audio`-then-`pair-status` hydration §3.3 step 4 does at startup
+  before trusting its in-memory mirror again. Until reconnected, the UI should show a disconnected state rather
+  than a silently stale one. Exact retry cadence/backoff and the disconnected-state UI are open, §13 — the
+  requirement itself is not.
 
 ## 5. Navigation and Screens
 
-Top-level nav: **Dashboard**, **Pods**, **Settings** — icon-only rail, collapsed at rest, expanding to show labels
-on hover (§8.5, §12).
+Top-level nav: **Dashboard**, **Pods**, **Sound Cards**, **Settings** — icon-only rail, collapsed at rest,
+expanding to show labels on hover (§8.5, §12). **Grew from 3 to 4 items 2026-09-22**, when Sound Cards (§5.5) was
+added as its own top-level screen rather than folded into Pods or a Pod-detail sub-view — audio endpoints are a
+distinct entity with their own lifecycle (`AudioStatus`, `src/Auris.Service/CLAUDE.md` §6.3) and their own
+management need (rename, forget-by-disconnection, initiate pairing), the same standing Pods already has.
 
 ### 5.1 Dashboard
 
 Landing screen. Shows only Pods with a *live* PodLink — every `PodStatus` except `Disconnected`
 (`src/Auris.Service/CLAUDE.md` §6.2; `Removed` never appears anywhere, by definition). One card per Pod: name,
-compact icon-only status indicator (§8.5) with the full status word as a tooltip, and a read-only device-preview
-container (§8.6) mirroring current volume/mute from `PodInfo.Volume`/`PodInfo.Muted` or `PairStateInfo` — no
-controls, quick mute/volume stays the Pod's/OS's job (root §2).
+compact icon-only status indicator (§8.5), and a read-only device-preview container (§8.6) mirroring current
+volume/mute — **corrected 2026-09-22: sourced from `PairStateInfo` only** (via `pair-status`/`pair-changed`, §4),
+never `PodInfo`, which carries no volume/mute field at all — no controls, quick mute/volume stays the Pod's/OS's
+job (root §2). The status indicator's tooltip is `PodInfo.StatusDetail` when present
+(`src/Auris.Service/CLAUDE.md` §21's addition — the actual reason behind `warning`/`incompatible`/`handshaking`,
+prose for a human) falling back to the bare status word for states that explain themselves (`orphaned`, `paired`,
+…) and have no detail to show.
+
+**Diagnostics commands are available here, not mandatory as dedicated controls** (decided with the user
+2026-09-22, applies equally to §5.2): `health`/`describe-environment`/`re-enumerate`/`list-rejected` (§4) are
+tools Nexus reaches for when a screen's own state looks wrong, not a checklist of buttons to place. A concrete,
+already-anticipated case: if a Pod or card the user expects isn't showing up, a "having trouble? rescan" prompt
+on this screen calling `re-enumerate` is a reasonable use — but whether *this* screen gets that prompt, versus
+Pods (§5.2) alone, is a per-situation call for whoever builds the screen, not a rule to enumerate in advance.
 
 ### 5.2 Pods
 
 The full registry, including persisted-but-absent (`Disconnected`) Pods — this is where a Pod you'll never plug in
 again gets forgotten (§5.3). Opening a Pod navigates to its detail page.
 
+The natural home for `list-rejected` (§4) — USB devices Service saw and refused, for the "I plugged it in and
+nothing happened" case — and for a `re-enumerate` rescan action, since both are about devices that *aren't*
+showing up as Pods, which is this page's subject. As with §5.1, neither is a mandated dedicated control; this is
+where they'd go if/when a screen author decides they're worth surfacing here.
+
+Whether this page's rows reuse the Dashboard's card-and-device-preview treatment (§8.6) or a plainer list/table is
+undesigned — no mockup exists for it (§12/§13). Either way, the same live `PairStateInfo` data (§5.1) is equally
+available here; only the visual treatment is open, not the data.
+
 ### 5.3 Pod Detail
 
-Single page per Pod, tabs: **General** (rename via `set-name`), **Pairing** (§6), **Firmware** (stub, §11).
+The page header carries the same device-preview container as the Dashboard card (§8.6, same `PairStateInfo`
+source, §5.1) — worded rather than icon-only here, per §8.5's "full badges where there's room" rule, but the same
+live data and the same component. Below it, tabs: **General** (rename via `set-name`), **Pairing** (§6), **Firmware** (stub, §11), and
+— **Dev-Release only** — **Debug** (§7.2): injection (`inject-volume`/`inject-mute`) and this Pod's tunable
+overrides (`get/set/reset-pod-tunable`). The tab itself does not exist in a normal-release Nexus, mirroring how
+the commands behind it don't exist in a normal-release Service (§7.1) — not a hidden/disabled tab, an absent one.
 **Forget** (`forget --serial S`) lives here behind a confirmation dialog — it deletes all saved info and the Pod
 disappears from every list the moment it's also not connected (`src/Auris.Service/CLAUDE.md` §6.1's persistence
 trigger rule already gives this for free, no client-side special-casing needed).
+
+The Pairing tab's currently-paired row carries a small shortcut straight to that card's own Sound Card Detail page
+(§5.6) — the reciprocal of that page's **View Pod** button, so navigation works in both directions (§6).
 
 ### 5.4 Settings
 
@@ -150,6 +227,26 @@ string→text field), grouped by `SettingCategory` in declaration order (root §
 live catalog, `Owner: Service`) merged with Nexus's own local settings (§10, `Owner: Nexus`). Content/behavior for
 individual settings beyond this scaffold is explicitly deferred — "we'll fill those in as it becomes common sense"
 was the actual instruction, not a gap to fill speculatively now.
+
+### 5.5 Sound Cards
+
+The full audio-endpoint registry, from `list-audio` — present (`Idle`/`Active`) and persisted-but-absent
+(`Disconnected`) alike, the same three states §6 already describes for the Pairing-tab picker
+(`AudioStatus`, `src/Auris.Service/CLAUDE.md` §6.3). One row per endpoint: name, Capture/Render distinguished by
+icon (`AudioIdentity.Flow`), and — when paired — a small link chip naming the owning Pod, straight to that Pod's
+detail page (§6). Opening a row navigates to Sound Card Detail (§5.6). Same relationship to `re-enumerate --audio`
+and diagnostics as Pods (§5.2) — available when useful, not a mandated dedicated control (§5.1).
+
+### 5.6 Sound Card Detail
+
+Single page per audio entity: identity (Flow, Windows name halves, hardware instance ID, form factor — the
+identity snapshot of `src/Auris.Service/CLAUDE.md` §17.1, read-only), a rename field (`set-name --endpoint`), and
+— the reason this page exists rather than just being a drill-down of §5.5 — a **"Pair with a Pod" picker**,
+symmetric to the Pairing tab's card picker (§6) but with the roles reversed: rows are Pods, not cards, the
+currently-paired one shows selected, an already-paired-elsewhere Pod carries the identical "in use" steal warning,
+and the same shared pairing client method (§6) is what a "Save pairing" here calls — no second pairing
+implementation. When the card is currently paired, a **View Pod** shortcut goes straight to that Pod's detail
+page, completing the round trip: Pod → Pairing tab → this page → View Pod → back.
 
 ## 6. Pairing UX
 
@@ -169,22 +266,135 @@ orchestrates the steal itself: `unpair --serial <currentOwnerSerial>` then `pair
 single-desktop tool, and the final broadcast (`pod-changed`/`audio-changed`) is authoritative regardless, so
 Nexus's UI can't end up silently wrong, only briefly stale.
 
-Deliberately left open, not decided: whether pairing can also be initiated from a (not yet designed) audio-card
-detail page. The one thing settled now, to keep that door open cheaply, is that the actual pairing call belongs
-behind one shared client method rather than inlined into the Pod-detail component.
+**Decided and designed 2026-09-22** (was previously left open): pairing can also be initiated from the audio-card's
+own detail page (§5.6) — its "Pair with a Pod" picker is the exact mirror of this tab's card picker, roles
+reversed. What was flagged as worth keeping cheap turned out to matter immediately: the actual pairing call
+belongs behind one shared client method, called identically from both directions, rather than inlined into either
+component — there is exactly one pairing implementation, not two that happen to agree today.
 
-## 7. Elevation-Aware UI
+**The steal sequence is no longer just "two calls, briefly stale" — it's a documented wire sequence Nexus can
+reflect.** Re-pointing a live Pod (`src/Auris.Service/CLAUDE.md` §3.15) now goes `StateSync{None}` →
+`AudioName{new}` → `StateSync{Paired, new values}`, and the pair spends a window **swallowing stale input** from
+the old association before the new one is trusted (`PairStateInfo.SwallowingStaleInput`,
+`src/Auris.Service/CLAUDE.md` §21). None of this
+changes what Nexus must do — the final broadcast is still authoritative regardless — but it means a brief
+"reassigning…" state on the Pod-detail page during a steal is now backed by a real, named Service state rather
+than being purely cosmetic guesswork. Whether to build that transitional UI is undecided, not blocking (§13).
 
-Nexus checks its **own** process token once at startup
-(`new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator)`) and stores it as
-app-wide state; any UI element gated to a privileged command is hidden entirely when the flag is false, not merely
-disabled (per the explicit instruction: "those impossible actions should not even appear in the UI"). **This is a
-presentation-layer convenience only, never a security boundary** — the real authorization check is Service's own
-per-invocation pipe impersonation (`src/Auris.Service/CLAUDE.md` §10.2), which runs regardless of what Nexus
-chooses to show. Today, no privileged command (`force-resync`) is exposed in the UI at all — it stays a
-pipe/PowerShell-only "break glass" tool; this section's mechanism exists so that if a privileged command is later
-judged worth surfacing, showing it is a matter of wrapping it in the existing elevation flag, not building new
-plumbing.
+## 7. Release Variants and the Developer Surface
+
+**Supersedes this document's earlier "Elevation-Aware UI" section.** That design (Nexus checking its own process
+token for Administrator and hiding privileged-command UI accordingly) was written against a Service model that no
+longer exists: elevation was removed as a security boundary entirely on 2026-09-21
+(`src/Auris.Service/CLAUDE.md` §10.2, §18.1) on the grounds that elevation should gate things that affect
+critical areas of the OS, and nothing Auris Service does affects any. **An elevated Nexus process unlocks nothing
+on the pipe — there is nothing left to unlock by elevation.** What replaced it, ecosystem-wide (root §4.3), is a
+**release-variant** split: a normal release and a **Dev-Release** of each PC-side component, and a command or
+setting that shouldn't be in a normal user's hands simply isn't declared in that variant's build at all
+(`src/Auris.Service/CLAUDE.md` §18.3's "a command declares itself Dev-only by not being declared"). Nexus needs
+the same split, for the same reason, and this section replaces the old runtime-check design with it.
+
+### 7.1 The Build Split
+
+**Decided (2026-09-22): Nexus mirrors Service's build mechanism exactly**, for consistency across the two .NET
+components that already share `Auris.Contracts` — there is no reason for the two halves of one release variant to
+be defined two different ways. Concretely:
+
+- **Three configurations**: `Debug`, `Dev-Release`, `Release` — same names as Service's (`src/Auris.Service/CLAUDE.md`
+  §18.3), declared the same way (`Directory.Build.props`'s `Configurations`, `Auris.slnx`'s `BuildType`, since
+  `Dev-Release` isn't a name the SDK recognizes as a release build on its own — `Dev-Release` must explicitly set
+  `Optimize`/`DebugType`/`DebugSymbols`, exactly as Service's does).
+- **One compile symbol, `AURIS_DEV_TOOLS`, present in `Debug` and `Dev-Release`, absent from `Release`** — the same
+  symbol name Service uses, so a contributor working across both projects has one concept to hold, not two. Nexus
+  has no equivalent of Service's `AURIS_DEBUG_BRIDGE` (that gate is about an alternate hardware-facing transport,
+  `src/Auris.Service/CLAUDE.md` §9 — nothing in Nexus stands in for a Pod).
+- **A Dev-only Razor page/component/tab is compiled out with `#if AURIS_DEV_TOOLS`** around its route/registration,
+  not runtime-hidden behind a flag — matching Service's "absent, not refused" principle. This is a stronger and
+  simpler guarantee than the old admin-token check ever was: the component genuinely is not in a `Release` binary.
+- A **Dev-Release Nexus can still, in principle, be pointed at a normal-Release Service** (mismatched installs) —
+  its Dev-only commands then come back `unknown-command`, which is expected, ordinary behavior, not a fault to
+  special-case. `describe-environment` (§4) lets Nexus tell the two apart if it ever needs to (e.g. to explain a
+  Debug tab that renders but whose actions all fail) — whether it's worth doing that proactively is open, §13.
+
+### 7.2 What Dev-Release Nexus Exposes
+
+Everything below exists only when `AURIS_DEV_TOOLS` is defined, mirroring the identical Service-side gate:
+
+- **The Debug tab on Pod Detail** (§5.3): injection (`inject-volume`/`inject-mute`, driving a Pod as though the
+  user touched it) and this Pod's tunable overrides (`get/set/reset-pod-tunable`, `src/Auris.Service/CLAUDE.md`
+  §19 — a developer's per-Pod calibration values, reported against the Pod's own compiled-in defaults, never
+  correlated or validated against Service's own settings; Service deliberately does none of that correlation, so
+  Nexus shouldn't invent it either).
+- **A Dev-Release variant of the Settings page** (decided and mocked up 2026-09-22, §12) — not a section bolted
+  onto the normal page, a genuinely different build of it: the normal `Protocol`/`Security` categories a
+  Dev-Release Service exposes (§10), plus a **Developer Tools** category that is Nexus's own, not a
+  `SettingCategory` value forwarded from Service. That category is where `save-now` and `reload-state` live (both
+  global, not Pod-scoped, so Settings is the right home rather than Pod Detail) and where the trace terminal is
+  opened from (§7.3). `drop-pod` is Pod-scoped and belongs on the Debug tab instead, alongside injection — decided
+  by the same reasoning, not yet drawn in the mockup, §13.
+- **The trace stream terminal** — big enough a UI surface to own its own subsection, §7.3.
+
+### 7.3 The Trace Stream Terminal
+
+Service's AurisPair trace stream (`src/Auris.Service/CLAUDE.md` §20) exists specifically **for a dev-tools
+terminal in Auris Nexus** — that document says so directly, and hands the rendering problem to this one: *"The
+rendering — summary pushed above its frames, indented, coloured — is Nexus's problem."* **Designed and mocked up
+2026-09-22** (§12); no longer parked.
+
+**One feature, not three.** An earlier pass toward this (dropped the same day) had a Dock link, an "Open in
+window" link, and a separate always-floating Terminal page as three distinct things a user had to choose between.
+That's gone. There is exactly one trace terminal, and it has exactly one state that moves: **docked** (attached
+inside the main Nexus window) or **undocked** (its own separate OS window) — with a control to switch each way
+from wherever it currently is, not a one-way "open elsewhere." Settings' Developer Tools category (§7.2)
+therefore has exactly one entry point, **Open**, which brings it up docked.
+
+- **Docked, not modal.** The rest of Nexus — nav rail, whatever page is open — stays fully interactive while the
+  panel is docked; it is an attached drawer, not a dialog. It keeps receiving `trace-frame`/`trace-summary` events
+  the whole time regardless of which page has focus, since the subscription lives on the pipe connection (§4),
+  not on any one page component.
+- **Dock position is a user choice, bottom or right**, switchable from a control in the panel's own header in
+  either state (docked or undocked — the undocked window shows the same control, so where it'll land is chosen
+  before re-docking, not decided for you). The two positions are different enough — a horizontal drawer with a
+  full-width header row and inline serial/timestamp columns, versus a narrow vertical panel with a stacked header
+  and one-Pod-at-a-time compact log lines — that they're genuinely two layouts sharing one data source, not one
+  layout with a CSS flip; see the mockup (§12) rather than re-deriving the exact breakpoints here.
+- **Undocking and re-docking are the same action from either side.** The docked panel's header carries an
+  **Undock** control that opens the floating window; that window's titlebar carries a **Dock** control that
+  closes it and re-attaches the panel — same subscription, same in-flight data, no re-subscribe-from-scratch
+  flicker implied by the round trip.
+- Whether the dock position (and the docked panel's size) persists as a Nexus local setting (§10) is a reasonable
+  default but not yet decided — flagged there, §13.
+
+What Service's design fixes, and what Nexus must therefore honor regardless of dock state:
+
+- **Subscription, not a query**: `trace (--serial S | --all) [--level off|semantic|frames]` — the terminal picks a
+  Pod (or `--all`) and a verbosity, then receives `trace-frame`/`trace-summary`/`trace-dropped` events (§4) until
+  the subscription changes or the connection drops. There is no poll-and-refresh version of this screen.
+  `--level semantic` (the default) shows one line per gesture, retrospectively, only once it ends; `frames` shows
+  every wire frame live, plus the same retrospective summary on top of it (Service emits summaries at both
+  levels precisely so a raw `frames` trace is still readable without a second terminal open).
+- **Grouping key is `(serial, bracket)`, not arrival order.** `bracket` is stamped on a `trace-frame`
+  the moment a gesture opens, before any `trace-summary` exists for it — the terminal opens a provisional
+  group on first sighting an unfamiliar `bracket`, indents subsequent frames for that same `(serial, bracket)`
+  under it, and fills in the group's header once the matching `trace-summary` arrives. An event with **no**
+  `bracket` key at all (absent, never an explicit null) is atomic and renders flat, with no header to wait for.
+  `--all` means several Pods' brackets interleave, which is why `serial` is part of the key, not just `bracket`.
+- **A summary's `terminated` reason matters as much as its values** — a bracket can close via a real `ChangeEnd`,
+  via Service's own sliding-timeout expiry (a Pod that stopped talking mid-gesture), or `discarded` (residue
+  swallowed on re-pair, §3.15/§6; a suspended pair; an endpoint fault) — the terminal styles these visibly
+  differently, since `discarded` in particular is exactly the kind of thing this tool exists to make visible.
+- **`trace-dropped` must be shown, not silently absorbed** — it carries a count, and pairs with a summary's
+  `frame-count` so the terminal can render "12 of 15 shown" rather than presenting a partial bracket as complete.
+- **Two terminals can watch the same Pod at different verbosity simultaneously** without interfering (Service
+  filters delivery per-session against production, which is the max any subscriber asked for) — a Nexus instance
+  should not assume it owns a Pod's trace subscription exclusively just because it opened one.
+
+### 7.4 Open Question Carried From Service's Own Doc
+
+**Whether a Dev-Release Nexus is only a UI for Service's Dev-Release surface, or carries dangerous/developer-only
+behavior of its own** (e.g., a local debug log verbosity beyond what §10 already plans, or Nexus-side test
+scaffolding) is explicitly still open on the Service side (`src/Auris.Service/CLAUDE.md` §18.1's open items) and
+is equally open here — not decided in either direction. Tracked in §13.
 
 ## 8. Theming and Visual Language
 
@@ -241,10 +451,17 @@ description, §12).
 ### 8.6 Device-Preview Container
 
 Every Pod card (Dashboard, §5.1) contains a fixed round bezel/screen element, proportioned like the Pod's actual
-1.43" AMOLED — today it renders a simple fallback (an icon, a value, and for the connected case a conic-gradient
-ring standing in for the Pod's own on-device arc control). This is intentionally a real, stable container/component
-boundary now specifically so that a future "real synced render of what's actually on the Pod's screen"
-(G HUB-style literal device preview) is a component swap inside that boundary later, not a layout change. Disabled/
+1.43" AMOLED — an icon, a value, and for the connected case a conic-gradient arc-slider standing in for the Pod's
+own on-device arc control, with the mute icon at its center, matching the mockup (§12). **Confirmed 2026-09-22:
+the values behind it are real and live today, no further Service work needed** — `pair-status`/`pair-changed`
+(§4) already carry everything this rendering needs (live volume/mute, `IsChangeInProgress` for a
+currently-being-dragged visual state), with real-time coverage for every origin of a change except the live
+intermediate ticks of an in-progress Pod-touch gesture, which resolve to the final value once released rather
+than streaming (`src/Auris.Service/CLAUDE.md` §3.6's echo suppression — deliberate, not a gap). What remains a
+genuine placeholder is only the *rendering technique* itself — this fallback (icon + arc + value) versus a future
+"real synced render of what's actually on the Pod's screen" (G HUB-style literal device preview) — which is why
+the container is a real, stable component boundary now: swapping the rendering later is a component swap inside
+that boundary, not a layout change, and not something that changes once the data source is already real. Disabled/
 degraded states (audio unavailable, orphaned, incompatible) get a dimmed variant of the same frame rather than the
 card losing its shape.
 
@@ -263,6 +480,20 @@ considered done anywhere beyond the nav rail.
 Undecided, deliberately deferred — not needed for a functional prototype. The mockups used ad hoc hand-drawn inline
 SVGs per instance; a real build wants one consistent icon source. Fluent System Icons would fit the
 Segoe-UI/Windows-native direction (§8.4) if a decision is wanted later, but nothing is committed.
+
+### 8.9 Content Width and Scrollbars
+
+Two small platform-consistency decisions, added 2026-09-22 once a real window-resize made their absence visible;
+exact values live in the mockup (§12), not repeated here. Every scrollable page's content is **capped at a
+max-width and centered**, independent of window width — a wide monitor stretching a card grid or a settings list
+edge-to-edge was judged to read worse than generous side margins, and the cap applies uniformly (Dashboard, Pods,
+Sound Cards, Settings, every Pod/Sound-Card detail page) rather than case-by-case. Structurally this means the
+**scroll container spans the page's full width** and the width-capped content sits nested inside it — the
+scrollbar itself must render at the true window edge, not floating next to the constrained content, which is a
+layout detail easy to get backwards by capping the scrolling element itself. Separately, scrollbars are
+**custom-styled everywhere**: no up/down arrow buttons, a transparent track (so the themed background shows
+through), and a thumb colored from the existing `--border`/`--text-faint` tokens (idle/hover) — reusing tokens
+rather than inventing scrollbar-specific colors is what makes contrast correct in both themes for free.
 
 ## 9. Localization
 
@@ -285,14 +516,28 @@ Service's own choice of a local-machine-scoped `%ProgramData%` root rather than 
 
 **Shape**: reuses the same `SettingInfo`/`SettingCategory`/`SettingOwner` shape Service exposes over the pipe
 (`Auris.Contracts.Pipe`, root §5.2), tagged `Owner: Nexus`, specifically so the Settings page's generic renderer
-(§5.4) treats both sources identically with zero special-casing. If this shape (designed around Service's
-pipe-routed, elevation-checked settings) turns out not to fit a purely local, non-elevated, non-pipe setting
-cleanly, the fix happens in both projects and in `Auris.Contracts` together — not a Nexus-only workaround. Not yet
+(§5.4) treats both sources identically with zero special-casing. **Corrected 2026-09-22**: `SettingInfo` no longer
+carries a `RequiresElevation` field at all — it was removed outright with the elevation gate it served
+(`src/Auris.Service/CLAUDE.md` §18.3), not kept as a vestigial always-`false` field — so there is no
+elevation-shaped baggage left in the shape for a local Nexus setting to not-quite-fit. What Nexus's own settings
+still need to answer for themselves: whether `RequiresRestart` is meaningful for a purely local, non-pipe setting
+(most candidates in this section — theme, language, window geometry — plausibly apply live) and whether
+`Category`/`Owner` genuinely round-trip through a local JSON file the same way they round-trip the pipe. Not yet
 found inapplicable; carried forward as a watch item, §13.
+
+**A normal-release Settings page will show exactly one Service category.** With `change-timeout-ms` and
+`require-active-console-session` now Dev-Release-only settings (`src/Auris.Service/CLAUDE.md` §3.8.1, §18.1), a
+normal-release Service's `get-setting` returns only the four `Logging` settings — `Protocol` and `Security` never
+appear in a normal build, they only exist for a Dev-Release Service talking to a Dev-Release Nexus. The generic
+renderer (§5.4) doesn't need to special-case this — an empty category group simply never renders — but it means
+"the Settings page" in a normal install is, in practice, Logging settings plus whatever Nexus's own local settings
+contribute, and screen mockups/testing should reflect that rather than assuming a fuller multi-category page.
 
 **Content**: no fixed list — grows as a genuine UX need is identified ("every time something can be a setting for
 the UX, we'll add it"). Baseline candidates already implied by decisions elsewhere in this document: theme override
-(§8.2, only meaningful when not "Match OS"), language (§9), window position/size. Explicitly **not** a "launch
+(§8.2, only meaningful when not "Match OS"), language (§9), window position/size, and — since the trace terminal's
+redesign (§7.3) — the chosen dock position (bottom/right) and possibly the docked panel's size, both Dev-Release-only
+and both not yet decided as actual persisted settings (§13). Explicitly **not** a "launch
 minimized" setting — rejected outright, since Nexus has no tray/background presence to minimize into (§3.1); it
 wouldn't make sense in this app's model.
 
@@ -324,14 +569,24 @@ that staging folder — is genuinely undesigned. Full brainstorm notes: `docs/cl
 Mockup canvas (rough-fidelity by design — intentionally not polished further, per explicit instruction):
 **https://claude.ai/artifact/JkKSH95MRgwULPzH718oAd**
 
-Four artboards: **Dashboard** and **Pod detail / Pairing tab**, each in a light and dark variant (theme switched via
-a `theme` prop in the artboard's own Tweaks panel — same file, not duplicated logic). Demonstrates: the frameless
-custom titlebar, the hover-expanding icon-only nav rail (§8.5; its CSS transition exists in the mockup file but is
-not guaranteed to render correctly in every preview context — treat §8.7's written values as authoritative over
-what you see, if they ever disagree), the Dashboard's icon-first status badges and device-preview containers
-(§8.5–§8.6), and the Pairing tab's "in use, not disabled" card picker with the inline steal-warning (§6). **Not**
-covered by any mockup yet: the Pods list page, the Settings page, the Pod detail page's General/Firmware tabs, and
-the startup/splash window (§3.3) — no visual reference exists for any of these, §13.
+30 artboards as of 2026-09-22, every screen/state in a light and dark variant (theme switched via a `theme` prop
+in each artboard's own file — same markup, not duplicated logic, per-variant only in which default the prop
+starts on). This section indexes what exists by category rather than re-describing each screen's visuals, which
+belong to the canvas, not this document:
+
+- **Normal-release screens**: Dashboard, Pods, Sound Cards, Settings, Pod Detail (General/Pairing/Firmware tabs),
+  Sound Card Detail, the startup splash window (§3.3).
+- **Dev-Release-only screens**: Pod Detail's Debug tab (§7.2), the Settings Dev-Release variant with its
+  Developer Tools category (§7.2), and the trace stream terminal in both dock states — bottom-docked, right-docked,
+  and undocked/floating (§7.3).
+- **Cross-cutting conventions demonstrated in the markup itself, not just described here**: the token
+  architecture (§8.1), the frameless titlebar and hover-expanding nav rail (§8.5; its CSS transition is not
+  guaranteed to render in every preview context — §8.7's written values are authoritative over what you see if
+  they ever disagree), the device-preview container (§8.6), and the width-cap/scrollbar conventions (§8.9).
+
+Known gaps, not visual — a mockup exists but a detail described elsewhere isn't drawn: `drop-pod`'s placement on
+the Debug tab (§7.2); the dock position/size as a persisted setting (§7.3, §10) has no settings-page control drawn
+for it, since whether it's a setting at all isn't decided yet.
 
 ## 13. Open Items
 
@@ -342,8 +597,6 @@ block starting the build, per instruction, except where a section above says oth
 - Motion/easing token system beyond the one nav-rail reference (§8.7) — deferred, not blocking a functional build.
 - Nexus's own diagnostic log file location/format — never discussed beyond the settings file's own location (§10).
 - Firmware update flow in full (§11) → `docs/clipboard/nexus-firmware-update.md`.
-- Whether pairing can also start from a future audio-card detail page (§6) — door deliberately left open, no page
-  designed.
 - Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — a real
   dependency on a component whose own doc (`src/Auris.Setup/CLAUDE.md`) does not exist yet.
 - `NexusClient`'s command-string builder/escaper and its per-command `PipeResponse.Data` deserialization (§4) —
@@ -354,5 +607,20 @@ block starting the build, per instruction, except where a section above says oth
   yet found inapplicable, just flagged as a possibility from the original brainstorm.
 - Window chrome details Photino itself governs — exact titlebar hit-testing/drag-region setup, multi-monitor and
   DPI-scaling behavior (§3.5) — not discussed at all; likely straightforward, unverified.
-- No visual reference yet for: Pods list page, Settings page, Pod detail's General/Firmware tabs, startup/splash
-  window (§12).
+- **Whether a Dev-Release Nexus carries dangerous/developer-only behavior of its own, beyond being a UI for
+  Service's Dev-Release surface** (§7.4) — explicitly open on the Service side too
+  (`src/Auris.Service/CLAUDE.md` §18.1), not decided in either direction here.
+- **`NexusClient`'s reconnection policy** (§4) — that a reconnect-and-rehydrate step is required is settled
+  (it's what makes Service's no-sequence-number decision safe, `src/Auris.Service/CLAUDE.md` §14), but retry
+  cadence/backoff and the disconnected-state UI it needs are not designed.
+- **`drop-pod`'s exact placement on the Debug tab** (§7.2) — the tab it belongs on is decided, the row itself
+  isn't drawn in the mockup yet.
+- **Exact triggers for surfacing `health`/`describe-environment`/`re-enumerate`/`list-rejected`** (§4, §5.1, §5.2)
+  — decided with the user (2026-09-22) to be situational, reached for when a screen's own state looks wrong,
+  rather than each getting a dedicated always-visible control; which specific situations warrant which command is
+  a per-screen call for whoever builds it, not a rule to front-load here.
+- Whether Nexus should proactively call `describe-environment` to detect a mismatched Dev-Release-Nexus /
+  normal-Release-Service pairing (§7.1) and explain the resulting `unknown-command` failures, versus just letting
+  them surface as ordinary command errors.
+- **Whether the trace terminal's dock position/size (§7.3) persists as a Nexus local setting** (§10) — a
+  reasonable default, not yet decided; no settings-page control exists for it either way.
