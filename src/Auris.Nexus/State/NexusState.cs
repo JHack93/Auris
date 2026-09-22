@@ -1,0 +1,211 @@
+using Auris.Contracts.Pipe;
+using Auris.Nexus.Client;
+using Microsoft.Extensions.Logging;
+
+namespace Auris.Nexus.State;
+
+/// <summary>
+/// Nexus's in-memory mirror of Service-owned state — a view, never a second source of truth (root CLAUDE.md §4.2).
+/// It is filled by <see cref="NexusClient.Hydrated"/> and kept current only by pushed events (root §4.1): nothing
+/// here ever re-queries on a timer, and nothing here decides anything a screen could not read off Service directly.
+/// </summary>
+public sealed class NexusState : IDisposable
+{
+    private readonly NexusClient _client;
+    private readonly ILogger<NexusState> _logger;
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, PodInfo> _pods = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, AudioInfo> _audio = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, PairStateInfo> _pairs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SettingInfo> _serviceSettings = new(StringComparer.OrdinalIgnoreCase);
+
+    public NexusState(NexusClient client, ILogger<NexusState> logger)
+    {
+        _client = client;
+        _logger = logger;
+
+        _client.Hydrated += OnHydrated;
+        _client.ServiceStatusChanged += OnServiceStatusChanged;
+        _client.PodChanged += OnPodChanged;
+        _client.PodRemoved += OnPodRemoved;
+        _client.AudioChanged += OnAudioChanged;
+        _client.AudioRemoved += OnAudioRemoved;
+        _client.PairChanged += OnPairChanged;
+        _client.SettingChanged += OnSettingChanged;
+        _client.ConnectionStateChanged += _ => Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Raised after any mutation, coarse on purpose: a desktop app with a handful of Pods gains nothing from
+    /// per-entity change notifications, and one signal is what a Blazor <c>StateHasChanged</c> wants anyway.
+    /// </summary>
+    public event Action? Changed;
+
+    public NexusConnectionState ConnectionState => _client.State;
+
+    public ServiceStatusInfo? ServiceStatus { get; private set; }
+
+    public IReadOnlyList<PodInfo> Pods => Snapshot(_pods);
+
+    public IReadOnlyList<AudioInfo> Audio => Snapshot(_audio);
+
+    public IReadOnlyList<SettingInfo> ServiceSettings => Snapshot(_serviceSettings);
+
+    /// <summary>Pods with a live PodLink — the Dashboard's subject (§5.1); a <c>Disconnected</c> Pod is registry-only.</summary>
+    public IReadOnlyList<PodInfo> LivePods => Pods.Where(p => p.Status != PodStatus.Disconnected).ToList();
+
+    public PodInfo? FindPod(string serial)
+    {
+        lock (_gate)
+        {
+            return _pods.GetValueOrDefault(serial);
+        }
+    }
+
+    public AudioInfo? FindAudio(string audioId)
+    {
+        lock (_gate)
+        {
+            return _audio.GetValueOrDefault(audioId);
+        }
+    }
+
+    /// <summary>
+    /// The live volume/mute behind the device-preview container (§8.6), which reads <see cref="PairStateInfo"/> and
+    /// never <see cref="PodInfo"/> — the latter carries no authoritative value for it.
+    /// </summary>
+    public PairStateInfo? FindPair(string serial)
+    {
+        lock (_gate)
+        {
+            return _pairs.GetValueOrDefault(serial);
+        }
+    }
+
+    /// <summary>The Pod currently claiming an endpoint, for §6's "in use" flag and the steal it orchestrates.</summary>
+    public string? OwnerOf(string audioId)
+    {
+        lock (_gate)
+        {
+            return _audio.TryGetValue(audioId, out var audio) ? audio.PairedSerials.FirstOrDefault() : null;
+        }
+    }
+
+    public void Apply(NexusSnapshot snapshot)
+    {
+        lock (_gate)
+        {
+            ServiceStatus = snapshot.Status;
+
+            // Replaced wholesale, not merged: a snapshot arrives exactly when what was missed is unknowable (§4).
+            _pods.Clear();
+            foreach (var pod in snapshot.Pods)
+            {
+                _pods[pod.Serial] = pod;
+            }
+
+            _audio.Clear();
+            foreach (var audio in snapshot.Audio)
+            {
+                _audio[audio.Id] = audio;
+            }
+
+            _pairs.Clear();
+            foreach (var pair in snapshot.Pairs)
+            {
+                _pairs[pair.Serial] = pair;
+            }
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Service settings are not part of the hydration snapshot — only the Settings screen needs them, so they are
+    /// fetched when it opens and kept current by <c>setting-changed</c> from then on.
+    /// </summary>
+    public async Task LoadServiceSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        var settings = await _client.GetSettingsAsync(cancellationToken);
+        lock (_gate)
+        {
+            _serviceSettings.Clear();
+            foreach (var setting in settings)
+            {
+                _serviceSettings[setting.Key] = setting;
+            }
+        }
+
+        Changed?.Invoke();
+    }
+
+    private void OnHydrated(NexusSnapshot snapshot) => Apply(snapshot);
+
+    private void OnServiceStatusChanged(ServiceStatusInfo status)
+    {
+        ServiceStatus = status;
+        Changed?.Invoke();
+    }
+
+    private void OnPodChanged(PodInfo pod) => Upsert(_pods, pod.Serial, pod);
+
+    private void OnPodRemoved(string serial)
+    {
+        lock (_gate)
+        {
+            _pods.Remove(serial);
+            _pairs.Remove(serial);
+        }
+
+        Changed?.Invoke();
+    }
+
+    private void OnAudioChanged(AudioInfo audio) => Upsert(_audio, audio.Id, audio);
+
+    private void OnAudioRemoved(string audioId) => Remove(_audio, audioId);
+
+    private void OnPairChanged(PairStateInfo pair) => Upsert(_pairs, pair.Serial, pair);
+
+    private void OnSettingChanged(SettingInfo setting) => Upsert(_serviceSettings, setting.Key, setting);
+
+    private void Upsert<T>(Dictionary<string, T> map, string key, T value)
+    {
+        lock (_gate)
+        {
+            map[key] = value;
+        }
+
+        Changed?.Invoke();
+    }
+
+    private void Remove<T>(Dictionary<string, T> map, string key)
+    {
+        lock (_gate)
+        {
+            map.Remove(key);
+        }
+
+        Changed?.Invoke();
+    }
+
+    private List<T> Snapshot<T>(Dictionary<string, T> map)
+    {
+        lock (_gate)
+        {
+            return [.. map.Values];
+        }
+    }
+
+    public void Dispose()
+    {
+        _client.Hydrated -= OnHydrated;
+        _client.ServiceStatusChanged -= OnServiceStatusChanged;
+        _client.PodChanged -= OnPodChanged;
+        _client.PodRemoved -= OnPodRemoved;
+        _client.AudioChanged -= OnAudioChanged;
+        _client.AudioRemoved -= OnAudioRemoved;
+        _client.PairChanged -= OnPairChanged;
+        _client.SettingChanged -= OnSettingChanged;
+        _logger.LogDebug("State mirror detached from the pipe client");
+    }
+}

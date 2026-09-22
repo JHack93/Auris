@@ -126,6 +126,14 @@ public enum SettingCategory
     Logging,
     Protocol,
     Security,
+
+    /// <summary>
+    /// A Dev-Release-only grouping (src/Auris.Nexus/CLAUDE.md §7.2). Declared here, like every other category, so
+    /// the two components can never spell it differently — but nothing obliges Service to return settings under it:
+    /// today it is Nexus's own, holding the knobs a developer diagnosing the pipe reaches for and a user never
+    /// should. Last in declaration order, so it sorts to the bottom of a settings screen that has one at all.
+    /// </summary>
+    Developer,
 }
 
 /// <summary>

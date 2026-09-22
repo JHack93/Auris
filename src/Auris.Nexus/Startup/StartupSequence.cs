@@ -1,0 +1,92 @@
+using Auris.Nexus.Client;
+using Auris.Nexus.Settings;
+using Auris.Nexus.State;
+using Microsoft.Extensions.Logging;
+
+namespace Auris.Nexus.Startup;
+
+/// <summary>
+/// src/Auris.Nexus/CLAUDE.md §3.3, minus the windows: the ordered work the splash screen drives — load local
+/// settings, make sure Service is running, connect, wait out its bootstrap phase, hydrate — with every step
+/// reporting progress so a UI can narrate it, and every failure landing in a named outcome rather than a hang.
+/// The splash and main Photino windows are the front-end's job; this type is what they call.
+/// </summary>
+public sealed class StartupSequence(
+    ServiceStarter serviceStarter,
+    NexusClient client,
+    NexusState state,
+    LocalSettingsStore settings,
+    ILogger<StartupSequence> logger)
+{
+    public event Action<StartupStep>? Progress;
+
+    public async Task<StartupResult> RunAsync(CancellationToken cancellationToken = default)
+    {
+        Report(StartupStep.LoadingSettings);
+        await settings.LoadAsync(cancellationToken);
+
+#if AURIS_DEV_TOOLS
+        // Dev-Release only (§7.2): a developer's connection-timing overrides, applied before the first connect.
+        // In a normal build these settings do not exist, and this line is not in the binary — a user's Nexus
+        // reconnects on its shipped policy with nothing to configure.
+        client.Options = DevConnectionSettings.Apply(client.Options, settings);
+#endif
+
+        Report(StartupStep.StartingService);
+        var outcome = serviceStarter.EnsureRunning(TimeSpan.FromSeconds(20));
+        if (outcome is ServiceStartOutcome.Failed or ServiceStartOutcome.TimedOut)
+        {
+            return StartupResult.Failure(
+                StartupStep.StartingService,
+                outcome == ServiceStartOutcome.TimedOut
+                    ? "Auris Service did not start in time."
+                    : "Couldn't start Auris Service. It may not be installed, or this account may lack permission to start it.");
+        }
+
+        try
+        {
+            Report(StartupStep.Connecting);
+            var snapshot = await client.ConnectAsync(cancellationToken);
+
+            Report(StartupStep.Hydrating);
+            state.Apply(snapshot);
+
+            logger.LogInformation(
+                "Connected to Auris Service {Version} (protocol {Protocol}): {Pods} pod(s), {Audio} endpoint(s)",
+                snapshot.Status.ServiceVersion,
+                snapshot.Status.ProtocolVersion,
+                snapshot.Pods.Count,
+                snapshot.Audio.Count);
+
+            Report(StartupStep.Ready);
+            return StartupResult.Success(snapshot);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogError(ex, "Startup failed while connecting to Auris Service");
+            return StartupResult.Failure(StartupStep.Connecting, ex.Message);
+        }
+    }
+
+    private void Report(StartupStep step)
+    {
+        logger.LogDebug("Startup: {Step}", step);
+        Progress?.Invoke(step);
+    }
+}
+
+public enum StartupStep
+{
+    LoadingSettings,
+    StartingService,
+    Connecting,
+    Hydrating,
+    Ready,
+}
+
+public sealed record StartupResult(bool Succeeded, StartupStep FailedAt, string? Error, NexusSnapshot? Snapshot)
+{
+    public static StartupResult Success(NexusSnapshot snapshot) => new(true, StartupStep.Ready, null, snapshot);
+
+    public static StartupResult Failure(StartupStep step, string error) => new(false, step, error, null);
+}

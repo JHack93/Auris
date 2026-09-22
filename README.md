@@ -8,7 +8,7 @@ Ecosistema software per **Auris Pod**, un dispositivo custom basato su Waveshare
 |---|---|---|
 | [Auris Pod](src/Auris.Pod) | Firmware del dispositivo | Pico SDK (C/C++), TinyUSB, LVGL |
 | [Auris Service](src/Auris.Service) | Windows Service, orchestratore dell'ecosistema | C# / .NET 10 |
-| [Auris Nexus](src/Auris.Nexus) | App companion di gestione (stile Logitech G HUB) | C# / .NET 10, Photino.NET |
+| [Auris Nexus](src/Auris.Nexus) | App companion di gestione (stile Logitech G HUB) | C# / .NET 10, Photino.Blazor |
 
 Ogni componente ha responsabilità isolate:
 

@@ -10,8 +10,13 @@
     <PackageVersion Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.12" />
   </ItemGroup>
 
+  <ItemGroup Label="UI">
+    <PackageVersion Include="Photino.Blazor" Version="4.0.13" />
+  </ItemGroup>
+
   <ItemGroup Label="Interop">
     <PackageVersion Include="Microsoft.Windows.CsWin32" Version="0.3.333" />
+    <PackageVersion Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
   </ItemGroup>
 
   <ItemGroup Label="Logging">

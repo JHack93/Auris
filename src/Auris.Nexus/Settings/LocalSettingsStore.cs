@@ -1,0 +1,142 @@
+using System.Globalization;
+using System.Text.Json;
+using Auris.Contracts.Pipe;
+using Microsoft.Extensions.Logging;
+
+namespace Auris.Nexus.Settings;
+
+/// <summary>
+/// Nexus's own settings file at <c>%LocalAppData%\Auris\Nexus\settings.json</c> (src/Auris.Nexus/CLAUDE.md §10) —
+/// Local rather than Roaming, because window geometry and which physical Pods are around belong to this machine.
+/// On disk it is a flat key→value map: the metadata around each key lives in <see cref="LocalSettingsCatalog"/>, so
+/// a default that changes in a later build takes effect instead of being frozen into every existing install's file.
+/// </summary>
+public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsStore> logger)
+{
+    private static readonly JsonSerializerOptions FileOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    private readonly Lock _gate = new();
+    private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
+
+    public static string DefaultFilePath { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Auris",
+        "Nexus",
+        "settings.json");
+
+    public string FilePath { get; } = filePath;
+
+    public event Action<SettingInfo>? SettingChanged;
+
+    /// <summary>Every local setting as the Settings screen sees it: catalog metadata with the stored value applied.</summary>
+    public IReadOnlyList<SettingInfo> All()
+    {
+        lock (_gate)
+        {
+            return LocalSettingsCatalog.Defaults
+                .Select(setting => _values.TryGetValue(setting.Key, out var stored) ? setting with { Value = stored } : setting)
+                .ToList();
+        }
+    }
+
+    public string Get(string key) =>
+        All().FirstOrDefault(s => s.Key.Equals(key, StringComparison.OrdinalIgnoreCase))?.Value
+        ?? throw new KeyNotFoundException($"No local setting '{key}'.");
+
+    public async Task SetAsync(string key, string value, CancellationToken cancellationToken = default)
+    {
+        var definition = LocalSettingsCatalog.Defaults.FirstOrDefault(s => s.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+            ?? throw new KeyNotFoundException($"No local setting '{key}'.");
+
+        if (definition.AllowedValues is { Count: > 0 } allowed && !allowed.Contains(value, StringComparer.OrdinalIgnoreCase))
+        {
+            throw new ArgumentException($"'{value}' is not one of: {string.Join(", ", allowed)}.", nameof(value));
+        }
+
+        if (definition is { Min: { } min, Max: { } max })
+        {
+            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number))
+            {
+                throw new ArgumentException($"'{key}' takes a number.", nameof(value));
+            }
+
+            if (number < min || number > max)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), number, $"'{key}' must be between {min} and {max}.");
+            }
+        }
+
+        lock (_gate)
+        {
+            _values[key] = value;
+        }
+
+        await SaveAsync(cancellationToken);
+        SettingChanged?.Invoke(definition with { Value = value });
+    }
+
+    public Task ResetAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var definition = LocalSettingsCatalog.Defaults.FirstOrDefault(s => s.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+            ?? throw new KeyNotFoundException($"No local setting '{key}'.");
+
+        return SetAsync(key, definition.Default, cancellationToken);
+    }
+
+    public async Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        if (!File.Exists(FilePath))
+        {
+            logger.LogDebug("No local settings file at {Path}; using defaults", FilePath);
+            return;
+        }
+
+        try
+        {
+            await using var stream = File.OpenRead(FilePath);
+            var stored = await JsonSerializer.DeserializeAsync<Dictionary<string, string>>(stream, FileOptions, cancellationToken);
+            lock (_gate)
+            {
+                _values.Clear();
+                foreach (var (key, value) in stored ?? [])
+                {
+                    // An unknown key is a setting a newer build wrote, or one this build dropped: kept out of the
+                    // in-memory view, and (because saving rewrites from this view) dropped from the file too.
+                    if (LocalSettingsCatalog.Defaults.Any(s => s.Key.Equals(key, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        _values[key] = value;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            // Preferences, not state: a corrupt file is worth a warning and the defaults, never a failed startup.
+            logger.LogWarning(ex, "Could not read {Path}; falling back to defaults", FilePath);
+        }
+    }
+
+    public async Task SaveAsync(CancellationToken cancellationToken = default)
+    {
+        Dictionary<string, string> copy;
+        lock (_gate)
+        {
+            copy = new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase);
+        }
+
+        var directory = Path.GetDirectoryName(FilePath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        // Write-then-replace: a settings file half-written by a crash or a power loss is worse than a stale one.
+        var temporary = FilePath + ".tmp";
+        await using (var stream = File.Create(temporary))
+        {
+            await JsonSerializer.SerializeAsync(stream, copy, FileOptions, cancellationToken);
+        }
+
+        File.Move(temporary, FilePath, overwrite: true);
+    }
+}

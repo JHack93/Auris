@@ -1,0 +1,70 @@
+@page "/"
+@implements IDisposable
+@inject StartupSequence Startup
+@inject NexusState State
+
+@*
+    A deliberately plain back-end smoke screen, not a design: it runs the real startup sequence (§3.3) and renders
+    the real state mirror, so the window proves the back end works inside its actual host. Every screen described in
+    src/Auris.Nexus/CLAUDE.md §5 replaces this.
+*@
+
+<h1>Auris Nexus</h1>
+
+@if (_error is not null)
+{
+    <p><strong>Startup failed:</strong> @_error</p>
+}
+else
+{
+    <p>Connection: <strong>@State.ConnectionState</strong> — @(_step?.ToString() ?? "starting")</p>
+    <p>Service @State.ServiceStatus?.ServiceVersion, phase @State.ServiceStatus?.Phase</p>
+
+    <h2>Pods (@State.Pods.Count)</h2>
+    <ul>
+        @foreach (var pod in State.Pods)
+        {
+            var pair = State.FindPair(pod.Serial);
+            <li>@(pod.Name ?? pod.Serial) — @pod.Status @(pair is null ? "" : $"· volume {pair.Volume} · muted {pair.Muted}")</li>
+        }
+    </ul>
+
+    <h2>Sound cards (@State.Audio.Count)</h2>
+    <ul>
+        @foreach (var audio in State.Audio)
+        {
+            <li>@(audio.Name ?? audio.FriendlyName) — @audio.Flow · @audio.Status</li>
+        }
+    </ul>
+}
+
+@code {
+    private StartupStep? _step;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.Changed += OnChanged;
+        Startup.Progress += OnProgress;
+
+        var result = await Startup.RunAsync();
+        if (!result.Succeeded)
+        {
+            _error = $"{result.FailedAt}: {result.Error}";
+        }
+    }
+
+    private void OnProgress(StartupStep step) => InvokeAsync(() =>
+    {
+        _step = step;
+        StateHasChanged();
+    });
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        State.Changed -= OnChanged;
+        Startup.Progress -= OnProgress;
+    }
+}

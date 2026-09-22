@@ -1,0 +1,216 @@
+using System.Collections.Concurrent;
+using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using Auris.Contracts.Pipe;
+using Microsoft.Extensions.Logging;
+
+namespace Auris.Nexus.Client;
+
+/// <summary>
+/// One connected session on Service's single named pipe (root CLAUDE.md §5.2): newline-delimited JSON envelopes,
+/// responses correlated back to their request by <c>id</c>, unsolicited events handed to a callback. It owns no
+/// policy — reconnecting, rehydrating and the typed command surface all belong to <see cref="NexusClient"/>; this
+/// type only knows how to talk on a pipe that is currently up, and how to fail cleanly when it isn't.
+/// </summary>
+internal sealed class NexusPipeConnection : IAsyncDisposable
+{
+    private readonly NamedPipeClientStream _stream;
+    private readonly Action<PipeEvent> _onEvent;
+    private readonly ILogger _logger;
+    private readonly ConcurrentDictionary<string, TaskCompletionSource<PipeResponse>> _pending = new();
+    private readonly SemaphoreSlim _writeLock = new(1, 1);
+    private readonly CancellationTokenSource _cts = new();
+    private readonly TaskCompletionSource _closed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private StreamWriter? _writer;
+    private Task _readLoop = Task.CompletedTask;
+    private long _nextId;
+
+    public NexusPipeConnection(string pipeName, Action<PipeEvent> onEvent, ILogger logger)
+    {
+        _stream = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+        _onEvent = onEvent;
+        _logger = logger;
+    }
+
+    /// <summary>Completes when the session ends, for any reason — a drop, a Service restart, or a local dispose.</summary>
+    public Task Closed => _closed.Task;
+
+    public bool IsOpen => _stream.IsConnected && !_cts.IsCancellationRequested;
+
+    public async Task OpenAsync(TimeSpan connectTimeout, CancellationToken cancellationToken)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(connectTimeout);
+        await _stream.ConnectAsync(timeout.Token);
+
+        _writer = new StreamWriter(_stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), bufferSize: 4096, leaveOpen: true)
+        {
+            NewLine = "\n",
+            AutoFlush = false,
+        };
+
+        _readLoop = ReadLoopAsync(_cts.Token);
+
+        // JSON for this connection's whole lifetime (src/Auris.Nexus/CLAUDE.md §4), sent once at connect. It is
+        // answered in text mode — the mode switch takes effect from the *next* line — so it is written raw and its
+        // single-line reply is consumed by the read loop as a non-envelope line rather than correlated.
+        await SendRawAsync("mode --output json", cancellationToken);
+    }
+
+    public async Task<PipeResponse> SendAsync(string command, CancellationToken cancellationToken)
+    {
+        var id = Interlocked.Increment(ref _nextId).ToString();
+        var slot = new TaskCompletionSource<PipeResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pending[id] = slot;
+
+        try
+        {
+            var line = JsonSerializer.Serialize(new PipeRequest(id, command), PipeProtocol.JsonOptions);
+            await SendRawAsync(line, cancellationToken);
+            using var registration = cancellationToken.Register(() => slot.TrySetCanceled(cancellationToken));
+            return await slot.Task;
+        }
+        finally
+        {
+            _pending.TryRemove(id, out _);
+        }
+    }
+
+    private async Task SendRawAsync(string line, CancellationToken cancellationToken)
+    {
+        if (_writer is null)
+        {
+            throw new InvalidOperationException("Connection is not open.");
+        }
+
+        await _writeLock.WaitAsync(cancellationToken);
+        try
+        {
+            await _writer.WriteLineAsync(line.AsMemory(), cancellationToken);
+            await _writer.FlushAsync(cancellationToken);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private async Task ReadLoopAsync(CancellationToken cancellationToken)
+    {
+        Exception? fault = null;
+        try
+        {
+            using var reader = new StreamReader(_stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
+            while (!cancellationToken.IsCancellationRequested)
+            {
+                var line = await reader.ReadLineAsync(cancellationToken);
+                if (line is null)
+                {
+                    break;
+                }
+
+                Dispatch(line);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {
+            fault = ex;
+        }
+        catch (Exception ex)
+        {
+            fault = ex;
+            _logger.LogWarning(ex, "Pipe read loop faulted");
+        }
+        finally
+        {
+            FailPending(fault ?? new NexusConnectionLostException("The connection to Auris Service was closed."));
+            _closed.TrySetResult();
+        }
+    }
+
+    private void Dispatch(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line) || !line.TrimStart().StartsWith('{'))
+        {
+            // The text-mode acknowledgement of the `mode --output json` handshake, and nothing else after it.
+            return;
+        }
+
+        JsonElement root;
+        try
+        {
+            root = JsonDocument.Parse(line).RootElement.Clone();
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "Discarding malformed line from Auris Service");
+            return;
+        }
+
+        var type = root.TryGetProperty("type", out var typeElement) ? typeElement.GetString() : null;
+        switch (type)
+        {
+            case PipeMessageTypes.Response:
+                var response = root.Deserialize<PipeResponse>(PipeProtocol.JsonOptions);
+                if (response?.Id is { } id && _pending.TryRemove(id, out var slot))
+                {
+                    slot.TrySetResult(response);
+                }
+                else
+                {
+                    _logger.LogDebug("Response with no matching request: {Line}", line);
+                }
+
+                break;
+
+            case PipeMessageTypes.Event:
+                var @event = root.Deserialize<PipeEvent>(PipeProtocol.JsonOptions);
+                if (@event is not null)
+                {
+                    _onEvent(@event);
+                }
+
+                break;
+
+            default:
+                _logger.LogDebug("Ignoring envelope of unknown type '{Type}'", type);
+                break;
+        }
+    }
+
+    private void FailPending(Exception exception)
+    {
+        foreach (var key in _pending.Keys)
+        {
+            if (_pending.TryRemove(key, out var slot))
+            {
+                slot.TrySetException(exception);
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _cts.CancelAsync();
+        try
+        {
+            await _readLoop.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        {
+        }
+
+        _writer?.Dispose();
+        await _stream.DisposeAsync();
+        _writeLock.Dispose();
+        _cts.Dispose();
+        _closed.TrySetResult();
+    }
+}
+
+/// <summary>Raised on a call that was in flight, or attempted, while the pipe was not up.</summary>
+public sealed class NexusConnectionLostException(string message) : Exception(message);

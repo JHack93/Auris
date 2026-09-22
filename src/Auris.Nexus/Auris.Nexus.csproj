@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Auris.Nexus</RootNamespace>
+    <AssemblyName>Auris.Nexus</AssemblyName>
+    <!--
+      Console subsystem for now, not WinExe: the back end is built and tested first (README), and the headless
+      harness (the `headless` switch) needs a console to report into. Flips to WinExe with the front end, once
+      the Photino window is the only surface that matters.
+    -->
+    <OutputType>Exe</OutputType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Photino.Blazor" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Auris.Contracts\Auris.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Auris.Nexus.Tests" />
+  </ItemGroup>
+
+</Project>

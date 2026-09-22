@@ -1,0 +1,557 @@
+using System.Diagnostics;
+using System.Text.Json;
+using Auris.Contracts.Pipe;
+using Microsoft.Extensions.Logging;
+
+// Auris.Contracts also defines TraceLevel; System.Diagnostics is here only for Stopwatch.
+using TraceLevel = Auris.Contracts.Pipe.TraceLevel;
+
+namespace Auris.Nexus.Client;
+
+/// <summary>
+/// Nexus's single client of Auris Service's named pipe (src/Auris.Nexus/CLAUDE.md §4). It owns the connection for
+/// the app's whole lifetime past startup: the typed command surface, the typed events that replace any re-query,
+/// and the reconnect-then-rehydrate cycle every consumer depends on. Nothing else in Nexus opens a pipe, and
+/// nothing in Nexus reads Core Audio, USB or state.json by any other route (root CLAUDE.md §4.2, §5.1).
+/// </summary>
+public sealed class NexusClient : IAsyncDisposable
+{
+    private readonly ILogger<NexusClient> _logger;
+    private readonly SemaphoreSlim _connectionLock = new(1, 1);
+    private readonly CancellationTokenSource _shutdown = new();
+    private NexusPipeConnection? _connection;
+    private Task _supervisor = Task.CompletedTask;
+    private volatile bool _disposed;
+
+    public NexusClient(NexusClientOptions options, ILogger<NexusClient> logger)
+    {
+        Options = options;
+        _logger = logger;
+    }
+
+    /// <summary>
+    /// The shipped connection policy. Settable because a Dev-Release build lets a developer override it from the
+    /// Developer Tools settings category (src/Auris.Nexus/CLAUDE.md §7.2) — read when a connection is opened, so a
+    /// change applies from the next connect. A normal build has no way to reach this: there is no such setting in it.
+    /// </summary>
+    public NexusClientOptions Options { get; set; }
+
+    public NexusConnectionState State { get; private set; } = NexusConnectionState.Disconnected;
+
+    /// <summary>Raised on every <see cref="State"/> transition — the disconnected-state UI's only input.</summary>
+    public event Action<NexusConnectionState>? ConnectionStateChanged;
+
+    /// <summary>
+    /// Raised after every successful (re)connect, carrying the full re-read. Consumers replace their mirror with it
+    /// rather than merging it in — after a drop there is no telling what was missed.
+    /// </summary>
+    public event Action<NexusSnapshot>? Hydrated;
+
+    public event Action<ServiceStatusInfo>? ServiceStatusChanged;
+    public event Action? ServiceStopping;
+    public event Action<PodInfo>? PodChanged;
+    public event Action<string>? PodRemoved;
+    public event Action<AudioInfo>? AudioChanged;
+    public event Action<string>? AudioRemoved;
+    public event Action<SettingInfo>? SettingChanged;
+    public event Action<PairStateInfo>? PairChanged;
+
+    /// <summary>Every event as it arrived, before typing — the trace terminal's raw feed (§7.3) and a debug aid.</summary>
+    public event Action<PipeEvent>? RawEvent;
+
+    // ---- Connection lifecycle -------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Connects, waits out Service's own <see cref="ServicePhase.Initializing"/> phase within a bounded budget
+    /// (§3.3 step 3), hydrates, and from then on keeps the connection up by itself.
+    /// </summary>
+    public async Task<NexusSnapshot> ConnectAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        var snapshot = await OpenAndHydrateAsync(cancellationToken);
+        _supervisor = SuperviseAsync();
+        return snapshot;
+    }
+
+    private async Task<NexusSnapshot> OpenAndHydrateAsync(CancellationToken cancellationToken)
+    {
+        SetState(State == NexusConnectionState.Disconnected ? NexusConnectionState.Connecting : NexusConnectionState.Reconnecting);
+
+        await _connectionLock.WaitAsync(cancellationToken);
+        try
+        {
+            var connection = new NexusPipeConnection(Options.PipeName, OnEvent, _logger);
+            await connection.OpenAsync(Options.ConnectTimeout, cancellationToken);
+            _connection = connection;
+        }
+        finally
+        {
+            _connectionLock.Release();
+        }
+
+        var status = await WaitForReadyAsync(cancellationToken);
+        var snapshot = await HydrateAsync(status, cancellationToken);
+        SetState(NexusConnectionState.Connected);
+        Hydrated?.Invoke(snapshot);
+        return snapshot;
+    }
+
+    private async Task<ServiceStatusInfo> WaitForReadyAsync(CancellationToken cancellationToken)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (true)
+        {
+            var response = await SendAsync("status", cancellationToken);
+            if (response.Status == CommandStatus.Ok)
+            {
+                var status = Deserialize<ServiceStatusInfo>(response.Data, "status");
+                if (status.Phase != ServicePhase.Initializing)
+                {
+                    return status;
+                }
+            }
+            else if (response.Status != CommandStatus.Initializing)
+            {
+                throw new NexusCommandException("status", response.Status, response.Message);
+            }
+
+            if (elapsed.Elapsed > Options.InitializingBudget)
+            {
+                throw new TimeoutException($"Auris Service was still initializing after {Options.InitializingBudget.TotalSeconds:0}s.");
+            }
+
+            await Task.Delay(Options.InitializingRetryDelay, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// The full re-read of §3.3 step 4 / §4: lists first, then <c>pair-status</c> for every paired Pod, since
+    /// <c>pair-changed</c> hands a newly-subscribed client nothing about the state as it stands right now.
+    /// </summary>
+    public async Task<NexusSnapshot> HydrateAsync(ServiceStatusInfo? status = null, CancellationToken cancellationToken = default)
+    {
+        status ??= await StatusAsync(cancellationToken);
+        var pods = await ListPodsAsync(cancellationToken);
+        var audio = await ListAudioAsync(cancellationToken);
+
+        var pairs = new List<PairStateInfo>();
+        foreach (var pod in pods.Where(p => p.PairedAudioId is not null))
+        {
+            var pair = await TryPairStatusAsync(pod.Serial, cancellationToken);
+            if (pair is not null)
+            {
+                pairs.Add(pair);
+            }
+        }
+
+        return new NexusSnapshot(status, pods, audio, pairs);
+    }
+
+    /// <summary>
+    /// Watches the live connection and, on an unexpected drop, reconnects with bounded backoff and re-runs the same
+    /// hydration startup does (§4). A graceful <c>service-stopping</c> is not special-cased: the connection closing
+    /// afterwards looks the same from here, and reconnecting is the right answer either way once Service is back.
+    /// </summary>
+    private async Task SuperviseAsync()
+    {
+        while (!_shutdown.IsCancellationRequested)
+        {
+            var connection = _connection;
+            if (connection is null)
+            {
+                return;
+            }
+
+            try
+            {
+                await connection.Closed.WaitAsync(_shutdown.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+
+            if (_shutdown.IsCancellationRequested || _disposed)
+            {
+                return;
+            }
+
+            _logger.LogWarning("Lost the connection to Auris Service; reconnecting");
+            SetState(NexusConnectionState.Reconnecting);
+            await connection.DisposeAsync();
+            _connection = null;
+
+            if (!await ReconnectAsync())
+            {
+                SetState(NexusConnectionState.Disconnected);
+                return;
+            }
+        }
+    }
+
+    private async Task<bool> ReconnectAsync()
+    {
+        var delay = Options.ReconnectInitialDelay;
+        for (var attempt = 1; attempt <= Options.ReconnectMaxAttempts; attempt++)
+        {
+            try
+            {
+                await Task.Delay(delay, _shutdown.Token);
+                await OpenAndHydrateAsync(_shutdown.Token);
+                _logger.LogInformation("Reconnected to Auris Service after {Attempts} attempt(s)", attempt);
+                return true;
+            }
+            catch (OperationCanceledException)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "Reconnect attempt {Attempt} failed", attempt);
+                delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, Options.ReconnectMaxDelay.TotalMilliseconds));
+            }
+        }
+
+        _logger.LogError("Giving up reconnecting to Auris Service after {Attempts} attempts", Options.ReconnectMaxAttempts);
+        return false;
+    }
+
+    private void SetState(NexusConnectionState state)
+    {
+        if (State == state)
+        {
+            return;
+        }
+
+        State = state;
+        ConnectionStateChanged?.Invoke(state);
+    }
+
+    // ---- Command surface (src/Auris.Service/CLAUDE.md §15.4) ------------------------------------------------
+
+    public async Task<ServiceStatusInfo> StatusAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<ServiceStatusInfo>(await InvokeAsync("status", cancellationToken), "status");
+
+    public async Task<IReadOnlyList<PodInfo>> ListPodsAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<List<PodInfo>>(await InvokeAsync("list-pods", cancellationToken), "list-pods");
+
+    public async Task<IReadOnlyList<AudioInfo>> ListAudioAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<List<AudioInfo>>(await InvokeAsync("list-audio", cancellationToken), "list-audio");
+
+    public async Task<PairStateInfo> PairStatusAsync(string serial, CancellationToken cancellationToken = default) =>
+        Deserialize<PairStateInfo>(
+            await InvokeAsync(CommandLine.Build("pair-status", ("serial", serial)), cancellationToken),
+            "pair-status");
+
+    /// <summary>
+    /// <see cref="PairStatusAsync"/> for hydration, where a Pod that lost its pair between the list and this call is
+    /// an ordinary race rather than a failure worth aborting the whole re-read for.
+    /// </summary>
+    public async Task<PairStateInfo?> TryPairStatusAsync(string serial, CancellationToken cancellationToken = default)
+    {
+        var response = await SendAsync(CommandLine.Build("pair-status", ("serial", serial)), cancellationToken);
+        return response.Status == CommandStatus.Ok
+            ? Deserialize<PairStateInfo>(response.Data, "pair-status")
+            : null;
+    }
+
+    /// <summary>
+    /// The one pairing implementation (§6), called identically from a Pod's Pairing tab and from a Sound Card's own
+    /// detail page. An endpoint already claimed by another Pod is stolen here, not refused: Service's <c>pair</c>
+    /// only clears *this* Pod's previous association, so the target's current owner is unpaired first. Not atomic —
+    /// accepted for a local single-desktop tool, and the resulting broadcasts are authoritative regardless.
+    /// </summary>
+    public async Task PairAsync(string serial, string audioId, string? stealFromSerial = null, CancellationToken cancellationToken = default)
+    {
+        if (stealFromSerial is not null && !stealFromSerial.Equals(serial, StringComparison.OrdinalIgnoreCase))
+        {
+            await UnpairAsync(stealFromSerial, cancellationToken);
+        }
+
+        await InvokeAsync(CommandLine.Build("pair", ("serial", serial), ("endpoint", audioId)), cancellationToken);
+    }
+
+    public Task UnpairAsync(string serial, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("unpair", ("serial", serial)), cancellationToken);
+
+    /// <summary>Renames a Pod. An empty <paramref name="name"/> clears the saved name (Service reads it as <c>""</c>).</summary>
+    public Task SetPodNameAsync(string serial, string name, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("set-name", ("serial", serial), ("name", name)), cancellationToken);
+
+    public Task SetAudioNameAsync(string audioId, string name, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("set-name", ("endpoint", audioId), ("name", name)), cancellationToken);
+
+    public Task ForgetAsync(string serial, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("forget", ("serial", serial)), cancellationToken);
+
+    public Task SetVolumeAsync(string serial, int level, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("set-volume", ("serial", serial), ("level", level.ToString())), cancellationToken);
+
+    public Task SetMuteAsync(string serial, MuteRequest state, CancellationToken cancellationToken = default) =>
+        InvokeAsync(
+            CommandLine.Build("set-mute", ("serial", serial), ("state", state.ToString().ToLowerInvariant())),
+            cancellationToken);
+
+    public async Task<IReadOnlyList<SettingInfo>> GetSettingsAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<List<SettingInfo>>(await InvokeAsync("get-setting", cancellationToken), "get-setting");
+
+    public async Task<SettingInfo> GetSettingAsync(string key, CancellationToken cancellationToken = default) =>
+        Deserialize<SettingInfo>(await InvokeAsync(CommandLine.Build("get-setting", ("key", key)), cancellationToken), "get-setting");
+
+    public async Task<SettingInfo> SetSettingAsync(string key, string value, CancellationToken cancellationToken = default) =>
+        Deserialize<SettingInfo>(
+            await InvokeAsync(CommandLine.Build("set-setting", ("key", key), ("value", value)), cancellationToken),
+            "set-setting");
+
+    public async Task<SettingInfo> ResetSettingAsync(string key, CancellationToken cancellationToken = default) =>
+        Deserialize<SettingInfo>(await InvokeAsync(CommandLine.Build("reset-setting", ("key", key)), cancellationToken), "reset-setting");
+
+    public async Task<IReadOnlyList<CommandInfo>> HelpAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<List<CommandInfo>>(await InvokeAsync("help", cancellationToken), "help");
+
+    // ---- Diagnostics (src/Auris.Service/CLAUDE.md §21) ------------------------------------------------------
+    //
+    // §5.1 settled that these are reached for when a screen's own state looks wrong, not placed as a standing row
+    // of buttons. They live here so a screen that decides it needs one has it; which screen, and when, is that
+    // screen author's call.
+
+    public async Task<HealthInfo> HealthAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<HealthInfo>(await InvokeAsync("health", cancellationToken), "health");
+
+    /// <summary>
+    /// Among other things, what build Service is (§7.1): the way a Dev-Release Nexus can tell it is talking to a
+    /// normal-release Service, and explain a Debug tab whose every action comes back <c>unknown-command</c>.
+    /// </summary>
+    public async Task<EnvironmentInfo> DescribeEnvironmentAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<EnvironmentInfo>(await InvokeAsync("describe-environment", cancellationToken), "describe-environment");
+
+    /// <summary>USB devices Service saw and refused — the "I plugged it in and nothing happened" case (§5.2).</summary>
+    public async Task<IReadOnlyList<RejectedDeviceInfo>> ListRejectedAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<List<RejectedDeviceInfo>>(await InvokeAsync("list-rejected", cancellationToken), "list-rejected");
+
+    /// <summary>Rescans one or both discovery sources. With neither flag set, Service rescans both.</summary>
+    public async Task<IReadOnlyList<ReenumerateResultInfo>> ReEnumerateAsync(
+        bool pods = false,
+        bool audio = false,
+        CancellationToken cancellationToken = default)
+    {
+        var command = "re-enumerate" + (pods ? " --pods" : string.Empty) + (audio ? " --audio" : string.Empty);
+        return Deserialize<List<ReenumerateResultInfo>>(await InvokeAsync(command, cancellationToken), "re-enumerate");
+    }
+
+#if AURIS_DEV_TOOLS
+    // ---- Dev-Release surface (§7.2) -------------------------------------------------------------------------
+    //
+    // Compiled out of a Release build entirely, mirroring the identical gate on Service's side: these commands are
+    // not declared in a normal-release Service either, so a normal Nexus has nothing to call and no way to call it.
+
+    public Task ForceResyncAsync(string serial, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("force-resync", ("serial", serial)), cancellationToken);
+
+    /// <summary>Drives a Pod as though the user had touched it — the Debug tab's injection controls.</summary>
+    public Task InjectVolumeAsync(string serial, int level, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("inject-volume", ("serial", serial), ("level", level.ToString())), cancellationToken);
+
+    /// <summary>Injection has no <c>toggle</c>: it stands in for a Pod reporting a state, not for asking for one.</summary>
+    public Task InjectMuteAsync(string serial, bool muted, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("inject-mute", ("serial", serial), ("state", muted ? "on" : "off")), cancellationToken);
+
+    /// <summary>
+    /// This Pod's timing overrides (src/Auris.Service/CLAUDE.md §19), reported against the Pod's own compiled-in
+    /// defaults. Service deliberately never correlates these with its own settings, so neither does Nexus.
+    /// </summary>
+    public async Task<IReadOnlyList<PodTunableInfo>> GetPodTunablesAsync(string serial, CancellationToken cancellationToken = default) =>
+        Deserialize<List<PodTunableInfo>>(
+            await InvokeAsync(CommandLine.Build("get-pod-tunable", ("serial", serial)), cancellationToken),
+            "get-pod-tunable");
+
+    public async Task<PodTunableInfo> SetPodTunableAsync(string serial, string key, string value, CancellationToken cancellationToken = default) =>
+        Deserialize<PodTunableInfo>(
+            await InvokeAsync(CommandLine.Build("set-pod-tunable", ("serial", serial), ("key", key), ("value", value)), cancellationToken),
+            "set-pod-tunable");
+
+    /// <summary>Resets one tunable, or every tunable for this Pod when <paramref name="key"/> is null.</summary>
+    public Task ResetPodTunableAsync(string serial, string? key = null, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("reset-pod-tunable", ("serial", serial), ("key", key)), cancellationToken);
+
+    /// <summary>Pod-scoped, so it belongs on the Debug tab beside injection rather than in Developer Tools (§7.2).</summary>
+    public Task DropPodAsync(string serial, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("drop-pod", ("serial", serial)), cancellationToken);
+
+    /// <summary>Global, not Pod-scoped — Settings' Developer Tools category is its home (§7.2).</summary>
+    public Task SaveNowAsync(CancellationToken cancellationToken = default) =>
+        InvokeAsync("save-now", cancellationToken);
+
+    public Task ReloadStateAsync(CancellationToken cancellationToken = default) =>
+        InvokeAsync("reload-state", cancellationToken);
+
+    /// <summary>
+    /// Subscribes this connection's trace stream (§7.3): one Pod or <c>--all</c>, at one verbosity, after which the
+    /// events below arrive until the subscription changes or the connection drops. There is no polling counterpart,
+    /// and two terminals may watch the same Pod at different levels without interfering — Service filters delivery
+    /// per session, so a subscription here is never exclusive.
+    /// </summary>
+    public async Task<TraceSubscriptionInfo> TraceAsync(
+        string? serial,
+        TraceLevel level = TraceLevel.Semantic,
+        CancellationToken cancellationToken = default)
+    {
+        var target = serial is null ? "trace --all" : CommandLine.Build("trace", ("serial", serial));
+        var command = $"{target} --level {level.ToString().ToLowerInvariant()}";
+        return Deserialize<TraceSubscriptionInfo>(await InvokeAsync(command, cancellationToken), "trace");
+    }
+
+    public event Action<TraceFrameInfo>? TraceFrame;
+    public event Action<TraceSummaryInfo>? TraceSummary;
+
+    /// <summary>
+    /// Trace lines this session could not be handed. Shown, never absorbed: paired with a summary's frame count it
+    /// is what lets the terminal say "12 of 15 shown" instead of presenting a partial bracket as complete (§7.3).
+    /// </summary>
+    public event Action<TraceDroppedInfo>? TraceDropped;
+#endif
+
+    /// <summary>
+    /// Escape hatch for a raw command string (root §4.3's "same surface, different usage pattern"), and the seam a
+    /// not-yet-typed command is reached through without inventing a parallel client.
+    /// </summary>
+    public async Task<PipeResponse> SendAsync(string command, CancellationToken cancellationToken = default)
+    {
+        var connection = _connection;
+        if (connection is null || !connection.IsOpen)
+        {
+            throw new NexusConnectionLostException("Not connected to Auris Service.");
+        }
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _shutdown.Token);
+        timeout.CancelAfter(Options.CommandTimeout);
+        return await connection.SendAsync(command, timeout.Token);
+    }
+
+    private async Task<object?> InvokeAsync(string command, CancellationToken cancellationToken)
+    {
+        var response = await SendAsync(command, cancellationToken);
+        if (response.Status != CommandStatus.Ok)
+        {
+            throw new NexusCommandException(command, response.Status, response.Message);
+        }
+
+        return response.Data;
+    }
+
+    /// <summary>
+    /// <see cref="PipeResponse.Data"/> is <c>object?</c> on the wire; which shape it actually carries is a property
+    /// of the command that produced it (§4), so every typed method above names its own here.
+    /// </summary>
+    private static T Deserialize<T>(object? data, string command)
+    {
+        if (data is T typed)
+        {
+            return typed;
+        }
+
+        if (data is JsonElement element)
+        {
+            var value = element.Deserialize<T>(PipeProtocol.JsonOptions);
+            if (value is not null)
+            {
+                return value;
+            }
+        }
+
+        throw new InvalidOperationException($"'{command}' returned no {typeof(T).Name} payload.");
+    }
+
+    // ---- Event fan-out --------------------------------------------------------------------------------------
+
+    private void OnEvent(PipeEvent @event)
+    {
+        try
+        {
+            RawEvent?.Invoke(@event);
+            switch (@event.Event)
+            {
+                case PipeEventNames.ServiceStatusChanged:
+                    ServiceStatusChanged?.Invoke(Deserialize<ServiceStatusInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.ServiceStopping:
+                    ServiceStopping?.Invoke();
+                    break;
+                case PipeEventNames.PodChanged:
+                    PodChanged?.Invoke(Deserialize<PodInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.PodRemoved:
+                    PodRemoved?.Invoke(Deserialize<RemovedInfo>(@event.Data, @event.Event).Id);
+                    break;
+                case PipeEventNames.AudioChanged:
+                    AudioChanged?.Invoke(Deserialize<AudioInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.AudioRemoved:
+                    AudioRemoved?.Invoke(Deserialize<RemovedInfo>(@event.Data, @event.Event).Id);
+                    break;
+                case PipeEventNames.SettingChanged:
+                    SettingChanged?.Invoke(Deserialize<SettingInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.PairChanged:
+                    PairChanged?.Invoke(Deserialize<PairStateInfo>(@event.Data, @event.Event));
+                    break;
+#if AURIS_DEV_TOOLS
+                case PipeEventNames.TraceFrame:
+                    TraceFrame?.Invoke(Deserialize<TraceFrameInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.TraceSummary:
+                    TraceSummary?.Invoke(Deserialize<TraceSummaryInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.TraceDropped:
+                    TraceDropped?.Invoke(Deserialize<TraceDroppedInfo>(@event.Data, @event.Event));
+                    break;
+#endif
+                default:
+                    _logger.LogDebug("Unhandled event '{Event}'", @event.Event);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            // A malformed or unexpectedly-shaped event must never take the read loop down with it.
+            _logger.LogWarning(ex, "Failed to handle event '{Event}'", @event.Event);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        await _shutdown.CancelAsync();
+
+        if (_connection is not null)
+        {
+            await _connection.DisposeAsync();
+            _connection = null;
+        }
+
+        try
+        {
+            await _supervisor.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        {
+        }
+
+        _connectionLock.Dispose();
+        _shutdown.Dispose();
+    }
+}
+
+/// <summary>The three values <c>set-mute --state</c> accepts (src/Auris.Service/CLAUDE.md §15.4).</summary>
+public enum MuteRequest
+{
+    On,
+    Off,
+    Toggle,
+}

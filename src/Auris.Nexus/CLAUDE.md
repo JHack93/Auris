@@ -1,8 +1,11 @@
 # Auris Nexus — Component CLAUDE.md
 
-> Status: **frozen pre-implementation brainstorm**. Nothing described here is built yet — Nexus does not exist as
-> code. A clean session picking this up should treat §2–§12 as the specification to implement against and §13 as
-> the list of things it will still need to resolve, verify, or flag further along the way. This document must not
+> Status: **back end implemented, front end not started** (2026-09-22). §3, §4, §7.1 and §10 now describe code that
+> exists under `src/Auris.Nexus/`; §5's screens, §6's pairing UX beyond its one shared client method, §8's visual
+> language, §9's localization and §11 are still specification only, and the app's single Razor page is a deliberate
+> placeholder. The order was chosen on purpose — the back end is finished and tested against a real Auris Service
+> before a screen is drawn, and `Headless/HeadlessHarness.cs` (`--headless`) exists so it can be. §13 remains the
+> list of things still to resolve, verify or flag. This document must not
 > contradict the root [`CLAUDE.md`](../../CLAUDE.md); it cites that document's sections rather than restating them,
 > per its own §8 convention, and does the same for `src/Auris.Service/CLAUDE.md` wherever a contract is already
 > decided there. Design/visual reference: the mockup canvas linked in §12.
@@ -64,9 +67,10 @@ being redirected to the first *within the same interactive login session*, but d
 different logged-in user (Fast User Switching, a separate RDP session) from running their own independent Nexus
 instance, consistent with Service's own pipe ACL being scoped to the active console session
 (`src/Auris.Service/CLAUDE.md` §10.1) rather than to the machine as a whole. If the mutex is already held, the new
-process does not open a window at all: it signals the existing instance (a small dedicated mechanism — a named
-event or a second tiny pipe, distinct from Service's own — is enough, exact choice unimplemented, §13) to restore
-and foreground itself, then exits immediately.
+process does not open a window at all: it signals the existing instance to restore and foreground itself, then
+exits immediately. **Implemented** as a named auto-reset `EventWaitHandle`, also `Local\`-scoped, which the owning
+instance waits on — the smallest mechanism that does the job, and distinct from Service's own pipe, which has
+nothing to do with this (`Startup/SingleInstanceGuard.cs`).
 
 ### 3.3 Startup Sequence
 
@@ -121,7 +125,9 @@ owns the pipe connection for Nexus's entire lifetime once past startup (§3.3):
 - Every outbound call is a `PipeRequest(Id, Command)` — `Command` is still the same verb-first text grammar
   (`"list-pods"`, `"pair --serial ABC123 --endpoint XYZ"`) even inside the JSON envelope; the envelope wraps the
   command string, it does not structure it into separate verb/argument fields. A small command-string
-  builder/escaper (quoting a `--name` value containing spaces, etc.) does not exist yet — needed, §13.
+  builder/escaper (quoting a `--name` value containing spaces, an empty string, a value that itself starts with
+  `--`) is **implemented** in `Client/CommandLine.cs`, written against Service's own tokenizer rather than against
+  what looks reasonable.
 - Matches `PipeResponse` replies to their request by `Id`; separately raises a typed C# event per unsolicited
   `PipeEvent`, keyed by `PipeEventNames` (`ServiceStatusChanged`, `ServiceStopping`, `PodChanged`, `PodRemoved`,
   `AudioChanged`, `AudioRemoved`, `SettingChanged`). Components subscribe to these rather than re-querying —
@@ -129,8 +135,9 @@ owns the pipe connection for Nexus's entire lifetime once past startup (§3.3):
 - `PipeResponse.Data` is loosely typed (`object?`) on the wire — which concrete shape it deserializes to
   (`PodInfo`, `AudioInfo`, `PairStateInfo`, `SettingInfo`, `ServiceStatusInfo`, `RemovedInfo`, or a list of one of
   these) depends on which command produced it. `NexusClient`'s per-command methods (`ListPodsAsync()` →
-  `IReadOnlyList<PodInfo>`, etc.) are responsible for that deserialization; there is no generic dispatch for it
-  today — implementation work, not a design question, §13.
+  `IReadOnlyList<PodInfo>`, etc.) are responsible for that deserialization; there is no generic dispatch for it,
+  by design. **Implemented**: every typed method names its own payload shape, and `SendAsync(string)` stays as the
+  seam for a command that has no typed method yet.
 - Command catalog and event names to build against are exactly `src/Auris.Service/CLAUDE.md` §15.4 as of this
   writing. **Normal release** (every install has these): `help`, `status`, `health`, `describe-environment`,
   `mode`, `exit`, `list-pods`, `list-audio`, `pair`, `unpair`, `pair-status`, `set-name`, `forget`, `set-volume`,
@@ -160,8 +167,10 @@ owns the pipe connection for Nexus's entire lifetime once past startup (§3.3):
   `NexusClient` must detect the break, attempt to reconnect (bounded retry/backoff — exact policy open, §13), and
   on success re-run the same `list-pods`/`list-audio`-then-`pair-status` hydration §3.3 step 4 does at startup
   before trusting its in-memory mirror again. Until reconnected, the UI should show a disconnected state rather
-  than a silently stale one. Exact retry cadence/backoff and the disconnected-state UI are open, §13 — the
-  requirement itself is not.
+  than a silently stale one. **Implemented** in `NexusClient`: a supervisor task watches the live connection, and
+  on a drop reconnects with bounded backoff (250 ms doubling to 5 s, 12 attempts) before re-running hydration and
+  raising `Hydrated` with the full re-read — consumers replace their mirror from it rather than merging. Only the
+  disconnected-state UI is still open, §13; the cadence is a shipped default a user never configures (§7.2).
 
 ## 5. Navigation and Screens
 
@@ -327,11 +336,16 @@ Everything below exists only when `AURIS_DEV_TOOLS` is defined, mirroring the id
   Nexus shouldn't invent it either).
 - **A Dev-Release variant of the Settings page** (decided and mocked up 2026-09-22, §12) — not a section bolted
   onto the normal page, a genuinely different build of it: the normal `Protocol`/`Security` categories a
-  Dev-Release Service exposes (§10), plus a **Developer Tools** category that is Nexus's own, not a
-  `SettingCategory` value forwarded from Service. That category is where `save-now` and `reload-state` live (both
-  global, not Pod-scoped, so Settings is the right home rather than Pod Detail) and where the trace terminal is
-  opened from (§7.3). `drop-pod` is Pod-scoped and belongs on the Debug tab instead, alongside injection — decided
-  by the same reasoning, not yet drawn in the mockup, §13.
+  Dev-Release Service exposes (§10), plus a **Developer Tools** category that is Nexus's own — nothing Service
+  returns is ever tagged with it. **Implemented 2026-09-22** as `SettingCategory.Developer` in `Auris.Contracts`
+  (root §5.2): declared in the shared enum like every other category, so the two components can never spell it two
+  ways, and last in declaration order so it sorts to the bottom. Its first residents are Nexus's own
+  connection-timing knobs (`Settings/DevConnectionSettings.cs`) — the reconnect cadence and timeouts of §4, which a
+  developer chasing a flaky pipe wants and a user should never be asked to calibrate; the whole file is inside
+  `#if AURIS_DEV_TOOLS`, so a normal build has no such setting rather than a hidden one. That category is also
+  where `save-now` and `reload-state` live (both global, not Pod-scoped, so Settings is the right home rather than
+  Pod Detail) and where the trace terminal is opened from (§7.3). `drop-pod` is Pod-scoped and belongs on the Debug
+  tab instead, alongside injection — decided by the same reasoning, not yet drawn in the mockup, §13.
 - **The trace stream terminal** — big enough a UI surface to own its own subsection, §7.3.
 
 ### 7.3 The Trace Stream Terminal
@@ -514,6 +528,12 @@ theme override, which physical Pods are around) is tied to this specific machine
 that should follow a roaming profile to a different PC where none of that context applies. Mirrors, in spirit,
 Service's own choice of a local-machine-scoped `%ProgramData%` root rather than a per-user roaming one.
 
+**Implemented** (`Settings/LocalSettingsStore.cs`): the file is a flat key→value map and nothing else — each key's
+metadata lives in the catalog in code, so a default that changes in a later build actually takes effect instead of
+being frozen into every existing install's file, and a key the build doesn't know is dropped rather than honored.
+Writes are write-then-replace. A corrupt or unreadable file is a warning and the defaults, never a failed startup:
+these are preferences, not state.
+
 **Shape**: reuses the same `SettingInfo`/`SettingCategory`/`SettingOwner` shape Service exposes over the pipe
 (`Auris.Contracts.Pipe`, root §5.2), tagged `Owner: Nexus`, specifically so the Settings page's generic renderer
 (§5.4) treats both sources identically with zero special-casing. **Corrected 2026-09-22**: `SettingInfo` no longer
@@ -599,20 +619,21 @@ block starting the build, per instruction, except where a section above says oth
 - Firmware update flow in full (§11) → `docs/clipboard/nexus-firmware-update.md`.
 - Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — a real
   dependency on a component whose own doc (`src/Auris.Setup/CLAUDE.md`) does not exist yet.
-- `NexusClient`'s command-string builder/escaper and its per-command `PipeResponse.Data` deserialization (§4) —
-  implementation gaps against what `Auris.Contracts`/Service already provide, not design questions.
-- The single-instance "bring existing window to front" signaling mechanism (§3.2) — not chosen yet, several
-  standard options exist.
 - Whether `SettingInfo`'s shape needs adjustment once real Nexus-local settings are built against it (§10) — not
   yet found inapplicable, just flagged as a possibility from the original brainstorm.
 - Window chrome details Photino itself governs — exact titlebar hit-testing/drag-region setup, multi-monitor and
   DPI-scaling behavior (§3.5) — not discussed at all; likely straightforward, unverified.
 - **Whether a Dev-Release Nexus carries dangerous/developer-only behavior of its own, beyond being a UI for
   Service's Dev-Release surface** (§7.4) — explicitly open on the Service side too
-  (`src/Auris.Service/CLAUDE.md` §18.1), not decided in either direction here.
-- **`NexusClient`'s reconnection policy** (§4) — that a reconnect-and-rehydrate step is required is settled
-  (it's what makes Service's no-sequence-number decision safe, `src/Auris.Service/CLAUDE.md` §14), but retry
-  cadence/backoff and the disconnected-state UI it needs are not designed.
+  (`src/Auris.Service/CLAUDE.md` §18.1), and now answered in exactly one instance rather than in general: the pipe
+  connection's timing knobs are Nexus's own Dev-Release-only settings under the `Developer` category (§7.2), owing
+  nothing to Service's catalog. That is a precedent for the shape such behavior takes, not a decision on the
+  general question.
+- **The disconnected-state UI** (§4) — the reconnect-and-rehydrate step itself is built, and its cadence decided
+  (250 ms doubling to 5 s, 12 attempts, then `Disconnected`, on `NexusClientOptions`); what a screen actually shows
+  while Nexus is reconnecting or has given up is a UI question, still open. Those timings are overridable only in a
+  Dev-Release build (§7.2) — a user is not asked to calibrate their companion app's reconnection, so if the shipped
+  cadence turns out wrong the fix is a different default, not a setting.
 - **`drop-pod`'s exact placement on the Debug tab** (§7.2) — the tab it belongs on is decided, the row itself
   isn't drawn in the mockup yet.
 - **Exact triggers for surfacing `health`/`describe-environment`/`re-enumerate`/`list-rejected`** (§4, §5.1, §5.2)

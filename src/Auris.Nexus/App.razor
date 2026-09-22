@@ -1,0 +1,13 @@
+@*
+    Placeholder shell. The real navigation (Dashboard / Pods / Sound Cards / Settings, src/Auris.Nexus/CLAUDE.md
+    §5) and the visual language of §8 arrive with the front end; this routes to one status page so the back end can
+    be exercised inside the real host.
+*@
+<Router AppAssembly="@typeof(App).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="@routeData" />
+    </Found>
+    <NotFound>
+        <p>Not found.</p>
+    </NotFound>
+</Router>
