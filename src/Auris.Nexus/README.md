@@ -7,8 +7,9 @@ intentionally just a pointer, not a second source of truth.
 
 ## Status
 
-**Back end and front end both built. The window paints; the UI debug phase is under way.** Only the splash has been
-seen so far — see [Resolved: the blank window](#resolved-the-blank-window) below for what was blocking it.
+**Back end and front end both built, running, and through a first full UI debug pass** against a live Development
+Service (`CLAUDE.md` §13 lists what it found and what it could not reach). See
+[Resolved: the blank window](#resolved-the-blank-window) for what kept it from painting at first.
 
 Every screen in `CLAUDE.md` §5 exists, the visual language of §8 is implemented against the mockup canvas (§12),
 and all three build configurations compile with zero warnings.
@@ -82,8 +83,22 @@ $env:DOTNET_ENVIRONMENT="Development"; $env:Auris__Simulation__Enabled="true"; $
 then point Nexus at it:
 
 ```
-dotnet run --project src/Auris.Nexus -c Dev-Release -- --pipe Auris.Service.Dev
+dotnet run --project src/Auris.Nexus -c Dev-Release -- --pipe Auris.Service.Dev --no-service-check
 ```
 
+`--no-service-check` is required here for the same reason as headless: a `dotnet run` Service is unknown to the
+Service Control Manager, and without the switch the splash stops at "Couldn't start Auris Service".
+
 `appsettings.Development.json` already defines three simulated audio endpoints; the Pods come from the environment
-overrides above so the checked-in file stays empty.
+overrides above so the checked-in file stays empty. Add
+`$env:Auris__Simulation__Pods__1__ProtocolVersion="999"` (with a second serial) for an incompatible Pod.
+
+Real change brackets need a Pod that sends them. The simulated Pods only answer the handshake; a Virtual Pod over
+the debug bridge (`tools/debug/Auris.VirtualPod`, `Debug` Service build only) sends whatever is typed.
+
+### Inspecting the running UI
+
+A `Debug` build accepts `--devtools-port <n>`, which exposes the WebView over the Chrome DevTools Protocol
+(`http://127.0.0.1:<n>/json`): DOM, console and full-resolution screenshots of the running app, from outside it. The
+usual WebView2 environment variable for this does not work, because Photino passes its own browser arguments.
+F12 inside the window opens the ordinary DevTools in the same build.

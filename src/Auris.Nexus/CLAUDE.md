@@ -1,17 +1,18 @@
 # Auris Nexus — Component CLAUDE.md
 
-> Status: **back end and front end both implemented; the app paints, UI debug phase begun** (2026-09-22, latest
-> session — the blank-window blocker described below was a threading bug in `Program.cs`, now fixed; see §13).
-> Every section of this document from §3 to §11 now describes code that exists under `src/Auris.Nexus/` — all four
-> screens of §5 with their detail pages and tabs, §6's pairing from both directions, §7's release-variant split
-> including the Debug tab and the trace terminal, §8's token architecture and visual language, §9's keyed strings,
-> and §11's placeholder. All three build configurations compile with zero warnings and the 36 back-end tests pass.
+> Status: **implemented, running, and through a first full UI debug pass** (2026-09-22). Every section of this
+> document from §3 to §11 describes code that exists under `src/Auris.Nexus/` — all four screens of §5 with their
+> detail pages and tabs, §6's pairing from both directions, §7's release-variant split including the Debug tab and
+> the trace terminal, §8's token architecture and visual language, §9's keyed strings, and §11's placeholder. All
+> three build configurations compile with zero warnings; 41 tests pass (36 in Release, where the dev-only ones are
+> not compiled).
 >
-> **The window now paints — so far only the splash has been seen.** Until this session the Photino window opened
-> and stayed blank; that was first misdiagnosed as Photino.Blazor × WebView2 153 (§13 keeps the corrected record).
-> The real cause was an `async Task<int> Main`, which silently loses `[STAThread]`, so WebView2 never initialized.
-> Everything past the splash is still **implemented-but-unseen**: the rest of §8's visual claims follow the mockup
-> canvas (§12) closely, and nobody has yet confirmed that with their eyes. That is the debug phase now under way.
+> **The window paints, and every screen has now been driven against a live Service** — a Development-environment
+> Auris Service with three simulated Pods (one on an incompatible protocol), the real Core Audio endpoints of the
+> development machine, and a Virtual Pod over the debug bridge for real change brackets. Until then the window
+> stayed blank; that was first misdiagnosed as Photino.Blazor × WebView2 153, and was really an `async Task<int>
+> Main` silently losing `[STAThread]` (§13 keeps the corrected record). What the pass found and fixed is §13's
+> "First UI debug pass" entry; what it could not reach is listed there too.
 >
 > §13 remains the list of things still to resolve, verify or flag. This document must not
 > contradict the root [`CLAUDE.md`](../../CLAUDE.md); it cites that document's sections rather than restating them,
@@ -640,10 +641,45 @@ reader can see what was decided by building rather than by discussing:
   had `Auris.Nexus.exe` as its parent (the WebView2 processes seen running belonged to Windows' `SearchHost.exe`).
   `Main` is now synchronous, with the headless path blocking on its async body. Photino.Blazor 4.0.13 on WebView2
   153 works as shipped. **Never make `Main` async in this project.**
-- **Every §8 claim beyond the splash is implemented but unverified by eye.** The token architecture, the nav
-  rail's motion, the device-preview arc, the two trace-panel layouts and the width-cap/scrollbar conventions are
-  written against the mockup canvas (§12). The UI debug pass that checks them is now under way. First things it
-  found on the splash: UI strings render as their raw `.resx` keys (`App_Name`), so localization lookup is failing.
+- **First UI debug pass — done 2026-09-22.** Every route, both themes, all three trace-panel dock states, window
+  maximise/restore/drag/close, single-instance hand-off, reconnect after a killed Service, and each command a
+  screen issues (pair from both sides with a steal, rename, forget, settings change/reset/toggle, save-now,
+  reload-state, injection, tunable override) were driven against a live Development Service, inspected over the
+  WebView's DevTools protocol (`--devtools-port`, Debug only) and by screenshot. Defects found and fixed, each a
+  one-line note so the reasoning survives in the code comments rather than here:
+  - Every UI string rendered as its own `.resx` key: the marker type sat in a namespace that, with
+    `ResourcesPath = "Resources"`, pointed the localizer at a resource that does not exist. It now lives beside the
+    `.resx` (`Resources/UiText.cs`); `UiTextTests` resolves the real localizer and checks every literal key used in
+    source against the `.resx` — which immediately found `CardDetail_SubLine` missing.
+  - **Screens did not follow pushed state.** `Subscribe` re-rendered with `StateHasChanged` only, while every page
+    derives its view in `OnParametersSet`, so a moved card kept its old owner and a freshly paired Pod kept its
+    unpaired preview until the user navigated. The base component now re-derives, then renders.
+  - The splash never showed a startup failure (no re-render after `RunAsync` returned from `OnAfterRenderAsync`),
+    and the synchronous SCM check ran on the UI thread; `--no-service-check` was honoured only headless.
+  - Maximise covered the taskbar (a chromeless native maximise fills the monitor); it now sizes to the monitor's
+    work area. Closing saved `0,0,0,0` as the window bounds (read after the native window was destroyed).
+  - The nav rail pushed the page sideways on every hover; it now overlays from a fixed 64px slot.
+  - Trace panel: position buttons in the floating state docked immediately and Dock always went to the bottom
+    (§7.3 wants the position chosen, then applied); the close button fell off a right-docked panel; atomic
+    occurrences rendered as "completed · 1 ticks · 0 ms"; a mute tap read "100% → 100%".
+  - Device preview: "no card" for a paired Pod whose card is present but not yet live, "waiting" for a Pod that is
+    itself disconnected, and a microphone icon for output cards.
+  - Dashboard offered "Pair a card" on an incompatible Pod, and always said "update firmware" — wrong when the Pod
+    is the newer side; the Pod detail page never said *why* a Pod was incompatible (`StatusDetail`).
+  - Settings: the Developer Tools heading appeared twice; window bounds were offered as an editable text field;
+    labels were humanized keys; a true/false choice was a "True | False" segmented control; Service descriptions
+    carried doc references ("(§11)") into user-facing text.
+  - Flaky test, real bug: disposing a connection whose pipe had dropped could throw from the final flush, and the
+    supervisor and `DisposeAsync` could dispose the same connection twice.
+  - **Service-side, found through Nexus:** with simulation beside real Core Audio, a simulated endpoint's open threw
+    an uncaught `ArgumentException` inside the Core Audio backend and left its pair suspended for good
+    (`src/Auris.Service/CLAUDE.md` §15.5).
+
+  **Not reached by this pass**, and worth doing when the means exist: a Release build's window (screenshot access
+  to it was declined, so it was verified structurally — dev types absent from the binary, 36 tests — rather than by
+  eye); injection end to end (the simulated Pods do not replay `SetVolume`/`SetMute` the way firmware does — the
+  command reaches Service, which logs it); `list-rejected`'s strip (needs a refused USB device); a mixed-DPI
+  desktop (§3.5's drag reasoning); and a real Pod, which §22 of Service's doc shows is now within reach.
 - Icon library/source (§8.8) — still deferred as a decision, but no longer a gap in practice: `Components/Icon.razor`
   is the single icon source that section asks a real build to have, carrying the canvas's own glyphs and stroking
   with `currentColor` so a status colour stays defined once in `tokens.css`. Swapping in Fluent System Icons later

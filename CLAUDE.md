@@ -18,7 +18,7 @@ The device must enumerate on Windows as a **USB vendor-class plug-and-play devic
 |---|---|---|---|
 | **Auris Pod** | RP2350 firmware (Pico SDK, C/C++, TinyUSB) | On-device quick interface: touch-driven mute toggle and volume slider | `src/Auris.Pod/CLAUDE.md` *(draft — USB transport (§2), the multicore split (§3), storage (§9), the display layer, LVGL, touch and the main screen all decided and hardware-confirmed; the execution budget (§6) remains unmeasured, and the settings and dev-tools panels are unbuilt; see its own §8 for open product decisions)* |
 | **Auris Service** | Windows Service (C#/.NET 10) | Central orchestrator; the only component that owns real state | `src/Auris.Service/CLAUDE.md` *(draft — mid-brainstorm snapshot, see its own §14 for open items)* |
-| **Auris Nexus** | Companion app (C#/.NET 10 + Photino.Blazor) | Configuration/monitoring GUI | `src/Auris.Nexus/CLAUDE.md` *(back end implemented; §2–§12 remain the spec for the UI, §13 for open items)* |
+| **Auris Nexus** | Companion app (C#/.NET 10 + Photino.Blazor) | Configuration/monitoring GUI | `src/Auris.Nexus/CLAUDE.md` *(back end and UI implemented, running, and through a first full UI debug pass against a live Service; §13 for what it found and what is still open)* |
 | **Auris.Contracts** | Shared C# library | Command/DTO and protocol type definitions shared by Service and Nexus | `src/Auris.Contracts/CLAUDE.md` *(not yet written, if warranted)* |
 | **Auris Setup** | Installer | Installs Auris Service and Auris Nexus, provisions `%ProgramData%\Auris` and its ACLs, the Service virtual account, and the Event Log source; migrates persisted files on upgrade; bakes the install-time single-user/multi-user choice a normal release cannot change afterwards (`src/Auris.Service/CLAUDE.md` §10.2). Must also produce a **Dev Installer** for the Dev-Release variants of Service and Nexus (§4.3, `src/Auris.Service/CLAUDE.md` §18) | `src/Auris.Setup/CLAUDE.md` *(not yet written — technology and migration flow undesigned, §9)* |
 
@@ -106,7 +106,7 @@ Auris/
 ├── src/
 │   ├── Auris.Pod/                 (firmware — own CLAUDE.md, draft; USB, multicore, storage, display, touch and the main screen built and hardware-confirmed; includes lib/lvgl, LVGL 8.4.0 vendored)
 │   ├── Auris.Service/             (Windows Service — own CLAUDE.md, draft)
-│   ├── Auris.Nexus/               (companion app — own CLAUDE.md, draft)
+│   ├── Auris.Nexus/               (companion app — own CLAUDE.md, draft; every screen built and running against a live Service)
 │   ├── Auris.Contracts/           (shared C# command/DTO + generated protocol types)
 │   └── Auris.Setup/               (installer — own CLAUDE.md pending; installs Service+Nexus, provisions folders/ACL/service account/Event Log source, migrates persisted files on upgrade)
 ├── tests/                         (.NET test projects, one per component, e.g. Auris.Service.Tests)
