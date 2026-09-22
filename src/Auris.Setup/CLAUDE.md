@@ -81,6 +81,8 @@ A local script under `tools/release/` (PowerShell), run by hand:
 5. **Signing** — one optional step, disabled for now (§9).
 6. `gh release create <tag> --prerelease` with all assets — **only after explicit confirmation from the user**, as with commits: publishing is outward-facing.
 
+`-Replace` instead rebuilds a release that **already exists**, in place: every asset re-uploaded over the old one, the tag force-moved to the commit they were built from. Same release page and URL. Added 2026-09-22 when the first release shipped a broken light installer and the user wanted that release fixed rather than a new version.
+
 Moving this to a GitHub Actions workflow becomes necessary when signing moves to SignPath (§9), which only signs CI-built artifacts.
 
 ## 9. Code Signing
@@ -132,5 +134,7 @@ A **downgrade is warned about, not blocked** (Yes/No, default No) — during bet
 **Bug found by that run, fixed**: the old-folder cleanup read `WizardForm.PrevAppDir`, which on the fresh reinstall — nothing installed — held `C:\Program Files\Auris`, and the log shows the cleanup targeting it. Nothing was there, so nothing was lost; on another machine it could have deleted `Service\`, `Nexus\`, `Setup\` and `unins*` from someone else's folder. The previous folder now comes only from this AppId's own uninstall entry (`InstallLocation`), read once at startup and empty when there is no entry — the same record the maintenance page is built from. **Fix verified the same day** by a second maintenance round: Repair (no cleanup), Change into `C:\Program Files\Auris` (old `D:\` folder removed; no lock-down, the real Program Files being safe), Uninstall launched from the maintenance page, fresh install (no previous-folder cleanup at all).
 
 **Pod-driven mute/volume under the service account**: reported working by the user (2026-09-22), with one Pod-side observation — the first tap after a long idle is lost (`src/Auris.Pod/CLAUDE.md` §8).
+
+**Bug found after publishing `v0.1.0-beta.1`, fixed by `-Replace`**: the light installer failed at the download step. `powershell -File` does not parse a list argument, so `-Assets "a.zip","b.zip"` reached `github-download.ps1` as one string and matched no asset. The script now splits the list itself. Caught twice independently: by a direct run of the script the way the installer calls it, and by the user running the published light installer, which also showed that the access step had already succeeded against the private repo. Verified after the fix, on the published release: download through the `gh` token, GitHub's redirect to storage followed without the token, both zips matching `SHA256SUMS.txt`, and anonymous access answering 404 as a private repo should.
 
 **Not yet verified**: uninstall *with* deleting data; Nexus starting a stopped service unelevated; the light installer's whole download path (needs a published release).

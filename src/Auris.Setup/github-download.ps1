@@ -21,6 +21,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# `powershell -File` does not parse a list argument: -Assets "a.zip","b.zip" arrives as the single string
+# "a.zip,b.zip", which is exactly how the installer calls this. Split it here rather than rely on the caller.
+$Assets = @($Assets | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Add-Type -AssemblyName System.Net.Http
 

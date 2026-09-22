@@ -3,13 +3,17 @@
 
       tools\release\build-release.ps1              build everything into artifacts\release\<version>\
       tools\release\build-release.ps1 -Publish     ...then create the GitHub pre-release with gh
+      tools\release\build-release.ps1 -Replace     ...or rebuild an EXISTING release in place: every asset
+                                                   replaced, its tag moved to HEAD (force-pushed)
 
-    The version comes from Directory.Build.props and nowhere else. -Publish is outward-facing: it creates a tag
-    and a release on GitHub, so it is only run on the user's explicit go-ahead.
+    The version comes from Directory.Build.props and nowhere else. -Publish and -Replace are outward-facing: they
+    change GitHub, so they are only run on the user's explicit go-ahead. -Replace exists for a release found
+    broken right after publishing, when the user wants the same release fixed rather than a new version.
 #>
 [CmdletBinding()]
 param(
     [switch]$Publish,
+    [switch]$Replace,
     # The GitHub App used for the light installer's browser sign-in (§7). A Client ID is public by design (device
     # flow uses no secret); pass '' to build a light installer without the browser option.
     [string]$GitHubClientId = 'Iv23liL7t34JiPPi6y2G',
@@ -34,7 +38,9 @@ $ErrorActionPreference = 'Continue'
 & gh release view $tag --repo $repo *> $null
 $exists = $LASTEXITCODE -eq 0
 $ErrorActionPreference = 'Stop'
-if ($exists) { throw "Release $tag already exists on GitHub; bump Version in Directory.Build.props" }
+if ($Publish -and $Replace) { throw '-Publish and -Replace are exclusive' }
+if ($exists -and -not $Replace) { throw "Release $tag already exists on GitHub; bump Version in Directory.Build.props, or -Replace it" }
+if ($Replace -and -not $exists) { throw "Release $tag does not exist; nothing to replace (use -Publish)" }
 
 $out = Join-Path $repoRoot "artifacts\release\$version"
 $stage = Join-Path $out 'stage'
@@ -101,9 +107,9 @@ Write-Host "Built in $out" -ForegroundColor Green
 $assets | ForEach-Object { '  {0,-45} {1,8:N1} MB' -f $_.Name, ($_.Length / 1MB) }
 
 # --- 8. publish -------------------------------------------------------------------------------------------------
-if (-not $Publish) {
+if (-not ($Publish -or $Replace)) {
     Write-Host ''
-    Write-Host 'Not published. Re-run with -Publish to create the GitHub pre-release.'
+    Write-Host 'Not published. Re-run with -Publish to create the GitHub pre-release (or -Replace to rebuild an existing one).'
     return
 }
 
@@ -113,6 +119,20 @@ $head = (& git -C $repoRoot rev-parse HEAD).Trim()
 if (-not (& git -C $repoRoot branch -r --contains $head)) { throw "HEAD $head is not pushed to origin; push before publishing" }
 
 $files = @($assets.FullName) + (Join-Path $out 'SHA256SUMS.txt')
+
+if ($Replace) {
+    # Same release object and URL; its tag is moved to the commit these assets were built from, so the release
+    # never claims code it does not contain. Uploads first: a failure there leaves the old tag in place.
+    & gh release upload $tag --repo $repo --clobber @files
+    if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
+    & git -C $repoRoot tag -f $tag $head
+    if ($LASTEXITCODE -ne 0) { throw "git tag -f $tag failed" }
+    & git -C $repoRoot push -f origin "refs/tags/$tag"
+    if ($LASTEXITCODE -ne 0) { throw "force-push of tag $tag failed" }
+    Write-Host "Replaced every asset of $tag; tag moved to $head" -ForegroundColor Green
+    return
+}
+
 & gh release create $tag --repo $repo --target $head --prerelease --title "Auris $version (Dev)" `
     --notes "Beta Dev-Release of Auris Service and Auris Nexus. Installers are unsigned: expect a SmartScreen warning." @files
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
