@@ -7,12 +7,11 @@ intentionally just a pointer, not a second source of truth.
 
 ## Status
 
-**Back end and front end both built. Blocked on rendering by the host, not by this code** — see
-[Known blocker](#known-blocker-photinoblazor--webview2-153) below, which is where the next session starts.
+**Back end and front end both built. The window paints; the UI debug phase is under way.** Only the splash has been
+seen so far — see [Resolved: the blank window](#resolved-the-blank-window) below for what was blocking it.
 
 Every screen in `CLAUDE.md` §5 exists, the visual language of §8 is implemented against the mockup canvas (§12),
-and all three build configurations compile with zero warnings. What has *not* happened is seeing it run: the
-Photino window opens and stays blank, for a reason that reproduces in a fifteen-line stock Photino.Blazor sample.
+and all three build configurations compile with zero warnings.
 
 What exists:
 
@@ -34,28 +33,18 @@ What exists:
 | Trace terminal: bracket grouping, three dock states | `Dev/`, `Trace/` | §7.3 |
 | Keyed UI strings, English fallback, satellite-per-language | `Resources/UiText.resx` | §9 |
 
-## Known blocker: Photino.Blazor × WebView2 153
+## Resolved: the blank window
 
-The window opens, the WebView2 child processes start, and nothing is ever painted. Diagnosed 2026-09-22:
+For its first sessions the window opened and never painted. That was first blamed on Photino.Blazor × WebView2 153
+(the `http://localhost/` scheme interception), and that diagnosis was wrong. The real cause was in `Program.cs`:
+`Main` was `async Task<int>`, and for an async Main the compiler generates the real entry point without carrying
+`[STAThread]` over. The UI thread was therefore MTA, WebView2 never created its environment, and nothing reported
+an error. `Main` is now synchronous. Photino.Blazor 4.0.13 on WebView2 153 works as shipped.
 
-- **Photino.Blazor serves the Blazor app by intercepting `http://localhost/`** — `PhotinoWebViewManager` declares
-  `BlazorAppScheme = "http"` and `AppBaseUri = "http://localhost/"`, and registers a custom scheme handler for the
-  standard `http` scheme.
-- **The installed WebView2 runtime (153.0.4234.48) no longer routes that through the handler**, so the navigation
-  goes to the network, finds nothing, and renders an empty page.
-- **It is not this code.** A stock fifteen-line Photino.Blazor app with one `<h1>` renders identically blank, while
-  a plain `Photino.NET` window with `LoadRawString` renders perfectly. The break is between Photino.Blazor and the
-  runtime, and the raw Photino layer underneath is healthy.
-- **It cannot be worked around from here.** Both fields are `static readonly`, so .NET refuses to patch the scheme
-  by reflection (`FieldAccessException: Cannot set initonly static field`), and 4.0.13 is the newest release.
-
-Routes worth trying next, roughly in order of cost: pin an older WebView2 Evergreen runtime on a test machine to
-confirm the boundary; check whether Photino upstream has an unreleased fix or an issue already open; or, if the
-answer is "Photino.Blazor cannot serve over `http` any more", host the app's static files on a real loopback
-listener and point the window at it — which stays inside `CLAUDE.md` §2's reason for choosing Blazor Hybrid (C#
-DTO binding, no JS interop layer) and changes only how bytes reach the WebView.
-
-Everything else — pipe, state, startup, all three build configurations — is verified working; see below.
+If the window ever goes blank again, first check that an `msedgewebview2.exe` exists whose **parent process is
+`Auris.Nexus.exe`**. If none does, WebView2 never started, and the thread's apartment state is the first suspect.
+(Other apps, such as Windows' `SearchHost.exe`, run their own WebView2 processes, which is what misled the first
+diagnosis.) Full record: `CLAUDE.md` §13.
 
 ## Running the back end without a UI
 
@@ -80,7 +69,7 @@ regression tests that fail against the old code.
 
 It earned it a third time on 2026-09-22: with the window blank and unable to report anything, `--headless` against
 a simulated-Pod Service is what confirmed the back end still connects, hydrates three Pods and three endpoints, and
-streams events — isolating the blocker to the rendering host alone.
+streams events — isolating the blocker to the windowed path alone.
 
 ## Running the app with simulated hardware
 

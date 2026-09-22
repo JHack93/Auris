@@ -1,19 +1,17 @@
 # Auris Nexus — Component CLAUDE.md
 
-> Status: **back end and front end both implemented; the app does not yet paint** (2026-09-22, later session).
+> Status: **back end and front end both implemented; the app paints, UI debug phase begun** (2026-09-22, latest
+> session — the blank-window blocker described below was a threading bug in `Program.cs`, now fixed; see §13).
 > Every section of this document from §3 to §11 now describes code that exists under `src/Auris.Nexus/` — all four
 > screens of §5 with their detail pages and tabs, §6's pairing from both directions, §7's release-variant split
 > including the Debug tab and the trace terminal, §8's token architecture and visual language, §9's keyed strings,
 > and §11's placeholder. All three build configurations compile with zero warnings and the 36 back-end tests pass.
 >
-> **What has not happened is seeing any of it run.** The Photino window opens and stays blank, and the cause is
-> below the UI entirely: Photino.Blazor serves the app by intercepting `http://localhost/`, and the installed
-> WebView2 runtime no longer routes the standard `http` scheme through a custom handler. A stock fifteen-line
-> Photino.Blazor sample fails identically while a plain `Photino.NET` window renders fine, the scheme is an
-> `initonly static` field that cannot be patched, and 4.0.13 is the newest release — so this is a §2 stack problem
-> to solve, not a screen to fix. Full diagnosis and the routes worth trying: [`README.md`](README.md); tracked in
-> §13. Because of it, **every visual claim in §8 is implemented-but-unseen** — the markup and CSS follow the mockup
-> canvas (§12) closely, and nobody has yet confirmed that with their eyes.
+> **The window now paints — so far only the splash has been seen.** Until this session the Photino window opened
+> and stayed blank; that was first misdiagnosed as Photino.Blazor × WebView2 153 (§13 keeps the corrected record).
+> The real cause was an `async Task<int> Main`, which silently loses `[STAThread]`, so WebView2 never initialized.
+> Everything past the splash is still **implemented-but-unseen**: the rest of §8's visual claims follow the mockup
+> canvas (§12) closely, and nobody has yet confirmed that with their eyes. That is the debug phase now under way.
 >
 > §13 remains the list of things still to resolve, verify or flag. This document must not
 > contradict the root [`CLAUDE.md`](../../CLAUDE.md); it cites that document's sections rather than restating them,
@@ -634,18 +632,18 @@ Carried forward for a clean implementation session to resolve, verify, or explic
 2026-09-22 settled are struck through and written up where they were settled, rather than deleted, so a later
 reader can see what was decided by building rather than by discussing:
 
-- **BLOCKING — the app does not paint, and the cause is §2's stack rather than any screen.** Photino.Blazor serves
-  the Blazor app by intercepting `http://localhost/`, and the installed WebView2 runtime (153.0.4234.48) no longer
-  routes the standard `http` scheme through a custom scheme handler, so the window loads nothing. Established to
-  sit below this component entirely: a stock fifteen-line Photino.Blazor sample fails identically, while a plain
-  `Photino.NET` window with `LoadRawString` renders correctly. Not patchable from here — `BlazorAppScheme` and
-  `AppBaseUri` are `initonly static` fields, so reflection throws `FieldAccessException`, and 4.0.13 is the newest
-  release of both packages. Full diagnosis and the routes worth trying — pin an older Evergreen runtime to confirm
-  the boundary, check Photino upstream, or serve the static files from a real loopback listener — are in
-  [`README.md`](README.md). **Everything below is downstream of this: nothing visual has been seen running.**
-- **Every §8 claim is implemented but unverified by eye.** The token architecture, the nav rail's motion, the
-  device-preview arc, the two trace-panel layouts and the width-cap/scrollbar conventions are written against the
-  mockup canvas (§12) and none of them has been looked at running. First thing to do once the blocker clears.
+- ~~**BLOCKING — the app does not paint**~~ — **fixed 2026-09-22; the first diagnosis was wrong.** It was blamed
+  on Photino.Blazor's `http://localhost/` interception no longer working under WebView2 153.0.4234.48. The real
+  cause was `Program.Main` being `async Task<int>`: for an async Main the compiler emits its own entry point and
+  `[STAThread]` is not carried over, so the process ran **MTA**. WebView2 needs an STA UI thread; on MTA its
+  environment is never created, and no error is raised anywhere. The tell that was missed: no `msedgewebview2.exe`
+  had `Auris.Nexus.exe` as its parent (the WebView2 processes seen running belonged to Windows' `SearchHost.exe`).
+  `Main` is now synchronous, with the headless path blocking on its async body. Photino.Blazor 4.0.13 on WebView2
+  153 works as shipped. **Never make `Main` async in this project.**
+- **Every §8 claim beyond the splash is implemented but unverified by eye.** The token architecture, the nav
+  rail's motion, the device-preview arc, the two trace-panel layouts and the width-cap/scrollbar conventions are
+  written against the mockup canvas (§12). The UI debug pass that checks them is now under way. First things it
+  found on the splash: UI strings render as their raw `.resx` keys (`App_Name`), so localization lookup is failing.
 - Icon library/source (§8.8) — still deferred as a decision, but no longer a gap in practice: `Components/Icon.razor`
   is the single icon source that section asks a real build to have, carrying the canvas's own glyphs and stroking
   with `currentColor` so a status colour stays defined once in `tokens.css`. Swapping in Fluent System Icons later
@@ -674,7 +672,7 @@ reader can see what was decided by building rather than by discussing:
   is a plain element whose `pointerdown` hands the pointer to `nexus.js`, which reports *deltas* to
   `NexusWindow.MoveBy` — deltas rather than absolute coordinates precisely because the WebView's coordinate space
   is not the desktop's under per-monitor DPI scaling. That reasoning is written down; whether it behaves on a
-  mixed-DPI multi-monitor desktop cannot be tested until the window paints.
+  mixed-DPI multi-monitor desktop has not been tested yet.
 - **Whether a Dev-Release Nexus carries dangerous/developer-only behaviour of its own** (§7.4) — still open in
   general, and now with a second instance beside the connection knobs: the trace terminal's own state (target,
   level, dock position) is Nexus-side and owes nothing to Service's catalog. Both instances point the same way —
@@ -703,4 +701,4 @@ reader can see what was decided by building rather than by discussing:
   WebView manager, with no factory for a second — so the splash is this window at splash size growing into the main
   window (`Hosting/NexusWindow.cs`), and the undocked trace panel floats inside the main window rather than in an
   OS window of its own. Both preserve what the user sees and everything §7.3 requires of the subscription; neither
-  is a second window. Worth revisiting if the blocker above is solved by changing hosts anyway.
+  is a second window. (The rendering blocker was fixed without changing hosts, so this stays as it is for now.)

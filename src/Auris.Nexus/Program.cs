@@ -13,8 +13,12 @@ namespace Auris.Nexus;
 
 public static class Program
 {
+    // Deliberately not `async Task<int> Main`. For an async Main the compiler emits its own synthetic entry point,
+    // and [STAThread] stays on the user method where the runtime never looks — the process starts MTA. WebView2
+    // needs an STA UI thread; on an MTA one its environment is simply never created, so the window opens and stays
+    // blank with no error anywhere. That, not the WebView2 runtime, is what kept the UI from painting.
     [STAThread]
-    public static async Task<int> Main(string[] args)
+    public static int Main(string[] args)
     {
         using var cancellation = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>
@@ -26,7 +30,7 @@ public static class Program
         // The back end can be exercised without a window, which is how it was finished and tested before any
         // screen existed (README). It stays, because a pipe problem is far easier to diagnose without a UI in the way.
         return args.Contains("--headless", StringComparer.OrdinalIgnoreCase)
-            ? await RunHeadlessAsync(args, cancellation.Token)
+            ? RunHeadlessAsync(args, cancellation.Token).GetAwaiter().GetResult()
             : RunWindowed(args);
     }
 
