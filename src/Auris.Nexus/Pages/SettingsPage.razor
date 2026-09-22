@@ -1,0 +1,147 @@
+@page "/settings"
+@inherits NexusComponentBase
+@inject SettingsView Settings
+@inject NexusState State
+@inject UiState Ui
+@inject NexusClient Client
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Client
+@using Auris.Nexus.Components.Settings
+@using Auris.Nexus.Settings
+@using Auris.Nexus.State
+
+@*
+    §5.4. A scaffold, not a catalogue: this page renders whatever SettingsView hands it and knows nothing about
+    any individual setting. Service's live catalog and Nexus's own local settings arrive merged and already
+    grouped — which is what the two components sharing one SettingInfo shape buys, and why applying a change is
+    the one thing that looks at Owner (down the pipe, or into the local file).
+
+    §10's consequence is visible here and needs no code: a normal release shows one Service category, because a
+    normal-release Service returns only its Logging settings. The Dev-Release extras below are compiled out
+    entirely rather than hidden.
+*@
+
+<div class="page-content settings">
+    <div class="page-head"><h1>@T["Settings_Title"]</h1></div>
+    <p class="page-sub"></p>
+
+    @if (!_loaded)
+    {
+        <p class="hint">@T["Settings_Loading"]</p>
+    }
+    else
+    {
+        @foreach (var group in _groups)
+        {
+            <SettingsCategorySection Group="group" Busy="_busy" OnChanged="ApplyAsync" OnReset="ResetAsync" />
+        }
+
+        @DeveloperActions
+
+        @if (_error is { } error)
+        {
+            <div class="inline-note tone-danger">
+                <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+                <span style="flex-grow: 1;">@T["Error_CommandFailed", error]</span>
+                <button class="icon-link" aria-label="@T["Error_Dismiss"]" @onclick="() => _error = null">
+                    <Icon Name="close" Size="13" StrokeWidth="2.2" />
+                </button>
+            </div>
+        }
+
+        <p class="hint">@(DevToolsBuild ? T["Settings_DevBuildNote"] : T["Settings_NormalBuildNote"])</p>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<SettingsCategoryGroup> _groups = [];
+    private bool _loaded;
+    private bool _busy;
+    private string? _error;
+
+#if AURIS_DEV_TOOLS
+    private static readonly bool DevToolsBuild = true;
+#else
+    private static readonly bool DevToolsBuild = false;
+#endif
+
+    protected override async Task OnInitializedAsync()
+    {
+        Subscribe(h => State.Changed += h, h => State.Changed -= h);
+
+        try
+        {
+            await Settings.LoadAsync();
+        }
+        catch (NexusCommandException ex)
+        {
+            // Nexus's own local settings still loaded, so the page is worth showing even when Service's half
+            // could not be fetched — a settings screen that refuses to open because the pipe hiccuped is worse
+            // than one that is briefly short of a category.
+            _error = ex.ServiceMessage ?? ex.Message;
+        }
+
+        _groups = Settings.Grouped();
+        _loaded = true;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (_loaded)
+        {
+            // setting-changed events land in the state mirror; re-grouping picks them up without a re-query.
+            _groups = Settings.Grouped();
+        }
+    }
+
+    private async Task ApplyAsync((SettingInfo Setting, string Value) change)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Settings.ApplyAsync(change.Setting, change.Value);
+        }
+        catch (NexusCommandException ex)
+        {
+            _error = ex.ServiceMessage ?? ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+            _groups = Settings.Grouped();
+        }
+    }
+
+    private async Task ResetAsync(SettingInfo setting)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Settings.ResetAsync(setting);
+        }
+        catch (NexusCommandException ex)
+        {
+            _error = ex.ServiceMessage ?? ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+            _groups = Settings.Grouped();
+        }
+    }
+
+    /// <summary>
+    /// §7.2's Developer Tools actions — the trace terminal's one entry point, plus save-now and reload-state,
+    /// which are global rather than Pod-scoped and so belong here rather than on a Pod's Debug tab. They are
+    /// commands, not settings, which is why they are a fragment beside the generic renderer rather than rows
+    /// inside it: SettingRow renders values, and a button that does something is not a value.
+    /// </summary>
+    private RenderFragment DeveloperActions =>
+#if AURIS_DEV_TOOLS
+        @<DeveloperToolsCard OnError="e => _error = e" />;
+#else
+        @<text></text>;
+#endif
+}

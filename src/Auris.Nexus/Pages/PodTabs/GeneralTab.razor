@@ -1,0 +1,165 @@
+@inherits NexusComponentBase
+@inject NexusClient Client
+@inject NexusState State
+@inject NavigationManager Nav
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Client
+@using Auris.Nexus.Components
+@using Auris.Nexus.State
+
+@*
+    §5.3's General tab: rename, identity, and Forget behind a confirmation.
+
+    Forget needs no client-side special-casing beyond the dialog. Service's own persistence rule already gives the
+    rest for free: the Pod disappears from every list the moment it is also not connected, and stays listed as an
+    ordinary connected-but-unknown Pod if it is still plugged in. Nothing here has to reason about which.
+*@
+
+<div class="card">
+    <div class="card-head">
+        <h2>@T["PodDetail_NameTitle"]</h2>
+        <p>@T["PodDetail_NameHelp"]</p>
+    </div>
+    <div style="display: flex; gap: 10px;">
+        <input class="field" @bind="_name" @bind:event="oninput" aria-label="@T["PodDetail_NameTitle"]"
+               @onkeydown="OnNameKeyDown" />
+        <button class="btn primary" style="flex-shrink: 0;" @onclick="SaveNameAsync" disabled="@(!_nameDirty || _busy)">
+            @T["Common_Save"]
+        </button>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 18px;">
+    <div class="card-head"><h2>@T["PodDetail_Identity"]</h2></div>
+    <div>
+        <div class="kv-row">
+            <div class="kv-label">@T["PodDetail_Serial"]</div>
+            <div class="kv-value mono">@Pod.Serial</div>
+        </div>
+        <div class="kv-row">
+            <div class="kv-label">@T["PodDetail_ProtocolVersion"]</div>
+            <div class="kv-value mono">@(Pod.ProtocolVersion?.ToString() ?? "—")</div>
+        </div>
+        <div class="kv-row">
+            <div class="kv-label">@T["PodDetail_FirmwareVersion"]</div>
+            <div class="kv-value mono">@(Pod.FirmwareVersion ?? "—")</div>
+        </div>
+        <div class="kv-row">
+            <div class="kv-label">@T["PodDetail_PairedCard"]</div>
+            <div class="kv-value">
+                @if (_card is { } card)
+                {
+                    <a class="link-chip" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")">@Display.AudioName(card)</a>
+                }
+                else
+                {
+                    @("—")
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@* The one destructive action on this page, kept visually apart and behind a confirmation. *@
+<div class="card" style="margin-top: 18px; flex-direction: row; align-items: center; justify-content: space-between; border-color: var(--danger-bg);">
+    <div>
+        <div style="font-size: 13px; font-weight: 700;">@T["PodDetail_ForgetTitle"]</div>
+        <div class="row-sub">@T["PodDetail_ForgetHelp"]</div>
+    </div>
+    <button class="btn danger" @onclick="() => _confirmForget = true" disabled="@_busy">
+        @T["PodDetail_ForgetAction"]
+    </button>
+</div>
+
+@if (_error is { } error)
+{
+    <div class="inline-note tone-danger" style="margin-top: 14px;">
+        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+        <span style="flex-grow: 1;">@T["Error_CommandFailed", error]</span>
+        <button class="icon-link" aria-label="@T["Error_Dismiss"]" @onclick="() => _error = null">
+            <Icon Name="close" Size="13" StrokeWidth="2.2" />
+        </button>
+    </div>
+}
+
+<ConfirmDialog Visible="_confirmForget"
+               Title="@T["PodDetail_ForgetConfirm", Display.PodName(Pod)]"
+               Body="@T["PodDetail_ForgetConfirmBody"]"
+               ConfirmLabel="@T["PodDetail_ForgetAction"]"
+               Destructive="true"
+               OnConfirmed="ForgetAsync"
+               OnCancelled="() => _confirmForget = false" />
+
+@code {
+    [Parameter, EditorRequired] public PodInfo Pod { get; set; } = default!;
+
+    private string _name = "";
+    private string _savedName = "";
+    private AudioInfo? _card;
+    private bool _busy;
+    private bool _confirmForget;
+    private string? _error;
+
+    private bool _nameDirty => _name != _savedName;
+
+    protected override void OnParametersSet()
+    {
+        // Only re-seed the field when the *saved* name changed. A pushed pod-changed event while the user is
+        // mid-edit must not overwrite what they are typing — which is exactly what re-seeding unconditionally
+        // would do, since this component re-renders on every state change.
+        var current = Pod.Name ?? "";
+        if (current != _savedName)
+        {
+            _savedName = current;
+            _name = current;
+        }
+
+        _card = Pod.PairedAudioId is { } id ? State.FindAudio(id) : null;
+    }
+
+    private async Task OnNameKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && _nameDirty)
+        {
+            await SaveNameAsync();
+        }
+    }
+
+    private async Task SaveNameAsync()
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await Client.SetPodNameAsync(Pod.Serial, _name);
+            _savedName = _name;
+        }
+        catch (NexusCommandException ex)
+        {
+            _error = ex.ServiceMessage ?? ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ForgetAsync()
+    {
+        _confirmForget = false;
+        _busy = true;
+        try
+        {
+            await Client.ForgetAsync(Pod.Serial);
+            Nav.NavigateTo("/pods");
+        }
+        catch (NexusCommandException ex)
+        {
+            _error = ex.ServiceMessage ?? ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

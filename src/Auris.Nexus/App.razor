@@ -1,13 +1,22 @@
 @*
-    Placeholder shell. The real navigation (Dashboard / Pods / Sound Cards / Settings, src/Auris.Nexus/CLAUDE.md
-    §5) and the visual language of §8 arrive with the front end; this routes to one status page so the back end can
-    be exercised inside the real host.
+    The app's router. MainLayout is the default — titlebar, nav rail and the docked trace panel (§5, §7.3) — and
+    the pages that draw their own shell opt out explicitly with EmptyLayout: the splash (§3.3) and the two detail
+    pages (§5.3, §5.6), which have a back control where the rail would be.
 *@
 <Router AppAssembly="@typeof(App).Assembly">
     <Found Context="routeData">
-        <RouteView RouteData="@routeData" />
+        <RouteView RouteData="@routeData" DefaultLayout="@typeof(Components.MainLayout)" />
+        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
     </Found>
     <NotFound>
-        <p>Not found.</p>
+        <LayoutView Layout="@typeof(Components.MainLayout)">
+            <div class="page-content">
+                <div class="empty">
+                    <div class="empty-icon"><Icon Name="warning" Size="28" StrokeWidth="1.8" /></div>
+                    <h2>Not found</h2>
+                    <a class="btn" href="/dashboard">Dashboard</a>
+                </div>
+            </div>
+        </LayoutView>
     </NotFound>
 </Router>

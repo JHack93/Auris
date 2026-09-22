@@ -1,0 +1,207 @@
+@page "/pods/{Serial}"
+@page "/pods/{Serial}/{Tab}"
+@layout EmptyLayout
+@inherits NexusComponentBase
+@inject NexusState State
+@inject NexusClient Client
+@inject UiState Ui
+@inject ThemeService Theme
+@inject Auris.Nexus.Hosting.WindowDragBridge DragBridge
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Client
+@using Auris.Nexus.Pages.PodTabs
+@using Auris.Nexus.State
+@using Auris.Nexus.Theming
+@using Microsoft.AspNetCore.Components.Rendering
+@using Microsoft.JSInterop
+
+@*
+    §5.3. A detail page, not a section of the list — it has its own titlebar with a back control and no nav rail,
+    matching the mockups, because this is a place you go into and come back out of rather than one of the four
+    top-level destinations.
+
+    The header carries the same device-preview container as the Dashboard card (§8.6, same PairStateInfo source),
+    with the status worded rather than icon-only per §8.5's "full badges where there's room". Same component, same
+    data, different density — which is exactly the distinction that rule draws.
+
+    The Debug tab is absent, not disabled, in a normal release (§7.2) — the tab itself and the component behind it
+    are both outside a Release compilation.
+*@
+
+<div class="app-shell">
+    <TitleBar Title="@T["PodDetail_Breadcrumb", _name]" BackHref="/pods" DevTools="@DevToolsBuild" />
+    <ConnectionBanner />
+
+    <div class="page-scroll">
+        <div class="page-content narrow">
+            @if (_pod is null)
+            {
+                <div class="empty">
+                    <div class="empty-icon"><Icon Name="offline" Size="28" StrokeWidth="1.8" /></div>
+                    <h2>@T["PodDetail_NotFound"]</h2>
+                    <p>@T["PodDetail_NotFoundHint"]</p>
+                    <a class="btn" href="/pods">@T["Nav_Pods"]</a>
+                </div>
+            }
+            else
+            {
+                <div class="detail-head">
+                    <h1>@_name</h1>
+                    <StatusPill Pod="_pod" LabelOverride="@StatusWord(_pod)" />
+                    <span class="spacer"></span>
+                    <DevicePreview Pod="_pod" Pair="_pair" />
+                </div>
+                <p class="detail-sub">@SubLine(_pod)</p>
+
+                @if (_pair is { SwallowingStaleInput: true })
+                {
+                    @* §6: a real, named Service state, not cosmetic guesswork — this pair replaced a previous
+                       association and is discarding the old one's in-flight frames until the Pod shows a bracket
+                       boundary. Without saying so, a connected Pod appears to do nothing for a moment. *@
+                    <div class="inline-note tone-accent">
+                        <Icon Name="refresh" Size="13" StrokeWidth="2.2" Class="spinner" />
+                        @T["Pairing_SwallowingStale"]
+                    </div>
+                }
+                else if (_pair is { ChannelState: PairChannelState.Suspended })
+                {
+                    <div class="inline-note tone-warning">
+                        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+                        @T["Pairing_Suspended", SuspendedReason(_pair)]
+                    </div>
+                }
+
+                <div class="tabs" role="tablist">
+                    <button class="tab @(_tab == "general" ? "active" : null)" role="tab"
+                            aria-selected="@(_tab == "general")" @onclick='() => Go("general")'>
+                        @T["PodDetail_TabGeneral"]
+                    </button>
+                    <button class="tab @(_tab == "pairing" ? "active" : null)" role="tab"
+                            aria-selected="@(_tab == "pairing")" @onclick='() => Go("pairing")'>
+                        @T["PodDetail_TabPairing"]
+                    </button>
+                    <button class="tab @(_tab == "firmware" ? "active" : null)" role="tab"
+                            aria-selected="@(_tab == "firmware")" @onclick='() => Go("firmware")'>
+                        @T["PodDetail_TabFirmware"]
+                        <span style="font-size: 9.5px; opacity: .8;">@T["PodDetail_TabSoon"]</span>
+                    </button>
+                    @if (DevToolsBuild)
+                    {
+                        <button class="tab @(_tab == "debug" ? "active" : null)" role="tab"
+                                aria-selected="@(_tab == "debug")" @onclick='() => Go("debug")'>
+                            @T["PodDetail_TabDebug"] <span class="dev-chip">@T["Dev_Badge"]</span>
+                        </button>
+                    }
+                </div>
+
+                @switch (_tab)
+                {
+                    case "pairing":
+                        <PairingTab Pod="_pod" />
+                        break;
+                    case "firmware":
+                        <FirmwareTab />
+                        break;
+                    case "debug":
+                        @DebugTab(_pod)
+                        break;
+                    default:
+                        <GeneralTab Pod="_pod" />
+                        break;
+                }
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Serial { get; set; } = "";
+
+    [Parameter] public string? Tab { get; set; }
+
+    private PodInfo? _pod;
+    private PairStateInfo? _pair;
+    private string _name = "";
+    private string _tab = "general";
+
+#if AURIS_DEV_TOOLS
+    private static readonly bool DevToolsBuild = true;
+
+    private static RenderFragment DebugTab(PodInfo pod) => builder =>
+    {
+        builder.OpenComponent<Auris.Nexus.Pages.PodTabs.DebugTab>(0);
+        builder.AddComponentParameter(1, nameof(Auris.Nexus.Pages.PodTabs.DebugTab.Pod), pod);
+        builder.CloseComponent();
+    };
+#else
+    private static readonly bool DevToolsBuild = false;
+
+    // Absent, not refused (§7.1): in a Release build the tab is never offered and the component does not exist.
+    private static RenderFragment DebugTab(PodInfo pod) => _ => { };
+#endif
+
+    protected override void OnInitialized()
+    {
+        Subscribe(h => State.Changed += h, h => State.Changed -= h);
+        Subscribe(h => Theme.Changed += h, h => Theme.Changed -= h);
+    }
+
+    protected override void OnParametersSet()
+    {
+        var serial = Uri.UnescapeDataString(Serial);
+        _pod = State.FindPod(serial);
+        _pair = State.FindPair(serial);
+        _name = _pod is null ? serial : Display.PodName(_pod);
+
+        var requested = Tab?.ToLowerInvariant() ?? "general";
+
+        // A Release build reaching /debug by a stale link or a typed URL lands on General rather than on a blank
+        // tab body — the route exists, the tab does not.
+        var known = requested is "pairing" or "firmware" or "general"
+            || (requested == "debug" && DevToolsBuild);
+
+        _tab = known ? requested : "general";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // This page draws its own shell (no nav rail), so it also owns the one-time JS attachments MainLayout
+        // would otherwise have done — a detail page opened straight from a link is a legitimate first render.
+        if (firstRender)
+        {
+            await Theme.InitializeAsync(JS);
+            await DragBridge.AttachAsync(JS);
+        }
+    }
+
+    private void Go(string tab) => Nav.NavigateTo($"/pods/{Uri.EscapeDataString(Serial)}/{tab}");
+
+    /// <summary>
+    /// §5.3's header wording: a live Pod reads "Connected" rather than repeating the pairing state the page is
+    /// already about. Anything that is genuinely a fault keeps its own word.
+    /// </summary>
+    private string StatusWord(PodInfo pod) => pod.Status switch
+    {
+        PodStatus.Paired => T["PodStatus_Connected"],
+        PodStatus.Orphaned => T["PodStatus_Connected"],
+        _ => T[StatusPresentation.For(pod.Status).LabelKey],
+    };
+
+    private string SubLine(PodInfo pod) =>
+        pod.ProtocolVersion is { } protocol && pod.FirmwareVersion is { } firmware
+            ? T["PodDetail_SubLine", pod.Serial, protocol, firmware]
+            : T["PodDetail_SubLineUnknown", pod.Serial];
+
+    /// <summary>
+    /// §6.6 reports the two halves separately so a client can say *which* side is missing, rather than only that
+    /// the pair is down. Saying "waiting" without saying for what is the version of this that helps nobody.
+    /// </summary>
+    private string SuspendedReason(PairStateInfo pair) => (pair.PodLive, pair.AudioPresent) switch
+    {
+        (false, false) => T["Pairing_BothMissing"],
+        (false, true) => T["Pairing_PodNotLive"],
+        _ => T["Pairing_AudioNotPresent"],
+    };
+}

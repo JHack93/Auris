@@ -1,0 +1,383 @@
+@page "/cards/{AudioId}"
+@layout EmptyLayout
+@inherits NexusComponentBase
+@inject NexusState State
+@inject NexusClient Client
+@inject PairingCoordinator Pairing
+@inject ThemeService Theme
+@inject Auris.Nexus.Hosting.WindowDragBridge DragBridge
+@inject IJSRuntime JS
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Client
+@using Auris.Nexus.Pairing
+@using Auris.Nexus.State
+@using Auris.Nexus.Theming
+@using Microsoft.JSInterop
+
+@*
+    §5.6. This page exists rather than being a drill-down of §5.5 for one reason: the "Pair with a Pod" picker,
+    symmetric to the Pairing tab's card picker but with the roles reversed — rows are Pods, the currently-paired
+    one shows selected, an already-paired-elsewhere Pod carries the identical steal warning, and Save calls the
+    same PairingCoordinator method. There is one pairing implementation; this is the other door into it.
+
+    The View Pod shortcut completes the round trip §5.3 describes: Pod → Pairing tab → this page → View Pod → back.
+*@
+
+<div class="app-shell">
+    <TitleBar Title="@T["CardDetail_Breadcrumb", _name]" BackHref="/cards" DevTools="@DevToolsBuild" />
+    <ConnectionBanner />
+
+    <div class="page-scroll">
+        <div class="page-content narrow">
+            @if (_card is null)
+            {
+                <div class="empty">
+                    <div class="empty-icon"><Icon Name="offline" Size="28" StrokeWidth="1.8" /></div>
+                    <h2>@T["CardDetail_NotFound"]</h2>
+                    <p>@T["CardDetail_NotFoundHint"]</p>
+                    <a class="btn" href="/cards">@T["Nav_SoundCards"]</a>
+                </div>
+            }
+            else
+            {
+                <div class="detail-head">
+                    <h1>@_name</h1>
+                    <StatusPill Audio="_card" />
+                </div>
+                <p class="detail-sub">@SubLine(_card)</p>
+
+                @* Who owns it now, and the way across to that Pod. *@
+                <div class="card" style="flex-direction: row; align-items: center; justify-content: space-between;">
+                    @if (_owner is { } owner)
+                    {
+                        <div style="display: flex; align-items: center; gap: 12px;">
+                            <span class="row-icon tone-accent"><Icon Name="auris" Size="16" /></span>
+                            <div>
+                                <div style="font-size: 13px; font-weight: 700;">
+                                    @T["CardDetail_PairedWith", Display.PodName(owner)]
+                                </div>
+                                <div class="row-sub">
+                                    @(StatusPresentation.IsAbsent(owner.Status)
+                                        ? T["CardDetail_PairedWithIdle"]
+                                        : T["CardDetail_PairedWithLive"])
+                                </div>
+                            </div>
+                        </div>
+                        <a class="btn" href="@($"/pods/{Uri.EscapeDataString(owner.Serial)}")">
+                            @T["CardDetail_ViewPod"]
+                            <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+                        </a>
+                    }
+                    else
+                    {
+                        <div>
+                            <div style="font-size: 13px; font-weight: 700;">@T["CardDetail_NotPaired"]</div>
+                            <div class="row-sub">@T["CardDetail_NotPairedHelp"]</div>
+                        </div>
+                    }
+                </div>
+
+                <div class="card" style="margin-top: 18px;">
+                    <div class="card-head">
+                        <h2>@T["CardDetail_PairTitle"]</h2>
+                        <p>@T["CardDetail_PairHelp"]</p>
+                    </div>
+
+                    <div class="stack tight" role="radiogroup" aria-label="@T["CardDetail_PairTitle"]">
+                        <label class="row @(_selected is null ? "selected" : null)">
+                            <input type="radio" name="pod-pairing" checked="@(_selected is null)" @onchange="() => Select(null)" />
+                            <span class="radio @(_selected is null ? "on" : null)"></span>
+                            <span style="flex-grow: 1;">
+                                <span style="font-size: 13px; font-weight: 600;">@T["CardDetail_Unpair"]</span>
+                                <span class="row-sub">@T["CardDetail_NotPairedHelp"]</span>
+                            </span>
+                        </label>
+
+                        @foreach (var pod in _pods)
+                        {
+                            var isCurrent = _owner is { } o && o.Serial.Equals(pod.Serial, StringComparison.OrdinalIgnoreCase);
+                            var theirCard = !isCurrent && pod.PairedAudioId is { } other ? State.FindAudio(other) : null;
+                            var chosen = _selected == pod.Serial;
+                            var unusable = pod.Status == PodStatus.Incompatible;
+
+                            <label class="row @(chosen ? "selected" : null) @(unusable ? "disabled" : null)"
+                                   style="flex-wrap: wrap;">
+                                <input type="radio" name="pod-pairing" checked="@chosen" disabled="@unusable"
+                                       @onchange="() => Select(pod.Serial)" />
+                                <span class="radio @(chosen ? "on" : null)"></span>
+                                <span style="flex-grow: 1; min-width: 0;">
+                                    <span style="font-size: 13px; font-weight: 600;">@Display.PodName(pod)</span>
+                                    <span class="row-sub">@PodSub(pod, isCurrent, unusable)</span>
+                                </span>
+
+                                @if (isCurrent)
+                                {
+                                    <span class="chip tone-success">@T["CardDetail_ThisPod"]</span>
+                                }
+                                else if (theirCard is not null)
+                                {
+                                    <span class="chip tone-warning">
+                                        @T["CardDetail_PairedElsewhere", Display.AudioName(theirCard)]
+                                    </span>
+                                }
+                                else
+                                {
+                                    <StatusPill Pod="pod" />
+                                }
+
+                                @if (chosen && theirCard is not null)
+                                {
+                                    <span class="row-warning">
+                                        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+                                        <span>@T["CardDetail_StealWarning", Display.AudioName(theirCard)]</span>
+                                    </span>
+                                }
+                            </label>
+                        }
+                    </div>
+
+                    @if (_message is { } message)
+                    {
+                        <div class="inline-note @(_failed ? "tone-danger" : "tone-success")" style="margin: 0;">
+                            <Icon Name="@(_failed ? "warning" : "check")" Size="13" StrokeWidth="2.2" />
+                            <span>@message</span>
+                        </div>
+                    }
+
+                    <div class="row-actions">
+                        <button class="btn" @onclick="Reset" disabled="@(!_dirty || _busy)">@T["Common_Cancel"]</button>
+                        <button class="btn primary" @onclick="SavePairingAsync" disabled="@(!_dirty || _busy)">
+                            @T["Pairing_Save"]
+                        </button>
+                    </div>
+                </div>
+
+                <div class="card" style="margin-top: 18px;">
+                    <div class="card-head">
+                        <h2>@T["CardDetail_NameTitle"]</h2>
+                        <p>@T["CardDetail_NameHelp"]</p>
+                    </div>
+                    <div style="display: flex; gap: 10px;">
+                        <input class="field" @bind="_nameField" @bind:event="oninput"
+                               placeholder="@_card.FriendlyName" aria-label="@T["CardDetail_NameTitle"]" />
+                        <button class="btn primary" style="flex-shrink: 0;" @onclick="SaveNameAsync"
+                                disabled="@(!_nameDirty || _busy)">
+                            @T["Common_Save"]
+                        </button>
+                    </div>
+                </div>
+
+                @* §5.6's read-only identity snapshot: what Service last saw this entity as. *@
+                <div class="card" style="margin-top: 18px;">
+                    <div class="card-head"><h2>@T["CardDetail_Identity"]</h2></div>
+                    <div>
+                        <div class="kv-row">
+                            <div class="kv-label">@T["CardDetail_Flow"]</div>
+                            <div class="kv-value">@T[_card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"]</div>
+                        </div>
+                        <div class="kv-row">
+                            <div class="kv-label">@T["CardDetail_WindowsName"]</div>
+                            <div class="kv-value">@_card.FriendlyName</div>
+                        </div>
+                        @if (_card.EndpointName is { } endpointName)
+                        {
+                            <div class="kv-row">
+                                <div class="kv-label">@T["CardDetail_EndpointName"]</div>
+                                <div class="kv-value">@endpointName</div>
+                            </div>
+                        }
+                        @if (_card.AdapterName is { } adapterName)
+                        {
+                            <div class="kv-row">
+                                <div class="kv-label">@T["CardDetail_Adapter"]</div>
+                                <div class="kv-value">@adapterName</div>
+                            </div>
+                        }
+                        @if (_card.HardwareInstanceId is { } hardwareId)
+                        {
+                            <div class="kv-row">
+                                <div class="kv-label">@T["CardDetail_HardwareInstance"]</div>
+                                <div class="kv-value mono">@hardwareId</div>
+                            </div>
+                        }
+                        @if (_card.Slot is { } slot)
+                        {
+                            <div class="kv-row">
+                                <div class="kv-label">@T["CardDetail_Slot"]</div>
+                                <div class="kv-value mono">@slot</div>
+                            </div>
+                        }
+                        @if (_card.FormFactor is { } formFactor)
+                        {
+                            <div class="kv-row">
+                                <div class="kv-label">@T["CardDetail_FormFactor"]</div>
+                                <div class="kv-value mono">@formFactor</div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+#if AURIS_DEV_TOOLS
+    private static readonly bool DevToolsBuild = true;
+#else
+    private static readonly bool DevToolsBuild = false;
+#endif
+
+    [Parameter] public string AudioId { get; set; } = "";
+
+    private AudioInfo? _card;
+    private PodInfo? _owner;
+    private IReadOnlyList<PodInfo> _pods = [];
+    private string _name = "";
+    private string _nameField = "";
+    private string _savedName = "";
+    private string? _selected;
+    private string? _committed;
+    private string? _message;
+    private bool _failed;
+    private bool _busy;
+
+    private bool _dirty => _selected != _committed;
+
+    private bool _nameDirty => _nameField != _savedName;
+
+    protected override void OnInitialized()
+    {
+        Subscribe(h => State.Changed += h, h => State.Changed -= h);
+        Subscribe(h => Theme.Changed += h, h => Theme.Changed -= h);
+    }
+
+    protected override void OnParametersSet()
+    {
+        var id = Uri.UnescapeDataString(AudioId);
+        _card = State.FindAudio(id);
+        _name = _card is null ? id : Display.AudioName(_card);
+
+        _owner = _card?.PairedSerials.FirstOrDefault() is { } serial ? State.FindPod(serial) : null;
+
+        // Every Pod, including disconnected ones — the same "no precondition" rule the card picker follows (§6).
+        _pods = [.. State.Pods
+            .OrderBy(p => StatusPresentation.IsAbsent(p.Status))
+            .ThenBy(Display.PodName, StringComparer.CurrentCultureIgnoreCase)];
+
+        if (!_dirty)
+        {
+            _selected = _owner?.Serial;
+        }
+
+        _committed = _owner?.Serial;
+
+        var currentName = _card?.Name ?? "";
+        if (currentName != _savedName)
+        {
+            _savedName = currentName;
+            _nameField = currentName;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Theme.InitializeAsync(JS);
+            await DragBridge.AttachAsync(JS);
+        }
+    }
+
+    private string SubLine(AudioInfo card)
+    {
+        var kind = T[card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"].Value;
+        var where = card.Slot ?? card.EndpointId ?? card.Id;
+        return T["CardDetail_SubLine", kind, where];
+    }
+
+    private string PodSub(PodInfo pod, bool isCurrent, bool unusable)
+    {
+        if (unusable)
+        {
+            return pod.StatusDetail ?? T["PodStatus_Incompatible"].Value;
+        }
+
+        var presence = StatusPresentation.IsAbsent(pod.Status)
+            ? T["PodStatus_Disconnected"].Value
+            : T["PodStatus_Connected"].Value;
+
+        return isCurrent ? $"{presence} · {T["Pairing_CurrentlyPaired"].Value}" : presence;
+    }
+
+    private void Select(string? serial)
+    {
+        _selected = serial;
+        _message = null;
+    }
+
+    private void Reset()
+    {
+        _selected = _committed;
+        _message = null;
+    }
+
+    private async Task SavePairingAsync()
+    {
+        if (_card is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        _message = null;
+
+        // Both directions go through the one coordinator. The reversal here is only which argument is fixed:
+        // the card is, and the Pod is the choice.
+        var outcome = _selected is { } serial
+            ? await Pairing.PairAsync(serial, _card.Id)
+            : _committed is { } previous
+                ? await Pairing.UnpairAsync(previous)
+                : PairOutcome.Ok(null);
+
+        _busy = false;
+        _failed = !outcome.Succeeded;
+
+        if (!outcome.Succeeded)
+        {
+            _message = T["Error_CommandFailed", outcome.Error ?? ""];
+            return;
+        }
+
+        _committed = _selected;
+
+        if (outcome.StolenFrom is { } stolen && State.FindPod(stolen) is { } stolenPod)
+        {
+            _message = T["Pairing_Stolen", Display.PodName(stolenPod)];
+        }
+    }
+
+    private async Task SaveNameAsync()
+    {
+        if (_card is null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await Client.SetAudioNameAsync(_card.Id, _nameField);
+            _savedName = _nameField;
+        }
+        catch (NexusCommandException ex)
+        {
+            _failed = true;
+            _message = T["Error_CommandFailed", ex.ServiceMessage ?? ex.Message];
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,0 +1,41 @@
+@inherits NexusComponentBase
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Settings
+
+@*
+    One category heading and the card of rows under it (§5.4). Grouped by SettingCategory in declaration order,
+    which root §5.2 fixes as the canonical display order everywhere — that is the whole reason the category is a
+    shared enum rather than a free string each component might spell its own way.
+
+    An empty group simply never renders, which is what makes §10's "a normal release shows exactly one Service
+    category" need no special-casing: Protocol and Security are absent from a normal Service's catalog, so their
+    sections never exist rather than appearing empty.
+*@
+
+@if (Group.Settings.Count > 0)
+{
+    <p class="cat-label">
+        @T["Settings_Category_" + Group.Category]
+        @if (Group.Category == SettingCategory.Developer)
+        {
+            <span class="dev-chip">@T["Dev_Badge"]</span>
+        }
+    </p>
+
+    <div class="card flush" style="margin-bottom: 22px; padding: 6px 20px;">
+        @foreach (var setting in Group.Settings)
+        {
+            <SettingRow Setting="setting" Busy="Busy" OnChanged="OnChanged" OnReset="OnReset" />
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public SettingsCategoryGroup Group { get; set; } = default!;
+
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public EventCallback<(SettingInfo Setting, string Value)> OnChanged { get; set; }
+
+    [Parameter] public EventCallback<SettingInfo> OnReset { get; set; }
+}

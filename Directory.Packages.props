@@ -12,6 +12,8 @@
 
   <ItemGroup Label="UI">
     <PackageVersion Include="Photino.Blazor" Version="4.0.13" />
+    <!-- src/Auris.Nexus/CLAUDE.md §9: keyed UI strings from .resx, with a satellite assembly per language. -->
+    <PackageVersion Include="Microsoft.Extensions.Localization" Version="10.0.12" />
   </ItemGroup>
 
   <ItemGroup Label="Interop">

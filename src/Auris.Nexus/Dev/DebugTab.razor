@@ -1,0 +1,254 @@
+@namespace Auris.Nexus.Pages.PodTabs
+@inherits NexusComponentBase
+@inject NexusClient Client
+@inject NavigationManager Nav
+@using System.Globalization
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Client
+@using Auris.Nexus.Components
+
+@*
+    §7.2's Debug tab. Absent from a normal release, not disabled there — this file is outside a Release
+    compilation, mirroring how the commands behind it are not declared in a normal-release Service either.
+
+    Two things this deliberately does not do, both because Service deliberately does not do them:
+
+    - Tunables are reported against the Pod's own compiled-in defaults and are never correlated or validated
+      against Service's settings (§19). Nexus does not invent that correlation; a blank field means the Pod runs
+      on its own default and nothing is sent at all.
+    - Injection replays a whole gesture bracket rather than writing a raw value, which is why it reads as
+      "makes the Pod behave as though the user touched it" rather than "sets the volume".
+
+    drop-pod lives here rather than in Developer Tools because it is Pod-scoped — §13 listed its exact placement
+    on this tab as undrawn; this is that row, beside injection as that section reasons it should be.
+*@
+
+<div class="inline-note tone-warning" style="color: var(--dev); background: var(--dev-bg);">
+    <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+    <span>@T["Dev_DebugWarning"]</span>
+</div>
+
+<div class="card">
+    <div class="card-head">
+        <h2>@T["Dev_InjectionTitle"]</h2>
+        <p>@T["Dev_InjectionHelp"]</p>
+    </div>
+
+    <div>
+        <div class="tune-row">
+            <div style="width: 90px; font-size: 12.5px; font-weight: 600;">@T["Dev_Volume"]</div>
+            <input class="slider" type="range" min="0" max="100" @bind="_volume" @bind:event="oninput"
+                   aria-label="@T["Dev_Volume"]" />
+            <div style="width: 44px; text-align: right; font-size: 12.5px; font-weight: 700;" class="mono">@_volume%</div>
+            <button class="btn" @onclick="InjectVolumeAsync" disabled="@_busy">@T["Dev_Inject"]</button>
+        </div>
+
+        <div class="tune-row">
+            <div style="width: 90px; font-size: 12.5px; font-weight: 600;">@T["Dev_Mute"]</div>
+            <div style="flex-grow: 1;"></div>
+            <button class="toggle @(_muted ? "on" : null)" role="switch" aria-checked="@_muted"
+                    aria-label="@T["Dev_Mute"]" @onclick="() => _muted = !_muted"></button>
+            <button class="btn" @onclick="InjectMuteAsync" disabled="@_busy">@T["Dev_Inject"]</button>
+        </div>
+    </div>
+</div>
+
+<div class="card" style="margin-top: 16px;">
+    <div class="card-head">
+        <h2>@T["Dev_TunablesTitle"]</h2>
+        <p>@T["Dev_TunablesHelp"]</p>
+    </div>
+
+    @if (_tunables.Count == 0)
+    {
+        <p class="hint">@(_tunablesError ?? "—")</p>
+    }
+    else
+    {
+        <div>
+            @foreach (var tunable in _tunables)
+            {
+                <div class="tune-row">
+                    <div style="flex-grow: 1;">
+                        <div style="font-size: 13px; font-weight: 600;">@Humanize(tunable.Key)</div>
+                        <div style="font-size: 11px; color: var(--text-faint);">
+                            @T["Dev_TunableDefault", tunable.PodDefault, tunable.Min, tunable.Max]
+                        </div>
+                    </div>
+                    @* Placeholder shows the Pod's own default; a blank field means "send nothing". *@
+                    <input class="field-num" type="number" min="@tunable.Min" max="@tunable.Max"
+                           placeholder="@tunable.PodDefault" value="@Edited(tunable)"
+                           aria-label="@Humanize(tunable.Key)"
+                           @onchange="e => OnTunableEdited(tunable.Key, e.Value?.ToString())" />
+                    <button class="btn" @onclick="() => ResetTunableAsync(tunable)" disabled="@_busy">
+                        @T["Common_Reset"]
+                    </button>
+                </div>
+            }
+        </div>
+
+        <div style="display: flex; align-items: center; justify-content: space-between; padding-top: 4px;">
+            @* Truthful today: the Bulk data channel that would carry these to a Pod is enumerated but not
+               implemented (root §5.3), so Delivered is false everywhere. Said plainly rather than implied. *@
+            <span style="font-size: 11px; color: var(--text-faint);">
+                @(_tunables.All(t => !t.Delivered) ? T["Dev_TunablesUndelivered"] : "")
+            </span>
+            <button class="btn primary" @onclick="SaveTunablesAsync" disabled="@(_busy || _edits.Count == 0)">
+                @T["Dev_SaveOverrides"]
+            </button>
+        </div>
+    }
+</div>
+
+<div class="card" style="margin-top: 16px;">
+    <div class="setting-row" style="border-bottom: none;">
+        <div style="flex-grow: 1;">
+            <div class="setting-label">@T["Dev_ForceResync"]</div>
+            <div class="setting-desc">@T["Dev_ForceResyncHelp"]</div>
+        </div>
+        <button class="btn" @onclick="ForceResyncAsync" disabled="@_busy">@T["Dev_ForceResync"]</button>
+    </div>
+
+    <div class="setting-row" style="border-top: 1px solid var(--border); border-bottom: none;">
+        <div style="flex-grow: 1;">
+            <div class="setting-label">@T["Dev_DropPod"]</div>
+            <div class="setting-desc">@T["Dev_DropPodHelp"]</div>
+        </div>
+        <button class="btn warn" @onclick="() => _confirmDrop = true" disabled="@_busy">@T["Dev_DropPod"]</button>
+    </div>
+</div>
+
+@if (_error is { } error)
+{
+    <div class="inline-note tone-danger" style="margin-top: 14px;">
+        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+        <span style="flex-grow: 1;">@T["Error_CommandFailed", error]</span>
+        <button class="icon-link" aria-label="@T["Error_Dismiss"]" @onclick="() => _error = null">
+            <Icon Name="close" Size="13" StrokeWidth="2.2" />
+        </button>
+    </div>
+}
+
+<ConfirmDialog Visible="_confirmDrop"
+               Title="@T["Dev_DropPodConfirm", Display.PodName(Pod)]"
+               Body="@T["Dev_DropPodConfirmBody"]"
+               ConfirmLabel="@T["Dev_DropPod"]"
+               Destructive="true"
+               OnConfirmed="DropPodAsync"
+               OnCancelled="() => _confirmDrop = false" />
+
+@code {
+    [Parameter, EditorRequired] public PodInfo Pod { get; set; } = default!;
+
+    private readonly Dictionary<string, string> _edits = new(StringComparer.OrdinalIgnoreCase);
+    private IReadOnlyList<PodTunableInfo> _tunables = [];
+    private string? _tunablesError;
+    private string? _error;
+    private string _serial = "";
+    private int _volume = 50;
+    private bool _muted;
+    private bool _busy;
+    private bool _confirmDrop;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Only reload when the tab is actually showing a different Pod: this component re-renders on every pushed
+        // state change, and re-fetching the tunables each time would throw away what the user is editing.
+        if (_serial == Pod.Serial)
+        {
+            return;
+        }
+
+        _serial = Pod.Serial;
+        _edits.Clear();
+        await LoadTunablesAsync();
+    }
+
+    private async Task LoadTunablesAsync()
+    {
+        try
+        {
+            _tunables = await Client.GetPodTunablesAsync(Pod.Serial);
+            _tunablesError = null;
+        }
+        catch (NexusCommandException ex)
+        {
+            // §7.1: a Dev-Release Nexus against a normal-release Service gets unknown-command here, which is
+            // ordinary expected behaviour rather than a fault to special-case.
+            _tunables = [];
+            _tunablesError = ex.ServiceMessage ?? ex.Message;
+        }
+    }
+
+    /// <summary>A cleared field is a real edit — "no override" — so it is recorded, not discarded.</summary>
+    private void OnTunableEdited(string key, string? value) => _edits[key] = value ?? "";
+
+    private string Edited(PodTunableInfo tunable) =>
+        _edits.TryGetValue(tunable.Key, out var edited) ? edited : tunable.Value ?? "";
+
+    private async Task InjectVolumeAsync() => await RunAsync(() => Client.InjectVolumeAsync(Pod.Serial, _volume));
+
+    private async Task InjectMuteAsync() => await RunAsync(() => Client.InjectMuteAsync(Pod.Serial, _muted));
+
+    private async Task ForceResyncAsync() => await RunAsync(() => Client.ForceResyncAsync(Pod.Serial));
+
+    private async Task DropPodAsync()
+    {
+        _confirmDrop = false;
+        await RunAsync(() => Client.DropPodAsync(Pod.Serial));
+    }
+
+    private async Task ResetTunableAsync(PodTunableInfo tunable)
+    {
+        _edits.Remove(tunable.Key);
+        await RunAsync(async () =>
+        {
+            await Client.ResetPodTunableAsync(Pod.Serial, tunable.Key);
+            await LoadTunablesAsync();
+        });
+    }
+
+    private async Task SaveTunablesAsync() => await RunAsync(async () =>
+    {
+        foreach (var (key, value) in _edits)
+        {
+            // A cleared field means "no override" — reset, rather than sending an empty value Service would
+            // have to interpret.
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                await Client.ResetPodTunableAsync(Pod.Serial, key);
+            }
+            else
+            {
+                await Client.SetPodTunableAsync(Pod.Serial, key, value);
+            }
+        }
+
+        _edits.Clear();
+        await LoadTunablesAsync();
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (NexusCommandException ex)
+        {
+            _error = ex.ServiceMessage ?? ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string Humanize(string key)
+    {
+        var text = key.Replace('-', ' ').Replace('_', ' ');
+        return text.Length == 0 ? key : char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
+    }
+}

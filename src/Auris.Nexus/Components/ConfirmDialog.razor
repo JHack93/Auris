@@ -1,0 +1,64 @@
+@inherits NexusComponentBase
+
+@*
+    The confirmation behind anything destructive — forgetting a Pod (§5.3), dropping a link or reloading state
+    (§7.2). Deliberately one component: a second dialog implementation is how two "are you sure?" prompts end up
+    with different escape-key behaviour.
+*@
+
+@if (Visible)
+{
+    <div class="scrim" @onclick="OnCancel" @onkeydown="OnKeyDown" tabindex="-1" role="presentation">
+        <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="@_titleId" @onclick:stopPropagation="true">
+            <h2 id="@_titleId">@Title</h2>
+            <p>@Body</p>
+            <div class="row-actions">
+                <button class="btn" @onclick="OnCancel">@T["Common_Cancel"]</button>
+                <button class="btn @(Destructive ? "danger" : "primary")" @onclick="OnConfirm" @ref="_confirmButton">
+                    @ConfirmLabel
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly string _titleId = $"dlg-{Guid.NewGuid():N}";
+    private ElementReference _confirmButton;
+    private bool _wasVisible;
+
+    [Parameter] public bool Visible { get; set; }
+
+    [Parameter] public string Title { get; set; } = "";
+
+    [Parameter] public string Body { get; set; } = "";
+
+    [Parameter] public string ConfirmLabel { get; set; } = "";
+
+    /// <summary>Red confirm button rather than accent — for the actions that delete or tear something down.</summary>
+    [Parameter] public bool Destructive { get; set; }
+
+    [Parameter] public EventCallback OnConfirmed { get; set; }
+
+    [Parameter] public EventCallback OnCancelled { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Focus lands on the dialog as it opens, so Escape and Enter work without a click first.
+        if (Visible && !_wasVisible)
+        {
+            _wasVisible = true;
+            await _confirmButton.FocusAsync();
+        }
+        else if (!Visible)
+        {
+            _wasVisible = false;
+        }
+    }
+
+    private Task OnConfirm() => OnConfirmed.InvokeAsync();
+
+    private Task OnCancel() => OnCancelled.InvokeAsync();
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? OnCancel() : Task.CompletedTask;
+}

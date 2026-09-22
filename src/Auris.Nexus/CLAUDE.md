@@ -1,11 +1,21 @@
 # Auris Nexus — Component CLAUDE.md
 
-> Status: **back end implemented, front end not started** (2026-09-22). §3, §4, §7.1 and §10 now describe code that
-> exists under `src/Auris.Nexus/`; §5's screens, §6's pairing UX beyond its one shared client method, §8's visual
-> language, §9's localization and §11 are still specification only, and the app's single Razor page is a deliberate
-> placeholder. The order was chosen on purpose — the back end is finished and tested against a real Auris Service
-> before a screen is drawn, and `Headless/HeadlessHarness.cs` (`--headless`) exists so it can be. §13 remains the
-> list of things still to resolve, verify or flag. This document must not
+> Status: **back end and front end both implemented; the app does not yet paint** (2026-09-22, later session).
+> Every section of this document from §3 to §11 now describes code that exists under `src/Auris.Nexus/` — all four
+> screens of §5 with their detail pages and tabs, §6's pairing from both directions, §7's release-variant split
+> including the Debug tab and the trace terminal, §8's token architecture and visual language, §9's keyed strings,
+> and §11's placeholder. All three build configurations compile with zero warnings and the 36 back-end tests pass.
+>
+> **What has not happened is seeing any of it run.** The Photino window opens and stays blank, and the cause is
+> below the UI entirely: Photino.Blazor serves the app by intercepting `http://localhost/`, and the installed
+> WebView2 runtime no longer routes the standard `http` scheme through a custom handler. A stock fifteen-line
+> Photino.Blazor sample fails identically while a plain `Photino.NET` window renders fine, the scheme is an
+> `initonly static` field that cannot be patched, and 4.0.13 is the newest release — so this is a §2 stack problem
+> to solve, not a screen to fix. Full diagnosis and the routes worth trying: [`README.md`](README.md); tracked in
+> §13. Because of it, **every visual claim in §8 is implemented-but-unseen** — the markup and CSS follow the mockup
+> canvas (§12) closely, and nobody has yet confirmed that with their eyes.
+>
+> §13 remains the list of things still to resolve, verify or flag. This document must not
 > contradict the root [`CLAUDE.md`](../../CLAUDE.md); it cites that document's sections rather than restating them,
 > per its own §8 convention, and does the same for `src/Auris.Service/CLAUDE.md` wherever a contract is already
 > decided there. Design/visual reference: the mockup canvas linked in §12.
@@ -620,38 +630,77 @@ for it, since whether it's a setting at all isn't decided yet.
 
 ## 13. Open Items
 
-Carried forward for a clean implementation session to resolve, verify, or explicitly re-defer — none of these
-block starting the build, per instruction, except where a section above says otherwise:
+Carried forward for a clean implementation session to resolve, verify, or explicitly re-defer. Items the build of
+2026-09-22 settled are struck through and written up where they were settled, rather than deleted, so a later
+reader can see what was decided by building rather than by discussing:
 
-- Icon library/source (§8.8) — deferred, gimmick-tier, not blocking.
-- Motion/easing token system beyond the one nav-rail reference (§8.7) — deferred, not blocking a functional build.
-- Nexus's own diagnostic log file location/format — never discussed beyond the settings file's own location (§10).
+- **BLOCKING — the app does not paint, and the cause is §2's stack rather than any screen.** Photino.Blazor serves
+  the Blazor app by intercepting `http://localhost/`, and the installed WebView2 runtime (153.0.4234.48) no longer
+  routes the standard `http` scheme through a custom scheme handler, so the window loads nothing. Established to
+  sit below this component entirely: a stock fifteen-line Photino.Blazor sample fails identically, while a plain
+  `Photino.NET` window with `LoadRawString` renders correctly. Not patchable from here — `BlazorAppScheme` and
+  `AppBaseUri` are `initonly static` fields, so reflection throws `FieldAccessException`, and 4.0.13 is the newest
+  release of both packages. Full diagnosis and the routes worth trying — pin an older Evergreen runtime to confirm
+  the boundary, check Photino upstream, or serve the static files from a real loopback listener — are in
+  [`README.md`](README.md). **Everything below is downstream of this: nothing visual has been seen running.**
+- **Every §8 claim is implemented but unverified by eye.** The token architecture, the nav rail's motion, the
+  device-preview arc, the two trace-panel layouts and the width-cap/scrollbar conventions are written against the
+  mockup canvas (§12) and none of them has been looked at running. First thing to do once the blocker clears.
+- Icon library/source (§8.8) — still deferred as a decision, but no longer a gap in practice: `Components/Icon.razor`
+  is the single icon source that section asks a real build to have, carrying the canvas's own glyphs and stroking
+  with `currentColor` so a status colour stays defined once in `tokens.css`. Swapping in Fluent System Icons later
+  is a change to that one file; nothing else in the app names a path.
+- ~~Motion/easing token system beyond the one nav-rail reference (§8.7)~~ — **done**: `tokens.css` carries a
+  duration and easing scale (`--dur-*`, `--ease-*`) alongside the colours, kept to the scale the mockups actually
+  imply rather than invented past it, and the nav rail's own values are now named once instead of retyped.
+- Nexus's own diagnostic log file location/format — never discussed beyond the settings file's own location (§10),
+  and now slightly more pressing: the app logs to a console sink only, which a windowed `WinExe` mostly discards.
 - Firmware update flow in full (§11) → `docs/clipboard/nexus-firmware-update.md`.
 - Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — a real
   dependency on a component whose own doc (`src/Auris.Setup/CLAUDE.md`) does not exist yet.
-- Whether `SettingInfo`'s shape needs adjustment once real Nexus-local settings are built against it (§10) — not
-  yet found inapplicable, just flagged as a possibility from the original brainstorm.
-- Window chrome details Photino itself governs — exact titlebar hit-testing/drag-region setup, multi-monitor and
-  DPI-scaling behavior (§3.5) — not discussed at all; likely straightforward, unverified.
-- **Whether a Dev-Release Nexus carries dangerous/developer-only behavior of its own, beyond being a UI for
-  Service's Dev-Release surface** (§7.4) — explicitly open on the Service side too
-  (`src/Auris.Service/CLAUDE.md` §18.1), and now answered in exactly one instance rather than in general: the pipe
-  connection's timing knobs are Nexus's own Dev-Release-only settings under the `Developer` category (§7.2), owing
-  nothing to Service's catalog. That is a precedent for the shape such behavior takes, not a decision on the
-  general question.
-- **The disconnected-state UI** (§4) — the reconnect-and-rehydrate step itself is built, and its cadence decided
-  (250 ms doubling to 5 s, 12 attempts, then `Disconnected`, on `NexusClientOptions`); what a screen actually shows
-  while Nexus is reconnecting or has given up is a UI question, still open. Those timings are overridable only in a
-  Dev-Release build (§7.2) — a user is not asked to calibrate their companion app's reconnection, so if the shipped
-  cadence turns out wrong the fix is a different default, not a setting.
-- **`drop-pod`'s exact placement on the Debug tab** (§7.2) — the tab it belongs on is decided, the row itself
-  isn't drawn in the mockup yet.
-- **Exact triggers for surfacing `health`/`describe-environment`/`re-enumerate`/`list-rejected`** (§4, §5.1, §5.2)
-  — decided with the user (2026-09-22) to be situational, reached for when a screen's own state looks wrong,
-  rather than each getting a dedicated always-visible control; which specific situations warrant which command is
-  a per-screen call for whoever builds it, not a rule to front-load here.
+- **`SettingCategory` has no "Appearance", and the mockup's Settings page shows one** (§5.4, §10, root §5.2). Theme
+  and language are real, user-facing Nexus settings and no existing category fits them: `LocalSettingsCatalog`
+  files them under `Logging`, which reads plainly wrong on screen. Deliberately not fixed unilaterally — the enum
+  is shared with Auris Service and its values are enumerated in the root document, so adding a member is an
+  ecosystem change with Service in the room, not a Nexus edit. This is the concrete instance of the "does
+  `SettingInfo`'s shape need adjustment" item below; the decision is the user's, and it is a one-line change either
+  way.
+- Whether `SettingInfo`'s shape needs adjustment now that real Nexus-local settings are built against it (§10) —
+  largely answered by building: `RequiresRestart` is meaningful locally (language needs one, theme does not), and
+  `Category`/`Owner` round-trip fine because the local file stores values only while the metadata lives in the
+  catalog in code. The missing category above is the one genuine misfit found.
+- **Window chrome details Photino itself governs** (§3.5) — was "not discussed at all; likely straightforward,
+  unverified"; now partly answered and still unverified. WebView2 ignores `-webkit-app-region`, so the drag region
+  is a plain element whose `pointerdown` hands the pointer to `nexus.js`, which reports *deltas* to
+  `NexusWindow.MoveBy` — deltas rather than absolute coordinates precisely because the WebView's coordinate space
+  is not the desktop's under per-monitor DPI scaling. That reasoning is written down; whether it behaves on a
+  mixed-DPI multi-monitor desktop cannot be tested until the window paints.
+- **Whether a Dev-Release Nexus carries dangerous/developer-only behaviour of its own** (§7.4) — still open in
+  general, and now with a second instance beside the connection knobs: the trace terminal's own state (target,
+  level, dock position) is Nexus-side and owes nothing to Service's catalog. Both instances point the same way —
+  such behaviour is configuration and presentation, never a second copy of something Service owns.
+- ~~The disconnected-state UI (§4)~~ — **decided and built** as `Components/ConnectionBanner.razor`: the last known
+  state stays on screen and a banner says it is no longer being updated, with two distinguishable sentences for
+  "reconnecting" and "the fast burst is over". Deliberately not a modal and not an empty screen — the reconnect
+  loop never actually gives up, so implying an end to it would be untrue, and the state already on screen is still
+  worth reading.
+- ~~`drop-pod`'s exact placement on the Debug tab (§7.2)~~ — **built**, beside injection and force-resync, behind a
+  confirmation. Still undrawn in the mockup.
+- ~~Exact triggers for surfacing `health`/`describe-environment`/`re-enumerate`/`list-rejected`~~ — **applied** by
+  that section's own rule (situational, not a checklist of buttons): `re-enumerate` is a rescan control on Pods and
+  Sound Cards and the one action offered on an empty Dashboard; `list-rejected` is a strip on Pods that appears
+  only when Service has actually refused something. `health` and `describe-environment` are deliberately *not*
+  surfaced anywhere yet — no screen has so far had a state that needed them, and giving them a control would be
+  exactly the pre-emptive enumeration that section rejects.
 - Whether Nexus should proactively call `describe-environment` to detect a mismatched Dev-Release-Nexus /
-  normal-Release-Service pairing (§7.1) and explain the resulting `unknown-command` failures, versus just letting
-  them surface as ordinary command errors.
-- **Whether the trace terminal's dock position/size (§7.3) persists as a Nexus local setting** (§10) — a
-  reasonable default, not yet decided; no settings-page control exists for it either way.
+  normal-Release-Service pairing (§7.1) and explain the resulting `unknown-command` failures, versus letting them
+  surface as ordinary command errors. Built as the latter: the Debug tab and the trace terminal each report the
+  failure and carry on, which §7.1 already calls ordinary expected behaviour rather than a fault.
+- **Whether the trace terminal's dock position/size (§7.3) persists as a Nexus local setting** (§10) — still not
+  decided, and now with a concrete default to argue against: the position lives in `UiState` and resets each launch.
+- **§3.3's separate splash window and §7.3's undocked trace window are both single-window approximations.**
+  Photino.Blazor 4.0.13 hosts exactly one Blazor window — `PhotinoBlazorApp` exposes one `MainWindow` and one
+  WebView manager, with no factory for a second — so the splash is this window at splash size growing into the main
+  window (`Hosting/NexusWindow.cs`), and the undocked trace panel floats inside the main window rather than in an
+  OS window of its own. Both preserve what the user sees and everything §7.3 requires of the subscription; neither
+  is a second window. Worth revisiting if the blocker above is solved by changing hosts anyway.

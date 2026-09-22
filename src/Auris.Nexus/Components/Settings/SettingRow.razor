@@ -1,0 +1,179 @@
+@inherits NexusComponentBase
+@using Auris.Contracts.Pipe
+@using System.Globalization
+
+@*
+    §5.4: no per-setting logic anywhere in the UI layer. This component knows about SettingInfo.Type and its
+    constraint, and about nothing else — it has never heard of "log retention" or "theme". A setting added to
+    Service's catalog tomorrow renders here with no change to this file, which is the entire point of SettingInfo
+    being self-describing in the first place.
+
+    The control is chosen by shape, exactly as that section prescribes: choice → a segmented control or a dropdown
+    (segmented while the options are few enough to read at a glance), ranged number → a slider, plain number → a
+    numeric field, boolean → a toggle, anything else → text.
+*@
+
+<div class="setting-row">
+    <div style="flex-grow: 1; min-width: 0;">
+        <div class="setting-label">@Label</div>
+        <div class="setting-desc">@Setting.Description</div>
+        @if (Setting.RequiresRestart)
+        {
+            <div class="setting-note">@T["Settings_RequiresRestart"]</div>
+        }
+    </div>
+
+    @switch (Kind)
+    {
+        case ControlKind.Segmented:
+            <div class="seg">
+                @foreach (var option in Setting.AllowedValues!)
+                {
+                    <button class="seg-btn @(option == _value ? "active" : null)" disabled="@Busy"
+                            @onclick="() => CommitAsync(option)">
+                        @OptionLabel(option)
+                    </button>
+                }
+            </div>
+            break;
+
+        case ControlKind.Dropdown:
+            <div class="select-wrap">
+                <select class="select" value="@_value" disabled="@Busy"
+                        @onchange="e => CommitAsync(e.Value?.ToString() ?? _value)">
+                    @foreach (var option in Setting.AllowedValues!)
+                    {
+                        <option value="@option" selected="@(option == _value)">@OptionLabel(option)</option>
+                    }
+                </select>
+            </div>
+            break;
+
+        case ControlKind.Toggle:
+            <button class="toggle @(IsOn ? "on" : null)" role="switch" aria-checked="@IsOn"
+                    aria-label="@Label" disabled="@Busy"
+                    @onclick="ToggleAsync"></button>
+            break;
+
+        case ControlKind.Slider:
+            <input class="slider" type="range" min="@Setting.Min" max="@Setting.Max" value="@_value"
+                   disabled="@Busy" aria-label="@Label"
+                   @onchange="e => CommitAsync(e.Value?.ToString() ?? _value)" />
+            <span class="kv-value mono" style="width: 56px; text-align: right;">@_value</span>
+            break;
+
+        case ControlKind.Number:
+            <input class="field-num" type="number" min="@Setting.Min" max="@Setting.Max" value="@_value"
+                   disabled="@Busy" aria-label="@Label"
+                   @onchange="e => CommitAsync(e.Value?.ToString() ?? _value)" />
+            break;
+
+        default:
+            <input class="field" style="max-width: 260px;" value="@_value" disabled="@Busy" aria-label="@Label"
+                   @onchange="e => CommitAsync(e.Value?.ToString() ?? _value)" />
+            break;
+    }
+
+    @* Only offered when the value actually differs from its default — an always-present reset on an untouched
+       setting is a control that does nothing, and there is one of them per row. *@
+    <button class="icon-link" title="@T["Settings_ResetToDefault"]" aria-label="@T["Settings_ResetToDefault"]"
+            disabled="@(Busy || _value == Setting.Default)"
+            style="visibility: @(_value == Setting.Default ? "hidden" : "visible");"
+            @onclick="() => OnReset.InvokeAsync(Setting)">
+        <Icon Name="refresh" Size="13" StrokeWidth="2.2" />
+    </button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SettingInfo Setting { get; set; } = default!;
+
+    [Parameter] public bool Busy { get; set; }
+
+    [Parameter] public EventCallback<(SettingInfo Setting, string Value)> OnChanged { get; set; }
+
+    [Parameter] public EventCallback<SettingInfo> OnReset { get; set; }
+
+    private string _value = "";
+
+    private bool IsOn => _value is "true" or "on" or "1" or "True";
+
+    /// <summary>
+    /// A setting's label. Service's catalog carries a description but no separate display name, so the key is
+    /// turned into one — and a localized override is preferred when the resources happen to carry a key for it,
+    /// which is how Nexus's own settings get a translated name while Service's get a readable fallback.
+    /// </summary>
+    private string Label
+    {
+        get
+        {
+            var key = "Setting_" + Setting.Key.Replace('.', '_').Replace('-', '_');
+            var localized = T[key];
+            return localized.ResourceNotFound ? Humanize(Setting.Key) : localized.Value;
+        }
+    }
+
+    private ControlKind Kind => Setting.Type.ToLowerInvariant() switch
+    {
+        "choice" or "enum" when Setting.AllowedValues is { Count: > 0 and <= 3 } => ControlKind.Segmented,
+        "choice" or "enum" when Setting.AllowedValues is { Count: > 0 } => ControlKind.Dropdown,
+        "bool" or "boolean" or "flag" => ControlKind.Toggle,
+
+        // A range only becomes a slider when it is small enough to aim at. A "1 to 600000 ms" timeout on a slider
+        // is a control you cannot hit a value with; it stays a number field.
+        "number" or "int" or "integer" or "double" when Setting is { Min: { } min, Max: { } max } && max - min <= 100
+            => ControlKind.Slider,
+        "number" or "int" or "integer" or "double" => ControlKind.Number,
+
+        _ => ControlKind.Text,
+    };
+
+    protected override void OnParametersSet() => _value = Setting.Value;
+
+    /// <summary>A toggle carries its value as text like every other setting — Service's catalog has no bool type.</summary>
+    private Task ToggleAsync() => CommitAsync(IsOn ? "false" : "true");
+
+    private async Task CommitAsync(string value)
+    {
+        if (value == _value)
+        {
+            return;
+        }
+
+        _value = value;
+        await OnChanged.InvokeAsync((Setting, value));
+    }
+
+    private string OptionLabel(string option)
+    {
+        // Same fallback shape as the label: a translated option name if one exists, otherwise the raw value
+        // tidied up. Never a hard-coded mapping for a specific setting's options.
+        var localized = T["SettingOption_" + option.Replace('-', '_')];
+        return localized.ResourceNotFound ? Humanize(option) : localized.Value;
+    }
+
+    private static string Humanize(string raw)
+    {
+        var text = raw;
+
+        // Drop a component prefix ("nexus.dev.connect-timeout-ms" → "connect-timeout-ms"): it groups keys in the
+        // file, and repeating it on every row tells the reader nothing the category heading has not.
+        var lastDot = text.LastIndexOf('.');
+        if (lastDot >= 0 && lastDot < text.Length - 1)
+        {
+            text = text[(lastDot + 1)..];
+        }
+
+        text = text.Replace('-', ' ').Replace('_', ' ');
+        return text.Length == 0 ? raw : char.ToUpper(text[0], CultureInfo.CurrentCulture) + text[1..];
+    }
+
+    private enum ControlKind
+    {
+        Segmented,
+        Dropdown,
+        Toggle,
+        Slider,
+        Number,
+        Text,
+    }
+}

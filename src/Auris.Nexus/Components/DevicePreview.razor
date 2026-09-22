@@ -1,0 +1,119 @@
+@inherits NexusComponentBase
+@using Auris.Contracts.Pipe
+@using System.Globalization
+
+@*
+    §8.6's device-preview container. Two things about it are worth keeping straight, because they are easy to
+    conflate:
+
+    The *data* is real and live today. Volume and mute come from PairStateInfo — never PodInfo, which carries no
+    authoritative value for either (§5.1's correction) — pushed by pair-changed and pulled by pair-status. Every
+    origin of a change is covered in real time except the intermediate ticks of a gesture still in progress on the
+    Pod's own screen, which resolve to their final value on release rather than streaming (Service's echo
+    suppression, deliberate). IsChangeInProgress is why this component still knows a gesture is happening, and is
+    what the pulsing ring shows.
+
+    The *rendering* is the placeholder: icon, arc, value, standing in for a future literal render of what is
+    actually on the Pod's 1.43" display. That is precisely why this container is a real component boundary now —
+    swapping the inside later is a component swap, not a layout change, and the data source does not move.
+*@
+
+<div class="device-frame @(Dimmed ? "dimmed" : null)">
+    <div class="device-screen @(_changing ? "changing" : null)" style="@_screenStyle">
+        <div class="device-screen-inner">
+            @if (_state == PreviewState.Live)
+            {
+                <Icon Name="@(_muted ? "muted" : _icon)" Size="18" />
+                <span class="device-value">@_percent%</span>
+            }
+            else if (_state == PreviewState.NoCard)
+            {
+                <Icon Name="offline" Size="18" Class="faint" />
+                <span class="device-note">@T["Dashboard_NoCard"]</span>
+            }
+            else if (_state == PreviewState.Unpaired)
+            {
+                <Icon Name="plus" Size="20" />
+            }
+            else
+            {
+                <Icon Name="warning" Size="20" />
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public PodInfo Pod { get; set; } = default!;
+
+    /// <summary>The live values. Null for a Pod with no pair, or one whose pair has not been hydrated yet.</summary>
+    [Parameter] public PairStateInfo? Pair { get; set; }
+
+    [Parameter] public bool Dimmed { get; set; }
+
+    private PreviewState _state;
+    private string _icon = "microphone";
+    private bool _muted;
+    private int _percent;
+    private bool _changing;
+    private string _screenStyle = "";
+
+    protected override void OnParametersSet()
+    {
+        _state = Resolve();
+        _muted = Pair?.Muted ?? false;
+        _changing = Pair?.IsChangeInProgress ?? false;
+
+        // Volume arrives 0..1 from Core Audio's scalar; the arc and the caption both want percent.
+        var volume = Pair?.Volume ?? 0;
+        _percent = (int)Math.Round(Math.Clamp(volume, 0, 1) * 100);
+
+        _screenStyle = _state switch
+        {
+            // A conic gradient standing in for the Pod's own arc control, with the filled sweep at the current
+            // volume. Written from a token pair, so both themes and the accent stay defined in tokens.css only.
+            PreviewState.Live when !_muted =>
+                $"background: conic-gradient(var(--accent) 0% {_percent.ToString(CultureInfo.InvariantCulture)}%, var(--border) {_percent.ToString(CultureInfo.InvariantCulture)}% 100%);",
+
+            // Muted: the arc still shows where the volume is, in the danger tone, because the value has not
+            // changed — only whether it is being heard. Dropping the arc entirely would lose that distinction.
+            PreviewState.Live =>
+                $"background: conic-gradient(var(--danger) 0% {_percent.ToString(CultureInfo.InvariantCulture)}%, var(--border) {_percent.ToString(CultureInfo.InvariantCulture)}% 100%);",
+
+            PreviewState.Faulted => "background: var(--danger-bg);",
+            _ => "background: var(--border);",
+        };
+
+        _icon = "microphone";
+    }
+
+    private PreviewState Resolve()
+    {
+        // A Pod that cannot talk to a card at all outranks whatever the pair last said.
+        if (Pod.Status is PodStatus.Incompatible)
+        {
+            return PreviewState.Faulted;
+        }
+
+        if (Pod.PairedAudioId is null)
+        {
+            return PreviewState.Unpaired;
+        }
+
+        if (Pod.Status is PodStatus.PairedAudioUnavailable || Pair is { AudioPresent: false })
+        {
+            return PreviewState.NoCard;
+        }
+
+        // Paired and present, but nothing hydrated yet: show the frame rather than a wrong value.
+        return Pair?.Volume is null ? PreviewState.NoCard : PreviewState.Live;
+    }
+
+    private enum PreviewState
+    {
+        Live,
+        NoCard,
+        Unpaired,
+        Faulted,
+    }
+}

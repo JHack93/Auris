@@ -1,0 +1,51 @@
+@inherits NexusComponentBase
+@using Auris.Contracts.Pipe
+
+@*
+    §8.5's two presentations of one status, chosen by the caller rather than by this component: icon-only where
+    space is limited (Dashboard cards, list rows), the full word where there is room (detail page headers). Never
+    the other way round, and never both at once.
+
+    The icon-only form always carries the word as a native title tooltip, so "icon-only" never means "unlabelled" —
+    for a Pod that tooltip is StatusDetail when Service gave one (§5.1), which is strictly more useful than the
+    word it replaces.
+*@
+
+@if (IconOnly)
+{
+    <span class="status-badge @_look.Tone" title="@_tooltip">
+        <Icon Name="@_look.Icon" Size="13" StrokeWidth="_look.StrokeWidth" />
+    </span>
+}
+else
+{
+    <span class="pill @_look.Tone" title="@_tooltip">
+        <span class="dot"></span>@_label
+    </span>
+}
+
+@code {
+    /// <summary>Supply exactly one of these two; the Pod form is the one that can show a StatusDetail tooltip.</summary>
+    [Parameter] public PodInfo? Pod { get; set; }
+
+    [Parameter] public AudioInfo? Audio { get; set; }
+
+    [Parameter] public bool IconOnly { get; set; }
+
+    /// <summary>Overrides the word — for the Pod detail header, which says "Connected" rather than "Paired".</summary>
+    [Parameter] public string? LabelOverride { get; set; }
+
+    private StatusLook _look;
+    private string _label = "";
+    private string _tooltip = "";
+
+    protected override void OnParametersSet()
+    {
+        _look = Pod is { } pod ? StatusPresentation.For(pod.Status)
+            : Audio is { } audio ? StatusPresentation.For(audio.Status)
+            : StatusPresentation.For(PodStatus.Orphaned);
+
+        _label = LabelOverride ?? T[_look.LabelKey];
+        _tooltip = Pod is { } p ? StatusPresentation.Tooltip(p, _label) : _label;
+    }
+}

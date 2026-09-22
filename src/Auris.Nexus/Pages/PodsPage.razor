@@ -1,0 +1,175 @@
+@page "/pods"
+@inherits NexusComponentBase
+@inject NexusState State
+@inject NexusClient Client
+@inject NavigationManager Nav
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Client
+@using Auris.Nexus.State
+
+@*
+    §5.2. The full registry, Disconnected Pods included — this is where a Pod you will never plug in again gets
+    forgotten, which is why it must list the ones that are not here.
+
+    It is also the natural home for the two "devices that aren't showing up" tools, because that is this page's
+    subject: list-rejected, for "I plugged it in and nothing happened", and a re-enumerate rescan. §5.2 is explicit
+    that neither is mandated — they are here because this is the page where they answer a question the user is
+    actually asking, and the rejected strip appears only when Service has something to report.
+
+    Rows reuse the plain list treatment rather than the Dashboard's card-and-preview: §5.2 leaves the choice open,
+    and a registry that includes Pods with no live values has nothing to put in a device preview for most of them.
+*@
+
+<div class="page-content">
+    <div class="page-head">
+        <h1>@T["Pods_Title"]</h1>
+        <span class="spacer"></span>
+        <div class="search">
+            <Icon Name="search" Size="13" StrokeWidth="2.4" />
+            <input type="search" placeholder="@T["Pods_Search"]" @bind="_filter" @bind:event="oninput"
+                   aria-label="@T["Pods_Search"]" />
+        </div>
+        <button class="btn" @onclick="RescanAsync" disabled="@_rescanning">
+            <Icon Name="refresh" Size="13" StrokeWidth="2.2" Class="@(_rescanning ? "spinner" : null)" />
+            @T["Common_Rescan"]
+        </button>
+    </div>
+    <p class="page-sub">@(_all.Count == 1 ? T["Pods_KnownOne"] : T["Pods_KnownCount", _all.Count])</p>
+
+    @if (_all.Count == 0)
+    {
+        <div class="empty">
+            <div class="empty-icon"><Icon Name="pods" Size="28" StrokeWidth="1.8" /></div>
+            <h2>@T["Pods_Empty"]</h2>
+            <p>@T["Pods_EmptyHint"]</p>
+        </div>
+    }
+    else
+    {
+        <div class="stack">
+            @foreach (var pod in Filtered())
+            {
+                var look = StatusPresentation.For(pod.Status);
+                var absent = StatusPresentation.IsAbsent(pod.Status);
+                var card = pod.PairedAudioId is { } id ? State.FindAudio(id) : null;
+
+                <button class="card-row @(absent ? "faded" : null)" @onclick="() => Open(pod)">
+                    <span class="row-icon @look.Tone">
+                        <Icon Name="@look.Icon" Size="14" StrokeWidth="look.StrokeWidth" />
+                    </span>
+                    <span style="flex-grow: 1; min-width: 0;">
+                        <span class="row-title">@Display.PodName(pod)</span>
+                        <span class="row-sub mono">@SubLine(pod, card)</span>
+                    </span>
+                    <StatusPill Pod="pod" />
+                    <Icon Name="chevron-right" Size="16" StrokeWidth="2.2" Class="chevron" />
+                </button>
+            }
+        </div>
+    }
+
+    @* §5.2's "I plugged it in and nothing happened" case — shown only when Service actually refused something. *@
+    @if (_rejected.Count > 0)
+    {
+        <button class="disclosure" style="margin-top: 16px;" @onclick="() => _showRejected = !_showRejected">
+            <Icon Name="warning" Size="13" StrokeWidth="2.4" />
+            <span>@(_rejected.Count == 1 ? T["Pods_RejectedOne"] : T["Pods_RejectedMany", _rejected.Count])</span>
+        </button>
+
+        @if (_showRejected)
+        {
+            <div class="card" style="margin-top: 10px;">
+                <div class="card-head"><h2>@T["Pods_RejectedTitle"]</h2></div>
+                @foreach (var device in _rejected)
+                {
+                    <div class="kv-row">
+                        <div class="kv-label">@device.Category</div>
+                        <div class="kv-value">
+                            @device.Reason
+                            <div class="row-sub mono">@device.Path</div>
+                        </div>
+                        <span class="chip">@T["Pods_RejectedSeenCount", device.Count]</span>
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private IReadOnlyList<PodInfo> _all = [];
+    private IReadOnlyList<RejectedDeviceInfo> _rejected = [];
+    private string _filter = "";
+    private bool _rescanning;
+    private bool _showRejected;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Subscribe(h => State.Changed += h, h => State.Changed -= h);
+        Refresh();
+        await LoadRejectedAsync();
+    }
+
+    protected override void OnParametersSet() => Refresh();
+
+    private void Refresh() =>
+        _all = [.. State.Pods
+            // Present Pods first, then alphabetical: a registry sorted purely by name buries the one you just
+            // plugged in among the ones you have not seen in weeks.
+            .OrderBy(p => StatusPresentation.IsAbsent(p.Status))
+            .ThenBy(Display.PodName, StringComparer.CurrentCultureIgnoreCase)];
+
+    private IEnumerable<PodInfo> Filtered()
+    {
+        if (string.IsNullOrWhiteSpace(_filter))
+        {
+            return _all;
+        }
+
+        // Serial as well as name: the serial is what is printed on the thing in your hand.
+        return _all.Where(p =>
+            Display.PodName(p).Contains(_filter, StringComparison.CurrentCultureIgnoreCase) ||
+            p.Serial.Contains(_filter, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string SubLine(PodInfo pod, AudioInfo? card)
+    {
+        var suffix = card is null
+            ? T["Pods_NotPaired"].Value
+            : card.Present ? Display.AudioName(card) : T["Dashboard_CardNotPresent", Display.AudioName(card)].Value;
+
+        return $"{pod.Serial} · {suffix}";
+    }
+
+    private void Open(PodInfo pod) => Nav.NavigateTo($"/pods/{Uri.EscapeDataString(pod.Serial)}");
+
+    private async Task RescanAsync()
+    {
+        _rescanning = true;
+        try
+        {
+            await Client.ReEnumerateAsync(pods: true);
+            await LoadRejectedAsync();
+        }
+        catch (NexusCommandException)
+        {
+            // Nothing to say beyond what the list already shows.
+        }
+        finally
+        {
+            _rescanning = false;
+        }
+    }
+
+    private async Task LoadRejectedAsync()
+    {
+        try
+        {
+            _rejected = await Client.ListRejectedAsync();
+        }
+        catch (NexusCommandException)
+        {
+            _rejected = [];
+        }
+    }
+}

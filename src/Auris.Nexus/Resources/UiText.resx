@@ -1,0 +1,672 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!--
+    src/Auris.Nexus/CLAUDE.md §9. Every UI string is a stable key, never the English text used as its own key, so
+    rewording the English later can never silently break a lookup. Translations are hand-authored per language
+    only - there is no machine-translation step anywhere in this pipeline, by explicit instruction - and each
+    language is its own satellite assembly by construction, which is what makes the eventual downloadable
+    language pack a distribution problem rather than a format one.
+
+    This neutral file is the English fallback. A translated language is UiText.&lt;culture&gt;.resx beside it.
+  -->
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="App_Name" xml:space="preserve">
+    <value>Auris Nexus</value>
+  </data>
+  <data name="App_TraceWindowTitle" xml:space="preserve">
+    <value>Auris Nexus — Trace</value>
+  </data>
+  <data name="Nav_Dashboard" xml:space="preserve">
+    <value>Dashboard</value>
+  </data>
+  <data name="Nav_Pods" xml:space="preserve">
+    <value>Pods</value>
+  </data>
+  <data name="Nav_SoundCards" xml:space="preserve">
+    <value>Sound Cards</value>
+  </data>
+  <data name="Nav_Settings" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Window_Minimize" xml:space="preserve">
+    <value>Minimize</value>
+  </data>
+  <data name="Window_Maximize" xml:space="preserve">
+    <value>Maximize</value>
+  </data>
+  <data name="Window_Restore" xml:space="preserve">
+    <value>Restore</value>
+  </data>
+  <data name="Window_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="Common_Back" xml:space="preserve">
+    <value>Back</value>
+  </data>
+  <data name="Common_Save" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Common_Cancel" xml:space="preserve">
+    <value>Cancel</value>
+  </data>
+  <data name="Common_Reset" xml:space="preserve">
+    <value>Reset</value>
+  </data>
+  <data name="Common_Rescan" xml:space="preserve">
+    <value>Rescan</value>
+  </data>
+  <data name="Common_Retry" xml:space="preserve">
+    <value>Retry</value>
+  </data>
+  <data name="Common_Quit" xml:space="preserve">
+    <value>Quit</value>
+  </data>
+  <data name="Splash_StartingService" xml:space="preserve">
+    <value>Starting Auris Service…</value>
+  </data>
+  <data name="Splash_Connecting" xml:space="preserve">
+    <value>Connecting to Auris Service…</value>
+  </data>
+  <data name="Splash_Hydrating" xml:space="preserve">
+    <value>Reading the current state…</value>
+  </data>
+  <data name="Splash_LoadingSettings" xml:space="preserve">
+    <value>Loading settings…</value>
+  </data>
+  <data name="Splash_Ready" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="Splash_Failed" xml:space="preserve">
+    <value>Couldn&apos;t start Auris Nexus</value>
+  </data>
+  <data name="Connection_Reconnecting" xml:space="preserve">
+    <value>Lost the connection to Auris Service — reconnecting…</value>
+  </data>
+  <data name="Connection_Disconnected" xml:space="preserve">
+    <value>Auris Service isn&apos;t responding. Nexus keeps trying; what you see below is the last known state.</value>
+  </data>
+  <data name="Dashboard_Title" xml:space="preserve">
+    <value>Dashboard</value>
+  </data>
+  <data name="Dashboard_ConnectedCount" xml:space="preserve">
+    <value>{0} Pods currently connected</value>
+  </data>
+  <data name="Dashboard_ConnectedOne" xml:space="preserve">
+    <value>1 Pod currently connected</value>
+  </data>
+  <data name="Dashboard_Empty" xml:space="preserve">
+    <value>No Pods are connected</value>
+  </data>
+  <data name="Dashboard_EmptyHint" xml:space="preserve">
+    <value>Plug an Auris Pod into this PC and it appears here. If one is plugged in and nothing happened, try a rescan.</value>
+  </data>
+  <data name="Dashboard_PairCard" xml:space="preserve">
+    <value>Pair a card</value>
+  </data>
+  <data name="Dashboard_NoCard" xml:space="preserve">
+    <value>no card</value>
+  </data>
+  <data name="Dashboard_CardNotPresent" xml:space="preserve">
+    <value>{0} · not present</value>
+  </data>
+  <data name="Dashboard_UpdateFirmware" xml:space="preserve">
+    <value>Update firmware to continue</value>
+  </data>
+  <data name="Pods_Title" xml:space="preserve">
+    <value>Pods</value>
+  </data>
+  <data name="Pods_Search" xml:space="preserve">
+    <value>Search Pods…</value>
+  </data>
+  <data name="Pods_KnownCount" xml:space="preserve">
+    <value>{0} known Pods</value>
+  </data>
+  <data name="Pods_KnownOne" xml:space="preserve">
+    <value>1 known Pod</value>
+  </data>
+  <data name="Pods_Empty" xml:space="preserve">
+    <value>No Pods yet</value>
+  </data>
+  <data name="Pods_EmptyHint" xml:space="preserve">
+    <value>Every Pod this PC has seen is listed here, plugged in or not.</value>
+  </data>
+  <data name="Pods_NotPaired" xml:space="preserve">
+    <value>not paired</value>
+  </data>
+  <data name="Pods_RejectedOne" xml:space="preserve">
+    <value>1 USB device didn&apos;t look like a Pod and was ignored — see why</value>
+  </data>
+  <data name="Pods_RejectedMany" xml:space="preserve">
+    <value>{0} USB devices didn&apos;t look like Pods and were ignored — see why</value>
+  </data>
+  <data name="Pods_RejectedTitle" xml:space="preserve">
+    <value>Devices that weren&apos;t recognised</value>
+  </data>
+  <data name="Pods_RejectedEmpty" xml:space="preserve">
+    <value>Nothing has been refused since Auris Service started.</value>
+  </data>
+  <data name="Pods_RejectedSeenCount" xml:space="preserve">
+    <value>seen {0}×</value>
+  </data>
+  <data name="PodStatus_Handshaking" xml:space="preserve">
+    <value>Handshaking</value>
+  </data>
+  <data name="PodStatus_Orphaned" xml:space="preserve">
+    <value>Orphaned</value>
+  </data>
+  <data name="PodStatus_Incompatible" xml:space="preserve">
+    <value>Incompatible</value>
+  </data>
+  <data name="PodStatus_Paired" xml:space="preserve">
+    <value>Paired</value>
+  </data>
+  <data name="PodStatus_PairedAudioUnavailable" xml:space="preserve">
+    <value>Card disconnected</value>
+  </data>
+  <data name="PodStatus_Warning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="PodStatus_Disconnected" xml:space="preserve">
+    <value>Disconnected</value>
+  </data>
+  <data name="PodStatus_Connected" xml:space="preserve">
+    <value>Connected</value>
+  </data>
+  <data name="AudioStatus_Idle" xml:space="preserve">
+    <value>Idle</value>
+  </data>
+  <data name="AudioStatus_Active" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="AudioStatus_Disconnected" xml:space="preserve">
+    <value>Disconnected</value>
+  </data>
+  <data name="AudioFlow_Capture" xml:space="preserve">
+    <value>Microphone</value>
+  </data>
+  <data name="AudioFlow_Render" xml:space="preserve">
+    <value>Output</value>
+  </data>
+  <data name="PodDetail_Breadcrumb" xml:space="preserve">
+    <value>Pods / {0}</value>
+  </data>
+  <data name="PodDetail_Identity" xml:space="preserve">
+    <value>Identity</value>
+  </data>
+  <data name="PodDetail_Serial" xml:space="preserve">
+    <value>Serial</value>
+  </data>
+  <data name="PodDetail_ProtocolVersion" xml:space="preserve">
+    <value>Protocol version</value>
+  </data>
+  <data name="PodDetail_FirmwareVersion" xml:space="preserve">
+    <value>Firmware version</value>
+  </data>
+  <data name="PodDetail_PairedCard" xml:space="preserve">
+    <value>Paired card</value>
+  </data>
+  <data name="PodDetail_SubLine" xml:space="preserve">
+    <value>Serial {0} · Protocol v{1} · Firmware {2}</value>
+  </data>
+  <data name="PodDetail_SubLineUnknown" xml:space="preserve">
+    <value>Serial {0}</value>
+  </data>
+  <data name="PodDetail_TabGeneral" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="PodDetail_TabPairing" xml:space="preserve">
+    <value>Pairing</value>
+  </data>
+  <data name="PodDetail_TabFirmware" xml:space="preserve">
+    <value>Firmware</value>
+  </data>
+  <data name="PodDetail_TabDebug" xml:space="preserve">
+    <value>Debug</value>
+  </data>
+  <data name="PodDetail_TabSoon" xml:space="preserve">
+    <value>· soon</value>
+  </data>
+  <data name="PodDetail_NameTitle" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="PodDetail_NameHelp" xml:space="preserve">
+    <value>Shown across Nexus and on the Pod&apos;s own screen. Leave blank to clear it.</value>
+  </data>
+  <data name="PodDetail_ForgetTitle" xml:space="preserve">
+    <value>Forget this Pod</value>
+  </data>
+  <data name="PodDetail_ForgetHelp" xml:space="preserve">
+    <value>Removes its name, pairing and history. It won&apos;t reappear unless reconnected.</value>
+  </data>
+  <data name="PodDetail_ForgetAction" xml:space="preserve">
+    <value>Forget Pod</value>
+  </data>
+  <data name="PodDetail_ForgetConfirm" xml:space="preserve">
+    <value>Forget {0}?</value>
+  </data>
+  <data name="PodDetail_ForgetConfirmBody" xml:space="preserve">
+    <value>Its name, its pairing and everything saved about it are deleted. If it isn&apos;t plugged in, it disappears from every list straight away.</value>
+  </data>
+  <data name="PodDetail_NotFound" xml:space="preserve">
+    <value>That Pod isn&apos;t here any more</value>
+  </data>
+  <data name="PodDetail_NotFoundHint" xml:space="preserve">
+    <value>It may have been forgotten, or it was never known to this PC.</value>
+  </data>
+  <data name="Pairing_Title" xml:space="preserve">
+    <value>Sound card</value>
+  </data>
+  <data name="Pairing_Help" xml:space="preserve">
+    <value>Pick which audio device this Pod controls. Disconnected cards can still be assigned.</value>
+  </data>
+  <data name="Pairing_Save" xml:space="preserve">
+    <value>Save pairing</value>
+  </data>
+  <data name="Pairing_None" xml:space="preserve">
+    <value>No card</value>
+  </data>
+  <data name="Pairing_NoneHelp" xml:space="preserve">
+    <value>Leave this Pod unpaired.</value>
+  </data>
+  <data name="Pairing_CurrentlyPaired" xml:space="preserve">
+    <value>currently paired to this Pod</value>
+  </data>
+  <data name="Pairing_Unassigned" xml:space="preserve">
+    <value>unassigned</value>
+  </data>
+  <data name="Pairing_NotPluggedIn" xml:space="preserve">
+    <value>not currently plugged in</value>
+  </data>
+  <data name="Pairing_InUse" xml:space="preserve">
+    <value>In use — {0}</value>
+  </data>
+  <data name="Pairing_StealWarning" xml:space="preserve">
+    <value>Selecting this card will unpair it from &quot;{0}&quot; first.</value>
+  </data>
+  <data name="Pairing_ViewCard" xml:space="preserve">
+    <value>View card details</value>
+  </data>
+  <data name="Pairing_Empty" xml:space="preserve">
+    <value>No audio devices are known yet</value>
+  </data>
+  <data name="Pairing_Stolen" xml:space="preserve">
+    <value>Taken from {0}.</value>
+  </data>
+  <data name="Pairing_Reassigning" xml:space="preserve">
+    <value>Reassigning…</value>
+  </data>
+  <data name="Pairing_SwallowingStale" xml:space="preserve">
+    <value>Ignoring the previous pairing&apos;s last few inputs…</value>
+  </data>
+  <data name="Pairing_Suspended" xml:space="preserve">
+    <value>Waiting — {0}</value>
+  </data>
+  <data name="Pairing_PodNotLive" xml:space="preserve">
+    <value>the Pod isn&apos;t connected</value>
+  </data>
+  <data name="Pairing_AudioNotPresent" xml:space="preserve">
+    <value>the card isn&apos;t plugged in</value>
+  </data>
+  <data name="Pairing_BothMissing" xml:space="preserve">
+    <value>neither the Pod nor the card is present</value>
+  </data>
+  <data name="Firmware_ComingSoon" xml:space="preserve">
+    <value>Firmware updates are coming soon</value>
+  </data>
+  <data name="Firmware_ComingSoonBody" xml:space="preserve">
+    <value>Once Auris Pod firmware ships, you&apos;ll be able to check for and install updates for this Pod right here.</value>
+  </data>
+  <data name="Cards_Title" xml:space="preserve">
+    <value>Sound Cards</value>
+  </data>
+  <data name="Cards_Search" xml:space="preserve">
+    <value>Search cards…</value>
+  </data>
+  <data name="Cards_Sub" xml:space="preserve">
+    <value>Every audio device Windows knows about, present or previously paired</value>
+  </data>
+  <data name="Cards_NotPaired" xml:space="preserve">
+    <value>Not paired</value>
+  </data>
+  <data name="Cards_Empty" xml:space="preserve">
+    <value>No audio devices yet</value>
+  </data>
+  <data name="Cards_EmptyHint" xml:space="preserve">
+    <value>Auris Service lists what Windows reports. If something you expect is missing, try a rescan.</value>
+  </data>
+  <data name="CardDetail_Breadcrumb" xml:space="preserve">
+    <value>Sound Cards / {0}</value>
+  </data>
+  <data name="CardDetail_PairedWith" xml:space="preserve">
+    <value>Paired with {0}</value>
+  </data>
+  <data name="CardDetail_PairedWithLive" xml:space="preserve">
+    <value>Connected · driving this card live</value>
+  </data>
+  <data name="CardDetail_PairedWithIdle" xml:space="preserve">
+    <value>Paired, but that Pod isn&apos;t connected</value>
+  </data>
+  <data name="CardDetail_ViewPod" xml:space="preserve">
+    <value>View Pod</value>
+  </data>
+  <data name="CardDetail_PairTitle" xml:space="preserve">
+    <value>Pair with a Pod</value>
+  </data>
+  <data name="CardDetail_PairHelp" xml:space="preserve">
+    <value>Pick which Pod controls this card. Re-pairing takes it away from wherever it&apos;s currently assigned.</value>
+  </data>
+  <data name="CardDetail_ThisPod" xml:space="preserve">
+    <value>This Pod</value>
+  </data>
+  <data name="CardDetail_PairedElsewhere" xml:space="preserve">
+    <value>Paired elsewhere — {0}</value>
+  </data>
+  <data name="CardDetail_StealWarning" xml:space="preserve">
+    <value>Selecting this Pod will unpair it from {0} first.</value>
+  </data>
+  <data name="CardDetail_NameTitle" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="CardDetail_NameHelp" xml:space="preserve">
+    <value>Shown in Nexus and on the Pod&apos;s own screen. Leave blank to fall back to the Windows name.</value>
+  </data>
+  <data name="CardDetail_Identity" xml:space="preserve">
+    <value>Identity</value>
+  </data>
+  <data name="CardDetail_Flow" xml:space="preserve">
+    <value>Flow</value>
+  </data>
+  <data name="CardDetail_EndpointName" xml:space="preserve">
+    <value>Endpoint name</value>
+  </data>
+  <data name="CardDetail_Adapter" xml:space="preserve">
+    <value>Adapter</value>
+  </data>
+  <data name="CardDetail_WindowsName" xml:space="preserve">
+    <value>Windows name</value>
+  </data>
+  <data name="CardDetail_HardwareInstance" xml:space="preserve">
+    <value>Hardware instance</value>
+  </data>
+  <data name="CardDetail_FormFactor" xml:space="preserve">
+    <value>Form factor</value>
+  </data>
+  <data name="CardDetail_Slot" xml:space="preserve">
+    <value>Slot</value>
+  </data>
+  <data name="CardDetail_NotPaired" xml:space="preserve">
+    <value>Not paired with any Pod</value>
+  </data>
+  <data name="CardDetail_NotPairedHelp" xml:space="preserve">
+    <value>Pick a Pod below to give this card a physical control.</value>
+  </data>
+  <data name="CardDetail_Unpair" xml:space="preserve">
+    <value>Unpair</value>
+  </data>
+  <data name="CardDetail_NotFound" xml:space="preserve">
+    <value>That sound card isn&apos;t here any more</value>
+  </data>
+  <data name="CardDetail_NotFoundHint" xml:space="preserve">
+    <value>It may have been unpaired and unplugged, in which case Auris stops tracking it.</value>
+  </data>
+  <data name="Settings_Title" xml:space="preserve">
+    <value>Settings</value>
+  </data>
+  <data name="Settings_Category_Logging" xml:space="preserve">
+    <value>Logging</value>
+  </data>
+  <data name="Settings_Category_Protocol" xml:space="preserve">
+    <value>Protocol</value>
+  </data>
+  <data name="Settings_Category_Security" xml:space="preserve">
+    <value>Security</value>
+  </data>
+  <data name="Settings_Category_Developer" xml:space="preserve">
+    <value>Developer Tools</value>
+  </data>
+  <data name="Settings_RequiresRestart" xml:space="preserve">
+    <value>Takes effect after a restart</value>
+  </data>
+  <data name="Settings_ResetToDefault" xml:space="preserve">
+    <value>Reset to default</value>
+  </data>
+  <data name="Settings_Loading" xml:space="preserve">
+    <value>Loading settings…</value>
+  </data>
+  <data name="Settings_NormalBuildNote" xml:space="preserve">
+    <value>Only the settings this build carries are shown. A Dev-Release adds Protocol, Security and Developer Tools.</value>
+  </data>
+  <data name="Settings_DevBuildNote" xml:space="preserve">
+    <value>This page is a Dev-Release build. A normal release has no Developer Tools category at all — not a hidden one.</value>
+  </data>
+  <data name="Settings_ThemeMatchOs" xml:space="preserve">
+    <value>Match OS</value>
+  </data>
+  <data name="Settings_ThemeLight" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="Settings_ThemeDark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="Dev_Badge" xml:space="preserve">
+    <value>DEV</value>
+  </data>
+  <data name="Dev_ReleaseBadge" xml:space="preserve">
+    <value>DEV-RELEASE</value>
+  </data>
+  <data name="Dev_InjectionTitle" xml:space="preserve">
+    <value>Injection</value>
+  </data>
+  <data name="Dev_InjectionHelp" xml:space="preserve">
+    <value>Makes the Pod behave as though the user just touched it — a full gesture bracket is replayed, not a raw value write.</value>
+  </data>
+  <data name="Dev_Volume" xml:space="preserve">
+    <value>Volume</value>
+  </data>
+  <data name="Dev_Mute" xml:space="preserve">
+    <value>Mute</value>
+  </data>
+  <data name="Dev_Inject" xml:space="preserve">
+    <value>Inject</value>
+  </data>
+  <data name="Dev_TunablesTitle" xml:space="preserve">
+    <value>Tunable overrides</value>
+  </data>
+  <data name="Dev_TunablesHelp" xml:space="preserve">
+    <value>Blank means the Pod runs on its own compiled-in default — nothing is sent unless you save a value here.</value>
+  </data>
+  <data name="Dev_TunableDefault" xml:space="preserve">
+    <value>Pod default {0} · range {1}–{2}</value>
+  </data>
+  <data name="Dev_TunablesUndelivered" xml:space="preserve">
+    <value>Not yet delivered to a Pod — the Bulk channel that carries overrides isn&apos;t built yet.</value>
+  </data>
+  <data name="Dev_SaveOverrides" xml:space="preserve">
+    <value>Save overrides</value>
+  </data>
+  <data name="Dev_DebugWarning" xml:space="preserve">
+    <value>Dev-Release only. Overrides below are saved per Pod on this PC and never compared against Service&apos;s own settings — get the combination right yourself.</value>
+  </data>
+  <data name="Dev_ForceResync" xml:space="preserve">
+    <value>Force resync</value>
+  </data>
+  <data name="Dev_ForceResyncHelp" xml:space="preserve">
+    <value>Pushes a full StateSync to this Pod, whatever it currently believes.</value>
+  </data>
+  <data name="Dev_DropPod" xml:space="preserve">
+    <value>Drop Pod link</value>
+  </data>
+  <data name="Dev_DropPodHelp" xml:space="preserve">
+    <value>Tears down this Pod&apos;s USB link as though it had been unplugged. It reconnects on its own if it&apos;s still there.</value>
+  </data>
+  <data name="Dev_DropPodConfirm" xml:space="preserve">
+    <value>Drop the link to {0}?</value>
+  </data>
+  <data name="Dev_DropPodConfirmBody" xml:space="preserve">
+    <value>The Pod goes away and comes back as a fresh connection, handshake included. Nothing saved about it is touched.</value>
+  </data>
+  <data name="Dev_SaveNow" xml:space="preserve">
+    <value>Save now</value>
+  </data>
+  <data name="Dev_SaveNowHelp" xml:space="preserve">
+    <value>Forces a state.json write even when nothing is dirty</value>
+  </data>
+  <data name="Dev_SaveNowAction" xml:space="preserve">
+    <value>Save Now</value>
+  </data>
+  <data name="Dev_ReloadState" xml:space="preserve">
+    <value>Reload state</value>
+  </data>
+  <data name="Dev_ReloadStateHelp" xml:space="preserve">
+    <value>Re-reads state.json — every runtime pair is destroyed and rebuilt</value>
+  </data>
+  <data name="Dev_ReloadStateAction" xml:space="preserve">
+    <value>Reload State</value>
+  </data>
+  <data name="Dev_ReloadStateConfirm" xml:space="preserve">
+    <value>Reload state.json?</value>
+  </data>
+  <data name="Dev_ReloadStateConfirmBody" xml:space="preserve">
+    <value>Every runtime pair is destroyed and rebuilt from the file. Anything not yet saved is lost.</value>
+  </data>
+  <data name="Trace_Title" xml:space="preserve">
+    <value>Trace</value>
+  </data>
+  <data name="Trace_Open" xml:space="preserve">
+    <value>Open</value>
+  </data>
+  <data name="Trace_OpenHelp" xml:space="preserve">
+    <value>Live per-Pod AurisPair decisions — bracket grouping, suppression, discards. Opens docked into this window and keeps running while you use the rest of Nexus.</value>
+  </data>
+  <data name="Trace_AllPods" xml:space="preserve">
+    <value>All Pods</value>
+  </data>
+  <data name="Trace_LevelOff" xml:space="preserve">
+    <value>Off</value>
+  </data>
+  <data name="Trace_LevelSemantic" xml:space="preserve">
+    <value>Semantic</value>
+  </data>
+  <data name="Trace_LevelFrames" xml:space="preserve">
+    <value>Frames</value>
+  </data>
+  <data name="Trace_DockBottom" xml:space="preserve">
+    <value>Dock to the bottom</value>
+  </data>
+  <data name="Trace_DockRight" xml:space="preserve">
+    <value>Dock to the right</value>
+  </data>
+  <data name="Trace_DockLabel" xml:space="preserve">
+    <value>Dock:</value>
+  </data>
+  <data name="Trace_Undock" xml:space="preserve">
+    <value>Undock</value>
+  </data>
+  <data name="Trace_Dock" xml:space="preserve">
+    <value>Dock</value>
+  </data>
+  <data name="Trace_Close" xml:space="preserve">
+    <value>Close the trace panel</value>
+  </data>
+  <data name="Trace_Clear" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Trace_Empty" xml:space="preserve">
+    <value>Waiting for the first traced event…</value>
+  </data>
+  <data name="Trace_EmptyOff" xml:space="preserve">
+    <value>Tracing is off. Pick Semantic or Frames to start.</value>
+  </data>
+  <data name="Trace_Live" xml:space="preserve">
+    <value>live</value>
+  </data>
+  <data name="Trace_Dropped" xml:space="preserve">
+    <value>{0} frames dropped</value>
+  </data>
+  <data name="Trace_ShownOf" xml:space="preserve">
+    <value>showing {0} of {1}</value>
+  </data>
+  <data name="Trace_Partial" xml:space="preserve">
+    <value>partial</value>
+  </data>
+  <data name="Trace_TicksAndMillis" xml:space="preserve">
+    <value>{0} ticks · {1} ms</value>
+  </data>
+  <data name="Trace_Outcome_Completed" xml:space="preserve">
+    <value>completed</value>
+  </data>
+  <data name="Trace_Outcome_TimedOut" xml:space="preserve">
+    <value>sliding timeout</value>
+  </data>
+  <data name="Trace_Outcome_Discarded" xml:space="preserve">
+    <value>discarded</value>
+  </data>
+  <data name="Trace_NoChangeEnd" xml:space="preserve">
+    <value>no ChangeEnd received</value>
+  </data>
+  <data name="Trace_Frames" xml:space="preserve">
+    <value>{0} frames</value>
+  </data>
+  <data name="Trace_SubscribeFailed" xml:space="preserve">
+    <value>Couldn&apos;t start tracing: {0}</value>
+  </data>
+  <data name="Trace_UndockedNote" xml:space="preserve">
+    <value>Floating inside the main window — Photino hosts one Blazor window, so this isn&apos;t a separate OS window yet.</value>
+  </data>
+  <data name="Health_Title" xml:space="preserve">
+    <value>Service health</value>
+  </data>
+  <data name="Health_Sources" xml:space="preserve">
+    <value>Discovery sources</value>
+  </data>
+  <data name="Health_SourceStarted" xml:space="preserve">
+    <value>running</value>
+  </data>
+  <data name="Health_SourceFailed" xml:space="preserve">
+    <value>failed to start</value>
+  </data>
+  <data name="Health_EventLog" xml:space="preserve">
+    <value>Event Log sink</value>
+  </data>
+  <data name="Health_Registered" xml:space="preserve">
+    <value>registered</value>
+  </data>
+  <data name="Health_NotRegistered" xml:space="preserve">
+    <value>not registered</value>
+  </data>
+  <data name="Health_Persistence" xml:space="preserve">
+    <value>Persistence</value>
+  </data>
+  <data name="Health_Quarantined" xml:space="preserve">
+    <value>state.json was corrupt and has been set aside — Auris Service started empty.</value>
+  </data>
+  <data name="Health_Unsaved" xml:space="preserve">
+    <value>unsaved changes pending</value>
+  </data>
+  <data name="Rescan_Done" xml:space="preserve">
+    <value>Rescan finished</value>
+  </data>
+  <data name="Rescan_Restarted" xml:space="preserve">
+    <value>{0} restarted</value>
+  </data>
+  <data name="Rescan_Failed" xml:space="preserve">
+    <value>{0} failed: {1}</value>
+  </data>
+  <data name="Error_CommandFailed" xml:space="preserve">
+    <value>That didn&apos;t work: {0}</value>
+  </data>
+  <data name="Error_Dismiss" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+</root>

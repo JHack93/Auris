@@ -1,6 +1,8 @@
-using Auris.Nexus.Client;
+﻿using Auris.Nexus.Client;
+using Auris.Nexus.Components;
 using Auris.Nexus.Headless;
 using Auris.Nexus.Hosting;
+using Auris.Nexus.Settings;
 using Auris.Nexus.Startup;
 using Auris.Nexus.State;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +23,8 @@ public static class Program
             cancellation.Cancel();
         };
 
-        // The back end is finished and testable before any screen exists, so it has a way to run without one.
+        // The back end can be exercised without a window, which is how it was finished and tested before any
+        // screen existed (README). It stays, because a pipe problem is far easier to diagnose without a UI in the way.
         return args.Contains("--headless", StringComparer.OrdinalIgnoreCase)
             ? await RunHeadlessAsync(args, cancellation.Token)
             : RunWindowed(args);
@@ -30,12 +33,9 @@ public static class Program
     private static async Task<int> RunHeadlessAsync(string[] args, CancellationToken cancellationToken)
     {
         // A Service started with `dotnet run` picks up appsettings.Development.json and listens on a different pipe
-        // name, so the harness has to be pointable at it — otherwise the one configuration a developer actually has
+        // name, so the harness has to be pointable at it â€” otherwise the one configuration a developer actually has
         // running locally is the one it cannot talk to.
-        var pipeIndex = Array.FindIndex(args, a => a.Equals("--pipe", StringComparison.OrdinalIgnoreCase));
-        var options = pipeIndex >= 0 && pipeIndex + 1 < args.Length
-            ? new NexusClientOptions { PipeName = args[pipeIndex + 1] }
-            : new NexusClientOptions();
+        var options = OptionsFrom(args);
 
         var services = new ServiceCollection()
             .AddLogging(logging => logging.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information))
@@ -55,12 +55,13 @@ public static class Program
     {
         var builder = PhotinoBlazorAppBuilder.CreateDefault(args);
         builder.Services.AddLogging(logging => logging.AddSimpleConsole(o => o.SingleLine = true));
-        builder.Services.AddNexusBackend();
-        builder.RootComponents.Add<App>("app");
+        builder.Services.AddNexusBackend(OptionsFrom(args));
+        builder.Services.AddNexusUi();
+        builder.RootComponents.Add<App>("#app");
 
         var app = builder.Build();
 
-        // §3.2: a second launch never opens a window — it asks this instance to come forward, then exits.
+        // Â§3.2: a second launch never opens a window â€” it asks this instance to come forward, then exits.
         var guard = SingleInstanceGuard.Acquire(app.Services.GetRequiredService<ILogger<SingleInstanceGuard>>());
         if (guard is null)
         {
@@ -69,22 +70,61 @@ public static class Program
 
         using (guard)
         {
+            var window = app.Services.GetRequiredService<NexusWindow>();
+            var settings = app.Services.GetRequiredService<LocalSettingsStore>();
+            window.Attach(app.MainWindow);
+
             guard.ActivationRequested += () => app.MainWindow.SetMinimized(false).SetTopMost(true).SetTopMost(false);
             guard.ListenForActivation();
 
             app.MainWindow
                 .SetTitle("Auris Nexus")
-                .SetSize(1180, 760)
-                .SetUseOsDefaultLocation(true);
+                // Â§3.5: the native chrome is hidden and replaced by the custom titlebar. Everything that chrome
+                // used to do â€” move, minimise, maximise, close â€” is now Components/TitleBar.razor's, through
+                // NexusWindow.
+                .SetChromeless(true)
+                // Â§3.3: the window opens at splash size and grows into the main window once startup succeeds.
+                // Photino.Blazor hosts one Blazor window, so this is one window playing both parts rather than a
+                // splash window and a main window â€” see Hosting/NexusWindow.cs, which owns that transition.
+                .SetSize(NexusWindow.SplashWidth, NexusWindow.SplashHeight)
+                .SetResizable(false)
+                .SetUseOsDefaultLocation(false)
+                .SetUseOsDefaultSize(false)
+                .Center();
 
-            // TODO(ui): §3.5's frameless window with a custom titlebar, and §3.3's separate splash window, arrive
-            // with the front end. This shell exists only to prove the back end hosts and hydrates.
+            // Â§3.5: devtools and the browser context menu are for a developer, and Debug is exactly where the
+            // distinction between "ordinary debugging" and "a developer surface" collapses â€” unlike Service, Nexus
+            // has no reason to keep them apart, so the plain Debug/Release conditional is the right gate here.
+#if DEBUG
+            app.MainWindow.SetDevToolsEnabled(true).SetContextMenuEnabled(true);
+#else
+            app.MainWindow.SetDevToolsEnabled(false).SetContextMenuEnabled(false);
+#endif
+
+            // The splash is the root route, which is what the host loads, so there is no start-URL to set: Â§3.3's
+            // sequence runs there and navigates on to the Dashboard when it succeeds. Photino resolves StartUrl as
+            // a file path rather than a Blazor route, so pointing it at "/splash" would 404 before the router ran.
+
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
                 app.MainWindow.ShowMessage("Auris Nexus", e.ExceptionObject.ToString() ?? "Unknown error");
 
             app.Run();
+
+            // Â§10: where the window ended up, saved once on the way out rather than on every frame of a drag.
+            window.SaveBoundsAsync(settings).GetAwaiter().GetResult();
         }
 
         return 0;
     }
+
+    private static NexusClientOptions OptionsFrom(string[] args)
+    {
+        var pipeIndex = Array.FindIndex(args, a => a.Equals("--pipe", StringComparison.OrdinalIgnoreCase));
+        return pipeIndex >= 0 && pipeIndex + 1 < args.Length
+            ? new NexusClientOptions { PipeName = args[pipeIndex + 1] }
+            : new NexusClientOptions();
+    }
 }
+
+
+

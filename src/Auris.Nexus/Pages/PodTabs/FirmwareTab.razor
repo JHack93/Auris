@@ -1,0 +1,15 @@
+@inherits NexusComponentBase
+
+@*
+    §11. A placeholder, and deliberately nothing more: the flow itself is undesigned and waits on Auris Pod
+    firmware existing at all (root §3's Service → Pod → Nexus order). Two structural constraints are already
+    settled and are noted here so a future session does not re-derive them — the update must go Nexus → Service →
+    Pod, never Nexus → Pod directly (root §5.1), and Nexus hands Service a file path rather than streaming a blob
+    over the pipe. Neither shows on screen, because neither is something to tell a user today.
+*@
+
+<div class="empty">
+    <div class="empty-icon"><Icon Name="chip" Size="28" StrokeWidth="1.8" /></div>
+    <h2>@T["Firmware_ComingSoon"]</h2>
+    <p>@T["Firmware_ComingSoonBody"]</p>
+</div>

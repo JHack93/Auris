@@ -1,0 +1,114 @@
+﻿@page "/dashboard"
+@inherits NexusComponentBase
+@inject NexusState State
+@inject NexusClient Client
+@inject NavigationManager Nav
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Client
+@using Auris.Nexus.State
+
+@*
+    Â§5.1. The landing screen, showing only Pods with a live PodLink â€” every PodStatus except Disconnected.
+    (Removed never appears anywhere by definition: a forgotten Pod is announced with pod-removed and stops being
+    listed.) One card per Pod, with the read-only device preview of Â§8.6 and no controls on it: quick mute and
+    volume stay the Pod's own job and the OS's, which is the whole premise of the product (root Â§2).
+
+    Diagnostics are available here, not mandatory (Â§5.1, decided 2026-09-22). The one concrete case that section
+    anticipates is the one built: when nothing is connected, offer a rescan, because "I plugged it in and nothing
+    happened" is exactly the situation an empty Dashboard describes. No other diagnostic gets a permanent control.
+*@
+
+<div class="page-content">
+    <div class="page-head">
+        <h1>@T["Dashboard_Title"]</h1>
+    </div>
+    <p class="page-sub">
+        @(_live.Count == 1 ? T["Dashboard_ConnectedOne"] : T["Dashboard_ConnectedCount", _live.Count])
+    </p>
+
+    @if (_live.Count == 0)
+    {
+        <div class="empty">
+            <div class="empty-icon"><Icon Name="pods" Size="28" StrokeWidth="1.8" /></div>
+            <h2>@T["Dashboard_Empty"]</h2>
+            <p>@T["Dashboard_EmptyHint"]</p>
+            <button class="btn" @onclick="RescanAsync" disabled="@_rescanning">
+                <Icon Name="refresh" Size="13" StrokeWidth="2.2" Class="@(_rescanning ? "spinner" : null)" />
+                @T["Common_Rescan"]
+            </button>
+        </div>
+    }
+    else
+    {
+        <div class="card-grid">
+            @foreach (var pod in _live)
+            {
+                var pair = State.FindPair(pod.Serial);
+                var card = pod.PairedAudioId is { } id ? State.FindAudio(id) : null;
+
+                <div class="card">
+                    <div class="page-head" style="margin: 0;">
+                        <span class="row-title">@Display.PodName(pod)</span>
+                        <span class="spacer"></span>
+                        <StatusPill Pod="pod" IconOnly="true" />
+                    </div>
+
+                    <DevicePreview Pod="pod" Pair="pair" />
+
+                    @* The caption under the preview, which says what the card situation is in one line. *@
+                    @if (pod.PairedAudioId is null)
+                    {
+                        <a class="btn" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing")"
+                           style="align-self: center;">@T["Dashboard_PairCard"]</a>
+                    }
+                    else if (pod.Status == PodStatus.Incompatible)
+                    {
+                        <div class="device-caption">@T["Dashboard_UpdateFirmware"]</div>
+                    }
+                    else if (card is { Present: false })
+                    {
+                        <div class="device-caption">@T["Dashboard_CardNotPresent", Display.AudioName(card)]</div>
+                    }
+                    else
+                    {
+                        <div class="device-caption">@(card is null ? "" : Display.AudioName(card))</div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<PodInfo> _live = [];
+    private bool _rescanning;
+
+    protected override void OnInitialized()
+    {
+        Subscribe(h => State.Changed += h, h => State.Changed -= h);
+        Refresh();
+    }
+
+    protected override void OnParametersSet() => Refresh();
+
+    private void Refresh() => _live = [.. State.LivePods.OrderBy(Display.PodName, StringComparer.CurrentCultureIgnoreCase)];
+
+    private async Task RescanAsync()
+    {
+        _rescanning = true;
+        try
+        {
+            await Client.ReEnumerateAsync();
+        }
+        catch (NexusCommandException)
+        {
+            // A failed rescan is not worth a dialog here: whatever it would have found simply still is not listed,
+            // which is the state the user is already looking at.
+        }
+        finally
+        {
+            _rescanning = false;
+        }
+    }
+}
+

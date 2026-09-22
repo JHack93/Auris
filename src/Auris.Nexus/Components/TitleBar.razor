@@ -1,0 +1,89 @@
+@inherits NexusComponentBase
+
+@inject Auris.Nexus.Hosting.NexusWindow Window
+@inject IJSRuntime JS
+@using Microsoft.JSInterop
+
+@*
+    §3.5's custom titlebar, replacing the native Windows chrome the window no longer draws. Circular icon-only
+    controls per §8.5, with Close the one that turns red on hover — the platform convention this app sits inside.
+
+    The drag region is not CSS. WebView2 ignores -webkit-app-region, so the region is a plain element whose
+    pointerdown hands the pointer to nexus.js, which reports deltas to NexusWindow.MoveWindowBy. Every interactive
+    child sits outside that element rather than opting out with a class, so a click on a button can never be read
+    as the start of a drag in the first place.
+*@
+
+<div class="titlebar">
+    <div class="drag-region" id="@_dragId" @onpointerdown="BeginDragAsync">
+        @if (BackHref is { } href)
+        {
+            <a class="icon-btn" href="@href" aria-label="@T["Common_Back"]" @onpointerdown:stopPropagation="true">
+                <Icon Name="chevron-left" Size="15" StrokeWidth="2.2" />
+            </a>
+        }
+        else
+        {
+            <Icon Name="auris" Size="16" Class="accent" />
+        }
+
+        <span class="titlebar-title">@(Title ?? T["App_Name"])</span>
+
+        @ChildContent
+    </div>
+
+    @if (DevTools)
+    {
+        @* §7.1: a Dev-Release build says so on its own face, so a tester never has to guess which binary is running. *@
+        <span class="dev-chip">@T["Dev_ReleaseBadge"]</span>
+    }
+
+    <button class="icon-btn" aria-label="@T["Window_Minimize"]" @onclick="() => Window.Minimize()">
+        <Icon Name="win-minimize" Size="12" StrokeWidth="1.6" />
+    </button>
+    <button class="icon-btn" aria-label="@(_maximized ? T["Window_Restore"] : T["Window_Maximize"])" @onclick="ToggleMaximize">
+        <Icon Name="@(_maximized ? "win-restore" : "win-maximize")" Size="12" StrokeWidth="1.5" />
+    </button>
+    <button class="icon-btn danger-hover" aria-label="@T["Window_Close"]" @onclick="() => Window.Close()">
+        <Icon Name="close" Size="12" StrokeWidth="1.6" />
+    </button>
+</div>
+
+@code {
+    private readonly string _dragId = $"drag-{Guid.NewGuid():N}";
+    private bool _maximized;
+
+    /// <summary>The breadcrumb a detail page puts here instead of the app name (§5.3, §5.6).</summary>
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>Set on a detail page: turns the Auris mark into a back control, as the mockups have it.</summary>
+    [Parameter] public string? BackHref { get; set; }
+
+    [Parameter] public bool DevTools { get; set; }
+
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override void OnInitialized()
+    {
+        _maximized = Window.IsMaximized;
+        Subscribe(h => Window.StateChanged += h, h => Window.StateChanged -= h);
+    }
+
+    private void ToggleMaximize()
+    {
+        Window.ToggleMaximize();
+        _maximized = Window.IsMaximized;
+    }
+
+    private async Task BeginDragAsync(PointerEventArgs e)
+    {
+        // Left button only: a right-click in the titlebar is not a drag, and a touch contact is handled by the
+        // same path only because the pointer model already unifies them.
+        if (e.Button != 0)
+        {
+            return;
+        }
+
+        await JS.InvokeVoidAsync("aurisWindow.beginDragById", _dragId, e.PointerId, e.ScreenX, e.ScreenY);
+    }
+}

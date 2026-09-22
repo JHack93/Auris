@@ -1,0 +1,136 @@
+@page "/cards"
+@inherits NexusComponentBase
+@inject NexusState State
+@inject NexusClient Client
+@inject NavigationManager Nav
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Client
+@using Auris.Nexus.State
+
+@*
+    §5.5. Audio endpoints are their own top-level screen — the nav rail grew from three items to four for this —
+    because they are a distinct entity with their own lifecycle and their own management need, the same standing
+    Pods already has. Present and persisted-but-absent alike, the same three states the pairing picker uses.
+
+    The link chip naming the owning Pod is the other half of §6's bidirectional navigation: from here to a Pod,
+    from a Pod's Pairing tab to here.
+*@
+
+<div class="page-content">
+    <div class="page-head">
+        <h1>@T["Cards_Title"]</h1>
+        <span class="spacer"></span>
+        <div class="search">
+            <Icon Name="search" Size="13" StrokeWidth="2.4" />
+            <input type="search" placeholder="@T["Cards_Search"]" @bind="_filter" @bind:event="oninput"
+                   aria-label="@T["Cards_Search"]" />
+        </div>
+        <button class="btn" @onclick="RescanAsync" disabled="@_rescanning">
+            <Icon Name="refresh" Size="13" StrokeWidth="2.2" Class="@(_rescanning ? "spinner" : null)" />
+            @T["Common_Rescan"]
+        </button>
+    </div>
+    <p class="page-sub">@T["Cards_Sub"]</p>
+
+    @if (_all.Count == 0)
+    {
+        <div class="empty">
+            <div class="empty-icon"><Icon Name="cards" Size="28" StrokeWidth="1.8" /></div>
+            <h2>@T["Cards_Empty"]</h2>
+            <p>@T["Cards_EmptyHint"]</p>
+        </div>
+    }
+    else
+    {
+        <div class="stack">
+            @foreach (var card in Filtered())
+            {
+                var look = StatusPresentation.For(card.Status);
+                var absent = !card.Present;
+                var owner = card.PairedSerials.FirstOrDefault() is { } serial ? State.FindPod(serial) : null;
+
+                <button class="card-row @(absent ? "faded" : null)" @onclick="() => Open(card)">
+                    <span class="row-icon @(card.Status == AudioStatus.Active ? "tone-success" : null)">
+                        <Icon Name="@(card.Flow == AudioFlow.Capture ? "microphone" : "speaker")" Size="15" />
+                    </span>
+                    <span style="flex-grow: 1; min-width: 0;">
+                        <span class="row-title" style="@(absent ? "color: var(--text-muted);" : null)">
+                            @Display.AudioName(card)
+                        </span>
+                        <span class="row-sub">@RowSub(card)</span>
+                    </span>
+
+                    @if (owner is not null)
+                    {
+                        @* Straight to that Pod's detail page. stopPropagation so it doesn't also open this row. *@
+                        <a class="link-chip @(StatusPresentation.IsAbsent(owner.Status) ? "muted" : null)"
+                           href="@($"/pods/{Uri.EscapeDataString(owner.Serial)}")"
+                           @onclick:stopPropagation="true">
+                            <span class="pod-avatar"><Icon Name="auris" Size="10" StrokeWidth="3" /></span>
+                            @Display.PodName(owner)
+                        </a>
+                    }
+                    else
+                    {
+                        <span style="font-size: 11px; color: var(--text-faint); padding: 3px 9px;">@T["Cards_NotPaired"]</span>
+                    }
+
+                    <StatusPill Audio="card" />
+                    <Icon Name="chevron-right" Size="16" StrokeWidth="2.2" Class="chevron" />
+                </button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<AudioInfo> _all = [];
+    private string _filter = "";
+    private bool _rescanning;
+
+    protected override void OnInitialized()
+    {
+        Subscribe(h => State.Changed += h, h => State.Changed -= h);
+        Refresh();
+    }
+
+    protected override void OnParametersSet() => Refresh();
+
+    private void Refresh() =>
+        _all = [.. State.Audio
+            .OrderBy(a => !a.Present)
+            // Microphones first: they are the reason this product exists (root §2), and an output endpoint is
+            // usually already covered by the keyboard's own media keys.
+            .ThenBy(a => a.Flow == AudioFlow.Capture ? 0 : 1)
+            .ThenBy(Display.AudioName, StringComparer.CurrentCultureIgnoreCase)];
+
+    private IEnumerable<AudioInfo> Filtered() =>
+        string.IsNullOrWhiteSpace(_filter)
+            ? _all
+            : _all.Where(a => Display.AudioName(a).Contains(_filter, StringComparison.CurrentCultureIgnoreCase));
+
+    private string RowSub(AudioInfo card)
+    {
+        var kind = T[card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"].Value;
+        return card.Present ? kind : $"{kind} · {T["Pairing_NotPluggedIn"].Value}";
+    }
+
+    private void Open(AudioInfo card) => Nav.NavigateTo($"/cards/{Uri.EscapeDataString(card.Id)}");
+
+    private async Task RescanAsync()
+    {
+        _rescanning = true;
+        try
+        {
+            await Client.ReEnumerateAsync(audio: true);
+        }
+        catch (NexusCommandException)
+        {
+            // Same as Pods: a failed rescan leaves the list exactly as the user already sees it.
+        }
+        finally
+        {
+            _rescanning = false;
+        }
+    }
+}

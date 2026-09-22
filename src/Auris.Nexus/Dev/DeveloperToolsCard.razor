@@ -1,0 +1,111 @@
+@namespace Auris.Nexus.Components
+@inherits NexusComponentBase
+@inject NexusClient Client
+@inject UiState Ui
+@using Auris.Nexus.Client
+@using Auris.Nexus.State
+
+@*
+    §7.2's Developer Tools category, as far as it is made of *actions* rather than settings — the trace terminal's
+    single entry point, save-now, and reload-state. All three are global rather than Pod-scoped, which is exactly
+    why they live on Settings and not on a Pod's Debug tab; drop-pod, being Pod-scoped, went the other way by the
+    same reasoning.
+
+    This whole file is outside a Release compilation (see the csproj's Dev/ exclusion), so there is no hidden
+    section here to reveal — in a normal build the type does not exist.
+
+    §7.3's "exactly one entry point, Open, which brings it up docked" is honoured literally: one button, and it
+    opens the panel docked. There is no "open in a window" alternative to choose between, because undocking is a
+    state the panel moves into afterwards, not a different way of opening it.
+*@
+
+<p class="cat-label">
+    @T["Settings_Category_Developer"]
+    <span class="dev-chip">@T["Dev_Badge"]</span>
+</p>
+
+<div class="card flush" style="margin-bottom: 22px; padding: 6px 20px;">
+    <div class="setting-row">
+        <div style="flex-grow: 1;">
+            <div class="setting-label">@T["Trace_Title"]</div>
+            <div class="setting-desc">@T["Trace_OpenHelp"]</div>
+        </div>
+        <button class="btn primary" @onclick="OpenTrace" disabled="@Ui.TraceOpen">
+            <Icon Name="terminal" Size="13" StrokeWidth="2.2" />
+            @T["Trace_Open"]
+        </button>
+    </div>
+
+    <div class="setting-row">
+        <div style="flex-grow: 1;">
+            <div class="setting-label">@T["Dev_SaveNow"]</div>
+            <div class="setting-desc">@T["Dev_SaveNowHelp"]</div>
+        </div>
+        <button class="btn" @onclick="SaveNowAsync" disabled="@_busy">@T["Dev_SaveNowAction"]</button>
+    </div>
+
+    <div class="setting-row">
+        <div style="flex-grow: 1;">
+            <div class="setting-label">@T["Dev_ReloadState"]</div>
+            <div class="setting-desc" style="color: var(--warning);">@T["Dev_ReloadStateHelp"]</div>
+        </div>
+        <button class="btn warn" @onclick="() => _confirmReload = true" disabled="@_busy">
+            @T["Dev_ReloadStateAction"]
+        </button>
+    </div>
+</div>
+
+<ConfirmDialog Visible="_confirmReload"
+               Title="@T["Dev_ReloadStateConfirm"]"
+               Body="@T["Dev_ReloadStateConfirmBody"]"
+               ConfirmLabel="@T["Dev_ReloadStateAction"]"
+               Destructive="true"
+               OnConfirmed="ReloadStateAsync"
+               OnCancelled="() => _confirmReload = false" />
+
+@code {
+    [Parameter] public EventCallback<string> OnError { get; set; }
+
+    private bool _busy;
+    private bool _confirmReload;
+
+    protected override void OnInitialized() =>
+        Subscribe(h => Ui.Changed += h, h => Ui.Changed -= h);
+
+    private void OpenTrace() => Ui.TraceDock = TraceDock.Bottom;
+
+    private async Task SaveNowAsync()
+    {
+        _busy = true;
+        try
+        {
+            await Client.SaveNowAsync();
+        }
+        catch (NexusCommandException ex)
+        {
+            await OnError.InvokeAsync(ex.ServiceMessage ?? ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task ReloadStateAsync()
+    {
+        _confirmReload = false;
+        _busy = true;
+        try
+        {
+            await Client.ReloadStateAsync();
+        }
+        catch (NexusCommandException ex)
+        {
+            await OnError.InvokeAsync(ex.ServiceMessage ?? ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

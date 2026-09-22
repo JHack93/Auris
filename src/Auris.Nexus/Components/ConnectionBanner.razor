@@ -1,0 +1,37 @@
+@inherits NexusComponentBase
+@inject NexusState State
+@using Auris.Nexus.Client
+
+@*
+    §13's open item — "what a screen actually shows while Nexus is reconnecting or has given up" — answered, and
+    answered with a banner rather than a blocking screen.
+
+    The reasoning matters more than the markup. The reconnect loop never gives up (§4): after twelve attempts the
+    state goes Disconnected so the UI can say so, and attempts continue at the capped delay until Service comes
+    back. A modal or an empty screen would therefore be wrong twice over — it would hide state that is still
+    perfectly good to read, and it would imply an end to something that has no end. So: the state stays on screen,
+    the banner says it is no longer being updated, and it disappears by itself when hydration replaces the mirror.
+
+    The two states are distinguished on purpose. Reconnecting is a blip that usually resolves before it is read;
+    Disconnected means the fast burst is over and this could last. Same colour family, different sentence.
+*@
+
+@if (State.ConnectionState is NexusConnectionState.Reconnecting or NexusConnectionState.Connecting)
+{
+    <div class="banner tone-warning" role="status">
+        <Icon Name="refresh" Size="14" StrokeWidth="2.2" Class="spinner" />
+        <span>@T["Connection_Reconnecting"]</span>
+    </div>
+}
+else if (State.ConnectionState is NexusConnectionState.Disconnected)
+{
+    <div class="banner tone-danger" role="status">
+        <Icon Name="offline" Size="14" StrokeWidth="2.2" />
+        <span>@T["Connection_Disconnected"]</span>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() =>
+        Subscribe(h => State.Changed += h, h => State.Changed -= h);
+}

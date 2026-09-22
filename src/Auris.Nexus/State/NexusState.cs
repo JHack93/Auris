@@ -91,6 +91,28 @@ public sealed class NexusState : IDisposable
         }
     }
 
+    /// <summary>
+    /// Writes one pair's freshly-pulled state into the mirror, or drops it when a Pod no longer has a pair at all.
+    /// This is the hydration half of <c>pair-status</c> (§4): the event stream reports the next change and never
+    /// the current value, so a pairing that has just been made or broken needs one explicit pull to be visible.
+    /// </summary>
+    public void ApplyPair(string serial, PairStateInfo? pair)
+    {
+        lock (_gate)
+        {
+            if (pair is null)
+            {
+                _pairs.Remove(serial);
+            }
+            else
+            {
+                _pairs[pair.Serial] = pair;
+            }
+        }
+
+        Changed?.Invoke();
+    }
+
     public void Apply(NexusSnapshot snapshot)
     {
         lock (_gate)

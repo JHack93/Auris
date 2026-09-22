@@ -1,0 +1,409 @@
+@namespace Auris.Nexus.Components.Trace
+@inherits NexusComponentBase
+@inject TraceController Trace
+@inject NexusState State
+@inject UiState Ui
+@inject IJSRuntime JS
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Components
+@using Auris.Nexus.State
+@using Auris.Nexus.Trace
+@using Microsoft.JSInterop
+
+@*
+    §7.3's trace terminal. One feature, not three: there is exactly one terminal, and exactly one thing about it
+    that moves — where it is. Docked bottom, docked right, or floating, with a control to get to each from
+    wherever it currently is. Never a one-way "open elsewhere".
+
+    Bottom and right are genuinely two layouts over one data source, as that section insists: a horizontal drawer
+    with a full-width header and inline serial/timestamp columns, versus a narrow vertical panel with a stacked
+    header and compact log lines that wrap. Sharing one markup and flipping it with CSS would give a right-hand
+    panel with 88px of timestamp column and no room for the message.
+
+    The floating state is §7.3's "undocked into its own OS window", as far as the host allows: Photino.Blazor
+    hosts exactly one Blazor window — PhotinoBlazorApp exposes a single MainWindow and a single WebView manager,
+    with no factory for a second — so this floats inside the main window instead. Everything else about the state
+    is as designed: the same subscription, the same in-flight data, and Dock/Undock as one action from either side
+    with no re-subscribe. Called out in the panel itself rather than passed off as finished.
+*@
+
+<div class="dock-panel @PositionClass">
+    @if (Position == TraceDock.Bottom)
+    {
+        <div class="dock-handle horizontal"></div>
+    }
+    else if (Position == TraceDock.Right)
+    {
+        <div class="dock-handle vertical"></div>
+    }
+
+    <div class="dock-body">
+        @if (Narrow)
+        {
+            @* Right-docked and floating: the controls stack, because 340px will not hold them in a row. *@
+            <div class="dock-header stacked">
+                <div class="dock-header-line">
+                    <Icon Name="terminal" Size="14" />
+                    <span class="dock-title">@T["Trace_Title"]</span>
+                    <span class="dev-chip">@T["Dev_Badge"]</span>
+                    <span class="spacer"></span>
+                    @DockControls
+                </div>
+                <div class="dock-header-line">
+                    @TargetPicker
+                </div>
+                <div class="dock-header-line">
+                    @LevelPicker
+                    <span class="spacer"></span>
+                    @StatusText
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="dock-header">
+                <Icon Name="terminal" Size="14" />
+                <span class="dock-title">@T["Trace_Title"]</span>
+                <span class="dev-chip">@T["Dev_Badge"]</span>
+                @TargetPicker
+                @LevelPicker
+                <span class="spacer"></span>
+                @StatusText
+                @DockControls
+            </div>
+        }
+
+        <div class="term @(Narrow ? "narrow" : null)" @ref="_terminal" role="log" aria-live="polite">
+            @if (Trace.Error is { } error)
+            {
+                <div class="t-line"><span class="t-msg t-discarded">@T["Trace_SubscribeFailed", error]</span></div>
+            }
+            else if (_entries.Count == 0)
+            {
+                <div class="t-line">
+                    <span class="t-msg" style="color: var(--text-faint);">
+                        @(Trace.Level == TraceLevel.Off ? T["Trace_EmptyOff"] : T["Trace_Empty"])
+                    </span>
+                </div>
+            }
+
+            @foreach (var entry in _entries)
+            {
+                @RenderEntry(entry)
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public TraceDock Position { get; set; }
+
+    private ElementReference _terminal;
+    private IReadOnlyList<TraceEntry> _entries = [];
+    private bool _followTail = true;
+
+    private bool Narrow => Position is TraceDock.Right or TraceDock.Floating;
+
+    private string PositionClass => Position switch
+    {
+        TraceDock.Right => "right",
+        TraceDock.Floating => "floating",
+        _ => "bottom",
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        Subscribe(h => Trace.Log.Changed += h, h => Trace.Log.Changed -= h);
+        Subscribe(h => Trace.Changed += h, h => Trace.Changed -= h);
+        Subscribe(h => State.Changed += h, h => State.Changed -= h);
+
+        // Opening the panel arms the subscription at the default level, so it starts producing immediately
+        // rather than showing an empty terminal until the user finds the level control.
+        if (Trace.Subscription is null)
+        {
+            await Trace.SubscribeAsync(Trace.Serial, TraceLevel.Semantic);
+        }
+    }
+
+    protected override void OnParametersSet() => _entries = Trace.Log.Entries;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Follow the tail only while the reader is already at the bottom: scrolling up to look at something must
+        // not be yanked back by the next frame that lands, and at frames level they land constantly.
+        if (_followTail)
+        {
+            await JS.InvokeVoidAsync("aurisScroll.toBottom", _terminal);
+        }
+
+        _followTail = await JS.InvokeAsync<bool>("aurisScroll.isAtBottom", _terminal);
+    }
+
+    // ---- header fragments, shared by both layouts so the two never drift apart in *content*, only in placement
+
+    private RenderFragment TargetPicker => @<div class="select-wrap">
+        <select class="select" aria-label="@T["Trace_Title"]"
+                @onchange="e => ChangeTargetAsync(e.Value?.ToString())">
+            <option value="" selected="@(Trace.Serial is null)">@T["Trace_AllPods"]</option>
+            @foreach (var pod in State.Pods)
+            {
+                <option value="@pod.Serial" selected="@(Trace.Serial == pod.Serial)">@Display.PodName(pod)</option>
+            }
+        </select>
+    </div>;
+
+    private RenderFragment LevelPicker => @<div class="seg">
+        <button class="seg-btn @(Trace.Level == TraceLevel.Off ? "active" : null)"
+                @onclick="() => ChangeLevelAsync(TraceLevel.Off)">@T["Trace_LevelOff"]</button>
+        <button class="seg-btn @(Trace.Level == TraceLevel.Semantic ? "active" : null)"
+                @onclick="() => ChangeLevelAsync(TraceLevel.Semantic)">@T["Trace_LevelSemantic"]</button>
+        <button class="seg-btn @(Trace.Level == TraceLevel.Frames ? "active" : null)"
+                @onclick="() => ChangeLevelAsync(TraceLevel.Frames)">@T["Trace_LevelFrames"]</button>
+    </div>;
+
+    private RenderFragment StatusText => @<span style="font-size: 10.5px; color: var(--text-faint);">
+        @if (Trace.Log.DroppedCount > 0)
+        {
+            <span class="t-drop">@T["Trace_Dropped", Trace.Log.DroppedCount]</span>
+        }
+    </span>;
+
+    /// <summary>
+    /// The dock controls: position, and the one action that moves the panel between attached and floating. Both
+    /// appear in every state — §7.3 is explicit that the floating window shows the same position control, so
+    /// where it will land is chosen before re-docking rather than decided for you.
+    /// </summary>
+    private RenderFragment DockControls => @<span style="display: inline-flex; align-items: center; gap: 6px;">
+        <span style="font-size: 10.5px; color: var(--text-faint);">@T["Trace_DockLabel"]</span>
+        <span class="pos-seg">
+            <button class="icon-link @(Position == TraceDock.Bottom ? "active" : null)" style="width: 24px; height: 22px;"
+                    aria-label="@T["Trace_DockBottom"]" title="@T["Trace_DockBottom"]"
+                    @onclick="() => Ui.TraceDock = TraceDock.Bottom">
+                <Icon Name="dock-bottom" Size="13" StrokeWidth="2" />
+            </button>
+            <button class="icon-link @(Position == TraceDock.Right ? "active" : null)" style="width: 24px; height: 22px;"
+                    aria-label="@T["Trace_DockRight"]" title="@T["Trace_DockRight"]"
+                    @onclick="() => Ui.TraceDock = TraceDock.Right">
+                <Icon Name="dock-right" Size="13" StrokeWidth="2" />
+            </button>
+        </span>
+
+        @if (Position == TraceDock.Floating)
+        {
+            <button class="btn" style="padding: 5px 12px; font-size: 11.5px;"
+                    title="@T["Trace_UndockedNote"]" @onclick="() => Ui.TraceDock = TraceDock.Bottom">
+                <Icon Name="dock-bottom" Size="13" StrokeWidth="2" />
+                @T["Trace_Dock"]
+            </button>
+        }
+        else
+        {
+            <button class="btn" style="padding: 5px 12px; font-size: 11.5px;"
+                    title="@T["Trace_UndockedNote"]" @onclick="() => Ui.TraceDock = TraceDock.Floating">
+                <Icon Name="external" Size="13" StrokeWidth="2.2" />
+                @T["Trace_Undock"]
+            </button>
+        }
+
+        <button class="icon-link" aria-label="@T["Trace_Clear"]" title="@T["Trace_Clear"]"
+                @onclick="() => Trace.Log.Clear()">
+            <Icon Name="refresh" Size="13" StrokeWidth="2.2" />
+        </button>
+        <button class="icon-link" aria-label="@T["Trace_Close"]" title="@T["Trace_Close"]"
+                @onclick="CloseAsync">
+            <Icon Name="close" Size="13" StrokeWidth="2.2" />
+        </button>
+    </span>;
+
+    // ---- log rendering
+
+    private RenderFragment RenderEntry(TraceEntry entry) => entry.Kind switch
+    {
+        TraceEntryKind.Dropped => RenderDropped(entry),
+        TraceEntryKind.Atomic => RenderAtomic(entry),
+        _ => RenderGroup(entry),
+    };
+
+    private RenderFragment RenderDropped(TraceEntry entry) => @<div class="@LineClass(false, false)">
+        @if (!Narrow) { <span class="t-ts">@Time(entry.Timestamp)</span><span class="t-serial"></span> }
+        <span class="@MsgClass t-drop">⚠ @T["Trace_Dropped", entry.DroppedCount]</span>
+    </div>;
+
+    private RenderFragment RenderAtomic(TraceEntry entry) => @<div class="@LineClass(false, false)">
+        @if (Narrow)
+        {
+            <span class="t-top-r">
+                <span class="t-ts-r">@Time(entry.Timestamp)</span>
+                <span class="t-serial">@PodName(entry.Serial)</span>
+            </span>
+            <span class="@MsgClass">@FrameText(entry.Frame!)</span>
+        }
+        else
+        {
+            <span class="t-ts">@Time(entry.Timestamp)</span>
+            <span class="t-serial">@PodName(entry.Serial)</span>
+            <span class="@MsgClass">@FrameText(entry.Frame!)</span>
+        }
+    </div>;
+
+    private RenderFragment RenderGroup(TraceEntry entry) => @<text>
+        <div class="@LineClass(false, false) head">
+            @if (Narrow)
+            {
+                <span class="t-top-r">
+                    <span class="t-ts-r">@Time(entry.Timestamp)</span>
+                    <span class="t-serial">@PodName(entry.Serial)</span>
+                    @OutcomeBadge(entry)
+                </span>
+                <span class="@MsgClass @(IsDiscarded(entry) ? "t-discarded" : null)">@GroupText(entry)</span>
+            }
+            else
+            {
+                <span class="t-ts">@Time(entry.Timestamp)</span>
+                <span class="t-serial">@PodName(entry.Serial)</span>
+                <span class="@MsgClass @(IsDiscarded(entry) ? "t-discarded" : null)">@GroupText(entry)</span>
+                @OutcomeBadge(entry)
+                @if (Meta(entry) is { } meta)
+                {
+                    <span class="t-meta">@meta</span>
+                }
+            }
+        </div>
+
+        @* Frames belonging to this bracket, indented under the header they opened before it existed. *@
+        @foreach (var frame in entry.Frames)
+        {
+            <div class="@LineClass(true, true)">
+                @if (Narrow)
+                {
+                    <span class="@MsgClass">@FrameText(frame)</span>
+                }
+                else
+                {
+                    <span class="t-ts">@Time(frame.Ts)</span>
+                    <span class="t-serial"></span>
+                    <span class="@MsgClass">@FrameText(frame)</span>
+                }
+            </div>
+        }
+    </text>;
+
+    private RenderFragment OutcomeBadge(TraceEntry entry) => @<text>
+        @if (entry.Summary is { } summary)
+        {
+            <span class="t-badge @OutcomeClass(summary.Outcome)">@T["Trace_Outcome_" + summary.Outcome]</span>
+            @if (summary.Partial)
+            {
+                <span class="t-badge partial">@T["Trace_Partial"]</span>
+            }
+        }
+        else
+        {
+            @* A bracket that is open: stamped on its frames before any summary exists for it (§7.3). *@
+            <span class="t-badge live">@T["Trace_Live"]</span>
+        }
+    </text>;
+
+    // ---- helpers
+
+    private string LineClass(bool indent, bool frame) =>
+        string.Join(' ', new[]
+        {
+            Narrow ? "t-line-r" : "t-line",
+            indent ? "indent" : null,
+            frame ? "frame" : null,
+        }.Where(c => c is not null));
+
+    private string MsgClass => Narrow ? "t-msg-r" : "t-msg";
+
+    private static bool IsDiscarded(TraceEntry entry) =>
+        entry.Summary is { Outcome: BracketOutcome.Discarded };
+
+    private static string OutcomeClass(BracketOutcome outcome) => outcome switch
+    {
+        BracketOutcome.Completed => "completed",
+        BracketOutcome.TimedOut => "timeout",
+        _ => "discarded",
+    };
+
+    private static string Time(DateTimeOffset ts) => ts.LocalDateTime.ToString("HH:mm:ss.fff");
+
+    /// <summary>Serials are unreadable at a glance; the Pod's name is what the reader is thinking in.</summary>
+    private string PodName(string serial) =>
+        State.FindPod(serial) is { } pod ? Display.PodName(pod) : serial;
+
+    private string FrameText(TraceFrameInfo frame)
+    {
+        var text = $"{frame.Origin.ToString().ToLowerInvariant()} · {frame.Event}";
+
+        if (frame.Volume is { } volume)
+        {
+            text += $" {Math.Round(volume * 100)}%";
+        }
+
+        if (frame.Muted is { } muted)
+        {
+            text += muted ? " muted" : " unmuted";
+        }
+
+        return frame.Detail is { } detail ? $"{text} — {detail}" : text;
+    }
+
+    private string GroupText(TraceEntry entry)
+    {
+        if (entry.Summary is not { } summary)
+        {
+            return entry.Frames.Count > 0 ? FrameText(entry.Frames[0]) : "…";
+        }
+
+        var text = summary.Event;
+
+        if (summary.FromVolume is { } from && summary.ToVolume is { } to)
+        {
+            text += $" {Math.Round(from * 100)}% → {Math.Round(to * 100)}%";
+        }
+        else if (summary.FromMuted is { } wasMuted && summary.ToMuted is { } nowMuted)
+        {
+            text += $" {(wasMuted ? "on" : "off")} → {(nowMuted ? "on" : "off")}";
+        }
+
+        return summary.Detail is { } detail ? $"{text} — {detail}" : text;
+    }
+
+    /// <summary>
+    /// The span a summary covers, and — when fewer frames arrived than it counted — the "12 of 15 shown" §7.3
+    /// asks for, so a partial bracket is never presented as a complete one.
+    /// </summary>
+    private string? Meta(TraceEntry entry)
+    {
+        if (entry.Summary is not { } summary)
+        {
+            return null;
+        }
+
+        if (entry.IsUnderReported)
+        {
+            return T["Trace_ShownOf", entry.Frames.Count, summary.FrameCount].Value;
+        }
+
+        if (summary.Outcome == BracketOutcome.TimedOut)
+        {
+            return T["Trace_NoChangeEnd"].Value;
+        }
+
+        var millis = (int)(summary.LastTs - summary.FirstTs).TotalMilliseconds;
+        return summary.FrameCount > 0 ? T["Trace_TicksAndMillis", summary.FrameCount, millis].Value : null;
+    }
+
+    private async Task ChangeTargetAsync(string? serial) =>
+        await Trace.SubscribeAsync(string.IsNullOrEmpty(serial) ? null : serial, Trace.Level);
+
+    private async Task ChangeLevelAsync(TraceLevel level) =>
+        await Trace.SubscribeAsync(Trace.Serial, level);
+
+    private async Task CloseAsync()
+    {
+        Ui.TraceDock = TraceDock.Hidden;
+        await Trace.StopAsync();
+    }
+}

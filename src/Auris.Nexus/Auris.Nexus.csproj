@@ -5,22 +5,50 @@
     <RootNamespace>Auris.Nexus</RootNamespace>
     <AssemblyName>Auris.Nexus</AssemblyName>
     <!--
-      Console subsystem for now, not WinExe: the back end is built and tested first (README), and the headless
-      harness (the `headless` switch) needs a console to report into. Flips to WinExe with the front end, once
-      the Photino window is the only surface that matters.
+      A GUI app, not a console one (§3.1: Nexus opens when the user opens it and has no background presence), so
+      a launch never flashes a console window behind the splash. The headless harness still works: the headless
+      switch simply has no console of its own unless started from one, which is how it is used.
     -->
-    <OutputType>Exe</OutputType>
+    <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- §9: the neutral UiText.resx is the English fallback; a satellite assembly is built per translated .resx. -->
+    <NeutralLanguage>en</NeutralLanguage>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Photino.Blazor" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.Extensions.Localization" />
     <PackageReference Include="System.ServiceProcess.ServiceController" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Auris.Contracts\Auris.Contracts.csproj" />
+  </ItemGroup>
+
+  <!--
+    §7.1's "absent, not runtime-hidden", taken as far as it goes for Razor. A .razor file cannot be wrapped in
+    #if — the preprocessor runs after the Razor compiler has already parsed it — so the Dev-Release-only
+    components are excluded from the compilation itself instead. In a Release build their types genuinely do not
+    exist, which is a stronger guarantee than a disabled tab and matches how the commands behind them are not
+    declared in a normal-release Service either.
+
+    Everything under Dev/ is Dev-Release-only by construction. Code files use `#if AURIS_DEV_TOOLS` as usual and
+    can live anywhere.
+  -->
+  <ItemGroup Condition="'$(AurisDevTools)' != 'true'">
+    <Content Remove="Dev\**\*.razor" />
+    <None Include="Dev\**\*.razor" />
+  </ItemGroup>
+
+  <!--
+    Photino serves wwwroot from the filesystem beside the executable, not from the Razor SDK's static-web-assets
+    manifest, so the files have to actually be in the output directory. Without this the app builds cleanly and
+    then fails at startup with a DirectoryNotFoundException on wwwroot — nothing catches it earlier because the
+    SDK considers the files handled.
+  -->
+  <ItemGroup>
+    <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

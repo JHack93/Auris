@@ -1,0 +1,128 @@
+﻿@page "/"
+@layout EmptyLayout
+@inherits NexusComponentBase
+@inject StartupSequence Startup
+@inject NexusState State
+@inject UiState Ui
+@inject ThemeService Theme
+@inject Auris.Nexus.Hosting.NexusWindow Window
+@inject LocalSettingsStore LocalSettings
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@using Auris.Nexus.Settings
+@using Auris.Nexus.Startup
+@using Auris.Nexus.State
+@using Auris.Nexus.Theming
+@using Microsoft.JSInterop
+
+@*
+    Â§3.3's startup screen. It runs the real sequence â€” local settings, make sure Auris Service is running, connect,
+    wait out Service's own bootstrap phase, hydrate â€” and narrates each step, because every one of them can take a
+    visible moment and a silent window is indistinguishable from a hung one.
+
+    Every failure lands as a named outcome rather than a hang: StartupSequence already reports one, and this shows
+    it with a retry rather than spinning forever. The one place Nexus is allowed a retry loop (Service answering
+    Initializing) is inside that sequence, bounded, and is not a loop this screen adds on top.
+
+    On success the window grows into the main window and navigates to the Dashboard. Â§3.3 describes a separate
+    splash window that closes as the main one opens; Photino.Blazor hosts a single Blazor window, so this is one
+    window changing size and route â€” see Hosting/NexusWindow.cs, which owns that transition and says so.
+*@
+
+<div class="splash">
+    <Icon Name="auris" Size="40" StrokeWidth="1.7" Class="accent" />
+
+    <div>
+        <div class="splash-title">@T["App_Name"]</div>
+        <div class="splash-status">@_status</div>
+    </div>
+
+    @if (_error is { } error)
+    {
+        <div class="splash-error">@error</div>
+        <div style="display: flex; gap: 8px;">
+            <button class="btn" @onclick="() => Window.Close()">@T["Common_Quit"]</button>
+            <button class="btn primary" @onclick="RunAsync">@T["Common_Retry"]</button>
+        </div>
+    }
+    else
+    {
+        <svg class="spinner" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke="var(--border)" stroke-width="2.4"></circle>
+            <path d="M12 3a9 9 0 0 1 9 9" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"></path>
+        </svg>
+    }
+</div>
+
+@code {
+    private string _status = "";
+    private string? _error;
+    private bool _started;
+
+    protected override void OnInitialized()
+    {
+        _status = T["Splash_LoadingSettings"];
+        Startup.Progress += OnProgress;
+    }
+
+    protected override void OnDisposing() => Startup.Progress -= OnProgress;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        // The theme is resolved before anything is drawn for real, so the splash never flashes light and then
+        // repaints dark on a machine set to dark (Â§8.2).
+        await Theme.InitializeAsync(JS);
+
+        if (!_started)
+        {
+            _started = true;
+            await RunAsync();
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        _error = null;
+        Ui.StartupError = null;
+        Ui.Phase = ShellPhase.Starting;
+        StateHasChanged();
+
+        var result = await Startup.RunAsync();
+
+        if (!result.Succeeded)
+        {
+            _error = result.Error;
+            Ui.StartupError = result.Error;
+            Ui.Phase = ShellPhase.Failed;
+            _status = T["Splash_Failed"];
+            return;
+        }
+
+        Ui.Phase = ShellPhase.Ready;
+
+        // Â§3.3 step 4: the main window opens already populated. StartupSequence has applied the snapshot, so the
+        // Dashboard's first render is the real state â€” never an empty grid that fills in a moment later.
+        Window.GrowToMainWindow(LocalSettings);
+        Nav.NavigateTo("/dashboard", replace: true);
+    }
+
+    private void OnProgress(StartupStep step) => InvokeAsync(() =>
+    {
+        _status = step switch
+        {
+            StartupStep.LoadingSettings => T["Splash_LoadingSettings"],
+            StartupStep.StartingService => T["Splash_StartingService"],
+            StartupStep.Connecting => T["Splash_Connecting"],
+            StartupStep.Hydrating => T["Splash_Hydrating"],
+            _ => T["Splash_Ready"],
+        };
+
+        StateHasChanged();
+    });
+}
+
