@@ -245,6 +245,46 @@ public class UsbPodDiscoveryTests
         Assert.Empty((IReadOnlyList<RejectedDeviceInfo>)(await host.RunOkAsync("list-rejected")).Data!);
     }
 
+    /// <summary>
+    /// §3.2: a Pod another process holds — a development Service meeting the installed one's Pod — is reported as in use,
+    /// not as a broken device, and is picked up by a re-enumerate once the holder lets go.
+    /// </summary>
+    [Theory]
+    [InlineData(5)]  // ERROR_ACCESS_DENIED — what WinUSB's exclusivity actually returns
+    [InlineData(32)] // ERROR_SHARING_VIOLATION
+    public async Task ADeviceHeldByAnotherProcess_IsReportedInUse_AndPickedUpOnceFreed(int win32Error)
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+        usb.Connect(@"\\?\usb#pod1", "USB-POD-1", present: true);
+        usb.HoldElsewhere(@"\\?\usb#pod1", win32Error);
+        usb.Connect(@"\\?\usb#other", "USB-POD-2");
+        await host.Events.WaitForPodStatusAsync("USB-POD-2", PodStatus.Orphaned); // processed after the refusal
+
+        var held = Assert.Single((IReadOnlyList<RejectedDeviceInfo>)(await host.RunOkAsync("list-rejected")).Data!);
+        Assert.Equal(RejectionCategory.InUse, held.Category);
+        Assert.Equal(@"\\?\usb#pod1", held.Path);
+
+        usb.Heal(@"\\?\usb#pod1"); // the other process let go; no notification says so
+        await host.RunOkAsync("re-enumerate --pods");
+
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
+        Assert.Empty((IReadOnlyList<RejectedDeviceInfo>)(await host.RunOkAsync("list-rejected")).Data!);
+    }
+
+    [Fact]
+    public async Task ADeviceThatFailsForAnyOtherReason_IsStillOpenFailed()
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+        usb.FailOpen(@"\\?\usb#broken");
+        usb.Connect(@"\\?\usb#good", "USB-POD-1");
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
+
+        var broken = Assert.Single((IReadOnlyList<RejectedDeviceInfo>)(await host.RunOkAsync("list-rejected")).Data!);
+        Assert.Equal(RejectionCategory.OpenFailed, broken.Category);
+    }
+
     [Fact]
     public async Task Health_ReportsTheUsbSourceStarted()
     {
@@ -261,7 +301,7 @@ public class UsbPodDiscoveryTests
     {
         private readonly ConcurrentDictionary<string, Device> _devices = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, int> _opens = new(StringComparer.OrdinalIgnoreCase);
-        private readonly ConcurrentDictionary<string, bool> _failing = new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, Exception> _failing = new(StringComparer.OrdinalIgnoreCase);
         private Action<string>? _arrived;
         private Action<string>? _removed;
 
@@ -281,7 +321,14 @@ public class UsbPodDiscoveryTests
 
         public void FailOpen(string path)
         {
-            _failing[path] = true;
+            _failing[path] = new IOException("The device is broken.");
+            _arrived!(path);
+        }
+
+        /// <summary>Another process holds the device: <c>CreateFile</c> fails the way WinUSB's exclusivity makes it fail.</summary>
+        public void HoldElsewhere(string path, int win32Error = 5 /* ERROR_ACCESS_DENIED */)
+        {
+            _failing[path] = new System.ComponentModel.Win32Exception(win32Error);
             _arrived!(path);
         }
 
@@ -343,9 +390,14 @@ public class UsbPodDiscoveryTests
         IUsbPodDeviceHandle IUsbPodDeviceOpener.Open(string devicePath)
         {
             _opens.AddOrUpdate(devicePath, 1, (_, n) => n + 1);
-            if (_failing.ContainsKey(devicePath) ||!_devices.TryGetValue(devicePath, out var device))
+            if (_failing.TryGetValue(devicePath, out var failure))
             {
-                throw new IOException("The device is busy.");
+                throw failure;
+            }
+
+            if (!_devices.TryGetValue(devicePath, out var device))
+            {
+                throw new IOException("No such device.");
             }
 
             return device;

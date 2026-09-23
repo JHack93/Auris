@@ -18,10 +18,13 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
     private readonly Lock _gate = new();
     private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// <c>Nexus.Debug</c> for a Debug build (§3.6), so running one never rewrites the installed Nexus's preferences.
+    /// </summary>
     public static string DefaultFilePath { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Auris",
-        "Nexus",
+        "Nexus" + Hosting.BuildIdentity.InstanceSuffix,
         "settings.json");
 
     public string FilePath { get; } = filePath;

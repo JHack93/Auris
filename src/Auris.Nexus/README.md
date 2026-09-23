@@ -63,6 +63,10 @@ Two switches exist for a Service started from `dotnet run` rather than installed
   sequence's "is `AurisService` running?" step has nothing to query. Never use it for a real launch: there, a
   missing service is exactly the failure that step exists to report.
 
+A **Debug** build needs neither: it connects to `Auris.Service.Dev` and skips the service check by default, and uses
+its own single-instance handles and local folder, so it runs beside an installed Nexus and Service
+(`CLAUDE.md` §3.6). The switches remain for pointing a Dev-Release build at a development Service.
+
 This harness has already earned its place. Two defects survived a green unit-test suite and were found the first
 time the back end met a real Service: reconnection gave up on the first attempt (a connect timeout looks like a
 cancellation), and events arriving mid-hydration were overwritten by the snapshot they raced. Both now have

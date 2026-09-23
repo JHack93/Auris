@@ -60,7 +60,7 @@ This is the core of this document: the contracts between components. Byte-level 
 
 ### 5.2 Nexus ↔ Service Interface
 
-- **Transport**: a single local named pipe — the only entry point into Auris Service, for every kind of client (§4.3). There is no separate CLI executable or process to spawn: manual/scriptable use is a direct connection to this same pipe (e.g. a raw PowerShell session, typing commands via `System.IO.Pipes`), and Nexus is a client of the identical pipe and protocol, just held open persistently instead of reconnecting per command. Both speak the same command surface through the same shared contracts (below).
+- **Transport**: a single local named pipe — the only entry point into Auris Service, for every kind of client (§4.3). There is no separate CLI executable or process to spawn: manual/scriptable use is a direct connection to this same pipe (e.g. a raw PowerShell session, typing commands via `System.IO.Pipes`), and Nexus is a client of the identical pipe and protocol, just held open persistently instead of reconnecting per command. Both speak the same command surface through the same shared contracts (below). The pipe's name is itself a shared contract (`PipeProtocol` in `Auris.Contracts`): `Auris.Service` for an installed Service, and a separate `Auris.Service.Dev` for a Service under development, which a Debug Nexus connects to by default — so development builds run beside an installed release instead of colliding with it (`src/Auris.Service/CLAUDE.md` §7 step 0, `src/Auris.Nexus/CLAUDE.md` §3.6).
 - **Traffic pattern**: bidirectional over one persistent connection — Nexus-initiated request/response for commands, and Service-initiated asynchronous push for state-change notifications (so Nexus's UI reflects a Pod-driven or externally-driven change without polling, per §4.1). The message framing that distinguishes a response from an unsolicited push is owned by `src/Auris.Service/CLAUDE.md` §5 ("Framing").
 - **Security**: one pipe, not two. Service runs under a least-privilege virtual service account — never administrator or LocalSystem unless a feature proves it necessary (see `src/Auris.Service/CLAUDE.md` §10.7) — and Nexus as an interactive user — the pipe's ACL allows any interactive user to connect, which remains a genuine security boundary (who may talk to Auris at all) and is unchanged. What is **no longer** an elevation check is which commands that connection may then issue: that is decided by which release variant of Service is installed (§4.3), not by the caller's integrity level. The impersonation the pipe used to perform was removed with the gate it served — see `src/Auris.Service/CLAUDE.md` §10.2 for what went and what stayed.
 - **Shared contracts**: `Auris.Contracts` (`src/Auris.Contracts/`) defines every command/DTO exchanged on this pipe. Auris Service references it to expose commands; Auris Nexus references it to consume them. One definition, referenced by both sides — no independent re-implementation to drift out of sync.
@@ -146,3 +146,34 @@ Listed here so they are not silently forgotten, each with where it will actually
 - Normal/Dev installation coexistence on one machine → `src/Auris.Setup/CLAUDE.md` §10 + `src/Auris.Service/CLAUDE.md` §18.3. Moot during beta, where only the Dev variant is released (`src/Auris.Setup/CLAUDE.md` §2).
 - Firmware update flow and any future auto-update/version-negotiation policy (the Bulk data channel and `protocol_version` field, §5.3/§5.6, are reserved for this but the flow itself is undesigned) → future dedicated session.
 - Auris Setup's persisted-file migration flow (`src/Auris.Service/CLAUDE.md` §3.7/§15.6 assume an installer performs any future major `state.json` migration; the mechanism is undesigned) → `src/Auris.Setup/CLAUDE.md` §10. Technology, install steps and release layout are decided there (§4–§8).
+
+## 10. Coding Conventions
+
+Rules for all code in this repository, whoever or whatever writes it. A component document may add rules of its own (Auris Nexus's Blazor and CSS rules are `src/Auris.Nexus/CLAUDE.md` §8.10) but must not contradict these. They apply to new code; existing code that predates them is brought in line when it is touched or in a dedicated pass, not reformatted in passing.
+
+### 10.1 Code
+
+- **Code and code comments are always in English**, whatever language the conversation around them is in.
+- **Microsoft/.NET conventions** (naming, formatting) are the default reference — also outside .NET (the firmware's C, the Python generators) where no stronger local convention exists. Where a component already has an established convention, match it.
+- **Nullable reference types stay on and are respected.** Optionality is modelled explicitly (`Foo?`); a warning is never silenced with `!` unless there is a genuine reason, written in a comment beside it.
+- **Async all the way for I/O**: no `.Result`, `.Wait()` or `.GetAwaiter().GetResult()` on a task. Blocking on async code deadlocks UI and pipe threads, and it has already cost this project once (`src/Auris.Nexus/CLAUDE.md` §13, the `async Main` that lost `[STAThread]`). The one sanctioned shape is a synchronous entry point that has to stay synchronous for a documented reason, blocking once on its async body.
+- **Abstraction versus optimization depends on the component.** The PC side (Auris Service, Auris Nexus, Auris.Contracts, tools) favours high abstraction and clean, idiomatic code. Auris Pod is a resource-constrained microcontroller: there, performance and footprint come first, and abstraction is earned rather than assumed.
+
+### 10.2 Design
+
+- **Established industry practice by default**; deviate only when a component's purpose gives a clear, stated reason.
+- **Clarity over cleverness. KISS, YAGNI, DRY** — no abstraction or configurability that nothing needs yet. (Configurability of protocol and architectural values as Dev-Release tunables is a need, not speculation — §4.3, `src/Auris.Service/CLAUDE.md` §18.)
+- **Fix root causes, not symptoms.** A failing build or test is reported with its actual error and fixed at the cause, never suppressed or worked around.
+- **No new library, pattern or architectural approach enters an existing component without being flagged first.**
+
+### 10.3 Working Method
+
+- **Plan before non-trivial work.** Anything multi-file, architecturally ambiguous, or changing behaviour in a way not fully specified gets a short plan (what changes, which files, what is risky or uncertain) and waits for a go-ahead. Small, clearly scoped fixes are just done.
+- **Stop and ask** when an ambiguity would meaningfully change the implementation; do not interrupt for what the code or context already answers.
+- **Always say how the work was verified** — what was built, which tests ran, what was reproduced by hand — never only that it works. Test rigour follows what the code is (protocol and state handling warrant more than a label); when the right level is not obvious, ask.
+
+### 10.4 Git
+
+- **Never commit or push without an explicit instruction** for that change — not when work looks finished, not mid-session. Stage and prepare, then wait for "commit" / "push".
+- **Conventional Commits** (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:` …, with a component scope such as `fix(nexus):`): short imperative summary, body when useful. Multi-line messages go through a file and `git commit -F` (§7).
+- **Branching**: this is a personal project — `main` plus short feature branches when isolation helps; direct commits to `main` are fine, and pull requests are not required.

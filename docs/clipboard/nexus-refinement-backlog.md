@@ -12,7 +12,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 ## A. Foundations — do these first, everything else is built on them
 
-### A1. Repository coding rules
+### ~~A1. Repository coding rules~~ — done 2026-09-23: root `CLAUDE.md` §10, `src/Auris.Nexus/CLAUDE.md` §8.1 (corrected) and §8.10
 - **Wrong:** the user's general coding rules live in their claude.ai profile, which Claude Code never loads. Nexus
   was built without them (see A2).
 - **Decided:** copy only the rules that apply to this repository — nothing about the user's job, company stack
@@ -268,15 +268,16 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 ## G. Copy rules
 
-### G1. UI text describes only what the user is looking at
+### ~~G1. UI text describes only what the user is looking at~~ — rule written 2026-09-23: `src/Auris.Nexus/CLAUDE.md` §9
 - No architecture or internals in user-facing text (which component shows what, Service safeguards, pairing
-  mechanics). Diagnostics go to dev-build UI with dev styling, or nowhere. Add this rule to Nexus §8 or §9.
+  mechanics). Diagnostics go to dev-build UI with dev styling, or nowhere. The texts that break it are fixed by
+  their own items (B3, B7, E5).
 
 ---
 
 ## H. Debug side-by-side with an installed release
 
-### H1. Separate names for Debug builds — [ecosystem]
+### ~~H1. Separate names for Debug builds~~ — done 2026-09-23 (`src/Auris.Nexus/CLAUDE.md` §3.6). Service already had its development identity (`appsettings.Development.json`: pipe `Auris.Service.Dev`, data `%LOCALAPPDATA%\Auris\dev`); it was reused rather than a new `Auris.Service.Debug` name invented — the pipe name is now `PipeProtocol.DevelopmentPipeName`, pinned by a test, and only Nexus needed changing.
 - **Wrong:** Debug and installed releases share every name, so they collide: pipe `Auris.Service`
   (`PipeProtocol.cs:12`), Nexus mutex/activation `Local\Auris.Nexus.*` (`SingleInstanceGuard.cs:13/20`), Nexus
   local folder, Service data folder, and Nexus's SCM check against the installed `AurisService`.
@@ -285,7 +286,10 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   and a Debug Nexus skips the SCM check. Dev-Release and Release keep today's names (their coexistence stays root
   §9's open item).
 
-### H2. Busy-Pod detection — [ecosystem: Service]
+### ~~H2. Busy-Pod detection~~ — done 2026-09-23 as `RejectionCategory.InUse` in `list-rejected` (not the Pod's `StatusDetail`: an unopenable device's serial is never read, so there is no Pod to attach it to). `src/Auris.Service/CLAUDE.md` §15.4. **Verified live 2026-09-23** with the physical Pod: installed Service holding it, a Development Service refused it as `in-use` with the Debug hint, the installed Service undisturbed.
+- **Follow-ups found during that check:**
+  - *Rescan after the holder lets go did not pick the Pod up.* After the Development Service (which held the Pod) was killed, `re-enumerate --pods` on the installed Service returned OK twice but found neither the Pod nor a refusal, while PnP reported the device present and OK; only a physical replug made it appear. The installed service is a build **older** than this change, and the holder was killed rather than closed cleanly — so this may be old-build behaviour or a handle-release timing issue, not proven either way. Reproduce with a current build before designing anything; it matters because "then re-enumerate" is exactly what the in-use hint tells the developer to do.
+  - *Event Log source is shared.* A Development Service writes to the Windows Event Log under the installed service's source name `AurisService`, so its entries are indistinguishable from the installed one's in Event Viewer. Give it its own source name (or none) — one line, belongs with H1.
 - **Limit:** WinUSB is exclusive — a Debug Service cannot open a Pod the installed Service holds. The user stops the
   installed Service when testing with the physical Pod.
 - **Decided:** Service recognises the "device in use" open failure distinctly from real failures and reports it —

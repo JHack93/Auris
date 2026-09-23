@@ -161,6 +161,15 @@ public sealed class UsbPodDiscovery(
         {
             device = opener.Open(path);
         }
+        catch (Exception ex) when (UsbOpenFailure.IsInUse(ex))
+        {
+            // §3.2: WinUSB is exclusive, so a device another process holds cannot be opened — not a fault of the device,
+            // and nothing to retry until the holder lets go. No notification announces that, so it stays refused until
+            // a re-enumerate or a replug.
+            diagnostics.DeviceRejected(path, RejectionCategory.InUse, UsbOpenFailure.InUseReason);
+            logger.LogWarning("USB device {Path} is in use by another process. {Hint}", path, UsbOpenFailure.InUseHint);
+            return;
+        }
         catch (Exception ex)
         {
             diagnostics.DeviceRejected(path, RejectionCategory.OpenFailed, ex.Message);

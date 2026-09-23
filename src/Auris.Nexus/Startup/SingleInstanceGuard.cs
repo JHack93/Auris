@@ -10,14 +10,16 @@ namespace Auris.Nexus.Startup;
 /// </summary>
 public sealed class SingleInstanceGuard : IDisposable
 {
-    private const string MutexName = @"Local\Auris.Nexus.SingleInstance";
+    // §3.6: a Debug build uses its own pair of names, so launching it while an installed Nexus runs starts a second,
+    // independent instance instead of bringing the installed one forward and exiting.
+    private static readonly string MutexName = $@"Local\Auris.Nexus{Hosting.BuildIdentity.InstanceSuffix}.SingleInstance";
 
     /// <summary>
     /// §13's open "bring the existing window to front" mechanism, answered with the smallest thing that works: a
     /// named auto-reset event the first instance waits on. No second pipe, no window-message plumbing, and
     /// deliberately distinct from Service's own pipe, which this has nothing to do with.
     /// </summary>
-    private const string ActivationEventName = @"Local\Auris.Nexus.Activate";
+    private static readonly string ActivationEventName = $@"Local\Auris.Nexus{Hosting.BuildIdentity.InstanceSuffix}.Activate";
 
     private readonly Mutex _mutex;
     private readonly EventWaitHandle _activation;

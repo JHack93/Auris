@@ -211,6 +211,14 @@ public enum RejectionCategory
     /// <summary>The device interface could not be opened at all.</summary>
     OpenFailed,
 
+    /// <summary>
+    /// The device is present but another process already holds it open. WinUSB access is exclusive, so this is what a
+    /// second Service sees for a Pod the first one owns — typically a development Service beside the installed one
+    /// (src/Auris.Service/CLAUDE.md §3.2). Distinct from <see cref="OpenFailed"/> because it is not a fault of the
+    /// device and needs a different action: free it, then re-enumerate.
+    /// </summary>
+    InUse,
+
     /// <summary>Opened, but its descriptors say it is not an Auris Pod (VID/PID).</summary>
     NotAPod,
 

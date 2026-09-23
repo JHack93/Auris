@@ -123,6 +123,27 @@ in Release — a standard `#if DEBUG`/Release conditional is sufficient here (un
 `AURIS_DEBUG_BRIDGE` symbol, `src/Auris.Service/CLAUDE.md` §9, there is no "ordinary debugging without this"
 distinction to preserve — devtools access and Debug-vs-Release already coincide exactly).
 
+### 3.6 Debug Builds Beside an Installed Release
+
+**Added 2026-09-23.** A Debug build of Nexus takes its own name for every resource an installed Nexus also uses, so
+it can be run and debugged while a release is installed and running (`Hosting/BuildIdentity.cs`):
+
+- **Pipe**: it connects to `PipeProtocol.DevelopmentPipeName` (`Auris.Service.Dev`) — the pipe a Service started
+  with `dotnet run` already listens on (`src/Auris.Service/CLAUDE.md` §7 step 0) — instead of the installed
+  Service's `Auris.Service`. `--pipe <name>` still overrides it in any build.
+- **Single-instance handles** (§3.2): `Local\Auris.Nexus.Debug.SingleInstance` / `…Debug.Activate`, so a Debug
+  launch no longer brings the installed Nexus forward and exits.
+- **Local folder** (§10): `%LocalAppData%\Auris\Nexus.Debug`, so a Debug run never rewrites the installed Nexus's
+  preferences.
+- **Service check** (§3.3 step 2): skipped by default — a `dotnet run` Service is never registered with the SCM, so
+  checking the installed one would test the wrong process. `--no-service-check` remains for other builds.
+
+The split is on the build configuration (`DEBUG`), not on `AURIS_DEV_TOOLS`: a Dev-Release is an installed product
+like a Release and keeps the shipped names. What no name can separate is the physical Pod — WinUSB grants one
+handle, so a Development Service shows a Pod the installed Service holds as *in use by another program* on the
+Pods page's refused-devices strip (§5.2, `src/Auris.Service/CLAUDE.md` §15.4); stop the installed Service to debug
+against real hardware, then rescan. `BuildIdentityTests` checks each configuration's side of the split.
+
 ## 4. Communication Layer
 
 `NexusClient` — a single internal service (DI-injected into Blazor components, not a separate tool/process) that
@@ -433,11 +454,14 @@ is equally open here — not decided in either direction. Tracked in §13.
 
 ### 8.1 Token Architecture
 
-One global stylesheet owns semantic **color tokens only** (CSS custom properties); every other component's CSS is
-structural/layout only and references tokens via `var(--token)`, never a raw hex value. This split is deliberately
-demonstrated, not just described, in the mockup canvas (§12) — its `<helmet><style>` blocks show the exact
-intended shape: a token block scoped to a themed root element, plus structural classes (`.card`, `.pill`, etc.)
-that only ever consume `var(--…)`.
+One global stylesheet (`wwwroot/css/tokens.css`) owns the **semantic theme variables** — colors, and the size scale
+(spacing, radii, font sizes, content widths), the motion scale (§8.7) — as CSS custom properties named for their
+role, never their value. Every component's own scoped stylesheet (§8.10) consumes them via `var(--token)` and never
+contains a raw color. **Corrected 2026-09-23:** this section used to say the tokens were colors only and that the
+shared structural classes (`.card`, `.pill`, …) lived in one global stylesheet, as the mockup canvas's
+`<helmet><style>` blocks show. That is superseded by §8.10: shared building blocks are their own components with
+their own scoped CSS, and the global layer holds variables (plus the few genuinely document-wide rules, such as the
+root font size and scrollbars), not structure.
 
 ### 8.2 Light / Dark / Match-OS
 
@@ -528,6 +552,39 @@ layout detail easy to get backwards by capping the scrolling element itself. Sep
 through), and a thumb colored from the existing `--border`/`--text-faint` tokens (idle/hover) — reusing tokens
 rather than inventing scrollbar-specific colors is what makes contrast correct in both themes for free.
 
+### 8.10 Blazor Component and CSS Rules
+
+Binding rules for every component in this project, on top of root §10. **Added 2026-09-23. The code does not
+comply yet** — the first build predates these rules being written here; bringing it in line is item A2 of
+[`docs/clipboard/nexus-refinement-backlog.md`](../../docs/clipboard/nexus-refinement-backlog.md). New and touched
+code follows them from now on.
+
+- **Three files per component**: `.razor` holds markup and simple bindings only; `.razor.cs` is the partial class
+  with all logic (handlers, state, lifecycle); `.razor.css` holds the component's scoped styles. **No inline
+  `style=` and no `<style>` block in a `.razor` file.**
+- **Small, single-purpose components.** Extract a child component when a section is meaningfully more complex than
+  its surroundings, is easy to get subtly wrong, or is a reusable element (buttons, cards, pills, rows, form
+  fields, dialogs) — but do not fragment trivial one-off markup.
+- **Strongly typed `[Parameter]` properties**; no loose `object`/dictionary parameters.
+- **`rem` for every size** — font sizes, spacing, radii, widths, heights, icon sizes (an icon's size follows the
+  text beside it) — so the root font size scales the whole UI. **`px` only where scaling makes no sense**: borders,
+  divider lines, focus rings and similar hairlines of 1–2px.
+- **Themed values come from `tokens.css` variables** (§8.1). A literal in a component stylesheet is allowed only
+  when it is genuinely one-off and not part of the theme; a color literal never is.
+- **Icons are inline SVG** through the single `Icon` component (§8.8), colored with `currentColor` — never an icon
+  font, never loaded from the network.
+- **`ErrorBoundary` around every region that can fail independently** — each routed page, the trace panel, the
+  Debug tab — so one exception shows a recoverable error in that region instead of stopping the renderer and
+  leaving a window that looks alive but ignores every click (backlog item B1 is exactly that failure).
+- **DI lifetimes, adapted to a desktop app.** Nexus has one user and one Blazor root, so "scoped per circuit" has
+  no separate meaning here: **singleton** is for what is shared for the app's lifetime and owns something real —
+  the pipe connection (`NexusClient`), the state mirror, the window — and must be thread-safe where it holds
+  mutable state reached from pipe threads; **scoped** is for per-render-tree state that must be recreated with the
+  Blazor root (anything tied to a `IJSRuntime` or a `DotNetObjectReference`, which a reload replaces); **transient**
+  for cheap stateless helpers. A singleton must never cache a JS-runtime-bound object — that is B1's root cause.
+- **Enforced by tests**: a test fails on a `px` value outside the hairline exceptions and on an inline `style=` in a
+  `.razor` file (to be added with A2), the same way `UiTextTests` already enforces the keyed-strings rule (§9).
+
 ## 9. Localization
 
 `Microsoft.Extensions.Localization` + `.resx` resource files. Every UI string is a **stable key**, never the
@@ -538,6 +595,14 @@ translator) wrote. This also gives the stated future goal — downloadable singl
 language is already its own satellite resource assembly by construction, so "download and install a language pack
 later" needs no bespoke package format, just a distribution mechanism for satellite assemblies (undesigned, not
 needed for a first build).
+
+**What the copy says (added 2026-09-23).** User-facing text describes only what the user is looking at, in the
+user's terms. It never explains the architecture — which component shows what, how pairing works underneath, a
+Service safeguard that is running — because nothing there is something the user can act on from that screen, and
+it makes a simple field read as complicated. A diagnostic state worth seeing belongs in Dev-Release-only UI styled
+as developer information (the `--dev` treatment, compiled under `AURIS_DEV_TOOLS`, §7), or nowhere. Two concrete
+cases that set the rule: the Pod name's help text must not explain that the Pod's screen shows the sound card's
+name, and a stale-input guard with no user-visible duration must not appear as a progress message.
 
 ## 10. Local Settings and Logs
 

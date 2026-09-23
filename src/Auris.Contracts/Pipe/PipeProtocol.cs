@@ -11,6 +11,14 @@ public static class PipeProtocol
 {
     public const string DefaultPipeName = "Auris.Service";
 
+    /// <summary>
+    /// The pipe a Development-environment Service listens on (<c>appsettings.Development.json</c>) — distinct from
+    /// <see cref="DefaultPipeName"/> so a Service and Nexus under development run beside an installed release instead
+    /// of colliding with it (src/Auris.Service/CLAUDE.md §7, src/Auris.Nexus/CLAUDE.md §3.6). A Debug Nexus connects
+    /// here by default. Defined once, here, so the two sides cannot drift apart.
+    /// </summary>
+    public const string DevelopmentPipeName = "Auris.Service.Dev";
+
     /// <summary>Upper bound for a single inbound line, in bytes (src/Auris.Service/CLAUDE.md §10.4).</summary>
     public const int MaxLineBytes = 8192;
 

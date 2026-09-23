@@ -83,7 +83,7 @@
                 @foreach (var device in _rejected)
                 {
                     <div class="kv-row">
-                        <div class="kv-label">@device.Category</div>
+                        <div class="kv-label">@CategoryLabel(device.Category)</div>
                         <div class="kv-value">
                             @device.Reason
                             <div class="row-sub mono">@device.Path</div>
@@ -144,6 +144,15 @@
     }
 
     private void Open(PodInfo pod) => Nav.NavigateTo($"/pods/{Uri.EscapeDataString(pod.Serial)}");
+
+    // Literal keys, not an interpolated one, so UiTextTests sees each of them. The raw enum name used to be shown here.
+    private string CategoryLabel(RejectionCategory category) => category switch
+    {
+        RejectionCategory.InUse => T["Pods_RejectedInUse"],
+        RejectionCategory.NotAPod => T["Pods_RejectedNotAPod"],
+        RejectionCategory.NoControlChannel => T["Pods_RejectedNoControlChannel"],
+        _ => T["Pods_RejectedOpenFailed"],
+    };
 
     private async Task RescanAsync()
     {

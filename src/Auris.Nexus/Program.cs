@@ -51,7 +51,7 @@ public static class Program
             services.GetRequiredService<StartupSequence>(),
             services.GetRequiredService<NexusClient>(),
             services.GetRequiredService<NexusState>(),
-            args.Contains("--no-service-check", StringComparer.OrdinalIgnoreCase),
+            SkipServiceStart(args),
             cancellationToken);
     }
 
@@ -81,8 +81,7 @@ public static class Program
             // The same developer switch the headless harness takes, for a Service started with `dotnet run` that the
             // SCM has never heard of (README). Without it the windowed app cannot be pointed at a development Service
             // at all: the "is AurisService running?" step fails before the pipe is ever tried.
-            app.Services.GetRequiredService<StartupSequence>().SkipServiceStart =
-                args.Contains("--no-service-check", StringComparer.OrdinalIgnoreCase);
+            app.Services.GetRequiredService<StartupSequence>().SkipServiceStart = SkipServiceStart(args);
 
             guard.ActivationRequested += () => app.MainWindow.SetMinimized(false).SetTopMost(true).SetTopMost(false);
             guard.ListenForActivation();
@@ -136,6 +135,13 @@ public static class Program
 
         return 0;
     }
+
+    /// <summary>
+    /// A Debug build skips the SCM step on its own (§3.6); any build can still be told to with the explicit switch,
+    /// e.g. a Dev-Release pointed at a development Service.
+    /// </summary>
+    private static bool SkipServiceStart(string[] args) =>
+        BuildIdentity.SkipServiceStartByDefault || args.Contains("--no-service-check", StringComparer.OrdinalIgnoreCase);
 
     private static NexusClientOptions OptionsFrom(string[] args)
     {

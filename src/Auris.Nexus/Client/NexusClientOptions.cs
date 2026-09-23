@@ -10,7 +10,7 @@ namespace Auris.Nexus.Client;
 /// </summary>
 public sealed record NexusClientOptions
 {
-    public string PipeName { get; init; } = PipeProtocol.DefaultPipeName;
+    public string PipeName { get; init; } = Hosting.BuildIdentity.DefaultPipeName;
 
     public TimeSpan ConnectTimeout { get; init; } = TimeSpan.FromSeconds(5);
 

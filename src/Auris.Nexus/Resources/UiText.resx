@@ -154,13 +154,25 @@
     <value>not paired</value>
   </data>
   <data name="Pods_RejectedOne" xml:space="preserve">
-    <value>1 USB device didn&apos;t look like a Pod and was ignored — see why</value>
+    <value>1 USB device couldn&apos;t be used — see why</value>
   </data>
   <data name="Pods_RejectedMany" xml:space="preserve">
-    <value>{0} USB devices didn&apos;t look like Pods and were ignored — see why</value>
+    <value>{0} USB devices couldn&apos;t be used — see why</value>
   </data>
   <data name="Pods_RejectedTitle" xml:space="preserve">
-    <value>Devices that weren&apos;t recognised</value>
+    <value>Devices that couldn&apos;t be used</value>
+  </data>
+  <data name="Pods_RejectedInUse" xml:space="preserve">
+    <value>In use by another program</value>
+  </data>
+  <data name="Pods_RejectedOpenFailed" xml:space="preserve">
+    <value>Couldn&apos;t be opened</value>
+  </data>
+  <data name="Pods_RejectedNotAPod" xml:space="preserve">
+    <value>Not a Pod</value>
+  </data>
+  <data name="Pods_RejectedNoControlChannel" xml:space="preserve">
+    <value>Pod not usable</value>
   </data>
   <data name="Pods_RejectedEmpty" xml:space="preserve">
     <value>Nothing has been refused since Auris Service started.</value>
