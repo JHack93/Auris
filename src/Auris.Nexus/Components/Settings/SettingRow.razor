@@ -15,7 +15,15 @@
 
 <div class="setting-row">
     <div style="flex-grow: 1; min-width: 0;">
-        <div class="setting-label">@Label</div>
+        <div class="setting-label">
+            @Label
+            @* A developer setting inside a user category (log file size under Logging) is marked as developer
+               information; inside Developer Tools the heading already says so. *@
+            @if (Setting.IsDeveloperTool && Setting.Category != SettingCategory.Developer)
+            {
+                <span class="dev-chip">@T["Dev_Badge"]</span>
+            }
+        </div>
         <div class="setting-desc">@Setting.Description</div>
         @if (Setting.RequiresRestart)
         {

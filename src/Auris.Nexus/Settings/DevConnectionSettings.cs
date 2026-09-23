@@ -61,7 +61,8 @@ internal static class DevConnectionSettings
             min,
             max,
             // Read when a connection is opened, so a change lands on the next connect rather than the current one.
-            RequiresRestart: true);
+            RequiresRestart: true,
+            IsDeveloperTool: true);
 
     private static TimeSpan Milliseconds(LocalSettingsStore store, string key, TimeSpan fallback) =>
         double.TryParse(store.Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)

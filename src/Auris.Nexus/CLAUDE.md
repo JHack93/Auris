@@ -645,9 +645,23 @@ and both not yet decided as actual persisted settings (§13). Explicitly **not**
 minimized" setting — rejected outright, since Nexus has no tray/background presence to minimize into (§3.1); it
 wouldn't make sense in this app's model.
 
-**Nexus's own diagnostic log file** (as opposed to Service's, which Nexus already reads directly per
-`src/Auris.Service/CLAUDE.md` §10.5/§11) was never actually discussed beyond the settings file's location — open,
-§13.
+**Nexus's own log file — built 2026-09-23** (`Hosting/NexusLogging.cs`). Serilog behind
+`Microsoft.Extensions.Logging`, the same set Service uses, writing `%LocalAppData%\Auris\Nexus\logs\nexus-YYYYMMDD.log`
+(`Nexus.Debug\logs` for a Debug build, §3.6); the console sink stays for `--headless`. The pipeline is installed first
+thing in `Main`, before any setting is read, so startup is never unrecorded. Blazor reports a component's unhandled
+exception through the same logging abstraction, so a renderer failure is on disk even with no dev tools open; unhandled
+and unobserved-task exceptions are logged too, and the pipeline is flushed on exit. Nothing silently stops it: the file
+rolls at its size limit instead of stopping, retention is by age with Serilog's default 31-file count disabled, and
+Serilog's own failures go to `logs\serilog-selflog.txt`. `NexusLoggingTests` covers all three.
+
+**Its settings are mirrored with Service's** (root §5.2, "Mirrored settings"): `nexus.log-verbosity`,
+`nexus.log-retention-days` and `nexus.log-max-file-size-mb` are Nexus's own copies of Service's `log-verbosity`,
+`log-retention-days` and `log-max-file-size-mb`, declared from the same `Auris.Contracts` `LoggingSettings`. The
+Settings page shows only Service's row and writes both (`SettingsView`); `SettingsMirror` copies Service's value into
+the local one after startup, after every reconnect, and on every `setting-changed`, so a value set anywhere converges.
+A local copy is shown as a row only while Service's catalog is out of reach. The user sees log detail and retention;
+the file size is a developer setting (`SettingInfo.IsDeveloperTool`), shown under the same Logging heading with the DEV
+chip, and absent from a normal build's Settings page.
 
 ## 11. Firmware Update (Parked)
 
@@ -759,8 +773,8 @@ reader can see what was decided by building rather than by discussing:
 - ~~Motion/easing token system beyond the one nav-rail reference (§8.7)~~ — **done**: `tokens.css` carries a
   duration and easing scale (`--dur-*`, `--ease-*`) alongside the colours, kept to the scale the mockups actually
   imply rather than invented past it, and the nav rail's own values are now named once instead of retyped.
-- Nexus's own diagnostic log file location/format — never discussed beyond the settings file's own location (§10),
-  and now slightly more pressing: the app logs to a console sink only, which a windowed `WinExe` mostly discards.
+- ~~Nexus's own diagnostic log file location/format~~ — **built 2026-09-23**, §10: a Serilog file log with mirrored
+  logging settings.
 - Firmware update flow in full (§11) → `docs/clipboard/nexus-firmware-update.md`.
 - Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — **built
   2026-09-22** and confirmed on the service's descriptor (`src/Auris.Setup/CLAUDE.md` §5 step 5, §11). Not yet

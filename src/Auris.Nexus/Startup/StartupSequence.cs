@@ -16,6 +16,7 @@ public sealed class StartupSequence(
     NexusClient client,
     NexusState state,
     LocalSettingsStore settings,
+    SettingsMirror mirror,
     ILogger<StartupSequence> logger)
 {
     public event Action<StartupStep>? Progress;
@@ -62,6 +63,10 @@ public sealed class StartupSequence(
 
             Report(StartupStep.Hydrating);
             state.Apply(snapshot);
+
+            // Root §5.2: Service's values of the mirrored settings are authoritative. Pulled once here; reconnects and
+            // setting-changed pushes keep them current from now on. Never fails startup.
+            await mirror.SyncFromServiceAsync(cancellationToken);
 
             logger.LogInformation(
                 "Connected to Auris Service {Version} (protocol {Protocol}): {Pods} pod(s), {Audio} endpoint(s)",

@@ -48,7 +48,27 @@ builder.Services.AddHostedService<LogFileSinkBinder>();
 // Built with the ServiceSettings record's own defaults — settings.json isn't loaded yet at this point (Settings
 // Manager hasn't started), so LogFileSinkBinder reconciles this against the real loaded values once it does.
 var initialLogSettings = new ServiceSettings();
+LogFileSinkBinder.EnableSelfLog(paths);
 Log.Logger = LogFileSinkBinder.BuildLogger(paths, levelSwitch, initialLogSettings.LogRetentionDays, initialLogSettings.LogMaxFileSizeMb, initialLogSettings.EventLogVerbosity);
 builder.Services.AddSerilog();
 
-builder.Build().Run();
+// §11: a crash is the one event a log exists for. Unhandled exceptions — on any thread, or from a task nobody awaited
+// — are written before the process goes, and the pipeline is flushed on every way out, a failed start included.
+AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+    Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception (terminating: {Terminating})", e.IsTerminating);
+TaskScheduler.UnobservedTaskException += (_, e) =>
+    Log.Error(e.Exception, "Unobserved task exception");
+
+try
+{
+    builder.Build().Run();
+}
+catch (Exception ex)
+{
+    Log.Fatal(ex, "Auris Service terminated unexpectedly");
+    throw;
+}
+finally
+{
+    Log.CloseAndFlush();
+}

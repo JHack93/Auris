@@ -24,6 +24,10 @@ public static class LocalSettingsCatalog
     /// </summary>
     public static bool IsHiddenFromSettingsPage(string key) => key == WindowBoundsKey;
 
+    public static readonly string LogVerbosityKey = MirroredSettings.ServiceToLocal[LoggingSettings.VerbosityKey];
+    public static readonly string LogRetentionDaysKey = MirroredSettings.ServiceToLocal[LoggingSettings.RetentionDaysKey];
+    public static readonly string LogMaxFileSizeKey = MirroredSettings.ServiceToLocal[LoggingSettings.MaxFileSizeKey];
+
     /// <summary>
     /// Where the user-facing local settings sit for now. <see cref="SettingCategory"/> has no "Appearance"-like
     /// value, and adding one belongs in Auris.Contracts with Service in the room (root §5.2) — until then these use
@@ -69,6 +73,49 @@ public static class LocalSettingsCatalog
             // The one local setting where §10's open "is RequiresRestart even meaningful locally?" question has a
             // clear answer: a satellite-assembly language switch is not applied live (§9).
             RequiresRestart: true),
+
+        // Nexus's own copies of the mirrored logging settings (MirroredSettings). Shown only as the Service row they
+        // mirror — SettingsView falls back to these when Service's catalog is out of reach — and applied to Nexus's
+        // own log by NexusLogging. Declared from the shared definitions, never retyped.
+        new SettingInfo(
+            LogVerbosityKey,
+            Value: LoggingSettings.Format(LoggingSettings.DefaultVerbosity),
+            Default: LoggingSettings.Format(LoggingSettings.DefaultVerbosity),
+            Description: LoggingSettings.VerbosityDescription,
+            Category: SettingCategory.Logging,
+            Owner: SettingOwner.Nexus,
+            Type: "choice",
+            AllowedValues: LoggingSettings.VerbosityNames,
+            Min: null,
+            Max: null,
+            RequiresRestart: false),
+
+        new SettingInfo(
+            LogRetentionDaysKey,
+            Value: LoggingSettings.DefaultRetentionDays.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Default: LoggingSettings.DefaultRetentionDays.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Description: LoggingSettings.RetentionDaysDescription,
+            Category: SettingCategory.Logging,
+            Owner: SettingOwner.Nexus,
+            Type: "number",
+            AllowedValues: null,
+            Min: LoggingSettings.MinRetentionDays,
+            Max: LoggingSettings.MaxRetentionDays,
+            RequiresRestart: false),
+
+        new SettingInfo(
+            LogMaxFileSizeKey,
+            Value: LoggingSettings.DefaultMaxFileSizeMb.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Default: LoggingSettings.DefaultMaxFileSizeMb.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Description: LoggingSettings.MaxFileSizeDescription,
+            Category: SettingCategory.Logging,
+            Owner: SettingOwner.Nexus,
+            Type: "number",
+            AllowedValues: null,
+            Min: LoggingSettings.MinMaxFileSizeMb,
+            Max: LoggingSettings.MaxMaxFileSizeMb,
+            RequiresRestart: false,
+            IsDeveloperTool: true),
 
         new SettingInfo(
             WindowBoundsKey,

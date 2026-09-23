@@ -169,9 +169,9 @@ public class PipeAndSettingsTests
 
         var all = (IReadOnlyList<SettingInfo>)(await host.RunOkAsync("get-setting")).Data!;
 
-        // Four logging settings in a normal release. A build carrying the dev surface adds two more: change-timeout-ms,
-        // one of Service's own calibrations (§18.2), and require-active-console-session, which a normal installation
-        // has baked at install time and cannot reach over the pipe (§10.2).
+        // Two logging settings in a normal release — detail and retention, the only ones a user is asked about. A build
+        // carrying the dev surface adds the deeper logging knobs (file size, Event Log detail), still under Logging but
+        // flagged as developer tools, plus change-timeout-ms (§18.2) and require-active-console-session (§10.2).
 #if AURIS_DEV_TOOLS
         Assert.Equal(6, all.Count);
 
@@ -181,12 +181,22 @@ public class PipeAndSettingsTests
         var console = Assert.Single(all, s => s.Key == "require-active-console-session");
         Assert.Equal(SettingCategory.Security, console.Category);
         Assert.Equal("true", console.Default);
+
+        var fileSize = Assert.Single(all, s => s.Key == LoggingSettings.MaxFileSizeKey);
+        Assert.Equal(SettingCategory.Logging, fileSize.Category);
+        Assert.True(fileSize.IsDeveloperTool);
+        Assert.True(Assert.Single(all, s => s.Key == "event-log-verbosity").IsDeveloperTool);
+        Assert.All(all.Where(s => !s.IsDeveloperTool), s => Assert.Equal(SettingCategory.Logging, s.Category));
 #else
-        Assert.Equal(4, all.Count);
+        Assert.Equal(2, all.Count);
         Assert.DoesNotContain(all, s => s.Key == "change-timeout-ms");
         Assert.DoesNotContain(all, s => s.Key == "require-active-console-session");
+        Assert.DoesNotContain(all, s => s.Key == LoggingSettings.MaxFileSizeKey);
+        Assert.DoesNotContain(all, s => s.Key == "event-log-verbosity");
         Assert.All(all, s => Assert.Equal(SettingCategory.Logging, s.Category));
 #endif
+        Assert.All(all.Where(s => s.Key is LoggingSettings.VerbosityKey or LoggingSettings.RetentionDaysKey),
+            s => Assert.False(s.IsDeveloperTool));
 
         var logVerbosity = Assert.Single(all, s => s.Key == "log-verbosity");
         Assert.Equal(SettingCategory.Logging, logVerbosity.Category);
@@ -226,13 +236,14 @@ public class PipeAndSettingsTests
     {
         await using var host = await AurisTestHost.StartAsync();
 
-        await host.RunOkAsync("set-setting --key log-max-file-size-mb --value 500");
-        var listed = (IReadOnlyList<SettingInfo>)(await host.RunOkAsync("get-setting --key log-max-file-size-mb")).Data!;
-        Assert.Equal("500", listed[0].Value);
+        // log-retention-days: a setting every build declares (the file size is developer-only now).
+        await host.RunOkAsync("set-setting --key log-retention-days --value 200");
+        var listed = (IReadOnlyList<SettingInfo>)(await host.RunOkAsync("get-setting --key log-retention-days")).Data!;
+        Assert.Equal("200", listed[0].Value);
 
-        var reset = await host.RunOkAsync("reset-setting --key log-max-file-size-mb");
+        var reset = await host.RunOkAsync("reset-setting --key log-retention-days");
         var info = (SettingInfo)reset.Data!;
-        Assert.Equal("10", info.Value);
+        Assert.Equal("14", info.Value);
         Assert.Equal(info.Default, info.Value);
 
         Assert.Equal(CommandStatus.NotFound, (await host.RunAsync("reset-setting --key nope")).Status);

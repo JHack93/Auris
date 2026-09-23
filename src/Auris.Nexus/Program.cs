@@ -8,6 +8,7 @@ using Auris.Nexus.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Photino.Blazor;
+using Serilog;
 
 namespace Auris.Nexus;
 
@@ -27,14 +28,31 @@ public static class Program
             cancellation.Cancel();
         };
 
-        // The back end can be exercised without a window, which is how it was finished and tested before any
-        // screen existed (README). It stays, because a pipe problem is far easier to diagnose without a UI in the way.
-        return args.Contains("--headless", StringComparer.OrdinalIgnoreCase)
-            ? RunHeadlessAsync(args, cancellation.Token).GetAwaiter().GetResult()
-            : RunWindowed(args);
+        // §10: the log exists before anything else runs, so nothing between here and the settings file loading goes
+        // unrecorded, and a crash anywhere — any thread, or a task nobody awaited — is written before the process goes.
+        using var logging = new NexusLogging(NexusLogging.DefaultLogsDirectory);
+        logging.Start();
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            Serilog.Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception (terminating: {Terminating})", e.IsTerminating);
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+            Serilog.Log.Error(e.Exception, "Unobserved task exception");
+
+        try
+        {
+            // The back end can be exercised without a window, which is how it was finished and tested before any
+            // screen existed (README). It stays, because a pipe problem is far easier to diagnose without a UI in the way.
+            return args.Contains("--headless", StringComparer.OrdinalIgnoreCase)
+                ? RunHeadlessAsync(args, logging, cancellation.Token).GetAwaiter().GetResult()
+                : RunWindowed(args, logging);
+        }
+        catch (Exception ex)
+        {
+            Serilog.Log.Fatal(ex, "Auris Nexus terminated unexpectedly");
+            throw;
+        }
     }
 
-    private static async Task<int> RunHeadlessAsync(string[] args, CancellationToken cancellationToken)
+    private static async Task<int> RunHeadlessAsync(string[] args, NexusLogging logging, CancellationToken cancellationToken)
     {
         // A Service started with `dotnet run` picks up appsettings.Development.json and listens on a different pipe
         // name, so the harness has to be pointable at it — otherwise the one configuration a developer actually has
@@ -42,11 +60,12 @@ public static class Program
         var options = OptionsFrom(args);
 
         var services = new ServiceCollection()
-            .AddLogging(logging => logging.AddSimpleConsole(o => o.SingleLine = true).SetMinimumLevel(LogLevel.Information))
+            .AddLogging(UseSerilog)
             .AddNexusBackend(options)
             .BuildServiceProvider();
 
         await using var scope = services;
+        logging.Follow(services.GetRequiredService<LocalSettingsStore>());
         return await HeadlessHarness.RunAsync(
             services.GetRequiredService<StartupSequence>(),
             services.GetRequiredService<NexusClient>(),
@@ -55,10 +74,10 @@ public static class Program
             cancellationToken);
     }
 
-    private static int RunWindowed(string[] args)
+    private static int RunWindowed(string[] args, NexusLogging logging)
     {
         var builder = PhotinoBlazorAppBuilder.CreateDefault(args);
-        builder.Services.AddLogging(logging => logging.AddSimpleConsole(o => o.SingleLine = true));
+        builder.Services.AddLogging(UseSerilog);
         builder.Services.AddNexusBackend(OptionsFrom(args));
         builder.Services.AddNexusUi();
         builder.RootComponents.Add<App>("#app");
@@ -76,6 +95,7 @@ public static class Program
         {
             var window = app.Services.GetRequiredService<NexusWindow>();
             var settings = app.Services.GetRequiredService<LocalSettingsStore>();
+            logging.Follow(settings);
             window.Attach(app.MainWindow);
 
             // The same developer switch the headless harness takes, for a Service started with `dotnet run` that the
@@ -124,6 +144,7 @@ public static class Program
             // sequence runs there and navigates on to the Dashboard when it succeeds. Photino resolves StartUrl as
             // a file path rather than a Blazor route, so pointing it at "/splash" would 404 before the router ran.
 
+            // After the log handler registered in Main, so the exception is on disk before the message box blocks.
             AppDomain.CurrentDomain.UnhandledException += (_, e) =>
                 app.MainWindow.ShowMessage("Auris Nexus", e.ExceptionObject.ToString() ?? "Unknown error");
 
@@ -135,6 +156,14 @@ public static class Program
 
         return 0;
     }
+
+    /// <summary>
+    /// §10: every <c>ILogger&lt;T&gt;</c> goes to the static Serilog pipeline <see cref="NexusLogging"/> owns (and rebuilds
+    /// when the logging settings change). Through <c>AddLogging</c>, not <c>AddSerilog</c> on the service collection:
+    /// the latter registers a logger factory but not <c>ILogger&lt;T&gt;</c> itself, which is how the headless path
+    /// first failed to start. The pipeline outlives the container, so the container must not dispose it.
+    /// </summary>
+    private static void UseSerilog(ILoggingBuilder logging) => logging.ClearProviders().AddSerilog(dispose: false);
 
     /// <summary>
     /// A Debug build skips the SCM step on its own (§3.6); any build can still be told to with the explicit switch,

@@ -1,3 +1,4 @@
+using Auris.Contracts.Pipe;
 using Auris.Service.Settings;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -50,8 +51,15 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
                 Path.Combine(paths.LogsDirectory, "service-.log"),
                 levelSwitch: levelSwitch,
                 rollingInterval: RollingInterval.Day,
-                retainedFileCountLimit: retentionDays,
                 fileSizeLimitBytes: (long)maxFileSizeMb * 1024 * 1024,
+                // Without this, reaching the size limit does not roll — the sink silently stops writing until the
+                // next day, which is how a busy day used to lose the rest of its log.
+                rollOnFileSizeLimit: true,
+                // log-retention-days means days: files older than that go. The count limit is disabled explicitly,
+                // because Serilog applies a default of 31 when it is not given, and it would count size-rolled files
+                // against the "days" the user chose.
+                retainedFileCountLimit: null,
+                retainedFileTimeLimit: TimeSpan.FromDays(retentionDays),
                 shared: true);
 
         var eventLogRegistered = IsEventLogSourceRegistered(EventLogSourceName);
@@ -71,6 +79,14 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
 
         return built;
     }
+
+    /// <summary>
+    /// Serilog never throws from a sink: a log file it cannot open or write simply stops receiving events, with
+    /// nothing said anywhere. Its self-log is the one place that failure is reported, so it goes to a small file
+    /// beside the logs — the first thing to read when a log has gone quiet. Best-effort by nature: if even this file
+    /// cannot be opened, there is nowhere left to say so.
+    /// </summary>
+    public static void EnableSelfLog(AurisPaths paths) => SerilogSelfLog.EnableTo(paths.LogsDirectory);
 
     /// <summary>
     /// <see cref="System.Diagnostics.EventLog.SourceExists(string)"/> enumerates every log on the machine and

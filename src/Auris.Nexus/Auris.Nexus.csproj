@@ -20,6 +20,10 @@
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Localization" />
     <PackageReference Include="System.ServiceProcess.ServiceController" />
+    <!-- §10: the same Serilog set Auris Service already uses (versions pinned once in Directory.Packages.props). -->
+    <PackageReference Include="Serilog.Extensions.Hosting" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+    <PackageReference Include="Serilog.Sinks.File" />
   </ItemGroup>
 
   <ItemGroup>

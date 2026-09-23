@@ -10,28 +10,14 @@ using Serilog.Events;
 
 namespace Auris.Service.Settings;
 
-public enum LogVerbosity
-{
-    Verbose,
-    Debug,
-    Information,
-    Warning,
-    Error,
-    Fatal,
-}
-
 public static class LogVerbosityExtensions
 {
-    /// <summary>Single conversion to Serilog's own level enum, shared by every sink binder (§11).</summary>
-    public static LogEventLevel ToLogEventLevel(this LogVerbosity verbosity) => verbosity switch
-    {
-        LogVerbosity.Verbose => LogEventLevel.Verbose,
-        LogVerbosity.Debug => LogEventLevel.Debug,
-        LogVerbosity.Warning => LogEventLevel.Warning,
-        LogVerbosity.Error => LogEventLevel.Error,
-        LogVerbosity.Fatal => LogEventLevel.Fatal,
-        _ => LogEventLevel.Information,
-    };
+    /// <summary>
+    /// Single conversion to Serilog's own level enum, shared by every sink binder (§11). <see cref="LogVerbosity"/> is
+    /// declared in Auris.Contracts (shared with Nexus) with the same values as <see cref="LogEventLevel"/>, so this is
+    /// a cast; <c>LogVerbosityTests</c> pins the alignment.
+    /// </summary>
+    public static LogEventLevel ToLogEventLevel(this LogVerbosity verbosity) => (LogEventLevel)verbosity;
 }
 
 /// <summary>Contents of <c>settings.json</c> (src/Auris.Service/CLAUDE.md §3.8). Grows as settings are added.</summary>
@@ -41,13 +27,16 @@ public sealed record ServiceSettings
 
     public int SchemaVersion { get; init; } = CurrentSchemaVersion;
 
-    public LogVerbosity LogVerbosity { get; init; } = LogVerbosity.Information;
+    public LogVerbosity LogVerbosity { get; init; } = LoggingSettings.DefaultVerbosity;
 
-    /// <summary>Serilog's file sink can't change this live on its own; a change rebuilds it (see LogFileSinkBinder).</summary>
-    public int LogRetentionDays { get; init; } = 14;
+    /// <summary>
+    /// Age, in days, after which a log file is deleted. Serilog's file sink can't change this live on its own; a
+    /// change rebuilds it (see LogFileSinkBinder).
+    /// </summary>
+    public int LogRetentionDays { get; init; } = LoggingSettings.DefaultRetentionDays;
 
     /// <summary>Same live-apply note as <see cref="LogRetentionDays"/>.</summary>
-    public int LogMaxFileSizeMb { get; init; } = 10;
+    public int LogMaxFileSizeMb { get; init; } = LoggingSettings.DefaultMaxFileSizeMb;
 
     /// <summary>Threshold for the Windows Event Log channel (§11); the sink is skipped entirely when the source isn't registered.</summary>
     public LogVerbosity EventLogVerbosity { get; init; } = LogVerbosity.Warning;
@@ -105,52 +94,60 @@ public sealed record SettingDefinition(
     IReadOnlyList<string>? AllowedValues = null,
     double? Min = null,
     double? Max = null,
-    bool RequiresRestart = false);
+    bool RequiresRestart = false,
+    bool IsDeveloperTool = false);
 
 /// <summary>Owns service configuration with its own serialized mailbox (§3.8, §4).</summary>
 public sealed class SettingsManager : BackgroundService, ISettingsManager
 {
     private static readonly JsonSerializerOptions FileJsonOptions = new(PipeProtocol.JsonOptions) { WriteIndented = true };
 
-    private static readonly IReadOnlyList<string> VerbosityNames = Enum.GetNames<LogVerbosity>().Select(n => n.ToLowerInvariant()).ToArray();
-
     private static readonly Dictionary<string, SettingDefinition> Definitions = new SettingDefinition[]
     {
+        // §3.8.1: the two logging settings a user sees. Keys, ranges, defaults and wording are shared with Nexus
+        // (Auris.Contracts LoggingSettings), which shows each as one row and mirrors the value into its own log.
         new(
-            "log-verbosity",
-            "Minimum level written to the rotating file log.",
+            LoggingSettings.VerbosityKey,
+            LoggingSettings.VerbosityDescription,
             SettingCategory.Logging,
             SettingValueType.Choice,
-            s => s.LogVerbosity.ToString().ToLowerInvariant(),
-            (s, v) => TryParseVerbosity(v, out var level) ? s with { LogVerbosity = level } : null,
-            AllowedValues: VerbosityNames),
+            s => LoggingSettings.Format(s.LogVerbosity),
+            (s, v) => LoggingSettings.TryParseVerbosity(v, out var level) ? s with { LogVerbosity = level } : null,
+            AllowedValues: LoggingSettings.VerbosityNames),
         new(
-            "log-retention-days",
-            "How many rolled-over log files to keep.",
+            LoggingSettings.RetentionDaysKey,
+            LoggingSettings.RetentionDaysDescription,
             SettingCategory.Logging,
             SettingValueType.Number,
             s => s.LogRetentionDays.ToString(CultureInfo.InvariantCulture),
-            (s, v) => TryParseInRange(v, 1, 365, out var days) ? s with { LogRetentionDays = days } : null,
-            Min: 1,
-            Max: 365),
+            (s, v) => LoggingSettings.TryParseRetentionDays(v, out var days) ? s with { LogRetentionDays = days } : null,
+            Min: LoggingSettings.MinRetentionDays,
+            Max: LoggingSettings.MaxRetentionDays),
+#if AURIS_DEV_TOOLS
+        // The deeper logging knobs are developer settings (2026-09-23): still under Logging, where a developer looks
+        // for them, but declared only in a build that carries the developer surface and flagged so a client styles
+        // them as such. As with change-timeout-ms below, the value itself applies in every build — a normal release
+        // simply runs on the shipped default with no way to reach it.
         new(
-            "log-max-file-size-mb",
-            "Roll to a new log file once the current one exceeds this size.",
+            LoggingSettings.MaxFileSizeKey,
+            LoggingSettings.MaxFileSizeDescription,
             SettingCategory.Logging,
             SettingValueType.Number,
             s => s.LogMaxFileSizeMb.ToString(CultureInfo.InvariantCulture),
-            (s, v) => TryParseInRange(v, 1, 1000, out var mb) ? s with { LogMaxFileSizeMb = mb } : null,
-            Min: 1,
-            Max: 1000),
+            (s, v) => LoggingSettings.TryParseMaxFileSizeMb(v, out var mb) ? s with { LogMaxFileSizeMb = mb } : null,
+            Min: LoggingSettings.MinMaxFileSizeMb,
+            Max: LoggingSettings.MaxMaxFileSizeMb,
+            IsDeveloperTool: true),
         new(
             "event-log-verbosity",
             "Minimum level written to the Windows Event Log, when its source is registered.",
             SettingCategory.Logging,
             SettingValueType.Choice,
-            s => s.EventLogVerbosity.ToString().ToLowerInvariant(),
-            (s, v) => TryParseVerbosity(v, out var level) ? s with { EventLogVerbosity = level } : null,
-            AllowedValues: VerbosityNames),
-#if AURIS_DEV_TOOLS
+            s => LoggingSettings.Format(s.EventLogVerbosity),
+            (s, v) => LoggingSettings.TryParseVerbosity(v, out var level) ? s with { EventLogVerbosity = level } : null,
+            AllowedValues: LoggingSettings.VerbosityNames,
+            IsDeveloperTool: true),
+
         // §18.2: one of Service's *own* calibrations. The shipped default is the fine-tuned figure a normal
         // installation runs on and never needs to touch, so the definition — and with it the ability to read or
         // change it over the pipe — exists only in a build that carries the developer surface. The value itself
@@ -163,7 +160,8 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             s => s.ChangeTimeoutMs.ToString(CultureInfo.InvariantCulture),
             (s, v) => TryParseInRange(v, 100, 30_000, out var ms) ? s with { ChangeTimeoutMs = ms } : null,
             Min: 100,
-            Max: 30_000),
+            Max: 30_000,
+            IsDeveloperTool: true),
         // §10.2: baked at install time in a normal release and not reachable over the pipe there. The value is read
         // live by ActiveConsoleSessionAuthorizer in *every* build — only this definition, and with it the
         // get-setting/set-setting path, is dev-only. What makes that a real boundary rather than a cosmetic one is
@@ -176,12 +174,10 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             SettingValueType.Choice,
             s => s.RequireActiveConsoleSession ? "true" : "false",
             (s, v) => bool.TryParse(v, out var enabled) ? s with { RequireActiveConsoleSession = enabled } : null,
-            AllowedValues: ["true", "false"]),
+            AllowedValues: ["true", "false"],
+            IsDeveloperTool: true),
 #endif
     }.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
-
-    private static bool TryParseVerbosity(string value, out LogVerbosity level) =>
-        Enum.TryParse(value, ignoreCase: true, out level) && Enum.IsDefined(level) && !int.TryParse(value, out _);
 
     private static bool TryParseInRange(string value, int min, int max, out int result)
     {
@@ -349,5 +345,6 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             definition.AllowedValues,
             definition.Min,
             definition.Max,
-            definition.RequiresRestart);
+            definition.RequiresRestart,
+            definition.IsDeveloperTool);
 }

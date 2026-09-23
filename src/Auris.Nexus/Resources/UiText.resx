@@ -468,10 +468,19 @@
     renders; it only reads less well until it gets a line here.
   -->
   <data name="Setting_log_verbosity" xml:space="preserve">
-    <value>Log file detail</value>
+    <value>Log detail</value>
   </data>
   <data name="Setting_log_retention_days" xml:space="preserve">
-    <value>Keep log files for (days)</value>
+    <value>Keep logs for (days)</value>
+  </data>
+  <data name="Setting_nexus_log_verbosity" xml:space="preserve">
+    <value>Log detail</value>
+  </data>
+  <data name="Setting_nexus_log_retention_days" xml:space="preserve">
+    <value>Keep logs for (days)</value>
+  </data>
+  <data name="Setting_nexus_log_max_file_size_mb" xml:space="preserve">
+    <value>Maximum log file size (MB)</value>
   </data>
   <data name="Setting_log_max_file_size_mb" xml:space="preserve">
     <value>Maximum log file size (MB)</value>

@@ -31,6 +31,9 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
 
     public event Action<SettingInfo>? SettingChanged;
 
+    /// <summary>Raised after <see cref="LoadAsync"/> — with or without a file — so a consumer applies the loaded values once.</summary>
+    public event Action? Loaded;
+
     /// <summary>Every local setting as the Settings screen sees it: catalog metadata with the stored value applied.</summary>
     public IReadOnlyList<SettingInfo> All()
     {
@@ -87,6 +90,12 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
     }
 
     public async Task LoadAsync(CancellationToken cancellationToken = default)
+    {
+        await ReadAsync(cancellationToken);
+        Loaded?.Invoke();
+    }
+
+    private async Task ReadAsync(CancellationToken cancellationToken)
     {
         if (!File.Exists(FilePath))
         {

@@ -27,6 +27,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<StartupSequence>();
         services.AddSingleton<SettingsView>();
         services.AddSingleton<PairingCoordinator>();
+        services.AddSingleton<SettingsMirror>();
         services.AddSingleton(provider => new LocalSettingsStore(
             LocalSettingsStore.DefaultFilePath,
             provider.GetRequiredService<ILogger<LocalSettingsStore>>()));

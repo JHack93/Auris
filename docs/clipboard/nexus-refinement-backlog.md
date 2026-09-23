@@ -99,7 +99,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 - **Decided:** "Shown in Nexus to tell your Pods apart. Leave blank to clear it." No mention of the sound card
   (see copy rule, G1). `CardDetail_NameHelp` is correct, unchanged.
 
-### B8. "Keep log files for (days)" help text counts files
+### ~~B8. "Keep log files for (days)" help text counts files~~ — done 2026-09-23 with the Nexus log file: the setting really meant a file count; it now means days (`retainedFileTimeLimit`), in both components. Found alongside it and fixed: reaching `log-max-file-size-mb` **stopped** Service's log until midnight (no `rollOnFileSizeLimit`).
 - **Wrong:** label says days, Service description says "How many rolled-over log files to keep"
   (`SettingsManager.cs:129`).
 - **Decided:** check what `log-retention-days` actually does in Service and fix whichever side is wrong.
@@ -303,5 +303,12 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 - **Pod screen naming** — show the Pod's own name on its main screen and the card's alias in the Pod's future
   settings panel. Needs Pod + Service + Nexus; for now only Nexus's text is corrected (B7).
-- **Nexus log file** — still only a console sink (§13); B1 showed an error that would have left no trace without
-  dev tools open. Raise its priority.
+- ~~**Nexus log file**~~ — done 2026-09-23 (`src/Auris.Nexus/CLAUDE.md` §10). Logging settings are now **mirrored**
+  between Service and Nexus (one row in the UI, one value per component, Service authoritative — root §5.2); users see
+  log detail and retention, file size and Event Log detail are developer settings shown under Logging with the DEV
+  chip. Service's logs also no longer stop at the size limit, and crashes/Serilog failures are recorded in both.
+- **Rule for D3/D4 (user, 2026-09-23):** developer settings may live in **any** category, and a Developer category
+  also exists for developer-specific ones — the two coexist. A developer setting that belongs to a user topic stays in
+  that topic's category, flagged `IsDeveloperTool` and shown with the DEV chip (log file size under Logging); one with
+  no user topic goes to Developer (the pipe connection timings). D3 applies this per setting rather than moving every
+  developer value to Developer wholesale; D4's scope sub-headings apply inside the Developer category.

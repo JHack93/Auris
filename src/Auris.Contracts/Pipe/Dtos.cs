@@ -153,9 +153,11 @@ public enum SettingOwner
 /// and its constraint (allowed values or numeric range), and whether changing it needs a restart. A client builds its
 /// settings UI from this instead of hard-coding anything about a specific setting.
 ///
-/// There is no "requires elevation" here, and deliberately no "is a developer setting" either (§18.1): a setting only
-/// a developer may change is simply absent from the catalog a normal release returns, so a flag saying so would be
-/// true of everything a client ever saw it on.
+/// There is no "requires elevation" here. <see cref="IsDeveloperTool"/> is **not an access control** (§18.1 still
+/// holds: a setting only a developer may change is simply absent from the catalog a normal release returns). It is a
+/// display fact, added 2026-09-23: a developer setting may sit inside a user-facing category — the log file size beside
+/// the log level, both under Logging — and a client styles it as developer information there, which it cannot do
+/// without being told. Last and defaulted, so a payload from before it existed reads as <c>false</c>.
 /// </summary>
 public sealed record SettingInfo(
     string Key,
@@ -168,7 +170,8 @@ public sealed record SettingInfo(
     IReadOnlyList<string>? AllowedValues,
     double? Min,
     double? Max,
-    bool RequiresRestart);
+    bool RequiresRestart,
+    bool IsDeveloperTool = false);
 
 /// <summary>
 /// One overridable Pod timing value, for one Pod (src/Auris.Service/CLAUDE.md §19). <c>Value</c> is null when nothing
