@@ -1,7 +1,6 @@
 @inherits LayoutComponentBase
 @inject UiState Ui
 @inject ThemeService Theme
-@inject Auris.Nexus.Hosting.WindowDragBridge DragBridge
 @inject IJSRuntime JS
 @implements IDisposable
 @using Auris.Nexus.State
@@ -78,10 +77,8 @@
             return;
         }
 
-        // Both need a live JS runtime, which exists only once something has rendered: the OS theme subscription
-        // (§8.2) and the bridge the frameless titlebar moves the window through (§3.5).
+        // The OS theme subscription (§8.2) needs a live JS runtime, which exists only once something has rendered.
         await Theme.InitializeAsync(JS);
-        await DragBridge.AttachAsync(JS);
     }
 
     private void OnChanged() => InvokeAsync(StateHasChanged);

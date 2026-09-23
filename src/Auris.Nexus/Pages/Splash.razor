@@ -1,17 +1,9 @@
-﻿@page "/"
-@layout EmptyLayout
-@inherits NexusComponentBase
+﻿@inherits NexusComponentBase
 @inject StartupSequence Startup
-@inject NexusState State
-@inject UiState Ui
 @inject ThemeService Theme
-@inject Auris.Nexus.Hosting.NexusWindow Window
-@inject LocalSettingsStore LocalSettings
-@inject NavigationManager Nav
+@inject Auris.Nexus.Hosting.NexusShell Shell
 @inject IJSRuntime JS
-@using Auris.Nexus.Settings
 @using Auris.Nexus.Startup
-@using Auris.Nexus.State
 @using Auris.Nexus.Theming
 @using Microsoft.JSInterop
 
@@ -24,9 +16,8 @@
     it with a retry rather than spinning forever. The one place Nexus is allowed a retry loop (Service answering
     Initializing) is inside that sequence, bounded, and is not a loop this screen adds on top.
 
-    On success the window grows into the main window and navigates to the Dashboard. §3.3 describes a separate
-    splash window that closes as the main one opens; Photino.Blazor hosts a single Blazor window, so this is one
-    window changing size and route — see Hosting/NexusWindow.cs, which owns that transition and says so.
+    It is the root component of its own window (Hosting/SplashWindow.cs) — not a route of the main app. On success it
+    asks NexusShell to open the main window, already populated, which closes this one behind it.
 *@
 
 <div class="splash">
@@ -41,7 +32,7 @@
     {
         <div class="splash-error">@error</div>
         <div style="display: flex; gap: 8px;">
-            <button class="btn" @onclick="() => Window.Close()">@T["Common_Quit"]</button>
+            <button class="btn" @onclick="() => Shell.Quit()">@T["Common_Quit"]</button>
             <button class="btn primary" @onclick="RunAsync">@T["Common_Retry"]</button>
         </div>
     }
@@ -88,8 +79,6 @@
     private async Task RunAsync()
     {
         _error = null;
-        Ui.StartupError = null;
-        Ui.Phase = ShellPhase.Starting;
         StateHasChanged();
 
         var result = await Startup.RunAsync();
@@ -97,8 +86,6 @@
         if (!result.Succeeded)
         {
             _error = result.Error;
-            Ui.StartupError = result.Error;
-            Ui.Phase = ShellPhase.Failed;
             _status = T["Splash_Failed"];
 
             // Not optional: RunAsync is reached from OnAfterRenderAsync as well as from the Retry button, and only
@@ -108,12 +95,9 @@
             return;
         }
 
-        Ui.Phase = ShellPhase.Ready;
-
         // §3.3 step 4: the main window opens already populated. StartupSequence has applied the snapshot, so the
         // Dashboard's first render is the real state — never an empty grid that fills in a moment later.
-        Window.GrowToMainWindow(LocalSettings);
-        Nav.NavigateTo("/dashboard", replace: true);
+        Shell.ShowMain();
     }
 
     private void OnProgress(StartupStep step) => InvokeAsync(() =>

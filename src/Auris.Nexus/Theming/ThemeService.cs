@@ -38,11 +38,23 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
     /// </summary>
     public async Task InitializeAsync(IJSRuntime js)
     {
+        if (ReferenceEquals(js, _js))
+        {
+            // The same page again (a layout re-created by navigation): already subscribed, only repaint.
+            await ApplyAsync();
+            return;
+        }
+
+        // A new page instance — another window (the splash, then the main window), or a reload. A DotNetObjectReference
+        // belongs to the JS runtime it was first handed to, so each runtime gets its own; reusing one across runtimes
+        // is what once stopped the renderer on F5 (src/Auris.Nexus/CLAUDE.md §8.10).
+        _self?.Dispose();
         _js = js;
         _self = DotNetObjectReference.Create(this);
         _osTheme = await js.InvokeAsync<string>("aurisTheme.subscribe", _self);
 
         Preference = Parse(settings.Get(LocalSettingsCatalog.ThemeKey));
+        settings.SettingChanged -= OnSettingChanged;
         settings.SettingChanged += OnSettingChanged;
 
         await ApplyAsync();

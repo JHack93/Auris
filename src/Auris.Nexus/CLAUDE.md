@@ -47,11 +47,22 @@ document or in `src/Auris.Service/CLAUDE.md`.
 
 ## 2. Stack
 
-- **.NET 10**, UI via **Photino.Blazor** (Blazor Hybrid inside a Photino native window) — chosen over a plain
-  HTML/CSS/JS frontend specifically so Nexus can bind directly to `Auris.Contracts` DTOs as C# objects (no
-  JSON↔JS-interop translation layer per pipe event) and reuse the Razor component model already familiar from the
-  user's Blazor Server work. Superseded the earlier "Photino.NET + plain HTML/JS" note that was in this folder's
-  old `README.md` before this document existed.
+- **.NET 10**, UI via **Blazor Hybrid hosted by WPF** — Microsoft's `BlazorWebView` (`Microsoft.AspNetCore.
+  Components.WebView.Wpf`) inside WPF windows. Blazor Hybrid rather than a plain HTML/CSS/JS frontend so Nexus
+  binds directly to `Auris.Contracts` DTOs as C# objects (no JSON↔JS-interop translation layer per pipe event) and
+  reuses the Razor component model already familiar from the user's Blazor Server work.
+- **Host changed 2026-09-24, from Photino.Blazor to WPF**, after a spike (`docs/clipboard/nexus-window-spike-results.md`).
+  Photino exposes only what works on Windows, macOS and Linux alike, and Auris is Windows-only, so its reason to
+  exist here never applied while its ceiling kept being hit: no managed access to WebView2's settings (its
+  "devtools off" switch did not take effect, and browser shortcuts, zoom and the status bar could not be switched
+  off at all), transparency fixed at window creation, and one Blazor window per app with a second one working only
+  by undocumented luck. WPF gives all of that officially: several windows over **one** service provider, every
+  WebView2 setting, and native window chrome.
+- **Target `net10.0-windows10.0.19041.0`** — required, not incidental: in .NET 10 the WPF BlazorWebView renders
+  through `WebView2CompositionControl`, which needs the Windows SDK projection (a plain `net10.0-windows` build
+  crashes at first render). It is also what makes window-level transparency work with WebView2 (no child HWND).
+  Costs: Windows 10 2004 is the minimum, the app needs the **Windows Desktop Runtime** (Auris Setup installs it,
+  `src/Auris.Setup/CLAUDE.md` §6), and the publish grew from ~6 MB to ~30 MB, nearly all of it the SDK projection.
 - References `Auris.Contracts` directly for every DTO/envelope exchanged on the pipe (§4) — no independent
   re-implementation of any shape Service already defines.
 - No design system/component library attached; the visual language (§8) is hand-rolled, structured the way §8.1
@@ -83,8 +94,11 @@ nothing to do with this (`Startup/SingleInstanceGuard.cs`).
 
 ### 3.3 Startup Sequence
 
-A separate, smaller Photino.Blazor window (its own page, not the main shell) drives startup before the main window
-ever opens:
+A separate, smaller window drives startup before the main window ever opens — **a window of its own since the move
+to WPF** (`Hosting/SplashWindow.cs`, rooted at `Pages/Splash.razor`), transparent at the window level with a
+transparent WebView2 background so its rounded card is the only thing painted; `Hosting/NexusShell.cs` opens the
+main window once startup succeeds and closes the splash behind it. (Under Photino it was one window playing both
+parts, growing from splash size into the main window.)
 
 1. Single-instance guard (§3.2) — first, before anything else touches the service or the pipe.
 2. Query `AurisService`'s state via `System.ServiceProcess.ServiceController`. If not `Running`, call `Start()`
@@ -116,12 +130,29 @@ service is not yet exercised.
 
 ### 3.5 Window Chrome
 
-Frameless/chromeless Photino window (native OS chrome hidden), replaced by a custom titlebar: a drag region plus
-circular icon-only minimize/maximize/close controls (§8, §12 mockup). DevTools and browser-style navigation
-shortcuts (F12, Ctrl+R, Ctrl+Shift+I, mouse back/forward) stay fully available in Debug builds and are compiled out
-in Release — a standard `#if DEBUG`/Release conditional is sufficient here (unlike Service's dedicated
-`AURIS_DEBUG_BRIDGE` symbol, `src/Auris.Service/CLAUDE.md` §9, there is no "ordinary debugging without this"
-distinction to preserve — devtools access and Debug-vs-Release already coincide exactly).
+The native caption is hidden and replaced by a custom titlebar (`Components/TitleBar.razor`): a drag region plus
+circular icon-only minimize/maximize/close controls (§8, §12 mockup). **Rewritten 2026-09-24 for the WPF host**
+(`Hosting/MainWindow.cs`, `Hosting/NexusWindow.cs`):
+
+- **The window keeps its standard styles** under a `WindowChrome` with no caption, so Windows 11 still draws the
+  rounded corners, border and shadow, resizes from every edge, snaps, and maximises into the work area. Every
+  control is the window's own native operation. The drag region starts Windows' own move loop (`DragMove`, Snap
+  included) — only while the left button is still down, since Blazor delivers the press a moment late — and a
+  double-click maximises/restores, as a caption would. A maximised custom-chrome window overhangs the work area by its
+  resize border; the content is padded by that amount while maximised. Replaced: the move-by-delta JavaScript bridge
+  (`WindowDragBridge`, `aurisWindow` in `nexus.js`) and the hand-sized "maximise to work area" — and with the bridge,
+  the renderer crash on F5 (backlog B1).
+- **Browser behaviour is a build decision, set on WebView2 itself** (`Hosting/NexusWebView.cs`). A normal release
+  turns off developer tools, the context menu, browser accelerator keys (F5/Ctrl+R, Ctrl+F, Ctrl+P, Alt+←/→),
+  zoom (Ctrl+wheel, Ctrl+±/0, pinch), swipe navigation, the link status bar, and the mouse's back/forward buttons (a
+  document-start script, since they are not accelerator keys). A build with the developer surface (Debug and
+  Dev-Release — `AURIS_DEV_TOOLS`, not `DEBUG`) keeps all of them. Editing shortcuts inside fields keep working in
+  every build. **This section used to say these were compiled out of Release; that was never true under Photino**,
+  whose devtools switch did not take effect and which could not reach the rest at all. Verified 2026-09-24 by
+  scripted keypresses: Release — F12 opens nothing, F5 does not reload, Ctrl+P does nothing; Dev-Release — all three
+  work, and the page recovers from the reload.
+- `--devtools-port N` (developer builds) now goes through `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, which Photino used
+  to override.
 
 ### 3.6 Debug Builds Beside an Installed Release
 
@@ -790,8 +821,10 @@ reader can see what was decided by building rather than by discussing:
   largely answered by building: `RequiresRestart` is meaningful locally (language needs one, theme does not), and
   `Category`/`Owner` round-trip fine because the local file stores values only while the metadata lives in the
   catalog in code. The missing category above is the one genuine misfit found.
-- **Window chrome details Photino itself governs** (§3.5) — was "not discussed at all; likely straightforward,
-  unverified"; now partly answered and still unverified. WebView2 ignores `-webkit-app-region`, so the drag region
+- ~~**Window chrome details Photino itself governs**~~ — **superseded 2026-09-24**: the WPF host (§2, §3.5) drags,
+  snaps and maximises natively, so the delta-reporting drag and its mixed-DPI question below are gone. Still to try by
+  hand: resize/snap/maximise on the user's desktop, including a mixed-DPI one. The original entry, for the record: was
+  "not discussed at all; likely straightforward, unverified"; then partly answered and still unverified. WebView2 ignores `-webkit-app-region`, so the drag region
   is a plain element whose `pointerdown` hands the pointer to `nexus.js`, which reports *deltas* to
   `NexusWindow.MoveBy` — deltas rather than absolute coordinates precisely because the WebView's coordinate space
   is not the desktop's under per-monitor DPI scaling. That reasoning is written down; whether it behaves on a
@@ -819,7 +852,10 @@ reader can see what was decided by building rather than by discussing:
   failure and carry on, which §7.1 already calls ordinary expected behaviour rather than a fault.
 - **Whether the trace terminal's dock position/size (§7.3) persists as a Nexus local setting** (§10) — still not
   decided, and now with a concrete default to argue against: the position lives in `UiState` and resets each launch.
-- **§3.3's separate splash window and §7.3's undocked trace window are both single-window approximations.**
+- **§3.3's splash — no longer an approximation (2026-09-24):** a window of its own on the WPF host. **§7.3's
+  undocked trace window — now buildable** as a real second window over the same services (backlog E1, decided: a
+  second window inside the Nexus process). The original entry follows, for the record.
+- ~~**§3.3's separate splash window and §7.3's undocked trace window are both single-window approximations.**~~
   Photino.Blazor 4.0.13 hosts exactly one Blazor window — `PhotinoBlazorApp` exposes one `MainWindow` and one
   WebView manager, with no factory for a second — so the splash is this window at splash size growing into the main
   window (`Hosting/NexusWindow.cs`), and the undocked trace panel floats inside the main window rather than in an

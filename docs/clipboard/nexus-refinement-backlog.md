@@ -50,7 +50,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 ## B. Bugs
 
-### B1. F5 reload kills the renderer — window freezes
+### ~~B1. F5 reload kills the renderer — window freezes~~ — fixed 2026-09-24 by the WPF host: the JS drag bridge is gone, `ThemeService` attaches once per JS runtime; verified — Dev-Release recovers from F5 (page re-rendered). ErrorBoundary still comes with A2.
 - **Wrong:** `WindowDragBridge` is a singleton that creates its `DotNetObjectReference` once
   (`Hosting/WindowDragBridge.cs:17`). A reload creates a new JSRuntime; `MainLayout.OnAfterRenderAsync`
   (`MainLayout.razor:84`) re-registers the old reference → "DotNetObjectReference`1 is already being tracked by a
@@ -108,13 +108,13 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 ## C. Window, chrome and WebView behaviour
 
-### C1. Transparent strip at the top of the window
+### C1. Transparent strip at the top of the window — **expected gone with the WPF host (2026-09-24)**: no strip in zoomed captures; **user to confirm by eye**, then strike
 - **Wrong:** a thin band at the top shows the desktop through it. Not in the app's CSS; most likely Windows 11
   drawing the resize frame's top edge on Photino's chromeless window (`Program.cs:95`).
 - **Decided:** stop DWM drawing it while keeping resize/maximise/snap. Confirm cause first. Related to C5/E1
   (a WPF host would change how this is solved).
 
-### C2. Dev tools / context menu gate is broken in every build
+### ~~C2. Dev tools / context menu gate is broken in every build~~ — done 2026-09-24 (`Hosting/NexusWebView.cs`, gate `AURIS_DEV_TOOLS`); verified by scripted F12
 - **Wrong:** Release and Dev-Release call `SetDevToolsEnabled(false).SetContextMenuEnabled(false)`
   (`Program.cs:121`), yet F12 opened dev tools in the installed Dev-Release — the Photino call does not take
   effect. The gate also uses `#if DEBUG`, so even if it worked Dev-Release would lose dev tools.
@@ -122,7 +122,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   Don't trust Photino's switches — verify, and if needed set WebView2's settings directly (may mean reaching past
   Photino to `CoreWebView2Settings`).
 
-### C3. Release must disable browser behaviour
+### ~~C3. Release must disable browser behaviour~~ — done 2026-09-24 on WebView2 settings + a document-start script for mouse back/forward; verified F12/F5/Ctrl+P in Release vs Dev-Release. Not scripted: Ctrl+F, zoom, Alt+←, mouse buttons — covered by the same settings, worth a manual pass
 - **Decided:** in **Release only**: F12 / Ctrl+Shift+I, right-click menu, F5 / Ctrl+R, Ctrl+F, Ctrl+P, zoom
   (Ctrl+wheel, Ctrl+±, Ctrl+0), back/forward (Alt+←/→, mouse side buttons, Backspace outside inputs), and the link
   status bar (C4). Must keep working: copy/cut/paste/select-all/undo in fields, Tab, Enter, Esc. Mechanism:
@@ -131,11 +131,11 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   every key in a real Release window** (the first UI debug pass never saw a Release window). Fix §3.5, which
   claims these were already compiled out.
 
-### C4. Link hover status bar ("localhost/cards")
+### ~~C4. Link hover status bar ("localhost/cards")~~ — done 2026-09-24 (`IsStatusBarEnabled = false` in Release)
 - **Decided:** hidden in Release, kept in Debug/Dev-Release. Preferred: WebView2 `IsStatusBarEnabled = false`.
   Fallback if unreachable: replace `<a href>` navigation with button + `NavigateTo`.
 
-### C5. Splash screen has square corners
+### ~~C5. Splash screen has square corners~~ — done 2026-09-24: strategy 2, a separate transparent splash window (`Hosting/SplashWindow.cs`); see `nexus-window-spike-results.md`
 - **Wrong:** the splash state is `SetResizable(false)` → no frame → Windows 11 doesn't round it. (Splash and main
   are the same window, §3.3.)
 - **Decided — [test first], pick the best of three:**
@@ -201,7 +201,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 ## E. Features / screens
 
-### E1. Multi-window: real terminal undocking — [test first]
+### E1. Multi-window: real terminal undocking — **spike done, host moved to WPF (2026-09-24); decided: a second window inside the Nexus process over the same services** — to build next
 - **Wrong:** "undocked" terminal floats inside the main window, clipped by it (Photino.Blazor hosts one Blazor
   window, §13). Not what undocking means.
 - **Decided:** find a way to get more Blazor windows, **or remove undocking**. Spike order:

@@ -104,5 +104,6 @@ the debug bridge (`tools/debug/Auris.VirtualPod`, `Debug` Service build only) se
 
 A `Debug` build accepts `--devtools-port <n>`, which exposes the WebView over the Chrome DevTools Protocol
 (`http://127.0.0.1:<n>/json`): DOM, console and full-resolution screenshots of the running app, from outside it. The
-usual WebView2 environment variable for this does not work, because Photino passes its own browser arguments.
-F12 inside the window opens the ordinary DevTools in the same build.
+switch sets the WebView2 environment variable for extra browser arguments (it did not work under the previous host,
+Photino, which passed its own). Developer builds only (Debug, Dev-Release); F12 inside the window opens the ordinary
+DevTools in the same builds, and does nothing in a normal Release (`CLAUDE.md` §3.5).

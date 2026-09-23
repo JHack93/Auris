@@ -53,7 +53,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<UiState>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<NexusWindow>();
-        services.AddSingleton<WindowDragBridge>();
+        services.AddSingleton<NexusShell>();
 
         return services;
     }

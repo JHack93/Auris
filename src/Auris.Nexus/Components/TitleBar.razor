@@ -1,21 +1,19 @@
 @inherits NexusComponentBase
 
 @inject Auris.Nexus.Hosting.NexusWindow Window
-@inject IJSRuntime JS
-@using Microsoft.JSInterop
 
 @*
-    §3.5's custom titlebar, replacing the native Windows chrome the window no longer draws. Circular icon-only
-    controls per §8.5, with Close the one that turns red on hover — the platform convention this app sits inside.
+    §3.5's custom titlebar, replacing the native caption the window no longer draws. Circular icon-only controls per
+    §8.5, with Close the one that turns red on hover — the platform convention this app sits inside.
 
-    The drag region is not CSS. WebView2 ignores -webkit-app-region, so the region is a plain element whose
-    pointerdown hands the pointer to nexus.js, which reports deltas to NexusWindow.MoveWindowBy. Every interactive
-    child sits outside that element rather than opting out with a class, so a click on a button can never be read
-    as the start of a drag in the first place.
+    The drag region is not CSS: WebView2 ignores -webkit-app-region. Its pointerdown asks NexusWindow to start
+    Windows' own move loop (Snap included), and a double-click maximises or restores, as a native caption would.
+    Every interactive child sits outside that element rather than opting out with a class, so a click on a button can
+    never be read as the start of a drag in the first place.
 *@
 
 <div class="titlebar">
-    <div class="drag-region" id="@_dragId" @onpointerdown="BeginDragAsync">
+    <div class="drag-region" @onpointerdown="BeginDrag" @ondblclick="ToggleMaximize">
         @if (BackHref is { } href)
         {
             <a class="icon-btn" href="@href" aria-label="@T["Common_Back"]" @onpointerdown:stopPropagation="true">
@@ -50,7 +48,6 @@
 </div>
 
 @code {
-    private readonly string _dragId = $"drag-{Guid.NewGuid():N}";
     private bool _maximized;
 
     /// <summary>The breadcrumb a detail page puts here instead of the app name (§5.3, §5.6).</summary>
@@ -69,21 +66,24 @@
         Subscribe(h => Window.StateChanged += h, h => Window.StateChanged -= h);
     }
 
+    protected override void OnParametersSet()
+    {
+        // Re-read on every render the StateChanged subscription triggers: a Snap or a Win+↑ maximises without the button.
+        _maximized = Window.IsMaximized;
+    }
+
     private void ToggleMaximize()
     {
         Window.ToggleMaximize();
         _maximized = Window.IsMaximized;
     }
 
-    private async Task BeginDragAsync(PointerEventArgs e)
+    private void BeginDrag(PointerEventArgs e)
     {
-        // Left button only: a right-click in the titlebar is not a drag, and a touch contact is handled by the
-        // same path only because the pointer model already unifies them.
-        if (e.Button != 0)
+        // Left button only, and not the second press of a double-click — that one maximises instead.
+        if (e.Button == 0 && e.Detail < 2)
         {
-            return;
+            Window.BeginDrag();
         }
-
-        await JS.InvokeVoidAsync("aurisWindow.beginDragById", _dragId, e.PointerId, e.ScreenX, e.ScreenY);
     }
 }

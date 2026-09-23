@@ -8,26 +8,10 @@ namespace Auris.Nexus.State;
 /// </summary>
 public sealed class UiState
 {
-    private ShellPhase _phase = ShellPhase.Starting;
-    private string? _startupError;
     private TraceDock _traceDock = TraceDock.Hidden;
     private TraceDock _traceDockPreference = TraceDock.Bottom;
 
     public event Action? Changed;
-
-    /// <summary>Splash or main shell (§3.3) — one window playing both parts; see <c>Hosting/NexusWindow.cs</c>.</summary>
-    public ShellPhase Phase
-    {
-        get => _phase;
-        set => Set(ref _phase, value);
-    }
-
-    /// <summary>Set when startup gave up, so the splash can explain itself instead of spinning forever (§3.3).</summary>
-    public string? StartupError
-    {
-        get => _startupError;
-        set => Set(ref _startupError, value);
-    }
 
     /// <summary>
     /// Where the trace terminal is, if anywhere (§7.3). One state that moves, not three separate surfaces: the
@@ -76,13 +60,6 @@ public sealed class UiState
         field = value;
         Changed?.Invoke();
     }
-}
-
-public enum ShellPhase
-{
-    Starting,
-    Ready,
-    Failed,
 }
 
 public enum TraceDock

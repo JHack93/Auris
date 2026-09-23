@@ -58,8 +58,9 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-; Windows 10 1809: the oldest build WebView2 and .NET 10 both support.
-MinVersion=10.0.17763
+; Windows 10 2004: Auris Nexus targets the 10.0.19041 Windows SDK (its WPF BlazorWebView needs the SDK projection,
+; src/Auris.Nexus/CLAUDE.md §2); WebView2 and .NET 10 reach further back, so Nexus is the limit.
+MinVersion=10.0.19041
 WizardStyle=modern
 OutputDir=output
 OutputBaseFilename={#OutputName}
@@ -87,7 +88,7 @@ Source: "github-download.ps1"; Flags: dontcopy
 #else
 Source: "{#PayloadDir}\Service\*"; DestDir: "{app}\Service"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PayloadDir}\Nexus\*"; DestDir: "{app}\Nexus"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "{#PayloadDir}\prereqs\dotnet-runtime-win-x64.exe"; Flags: dontcopy
+Source: "{#PayloadDir}\prereqs\windowsdesktop-runtime-win-x64.exe"; Flags: dontcopy
 Source: "{#PayloadDir}\prereqs\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
 #endif
 
@@ -107,7 +108,7 @@ Filename: "{app}\Nexus\Auris.Nexus.exe"; Description: "{cm:LaunchProgram,Auris N
 const
   NexusExe = 'Auris.Nexus.exe';
   ProvisionScript = 'provision.ps1';
-  DotNetInstaller = 'dotnet-runtime-win-x64.exe';
+  DotNetInstaller = 'windowsdesktop-runtime-win-x64.exe';
   WebView2Installer = 'MicrosoftEdgeWebview2Setup.exe';
   WebView2ClientKey = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
 
@@ -186,24 +187,33 @@ end;
 
 { ---------- prerequisites (§6) ---------- }
 
-{ Only Microsoft.NETCore.App 10.x is needed — verified from both apps' runtimeconfig.json. The installer
-  records itself under the 32-bit registry view even on x64; the folder check covers a manual/xcopy install. }
-function IsDotNet10Installed: Boolean;
+{ Service needs Microsoft.NETCore.App 10.x; Nexus (a WPF app since 2026-09-24) also needs
+  Microsoft.WindowsDesktop.App 10.x — both read from the published runtimeconfig.json files. The Windows Desktop
+  Runtime installer carries the base runtime too, so one installer covers both, and both frameworks must be
+  present for the check to pass. The installer records itself under the 32-bit registry view even on x64; the
+  folder check covers a manual/xcopy install. }
+function IsSharedFramework10Installed(const Name: String): Boolean;
 var
   Names: TArrayOfString;
   I: Integer;
   FindRec: TFindRec;
 begin
   Result := False;
-  if RegGetValueNames(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.NETCore.App', Names) then
+  if RegGetValueNames(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\' + Name, Names) then
     for I := 0 to GetArrayLength(Names) - 1 do
       if Copy(Names[I], 1, 3) = '10.' then Result := True;
   if not Result then
-    if FindFirst(ExpandConstant('{commonpf64}\dotnet\shared\Microsoft.NETCore.App\10.*'), FindRec) then
+    if FindFirst(ExpandConstant('{commonpf64}\dotnet\shared\' + Name + '\10.*'), FindRec) then
     begin
       Result := True;
       FindClose(FindRec);
     end;
+end;
+
+function IsDotNet10Installed: Boolean;
+begin
+  Result := IsSharedFramework10Installed('Microsoft.NETCore.App')
+    and IsSharedFramework10Installed('Microsoft.WindowsDesktop.App');
 end;
 
 function IsValidWebView2Version(const Root: Integer; const Key: String): Boolean;
@@ -756,7 +766,7 @@ begin
     NeedDotNet := not IsDotNet10Installed;
     NeedWebView2 := not IsWebView2Installed;
     MicrosoftDownloadPage.Clear;
-    if NeedDotNet then MicrosoftDownloadPage.Add('https://aka.ms/dotnet/10.0/dotnet-runtime-win-x64.exe', DotNetInstaller, '');
+    if NeedDotNet then MicrosoftDownloadPage.Add('https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe', DotNetInstaller, '');
     if NeedWebView2 then MicrosoftDownloadPage.Add('https://go.microsoft.com/fwlink/p/?LinkId=2124703', WebView2Installer, '');
     if NeedDotNet or NeedWebView2 then
     begin
@@ -806,7 +816,7 @@ begin
 #endif
   if NeedDotNet then
   begin
-    Result := RunPrerequisite(ExpandConstant('{tmp}\') + DotNetInstaller, '/install /quiet /norestart', '.NET 10 Runtime');
+    Result := RunPrerequisite(ExpandConstant('{tmp}\') + DotNetInstaller, '/install /quiet /norestart', '.NET 10 Windows Desktop Runtime');
     if Result <> '' then Exit;
   end;
   if NeedWebView2 then

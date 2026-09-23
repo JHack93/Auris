@@ -1,7 +1,7 @@
 @*
-    The app's router. MainLayout is the default — titlebar, nav rail and the docked trace panel (§5, §7.3) — and
-    the pages that draw their own shell opt out explicitly with EmptyLayout: the splash (§3.3) and the two detail
-    pages (§5.3, §5.6), which have a back control where the rail would be.
+    The main window's router (the splash is a window of its own, Hosting/SplashWindow.cs). MainLayout is the default —
+    titlebar, nav rail and the docked trace panel (§5, §7.3) — and the two detail pages (§5.3, §5.6) opt out with
+    EmptyLayout, since they have a back control where the rail would be.
 *@
 <Router AppAssembly="@typeof(App).Assembly">
     <Found Context="routeData">

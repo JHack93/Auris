@@ -67,7 +67,7 @@ $nexusSha = (Get-FileHash $nexusZip -Algorithm SHA256).Hash.ToLowerInvariant()
 # Fetched fresh each release (the .NET link always points at the latest 10.0 patch) and refused unless
 # Authenticode-signed by Microsoft — nothing unverified goes into the installer.
 $prereqs = @(
-    @{ Name = 'dotnet-runtime-win-x64.exe'; Url = 'https://aka.ms/dotnet/10.0/dotnet-runtime-win-x64.exe' },
+    @{ Name = 'windowsdesktop-runtime-win-x64.exe'; Url = 'https://aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe' },
     @{ Name = 'MicrosoftEdgeWebview2Setup.exe'; Url = 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' }
 )
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12

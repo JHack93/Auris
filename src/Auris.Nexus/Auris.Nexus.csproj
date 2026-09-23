@@ -1,7 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk.Razor">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <!--
+      §2: hosted by WPF with Microsoft's BlazorWebView. The Windows SDK version is not decoration: in .NET 10 the
+      BlazorWebView renders through WebView2CompositionControl, which needs the Windows SDK projection — a plain
+      net10.0-windows build compiles and then crashes at first render (missing Microsoft.Windows.SDK.NET).
+    -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
     <RootNamespace>Auris.Nexus</RootNamespace>
     <AssemblyName>Auris.Nexus</AssemblyName>
     <!--
@@ -16,7 +22,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Photino.Blazor" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Localization" />
     <PackageReference Include="System.ServiceProcess.ServiceController" />
@@ -28,6 +34,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Auris.Contracts\Auris.Contracts.csproj" />
+  </ItemGroup>
+
+  <!-- UseWPF drops System.IO from the implicit usings (it clashes with WPF names elsewhere); this project uses it widely. -->
+  <ItemGroup>
+    <Using Include="System.IO" />
   </ItemGroup>
 
   <!--
@@ -46,10 +57,8 @@
   </ItemGroup>
 
   <!--
-    Photino serves wwwroot from the filesystem beside the executable, not from the Razor SDK's static-web-assets
-    manifest, so the files have to actually be in the output directory. Without this the app builds cleanly and
-    then fails at startup with a DirectoryNotFoundException on wwwroot — nothing catches it earlier because the
-    SDK considers the files handled.
+    The BlazorWebView's HostPage is a path beside the executable (wwwroot/index.html), so the files have to actually
+    be in the output directory, published build included.
   -->
   <ItemGroup>
     <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />

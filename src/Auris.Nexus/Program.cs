@@ -1,5 +1,5 @@
-﻿using Auris.Nexus.Client;
-using Auris.Nexus.Components;
+using System.Windows;
+using Auris.Nexus.Client;
 using Auris.Nexus.Headless;
 using Auris.Nexus.Hosting;
 using Auris.Nexus.Settings;
@@ -7,7 +7,6 @@ using Auris.Nexus.Startup;
 using Auris.Nexus.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using Photino.Blazor;
 using Serilog;
 
 namespace Auris.Nexus;
@@ -15,9 +14,9 @@ namespace Auris.Nexus;
 public static class Program
 {
     // Deliberately not `async Task<int> Main`. For an async Main the compiler emits its own synthetic entry point,
-    // and [STAThread] stays on the user method where the runtime never looks — the process starts MTA. WebView2
-    // needs an STA UI thread; on an MTA one its environment is simply never created, so the window opens and stays
-    // blank with no error anywhere. That, not the WebView2 runtime, is what kept the UI from painting.
+    // and [STAThread] stays on the user method where the runtime never looks — the process starts MTA. WPF and
+    // WebView2 both need an STA UI thread; under the previous host an MTA one left the window blank with no error
+    // anywhere (src/Auris.Nexus/CLAUDE.md §13).
     [STAThread]
     public static int Main(string[] args)
     {
@@ -74,18 +73,32 @@ public static class Program
             cancellationToken);
     }
 
+    /// <summary>
+    /// §2, §3.3: one service provider for the whole app — every window's BlazorWebView resolves from it, so a second
+    /// window is a second view over the same client and state, never a second copy — and a WPF application whose first
+    /// window is the splash.
+    /// </summary>
     private static int RunWindowed(string[] args, NexusLogging logging)
     {
-        var builder = PhotinoBlazorAppBuilder.CreateDefault(args);
-        builder.Services.AddLogging(UseSerilog);
-        builder.Services.AddNexusBackend(OptionsFrom(args));
-        builder.Services.AddNexusUi();
-        builder.RootComponents.Add<App>("#app");
+#if AURIS_DEV_TOOLS
+        // `--devtools-port N` exposes the WebView over the Chrome DevTools Protocol, so the running UI can be inspected
+        // and driven from outside (DOM, console, screenshots) — how a UI debug pass is done. Developer builds only.
+        var devtoolsPortIndex = Array.FindIndex(args, a => a.Equals("--devtools-port", StringComparison.OrdinalIgnoreCase));
+        if (devtoolsPortIndex >= 0 && devtoolsPortIndex + 1 < args.Length && int.TryParse(args[devtoolsPortIndex + 1], out var devtoolsPort))
+        {
+            Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", $"--remote-debugging-port={devtoolsPort}");
+        }
+#endif
 
-        var app = builder.Build();
+        var collection = new ServiceCollection()
+            .AddLogging(UseSerilog)
+            .AddNexusBackend(OptionsFrom(args))
+            .AddNexusUi();
+        collection.AddWpfBlazorWebView();
+        using var services = collection.BuildServiceProvider();
 
         // §3.2: a second launch never opens a window — it asks this instance to come forward, then exits.
-        var guard = SingleInstanceGuard.Acquire(app.Services.GetRequiredService<ILogger<SingleInstanceGuard>>());
+        var guard = SingleInstanceGuard.Acquire(services.GetRequiredService<ILogger<SingleInstanceGuard>>());
         if (guard is null)
         {
             return 0;
@@ -93,65 +106,27 @@ public static class Program
 
         using (guard)
         {
-            var window = app.Services.GetRequiredService<NexusWindow>();
-            var settings = app.Services.GetRequiredService<LocalSettingsStore>();
-            logging.Follow(settings);
-            window.Attach(app.MainWindow);
+            logging.Follow(services.GetRequiredService<LocalSettingsStore>());
 
             // The same developer switch the headless harness takes, for a Service started with `dotnet run` that the
-            // SCM has never heard of (README). Without it the windowed app cannot be pointed at a development Service
-            // at all: the "is AurisService running?" step fails before the pipe is ever tried.
-            app.Services.GetRequiredService<StartupSequence>().SkipServiceStart = SkipServiceStart(args);
+            // SCM has never heard of (README).
+            services.GetRequiredService<StartupSequence>().SkipServiceStart = SkipServiceStart(args);
 
-            guard.ActivationRequested += () => app.MainWindow.SetMinimized(false).SetTopMost(true).SetTopMost(false);
+            var app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+            var shell = services.GetRequiredService<NexusShell>();
+
+            // An exception on the UI thread is logged first (the handler in Main covers every other thread), then shown.
+            app.DispatcherUnhandledException += (_, e) =>
+            {
+                Serilog.Log.Fatal(e.Exception, "Unhandled exception on the UI thread");
+                MessageBox.Show(e.Exception.ToString(), "Auris Nexus", MessageBoxButton.OK, MessageBoxImage.Error);
+            };
+
+            guard.ActivationRequested += shell.BringToFront;
             guard.ListenForActivation();
 
-            app.MainWindow
-                .SetTitle("Auris Nexus")
-                // §3.5: the native chrome is hidden and replaced by the custom titlebar. Everything that chrome
-                // used to do — move, minimise, maximise, close — is now Components/TitleBar.razor's, through
-                // NexusWindow.
-                .SetChromeless(true)
-                // §3.3: the window opens at splash size and grows into the main window once startup succeeds.
-                // Photino.Blazor hosts one Blazor window, so this is one window playing both parts rather than a
-                // splash window and a main window — see Hosting/NexusWindow.cs, which owns that transition.
-                .SetSize(NexusWindow.SplashWidth, NexusWindow.SplashHeight)
-                .SetResizable(false)
-                .SetUseOsDefaultLocation(false)
-                .SetUseOsDefaultSize(false)
-                .Center();
-
-            // §3.5: devtools and the browser context menu are for a developer, and Debug is exactly where the
-            // distinction between "ordinary debugging" and "a developer surface" collapses — unlike Service, Nexus
-            // has no reason to keep them apart, so the plain Debug/Release conditional is the right gate here.
-#if DEBUG
-            app.MainWindow.SetDevToolsEnabled(true).SetContextMenuEnabled(true);
-
-            // `--devtools-port N` exposes the WebView over the Chrome DevTools Protocol, so the running UI can be
-            // inspected and driven from outside (DOM, console, screenshots) — how the UI debug pass is done. It has
-            // to go through Photino: the WebView2 environment variable for extra browser arguments is overridden by
-            // the arguments Photino passes itself. Debug only, like the in-window devtools above.
-            var devtoolsPortIndex = Array.FindIndex(args, a => a.Equals("--devtools-port", StringComparison.OrdinalIgnoreCase));
-            if (devtoolsPortIndex >= 0 && devtoolsPortIndex + 1 < args.Length && int.TryParse(args[devtoolsPortIndex + 1], out var devtoolsPort))
-            {
-                app.MainWindow.SetBrowserControlInitParameters($"--remote-debugging-port={devtoolsPort}");
-            }
-#else
-            app.MainWindow.SetDevToolsEnabled(false).SetContextMenuEnabled(false);
-#endif
-
-            // The splash is the root route, which is what the host loads, so there is no start-URL to set: §3.3's
-            // sequence runs there and navigates on to the Dashboard when it succeeds. Photino resolves StartUrl as
-            // a file path rather than a Blazor route, so pointing it at "/splash" would 404 before the router ran.
-
-            // After the log handler registered in Main, so the exception is on disk before the message box blocks.
-            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
-                app.MainWindow.ShowMessage("Auris Nexus", e.ExceptionObject.ToString() ?? "Unknown error");
-
+            app.Startup += (_, _) => shell.Start();
             app.Run();
-
-            // §10: where the window ended up, saved once on the way out rather than on every frame of a drag.
-            window.SaveBoundsAsync(settings).GetAwaiter().GetResult();
         }
 
         return 0;
@@ -180,6 +155,3 @@ public static class Program
             : new NexusClientOptions();
     }
 }
-
-
-

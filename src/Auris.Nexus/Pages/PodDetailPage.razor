@@ -6,7 +6,6 @@
 @inject NexusClient Client
 @inject UiState Ui
 @inject ThemeService Theme
-@inject Auris.Nexus.Hosting.WindowDragBridge DragBridge
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @using Auris.Contracts.Pipe
@@ -180,12 +179,11 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // This page draws its own shell (no nav rail), so it also owns the one-time JS attachments MainLayout
+        // This page draws its own shell (no nav rail), so it also owns the theme attachment MainLayout
         // would otherwise have done — a detail page opened straight from a link is a legitimate first render.
         if (firstRender)
         {
             await Theme.InitializeAsync(JS);
-            await DragBridge.AttachAsync(JS);
         }
     }
 
