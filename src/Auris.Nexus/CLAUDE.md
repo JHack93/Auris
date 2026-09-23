@@ -633,6 +633,13 @@ Carried forward for a clean implementation session to resolve, verify, or explic
 2026-09-22 settled are struck through and written up where they were settled, rather than deleted, so a later
 reader can see what was decided by building rather than by discussing:
 
+- **Refinement backlog from the hands-on review of 2026-09-23** — about forty decided-but-unbuilt fixes (theme,
+  window chrome and WebView behaviour, the F5 renderer crash, the Blazor coding-rule restructure, Sound Card Detail
+  tabs, icons, settings categories and scopes, Debug-vs-installed coexistence, …) live in
+  [`docs/clipboard/nexus-refinement-backlog.md`](../../docs/clipboard/nexus-refinement-backlog.md). Several items
+  there supersede statements in this document (§3.5, §5.1, §5.6, §6, §7.2, §7.3, §8.1, §8.3, §8.8); this document
+  is updated item by item as each one is built, not in advance.
+
 - ~~**BLOCKING — the app does not paint**~~ — **fixed 2026-09-22; the first diagnosis was wrong.** It was blamed
   on Photino.Blazor's `http://localhost/` interception no longer working under WebView2 153.0.4234.48. The real
   cause was `Program.Main` being `async Task<int>`: for an async Main the compiler emits its own entry point and

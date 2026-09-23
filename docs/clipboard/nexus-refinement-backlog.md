@@ -1,0 +1,303 @@
+# Auris Nexus — refinement backlog (review of 2026-09-23)
+
+Everything found and agreed in the first hands-on review of Nexus (Dev-Release + Debug build against a live
+Service and the real Pod). Each item carries **what is wrong**, **what was decided**, and **where** — so it can be
+fixed one at a time without re-discussing it. Nothing here is implemented yet. Strike items as they land; delete
+the file when it is empty.
+
+Items marked **[test first]** are to be settled by a throwaway spike under `tools/debug/` before touching Nexus.
+Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `CLAUDE.md`, or Service).
+
+---
+
+## A. Foundations — do these first, everything else is built on them
+
+### A1. Repository coding rules
+- **Wrong:** the user's general coding rules live in their claude.ai profile, which Claude Code never loads. Nexus
+  was built without them (see A2).
+- **Decided:** copy only the rules that apply to this repository — nothing about the user's job, company stack
+  (SqlUtils/Dapper/SQL Server/Docker/Siemens Edge/company git) or personal response style.
+  - Root `CLAUDE.md`, **new section appended as §10 "Coding conventions"** (append, never renumber — root §8):
+    code and comments in English; Microsoft/.NET conventions, match existing conventions; nullable respected, no
+    `!` without a commented reason; async all the way (no `.Result`/`.Wait()`/`.GetAwaiter().GetResult()`);
+    KISS/YAGNI/DRY, fix root causes, flag any new library/pattern first; high abstraction on PC side, maximum
+    optimization for firmware (Auris Pod); git rules (never commit/push unasked, Conventional Commits,
+    personal-project branching: main + feature branches, direct commits allowed); plan before non-trivial work;
+    always state how the work was verified.
+  - `src/Auris.Nexus/CLAUDE.md` §8 (rewritten): the Blazor rules — see A2.
+
+### A2. Restructure Nexus to the Blazor rules
+- **Wrong (measured):** 26 components — 0 `.razor.cs`, 0 `.razor.css`, 22 with an `@code` block, 76 inline
+  `style=`, ~280 `px` values vs 3 `rem`, 62 icon sizes in px in markup, 0 `ErrorBoundary`.
+- **Decided:**
+  - Every component is three files: `.razor` (markup + simple bindings), `.razor.cs` (partial class, all logic),
+    `.razor.css` (scoped styles). No inline `style=`, no `<style>` blocks.
+  - **`rem` for every size** (font, spacing, radius, control heights, widths, icon sizes — icons follow text
+    size). `px` only for hairlines: borders, dividers, focus rings, the scrollbar thumb's inset border.
+  - Global stylesheet holds semantic variables only (colors, plus new spacing / radius / font-size tokens);
+    components consume `var(--…)`. Shared building blocks (buttons, cards, pills, rows) become their own
+    components with their own scoped CSS. This supersedes §8.1's "one global structural stylesheet" — rewrite it.
+  - `ErrorBoundary` around independently-failable regions: each page, the trace panel, the Debug tab.
+  - Tests that fail on a stray `px` (outside the hairline exceptions) and on inline `style=` in `.razor` files.
+  - Order: convert 1:1 first (no visual change), **then** scale — see A3.
+
+### A3. Scale the UI up slightly
+- **Wrong:** UI looks too empty at normal scale; nothing scales because of px (A2).
+- **Decided:** after A2, one root font-size drives everything. Try roughly +7% to +15% with the user on real
+  screens; chosen value goes into `tokens.css`. Not WebView2 zoom.
+
+---
+
+## B. Bugs
+
+### B1. F5 reload kills the renderer — window freezes
+- **Wrong:** `WindowDragBridge` is a singleton that creates its `DotNetObjectReference` once
+  (`Hosting/WindowDragBridge.cs:17`). A reload creates a new JSRuntime; `MainLayout.OnAfterRenderAsync`
+  (`MainLayout.razor:84`) re-registers the old reference → "DotNetObjectReference`1 is already being tracked by a
+  different instance of JSRuntime" → unhandled → renderer dead. Page stays painted; navigation, close, minimise
+  and drag all stop (they all go through .NET). Reproduced by pressing F5.
+- **Decided:** recreate the reference per JSRuntime (dispose the old one); renderer failures must show a visible
+  error/reload UI (Blazor error UI / ErrorBoundary, A2) instead of a dead-looking window. Release also blocks F5
+  (C3) — safety net only, not the fix.
+
+### B2. Muted capture card shows a muted *speaker*
+- **Wrong:** `DevicePreview.razor:26` swaps any muted state to the single `"muted"` icon, which is a speaker
+  (`Icon.razor:48`). No muted-microphone glyph exists.
+- **Decided:** two muted icons (microphone-with-slash, speaker-with-x), chosen by `Flow` like the unmuted one.
+  Covers Dashboard and Pod detail header (same component).
+
+### B3. Endless "Ignoring the previous pairing's last few inputs…" banner
+- **Wrong:** `PodDetailPage.razor:71` shows `SwallowingStaleInput` as a spinner. By Service design
+  (`src/Auris.Service/CLAUDE.md` §3.15, `AurisPair.cs:316`) the flag clears only on the Pod's next bracket
+  boundary — if the Pod was idle during the re-pair, never until the next touch. It is "armed", not "in progress".
+- **Decided:** removed from the normal release entirely. In Dev-Release/Debug it stays in the same place, styled as
+  **dev info** (amber `--dev` styling like the DEV badge), no spinner, no ellipsis, a static fact ("Stale-input
+  guard armed"). Compiled under `AURIS_DEV_TOOLS`. No Service change. Rewrite the §6 paragraph that suggested a
+  "reassigning…" state, recording why it was rejected.
+
+### B4. Trace terminal resize handle does nothing
+- **Wrong:** `.dock-handle` (`TraceTerminalPanel.razor:33/37`, `app.css:1021`) is decoration only; no drag code.
+- **Decided:** JS-side pointer drag (like the titlebar), report final size to .NET on release; min and max per dock
+  position, each position remembers its own size; double-click resets to default; hit area larger than the 6px
+  visual. Size persisted silently (D1).
+
+### B5. Scrollbars show arrow buttons
+- **Wrong:** `app.css:49` sets standard `scrollbar-width`/`scrollbar-color` on `*`; current Chromium then ignores
+  all `::-webkit-scrollbar*` rules (`app.css:50–60`), so the arrow-hiding never applies.
+- **Decided:** remove line 49 so the webkit rules apply (no arrows, transparent track, rounded token-colored
+  thumb). Verify on screen in the real window.
+
+### B6. Nav rail buttons are 48×40 rounded rectangles
+- **Wrong:** rail 64px − 2×8px padding stretches items to 48px wide × 40px tall, fixed 12px radius
+  (`app.css:170–224`).
+- **Decided:** collapsed = 40×40 circle (radius half the size, rail padding 12px); expanded = full inner width,
+  `--radius-pill`. Width and radius animate with the rail (same duration/easing). Icon stays exactly in place;
+  label fades in with the existing delay.
+
+### B7. Pod name help text is false
+- **Wrong:** `PodDetail_NameHelp` says the name is shown on the Pod's screen; the Pod shows the paired card's name.
+- **Decided:** "Shown in Nexus to tell your Pods apart. Leave blank to clear it." No mention of the sound card
+  (see copy rule, G1). `CardDetail_NameHelp` is correct, unchanged.
+
+### B8. "Keep log files for (days)" help text counts files
+- **Wrong:** label says days, Service description says "How many rolled-over log files to keep"
+  (`SettingsManager.cs:129`).
+- **Decided:** check what `log-retention-days` actually does in Service and fix whichever side is wrong.
+
+---
+
+## C. Window, chrome and WebView behaviour
+
+### C1. Transparent strip at the top of the window
+- **Wrong:** a thin band at the top shows the desktop through it. Not in the app's CSS; most likely Windows 11
+  drawing the resize frame's top edge on Photino's chromeless window (`Program.cs:95`).
+- **Decided:** stop DWM drawing it while keeping resize/maximise/snap. Confirm cause first. Related to C5/E1
+  (a WPF host would change how this is solved).
+
+### C2. Dev tools / context menu gate is broken in every build
+- **Wrong:** Release and Dev-Release call `SetDevToolsEnabled(false).SetContextMenuEnabled(false)`
+  (`Program.cs:121`), yet F12 opened dev tools in the installed Dev-Release — the Photino call does not take
+  effect. The gate also uses `#if DEBUG`, so even if it worked Dev-Release would lose dev tools.
+- **Decided:** gate on `AURIS_DEV_TOOLS`, not `DEBUG`. Debug + Dev-Release keep everything; Release disables it.
+  Don't trust Photino's switches — verify, and if needed set WebView2's settings directly (may mean reaching past
+  Photino to `CoreWebView2Settings`).
+
+### C3. Release must disable browser behaviour
+- **Decided:** in **Release only**: F12 / Ctrl+Shift+I, right-click menu, F5 / Ctrl+R, Ctrl+F, Ctrl+P, zoom
+  (Ctrl+wheel, Ctrl+±, Ctrl+0), back/forward (Alt+←/→, mouse side buttons, Backspace outside inputs), and the link
+  status bar (C4). Must keep working: copy/cut/paste/select-all/undo in fields, Tab, Enter, Esc. Mechanism:
+  WebView2 `AreBrowserAcceleratorKeysEnabled`, `IsZoomControlEnabled`, `IsStatusBarEnabled`,
+  `AreDevToolsEnabled`, `AreDefaultContextMenusEnabled`; JS key filter only as a fallback. **Verify by pressing
+  every key in a real Release window** (the first UI debug pass never saw a Release window). Fix §3.5, which
+  claims these were already compiled out.
+
+### C4. Link hover status bar ("localhost/cards")
+- **Decided:** hidden in Release, kept in Debug/Dev-Release. Preferred: WebView2 `IsStatusBarEnabled = false`.
+  Fallback if unreachable: replace `<a href>` navigation with button + `NavigateTo`.
+
+### C5. Splash screen has square corners
+- **Wrong:** the splash state is `SetResizable(false)` → no frame → Windows 11 doesn't round it. (Splash and main
+  are the same window, §3.3.)
+- **Decided — [test first], pick the best of three:**
+  1. same window, transparent at splash size, switched to opaque when it grows (WebView2 background + window
+     style changed at runtime; check the main window gets rounding/border/shadow/snap back, no flicker);
+  2. a separate transparent splash window (needs multi-window, E1) — page draws rounded corners, or just a logo;
+  3. fallback: `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND` on the HWND.
+
+### C6. Window and terminal state persist silently
+- **Decided:** see D1.
+
+---
+
+## D. State and settings
+
+### D1. Silent UI-state persistence (not settings)
+- **Decided:** new file `%LocalAppData%\Auris\Nexus\ui-state.json` (write-then-replace, like the settings file),
+  never shown on the Settings page. Holds: main window position/size/maximised (+ restore bounds); terminal dock
+  position, per-position size, open/closed (ignored in Release). Off-screen saved position → centre on primary
+  monitor; too big → shrink to fit; unreadable file → defaults silently. Saved on close **and** at the end of each
+  move/resize. Move window bounds out of `LocalSettingsCatalog`. Closes §13's dock-persistence item.
+
+### D2. Settings categories: add "General" — [ecosystem]
+- **Wrong:** theme and language are filed under Logging (no fitting `SettingCategory`).
+- **Decided:** add `SettingCategory.General`, first in declaration order. Update root `CLAUDE.md` §5.2 and
+  `LocalSettingsCatalog`. Closes the §13 "no Appearance category" item.
+
+### D3. Protocol/architectural values are dev tools — [ecosystem]
+- **Rule (user, 2026-09-23):** every magic value affecting protocol or architectural behaviour is a Dev-Release
+  tunable — never a user setting, and ideally not an unreachable constant.
+- **Decided now:** `change-timeout-ms` and `require-active-console-session` (already `#if AURIS_DEV_TOOLS` in
+  `SettingsManager.cs:153–180` — architecture correct) move from `Protocol`/`Security` to `Developer`. Remove
+  `Protocol` and `Security` from `SettingCategory`. Drop the "Developer is Nexus-only" rule from Nexus §7.2 and
+  root §5.2; update Service §3.8.1.
+- **Deferred until this item is picked up:** a read-only **survey of hardcoded values** across Service, Nexus and
+  Pod — location, what it controls, protocol/architectural vs implementation detail, proposed exposure, and
+  cross-side constraints (values Pod and Service must agree on). Pod calibrations are listed and classified but
+  **deferred until the Bulk data channel works** (root §5.3). Output is a table the user decides line by line.
+
+### D4. Developer Tools sub-grouping by scope — [ecosystem]
+- **Decided:** new `SettingScope` field in `Auris.Contracts`, used **only inside Developer Tools** for now. Values
+  / subheadings: `Nexus`, `Service`, `Pod` (empty until Bulk), `Pod ↔ Service` (e.g. echo suppression),
+  `Nexus ↔ Service` (e.g. active-console-session). Separate from `SettingOwner` (who persists it). Update root
+  §5.2.
+
+### D5. Language selector
+- **Wrong:** free text box expecting `auto` or a culture code.
+- **Decided:** dropdown — "Match Windows" first, then every language actually installed, each in its own name
+  ("English", "Italiano"). List discovered from the satellite resource assemblies present (future language packs
+  appear by themselves, §9). Unsupported Windows language → English. "Takes effect after a restart" stays.
+- **Italian:** Claude drafts `UiText.it.resx` for **every** key; the user reviews and corrects it before commit
+  (their review is what makes it hand-authored per §9).
+
+### D6. Number inputs
+- **Decided:** hide native spinners globally; widen fields to fit their max value (e.g. 30000); disable
+  mouse-wheel value changes; typing only, still validated against min/max.
+
+### D7. Settings page width
+- **Decided:** keep `--content-max-settings` as its own variable, set to the same value as `--content-max`
+  (Dashboard). Detail pages (`--content-max-narrow`) unchanged.
+
+---
+
+## E. Features / screens
+
+### E1. Multi-window: real terminal undocking — [test first]
+- **Wrong:** "undocked" terminal floats inside the main window, clipped by it (Photino.Blazor hosts one Blazor
+  window, §13). Not what undocking means.
+- **Decided:** find a way to get more Blazor windows, **or remove undocking**. Spike order:
+  1. a second Photino.Blazor app instance in the same process, handed the same `NexusClient`/trace-buffer
+     instances (one pipe, one subscription, shared data);
+  2. WPF host with Microsoft's BlazorWebView (official multi-window with shared DI; would also help C1, C2, C5 and
+     the mixed-DPI drag item).
+  If neither is acceptable: remove the floating state and Dock/Undock controls, keep bottom/right docking, rewrite
+  §7.3. The spike also covers C5's splash strategies.
+
+### E2. Dashboard cards are clickable
+- **Decided:** whole card → Pod detail **General** tab; hover/press affordance; keyboard (focus + Enter). "Pair a
+  card" stays a separate target → **Pairing** tab; the two never trigger each other (no nested links).
+  "Read-only" in §5.1 means *no volume/mute control from Nexus* (injection is Dev-only in the Debug tab), not
+  "not interactive" — rewrite §5.1 in those terms.
+
+### E3. Pairing lists: link on every row
+- **Pod → Pairing tab:** every card row gets the arrow link to its Sound Card Detail (not just the paired one,
+  `PairingTab.razor:75`); not on "No card". The arrow only navigates, never selects. An unsaved selection is simply
+  lost when navigating away — accepted.
+- **Card → Pairing tab (E4):** every Pod row gets the same arrow to its Pod detail.
+
+### E4. Sound Card Detail becomes tabbed like Pod Detail
+- **Decided:** header unchanged; tabs **General** and **Pairing** only (no Firmware, no Debug).
+  - General: "Paired with <Pod>" box at the top (kept as its own box, with View Pod), then Name, then Identity.
+  - Pairing: the "Pair with a Pod" list, arrow on every row, paired one marked, Cancel/Save.
+  - Routes `/cards/{id}` (General) and `/cards/{id}/pairing`.
+  - The list shows **only usable Pods** — incompatible Pods are hidden, not disabled. Disconnected Pods stay
+    (pairing while absent is valid). Exception: a Pod currently paired to this card that became incompatible still
+    shows as the current pairing.
+  - Rewrite §5.6. Mockup (§12) becomes stale for this page — note it, don't redraw unless asked.
+
+### E5. Pod General tab gets the paired-card box
+- **Decided:** "Paired with <card>" box at the top of Pod → General (card flow icon, status line, **View card**
+  button); unpaired → "Not paired" with a button to the Pairing tab. Remove the "Paired card" row from Identity.
+  Order: paired box, Name, Identity, Forget. Status line on both boxes is plain status only ("Connected" /
+  "Disconnected") — drop "driving this card live".
+
+### E6. Icons: Fluent UI System Icons, swappable
+- **Decided:** adopt Fluent UI System Icons (MIT), SVG paths embedded in code — no package at runtime, no CDN,
+  works offline; keep the licence notice in the repo. Structure for swapping:
+  - a fixed Nexus-owned list of role names (`Microphone`, `MicrophoneMuted`, `Speaker`, `SpeakerMuted`, `Settings`,
+    `ArrowRight`, …);
+  - one file per icon set (`FluentIconSet.cs`) supplying every name, declaring its own fill/stroke style and grid;
+  - the active set chosen at one place in `Program.cs`; `Icon.razor` renders whatever the set returns, colour via
+    `currentColor`;
+  - a test that every set covers every name.
+  Show current vs replacement icons to the user before swapping. Rewrite §8.8 as a decision.
+
+---
+
+## F. Theme
+
+### F1. Neutral palette, both themes
+- **Wrong:** every grey in `tokens.css` has a blue bias (dark `#0e0e10`, `#1a1a1d`, `#2b2b2f`, text `#9d9da3`,
+  `#6c6c72`; light likewise), and `--accent` blue is used broadly (active nav, volume ring, badges), so the whole UI
+  reads blue.
+- **Decided:** custom palette on Darkly-like principles (not a copy): **pure neutral greys (R=G=B)** for every
+  background, surface, border and text token, in **both** light and dark. Saturated colour only for small semantic
+  details: primary, secondary, success, warning, danger, info — plus the separate `--dev` marker. Same semantic
+  colours in both themes. Update §8.3's table.
+
+---
+
+## G. Copy rules
+
+### G1. UI text describes only what the user is looking at
+- No architecture or internals in user-facing text (which component shows what, Service safeguards, pairing
+  mechanics). Diagnostics go to dev-build UI with dev styling, or nowhere. Add this rule to Nexus §8 or §9.
+
+---
+
+## H. Debug side-by-side with an installed release
+
+### H1. Separate names for Debug builds — [ecosystem]
+- **Wrong:** Debug and installed releases share every name, so they collide: pipe `Auris.Service`
+  (`PipeProtocol.cs:12`), Nexus mutex/activation `Local\Auris.Nexus.*` (`SingleInstanceGuard.cs:13/20`), Nexus
+  local folder, Service data folder, and Nexus's SCM check against the installed `AurisService`.
+- **Decided:** Debug configuration derives its own names automatically: pipe `Auris.Service.Debug` (defined once
+  in `Auris.Contracts`), `…Debug` mutex/event, `Nexus.Debug` local folder, separate Service data folder by default,
+  and a Debug Nexus skips the SCM check. Dev-Release and Release keep today's names (their coexistence stays root
+  §9's open item).
+
+### H2. Busy-Pod detection — [ecosystem: Service]
+- **Limit:** WinUSB is exclusive — a Debug Service cannot open a Pod the installed Service holds. The user stops the
+  installed Service when testing with the physical Pod.
+- **Decided:** Service recognises the "device in use" open failure distinctly from real failures and reports it —
+  in the log and in the Pod's `StatusDetail` (so Nexus shows the Pod with a reason). Debug wording names the likely
+  cause ("probably the installed Auris Service — stop it to debug with the physical Pod"); other builds neutral.
+  No automatic retry; `re-enumerate` or replug picks it up. Check Service's current open-failure path first.
+
+---
+
+## I. Parked for later (recorded so they are not lost)
+
+- **Pod screen naming** — show the Pod's own name on its main screen and the card's alias in the Pod's future
+  settings panel. Needs Pod + Service + Nexus; for now only Nexus's text is corrected (B7).
+- **Nexus log file** — still only a console sink (§13); B1 showed an error that would have left no trace without
+  dev tools open. Raise its priority.
