@@ -327,8 +327,8 @@
   <data name="Pairing_Reassigning" xml:space="preserve">
     <value>Reassigning…</value>
   </data>
-  <data name="Pairing_SwallowingStale" xml:space="preserve">
-    <value>Ignoring the previous pairing&apos;s last few inputs…</value>
+  <data name="Dev_StaleInputGuard" xml:space="preserve">
+    <value>Stale-input guard armed</value>
   </data>
   <data name="Pairing_Suspended" xml:space="preserve">
     <value>Waiting — {0}</value>

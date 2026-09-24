@@ -66,7 +66,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 - **Decided:** two muted icons (microphone-with-slash, speaker-with-x), chosen by `Flow` like the unmuted one.
   Covers Dashboard and Pod detail header (same component).
 
-### B3. Endless "Ignoring the previous pairing's last few inputs…" banner
+### ~~B3. Endless "Ignoring the previous pairing's last few inputs…" banner~~ — done 2026-09-24: gone from a normal release; a static `--dev` note "Stale-input guard armed" in Debug/Dev-Release, beside (no longer instead of) a suspended-pair warning. Verified end to end with a Virtual Pod: first pairing → not armed; re-pair → armed, note shown; one Pod gesture (ChangeStart / VolumeChanged / ChangeEnd) → cleared, note gone. (Injection from the Debug tab does **not** clear it against a *simulated* Pod, which never answers with frames.) Found and fixed alongside: the Pairing tab's hidden radio inputs were positioned against the document, so clicking a row scrolled the whole window, titlebar included (`.row` now `position: relative`)
 - **Wrong:** `PodDetailPage.razor:71` shows `SwallowingStaleInput` as a spinner. By Service design
   (`src/Auris.Service/CLAUDE.md` §3.15, `AurisPair.cs:316`) the flag clears only on the Pod's next bracket
   boundary — if the Pod was idle during the re-pair, never until the next touch. It is "armed", not "in progress".

@@ -67,21 +67,22 @@
                         @(_pod.StatusDetail ?? T[StatusPresentation.For(_pod.Status).LabelKey].Value)
                     </div>
                 }
-                else if (_pair is { SwallowingStaleInput: true })
-                {
-                    @* §6: a real, named Service state, not cosmetic guesswork — this pair replaced a previous
-                       association and is discarding the old one's in-flight frames until the Pod shows a bracket
-                       boundary. Without saying so, a connected Pod appears to do nothing for a moment. *@
-                    <div class="inline-note tone-accent">
-                        <Icon Name="refresh" Size="13" StrokeWidth="2.2" Class="spinner" />
-                        @T["Pairing_SwallowingStale"]
-                    </div>
-                }
                 else if (_pair is { ChannelState: PairChannelState.Suspended })
                 {
                     <div class="inline-note tone-warning">
                         <Icon Name="warning" Size="13" StrokeWidth="2.2" />
                         @T["Pairing_Suspended", SuspendedReason(_pair)]
+                    </div>
+                }
+
+                @if (ShowStaleInputGuard)
+                {
+                    @* Developer information, not a status (§6, §9): Service is discarding the previous pairing's
+                       leftover frames until the Pod's next gesture boundary — which, on an idle Pod, is its next touch,
+                       so this can stay armed indefinitely. A fact, not progress: no spinner, no ellipsis. *@
+                    <div class="inline-note tone-dev">
+                        <Icon Name="chip" Size="13" StrokeWidth="2.2" />
+                        @T["Dev_StaleInputGuard"]
                     </div>
                 }
 

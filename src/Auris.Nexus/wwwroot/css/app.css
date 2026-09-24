@@ -632,6 +632,10 @@ h1, h2, h3 { font-weight: 700; }
 
 /* A selectable row inside a picker (pairing, §6) — a label wrapping a real radio input. */
 .row {
+    /* The positioning context for its hidden radio input (below). Without it the input was placed against the
+       document, stretched it past the window, and focusing it on a click scrolled the whole window — titlebar
+       included — even though html and body never scroll. */
+    position: relative;
     display: flex;
     align-items: center;
     gap: .75rem;

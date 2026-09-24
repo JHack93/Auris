@@ -357,9 +357,15 @@ reflect.** Re-pointing a live Pod (`src/Auris.Service/CLAUDE.md` §3.15) now goe
 `AudioName{new}` → `StateSync{Paired, new values}`, and the pair spends a window **swallowing stale input** from
 the old association before the new one is trusted (`PairStateInfo.SwallowingStaleInput`,
 `src/Auris.Service/CLAUDE.md` §21). None of this
-changes what Nexus must do — the final broadcast is still authoritative regardless — but it means a brief
-"reassigning…" state on the Pod-detail page during a steal is now backed by a real, named Service state rather
-than being purely cosmetic guesswork. Whether to build that transitional UI is undecided, not blocking (§13).
+changes what Nexus must do — the final broadcast is still authoritative regardless.
+
+**Decided 2026-09-24 (backlog B3): that state is not shown to the user as progress.** An earlier note here suggested
+a brief "reassigning…" state backed by `SwallowingStaleInput`, and the first build showed it as a spinner. It is not
+brief: the flag clears only on the Pod's next bracket boundary, so on a Pod that was idle during the re-pair it stays
+set until the next touch — the spinner could run forever over a Pod that was working perfectly. It is also nothing a
+user can act on (§9). A normal release therefore shows nothing; a Dev-Release or Debug build shows it, in the same
+place on the Pod-detail page, as developer information in the `--dev` styling — "Stale-input guard armed", a static
+fact with no spinner and no ellipsis — beside, never instead of, a real warning such as a suspended pair.
 
 ## 7. Release Variants and the Developer Surface
 

@@ -25,6 +25,16 @@ public partial class PodDetailPage
 
     private PodInfo? _pod;
     private PairStateInfo? _pair;
+
+    /// <summary>
+    /// The stale-input guard (Service §3.15, §21) as developer information — Dev-Release and Debug only. A normal
+    /// release says nothing about it: nothing on this page lets the user act on it, and it clears by itself.
+    /// </summary>
+#if AURIS_DEV_TOOLS
+    private bool ShowStaleInputGuard => _pair is { SwallowingStaleInput: true };
+#else
+    private static bool ShowStaleInputGuard => false;
+#endif
     private string _name = "";
     private string _tab = "general";
 
