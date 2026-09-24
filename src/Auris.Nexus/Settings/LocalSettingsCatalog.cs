@@ -51,13 +51,15 @@ public static class LocalSettingsCatalog
 
         new SettingInfo(
             LanguageKey,
-            Value: "auto",
-            Default: "auto",
-            Description: "UI language, or 'auto' to follow Windows.",
+            Value: UiLanguage.MatchWindows,
+            Default: UiLanguage.MatchWindows,
+            Description: "The language Auris Nexus is shown in.",
             Category: NexusCategory,
             Owner: SettingOwner.Nexus,
-            Type: "text",
-            AllowedValues: null,
+            Type: "select",
+            // "Match Windows", then every language actually installed (§9) — each named in itself by
+            // SettingOptionLabels, so a language pack added later appears here on its own.
+            AllowedValues: [UiLanguage.MatchWindows, .. UiLanguage.InstalledHere().Select(c => c.Name)],
             Min: null,
             Max: null,
             // The one local setting where §10's open "is RequiresRestart even meaningful locally?" question has a

@@ -1,0 +1,71 @@
+using System.Globalization;
+using Auris.Nexus.Settings;
+
+namespace Auris.Nexus.Tests.Settings;
+
+/// <summary>
+/// The UI language (src/Auris.Nexus/CLAUDE.md §9): installed means a satellite assembly on disk, and whatever is
+/// chosen — or whatever Windows speaks — resolves to an installed language, English when nothing else fits.
+/// </summary>
+public class UiLanguageTests : IDisposable
+{
+    private static readonly CultureInfo English = CultureInfo.GetCultureInfo("en");
+    private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it");
+    private static readonly IReadOnlyList<CultureInfo> EnglishAndItalian = [English, Italian];
+
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), $"auris-nexus-lang-{Guid.NewGuid():N}");
+
+    [Fact]
+    public void MatchWindows_FollowsWindowsThroughItsParentLanguage() =>
+        Assert.Equal(Italian, UiLanguage.Resolve(UiLanguage.MatchWindows, EnglishAndItalian, CultureInfo.GetCultureInfo("it-IT")));
+
+    [Fact]
+    public void MatchWindows_FallsBackToEnglish_ForALanguageThatIsNotInstalled() =>
+        Assert.Equal(English, UiLanguage.Resolve(UiLanguage.MatchWindows, EnglishAndItalian, CultureInfo.GetCultureInfo("ja-JP")));
+
+    [Fact]
+    public void AnExplicitInstalledLanguage_WinsOverWindows() =>
+        Assert.Equal(English, UiLanguage.Resolve("en", EnglishAndItalian, CultureInfo.GetCultureInfo("it-IT")));
+
+    [Fact]
+    public void AChoiceNoLongerInstalled_FollowsWindowsInstead() =>
+        Assert.Equal(Italian, UiLanguage.Resolve("fr", EnglishAndItalian, CultureInfo.GetCultureInfo("it-IT")));
+
+    [Fact]
+    public void Installed_IsEnglishPlusEveryFolderWithASatellite()
+    {
+        Directory.CreateDirectory(Path.Combine(_directory, "it"));
+        File.WriteAllText(Path.Combine(_directory, "it", "Auris.Nexus.resources.dll"), "");
+        Directory.CreateDirectory(Path.Combine(_directory, "fr")); // a culture folder of some other library's satellites
+        File.WriteAllText(Path.Combine(_directory, "fr", "Other.resources.dll"), "");
+        Directory.CreateDirectory(Path.Combine(_directory, "runtimes"));
+        File.WriteAllText(Path.Combine(_directory, "runtimes", "Auris.Nexus.resources.dll"), "");
+
+        Assert.Equal([English, Italian], UiLanguage.Installed(_directory));
+    }
+
+    [Fact]
+    public void Installed_IsJustEnglish_WithNoPacks() =>
+        Assert.Equal([English], UiLanguage.Installed(_directory));
+
+    [Fact]
+    public void ALanguageIsNamedInItself() =>
+        Assert.Equal("Italiano", UiLanguage.Name(Italian));
+
+    [Fact]
+    public void ThisBuild_ShipsItalian_AndNamesItInTheLanguageList()
+    {
+        Assert.Contains(Italian, UiLanguage.InstalledHere());
+        Assert.Equal("Italiano", SettingOptionLabels.For(LocalSettingsCatalog.LanguageKey, "it"));
+        Assert.Null(SettingOptionLabels.For(LocalSettingsCatalog.LanguageKey, UiLanguage.MatchWindows));
+        Assert.Null(SettingOptionLabels.For(LocalSettingsCatalog.ThemeKey, "dark"));
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_directory))
+        {
+            Directory.Delete(_directory, recursive: true);
+        }
+    }
+}

@@ -6,7 +6,7 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3, D4. **Next: D5** (language selector); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit). **Next: D6** (number inputs). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -196,7 +196,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   `Nexus ↔ Service` (e.g. active-console-session). Separate from `SettingOwner` (who persists it). Update root
   §5.2.
 
-### D5. Language selector
+### ~~D5. Language selector~~ — done 2026-09-24 (`src/Auris.Nexus/CLAUDE.md` §9); `UiText.it.resx` awaits the user's review. Found on the way: the setting was never applied at all before this. Language packs as optional Setup downloads recorded in `src/Auris.Setup/CLAUDE.md` §10
 - **Wrong:** free text box expecting `auto` or a culture code.
 - **Decided:** dropdown — "Match Windows" first, then every language actually installed, each in its own name
   ("English", "Italiano"). List discovered from the satellite resource assemblies present (future language packs

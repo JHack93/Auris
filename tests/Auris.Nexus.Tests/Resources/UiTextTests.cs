@@ -54,6 +54,27 @@ public partial class UiTextTests
         Assert.True(missing.Count == 0, "Categories with no heading: " + string.Join(", ", missing));
     }
 
+    /// <summary>
+    /// §9: a translation covers every key. A missing one would silently show English in the middle of another
+    /// language, which nobody reviewing the translation would ever see.
+    /// </summary>
+    [Fact]
+    public void EveryTranslation_HasExactlyTheNeutralKeys()
+    {
+        var neutral = ResxKeys();
+        var translations = Directory.GetFiles(Path.Combine(NexusSourceRoot(), "Resources"), "UiText.*.resx");
+        Assert.NotEmpty(translations);
+
+        foreach (var file in translations)
+        {
+            using var reader = new ResXResourceReaderShim(file);
+            var missing = neutral.Except(reader.Keys).ToList();
+            var extra = reader.Keys.Except(neutral).ToList();
+            Assert.True(missing.Count == 0 && extra.Count == 0,
+                $"{Path.GetFileName(file)}: missing {string.Join(", ", missing)}; extra {string.Join(", ", extra)}");
+        }
+    }
+
     private static HashSet<string> ResxKeys()
     {
         using var reader = new ResXResourceReaderShim(Path.Combine(NexusSourceRoot(), "Resources", "UiText.resx"));

@@ -52,6 +52,10 @@ public partial class SettingRow
         "choice" or "enum" when IsBooleanChoice => ControlKind.Toggle,
         "choice" or "enum" when Setting.AllowedValues is { Count: > 0 and <= 3 } => ControlKind.Segmented,
         "choice" or "enum" when Setting.AllowedValues is { Count: > 0 } => ControlKind.Dropdown,
+
+        // A choice whose list is open-ended (the installed languages): a dropdown however few options there are
+        // today, so the control does not change shape the day one more is installed.
+        "select" when Setting.AllowedValues is { Count: > 0 } => ControlKind.Dropdown,
         "bool" or "boolean" or "flag" => ControlKind.Toggle,
 
         // A range only becomes a slider when it is small enough to aim at. A "1 to 600000 ms" timeout on a slider
@@ -88,6 +92,11 @@ public partial class SettingRow
     {
         // Same fallback shape as the label: a translated option name if one exists, otherwise the raw value
         // tidied up. Never a hard-coded mapping for a specific setting's options.
+        if (SettingOptionLabels.For(Setting.Key, option) is { } registered)
+        {
+            return registered;
+        }
+
         var localized = T["SettingOption_" + option.Replace('-', '_')];
         return localized.ResourceNotFound ? Humanize(option) : localized.Value;
     }

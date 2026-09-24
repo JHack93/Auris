@@ -85,9 +85,9 @@ public class LocalSettingsStoreTests : IDisposable
         await store.LoadAsync();
 
         // Language needs a restart: saved now, still running on the value it started with.
-        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it-IT");
+        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it");
         var pending = store.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey);
-        Assert.Equal("it-IT", pending.Value);
+        Assert.Equal("it", pending.Value);
         Assert.Equal("auto", pending.RunningValue);
 
         // Theme applies live, so it is never pending.
@@ -98,7 +98,7 @@ public class LocalSettingsStoreTests : IDisposable
         await store.SetAsync(LocalSettingsCatalog.LanguageKey, "auto");
         Assert.False(store.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey).IsRestartPending);
 
-        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it-IT");
+        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it");
         var restarted = NewStore();
         await restarted.LoadAsync();
         Assert.Null(restarted.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey).RunningValue);

@@ -671,6 +671,27 @@ language is already its own satellite resource assembly by construction, so "dow
 later" needs no bespoke package format, just a distribution mechanism for satellite assemblies (undesigned, not
 needed for a first build).
 
+**Language choice (built 2026-09-24, backlog D5).** `nexus.language` is a dropdown: "Match Windows" (`auto`) first,
+then every **installed** language, each named in itself ("English", "Italiano"). Installed means a satellite folder
+next to the executable holding `Auris.Nexus.resources.dll`, plus English, which is the neutral resources and always
+there (`Settings/UiLanguage.cs`) — so an optional language pack that Auris Setup drops in appears on its own
+(`src/Auris.Setup/CLAUDE.md` §10). `auto` follows Windows' display language up its parents (it-IT → it) to the first
+installed one; an unsupported Windows language, or a chosen pack since removed, falls back that way and then to
+English. Only the UI language changes; number and date formatting keep following Windows. The value is read once,
+**synchronously, on the main thread before the first window exists** — the splash included — because a culture set
+later from inside an async method never reaches the UI thread; that is also why it requires a restart.
+Language names cannot be resource strings (a pack installed later has none, and "Italiano" is "Italiano" whatever the
+UI language), so `Settings/SettingOptionLabels.cs` lets the catalog that declares a setting register labels for its
+options; `SettingRow` asks it before it looks for a `SettingOption_*` string and knows nothing about languages. The
+setting uses the `select` type — a dropdown however few options there are — so the control does not change shape the
+day a pack is added.
+
+**Italian** (`Resources/UiText.it.resx`) was drafted by Claude for every key and is reviewed and corrected by the user,
+which is what makes it hand-authored in the sense above. `UiTextTests` fails the build when any translation lacks a
+neutral key or carries one the neutral file does not have. **Still English in every language:** setting
+*descriptions*, which are `SettingInfo.Description` — Service's travel the pipe, Nexus's are in its catalog — and have
+no resource key yet (§13).
+
 **What the copy says (added 2026-09-23).** User-facing text describes only what the user is looking at, in the
 user's terms. It never explains the architecture — which component shows what, how pairing works underneath, a
 Service safeguard that is running — because nothing there is something the user can act on from that screen, and
@@ -820,6 +841,11 @@ reader can see what was decided by building rather than by discussing:
   [`docs/clipboard/nexus-refinement-backlog.md`](../../docs/clipboard/nexus-refinement-backlog.md). Several items
   there supersede statements in this document (§3.5, §5.1, §5.6, §6, §7.2, §7.3, §8.1, §8.3, §8.8); this document
   is updated item by item as each one is built, not in advance.
+
+- **Setting descriptions are not localized** (found building D5, 2026-09-24). A setting's label and options are
+  resource strings; its description is `SettingInfo.Description`, English text from the catalog — Service's over the
+  pipe, Nexus's in code. Likely shape: a `SettingDesc_<key>` resource preferred when present, the catalog text the
+  fallback, mirroring how labels already work (§9). Undecided; not in the backlog yet.
 
 - ~~**BLOCKING — the app does not paint**~~ — **fixed 2026-09-22; the first diagnosis was wrong.** It was blamed
   on Photino.Blazor's `http://localhost/` interception no longer working under WebView2 153.0.4234.48. The real

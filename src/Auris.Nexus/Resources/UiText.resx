@@ -531,6 +531,33 @@
   <data name="SettingOption_match_os" xml:space="preserve">
     <value>Match Windows</value>
   </data>
+  <data name="SettingOption_auto" xml:space="preserve">
+    <value>Match Windows</value>
+  </data>
+  <data name="SettingOption_light" xml:space="preserve">
+    <value>Light</value>
+  </data>
+  <data name="SettingOption_dark" xml:space="preserve">
+    <value>Dark</value>
+  </data>
+  <data name="SettingOption_verbose" xml:space="preserve">
+    <value>Verbose</value>
+  </data>
+  <data name="SettingOption_debug" xml:space="preserve">
+    <value>Debug</value>
+  </data>
+  <data name="SettingOption_information" xml:space="preserve">
+    <value>Information</value>
+  </data>
+  <data name="SettingOption_warning" xml:space="preserve">
+    <value>Warning</value>
+  </data>
+  <data name="SettingOption_error" xml:space="preserve">
+    <value>Error</value>
+  </data>
+  <data name="SettingOption_fatal" xml:space="preserve">
+    <value>Fatal</value>
+  </data>
   <data name="Settings_RequiresRestart" xml:space="preserve">
     <value>Takes effect after a restart</value>
   </data>

@@ -90,6 +90,10 @@ public static class Program
         }
 #endif
 
+        // §9: before anything renders — the splash included — and on the thread that becomes the UI thread.
+        var language = UiLanguage.ApplyAtStartup(LocalSettingsStore.DefaultFilePath);
+        Serilog.Log.Information("UI language {Language}", language.Name);
+
         var collection = new ServiceCollection()
             .AddLogging(UseSerilog)
             .AddNexusBackend(OptionsFrom(args))

@@ -95,6 +95,7 @@ Moving this to a GitHub Actions workflow becomes necessary when signing moves to
 - Mechanism for major `state.json` migrations on upgrade (`src/Auris.Service/CLAUDE.md` §3.7, §15.6).
 - Normal (non-Dev) installer variant and normal/Dev coexistence — after beta (`src/Auris.Service/CLAUDE.md` §18.3).
 - Auris Pod firmware beta releases — separate, not part of Setup.
+- **Optional language packs** (decided 2026-09-24, not built). English is built into Auris Nexus and mandatory; every other language is its own release asset — one package per language, holding that language's satellite folder (`<culture>\Auris.Nexus.resources.dll`). Setup asks which languages to install and downloads the chosen packages into the Nexus installation; adding one later means running Setup again (no in-app download, for now). Nexus needs no change for any of this: it lists whatever satellite folders are on disk (`src/Auris.Nexus/CLAUDE.md` §9). **Until it is built**, every translated language simply rides in the Nexus zip, because `dotnet publish` puts the satellite folders there — splitting them out is the release pipeline's part (§8) of this item.
 
 ## 11. Implementation (built 2026-09-22)
 
