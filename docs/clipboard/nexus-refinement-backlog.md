@@ -6,7 +6,7 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2. **Next: E3** (a link on every pairing row). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3. **Next: E4** (Sound Card Detail tabbed like Pod Detail). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -238,7 +238,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   "Read-only" in §5.1 means *no volume/mute control from Nexus* (injection is Dev-only in the Debug tab), not
   "not interactive" — rewrite §5.1 in those terms.
 
-### E3. Pairing lists: link on every row
+### ~~E3. Pairing lists: link on every row~~ — done 2026-09-24 (on the current single-page Sound Card Detail; E4 moves its list into a Pairing tab). Verified over CDP with real clicks: an arrow on every row but "No card"/"Unpair", each to the right page, no radio change; a click on the row itself still selects
 - **Pod → Pairing tab:** every card row gets the arrow link to its Sound Card Detail (not just the paired one,
   `PairingTab.razor:75`); not on "No card". The arrow only navigates, never selects. An unsaved selection is simply
   lost when navigating away — accepted.

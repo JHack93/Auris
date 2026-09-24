@@ -128,6 +128,14 @@
                                     <StatusPill Pod="pod" />
                                 }
 
+                                @* The way across to each Pod (backlog E3), mirroring the Pairing tab's arrow to each
+                                   card. It only navigates: a link inside a label never selects the row. *@
+                                <a class="icon-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}")"
+                                   aria-label="@T["CardDetail_ViewPod"]" title="@T["CardDetail_ViewPod"]"
+                                   @onclick:stopPropagation="true">
+                                    <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+                                </a>
+
                                 @if (chosen && theirCard is not null)
                                 {
                                     <span class="row-warning">

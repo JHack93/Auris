@@ -72,16 +72,14 @@
                         <StatusPill Audio="card" />
                     }
 
-                    @if (isCurrent)
-                    {
-                        @* §5.3's shortcut to the card's own page — the reciprocal of that page's View Pod button,
-                           so navigation works in both directions (§6). *@
-                        <a class="icon-link" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")"
-                           aria-label="@T["Pairing_ViewCard"]" title="@T["Pairing_ViewCard"]"
-                           @onclick:stopPropagation="true">
-                            <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
-                        </a>
-                    }
+                    @* §5.3's shortcut to the card's own page, on every row (backlog E3) — the reciprocal of that
+                       page's View Pod button, so navigation works in both directions (§6). A link inside a label
+                       follows the link and never selects the row; a selection not yet saved is simply left behind. *@
+                    <a class="icon-link" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")"
+                       aria-label="@T["Pairing_ViewCard"]" title="@T["Pairing_ViewCard"]"
+                       @onclick:stopPropagation="true">
+                        <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+                    </a>
 
                     @* The warning appears on selection, not on hover: it describes what Save would do. *@
                     @if (chosen && stealsFrom is not null)

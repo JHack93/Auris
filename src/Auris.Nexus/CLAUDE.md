@@ -309,8 +309,11 @@ the commands behind it don't exist in a normal-release Service (§7.1) — not a
 disappears from every list the moment it's also not connected (`src/Auris.Service/CLAUDE.md` §6.1's persistence
 trigger rule already gives this for free, no client-side special-casing needed).
 
-The Pairing tab's currently-paired row carries a small shortcut straight to that card's own Sound Card Detail page
-(§5.6) — the reciprocal of that page's **View Pod** button, so navigation works in both directions (§6).
+Every card row on the Pairing tab (not "No card") carries a small arrow straight to that card's own Sound Card Detail
+page (§5.6) — the reciprocal of that page's **View Pod** button, so navigation works in both directions (§6). Every
+row since 2026-09-24 (backlog E3), where it used to be only the paired one; the Pod rows of §5.6's picker got the
+same arrow to each Pod. The arrow only navigates and never selects (a link inside the row's label follows the link);
+a selection not yet saved is simply left behind — accepted.
 
 ### 5.4 Settings
 
