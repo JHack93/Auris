@@ -24,7 +24,7 @@
         <div class="device-screen-inner">
             @if (_state == PreviewState.Live)
             {
-                <Icon Name="@(_muted ? "muted" : _icon)" Size="18" />
+                <Icon Name="@(_muted ? _icon + "-muted" : _icon)" Size="18" />
                 <span class="device-value">@_percent%</span>
             }
             else if (_state == PreviewState.NoCard)

@@ -38,6 +38,7 @@ public partial class DevicePreview
 
     protected override void OnParametersSet()
     {
+        // The flow picks the glyph in both states: "speaker"/"speaker-muted", "microphone"/"microphone-muted".
         _icon = Flow == AudioFlow.Render ? "speaker" : "microphone";
         _state = Resolve();
         _muted = Pair?.Muted ?? false;

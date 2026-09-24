@@ -60,7 +60,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   error/reload UI (Blazor error UI / ErrorBoundary, A2) instead of a dead-looking window. Release also blocks F5
   (C3) — safety net only, not the fix.
 
-### B2. Muted capture card shows a muted *speaker*
+### ~~B2. Muted capture card shows a muted *speaker*~~ — done 2026-09-24: `microphone-muted` beside the renamed `speaker-muted`, chosen by flow in `DevicePreview`; verified on screen with a muted microphone card (Dashboard and Pod detail header) and an output card (unmuted speaker). The muted-speaker glyph itself is unchanged, only renamed; not seen muted live, since the simulated speakers do not mute
 - **Wrong:** `DevicePreview.razor:26` swaps any muted state to the single `"muted"` icon, which is a speaker
   (`Icon.razor:48`). No muted-microphone glyph exists.
 - **Decided:** two muted icons (microphone-with-slash, speaker-with-x), chosen by `Flow` like the unmuted one.

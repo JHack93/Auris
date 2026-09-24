@@ -52,7 +52,9 @@ public partial class Icon
         // Audio entities, split by AudioIdentity.Flow the way §5.5 asks.
         "microphone" => """<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3Z"></path><path d="M19 10v2a7 7 0 0 1-14 0v-2"></path><line x1="12" y1="19" x2="12" y2="23"></line>""",
         "speaker" => """<path d="M11 5 6 9H2v6h4l5 4V5Z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path>""",
-        "muted" => """<path d="M11 5 6 9H2v6h4l5 4V5Z"></path><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>""",
+        // Muted, one per flow (backlog B2): an input card muted is a microphone struck through, not a speaker.
+        "speaker-muted" => """<path d="M11 5 6 9H2v6h4l5 4V5Z"></path><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>""",
+        "microphone-muted" => """<line x1="2" y1="2" x2="22" y2="22"></line><path d="M9 9v3a3 3 0 0 0 5.12 2.12"></path><path d="M15 9.34V4a3 3 0 0 0-5.94-.6"></path><path d="M17 16.95A7 7 0 0 1 5 12v-2"></path><path d="M19 10v2a7 7 0 0 1-.11 1.23"></path><line x1="12" y1="19" x2="12" y2="23"></line>""",
 
         // Status glyphs. "offline" is the crossed-out wireless mark the mockups use for an absent card.
         "check" => """<polyline points="20 6 9 17 4 12"></polyline>""",
