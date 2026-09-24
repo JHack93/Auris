@@ -1,5 +1,5 @@
 /* The arc (§8.6): its sweep is --level, set per render from the live volume; everything else is fixed here. */
-.arc-live { background: conic-gradient(var(--accent) 0% var(--level), var(--border) var(--level) 100%); }
+.arc-live { background: conic-gradient(var(--primary) 0% var(--level), var(--border) var(--level) 100%); }
 .arc-muted { background: conic-gradient(var(--danger) 0% var(--level), var(--border) var(--level) 100%); }
 .arc-faulted { background: var(--danger-bg); }
 .arc-idle { background: var(--border); }

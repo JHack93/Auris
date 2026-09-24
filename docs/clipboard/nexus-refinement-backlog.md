@@ -6,7 +6,7 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4, E5. **Next: E6** (Fluent icons — show current vs replacement to the user first) or F1 (neutral palette). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4, E5, F1. **Next: E6** (Fluent icons — show current vs replacement to the user first). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -275,7 +275,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 ## F. Theme
 
-### F1. Neutral palette, both themes
+### ~~F1. Neutral palette, both themes~~ — done 2026-09-24, previewed to and approved by the user first: pure greys (R=G=B) in both theme blocks, the semantic set `--primary` `#3d6fb6` / `--secondary` / `--info` / success / warning / danger (+ `--dev`), `--accent` gone; active nav, tab and icon-link neutral; volume arc primary; handshaking and trace live markers info. `PaletteTests` fails on a tinted grey (checked against the old values). Verified by a computed-colour scan of every main page in both themes: only greys and semantic colours (one stray fixed — the Dashboard card link's default link blue). §8.3 rewritten
 - **Wrong:** every grey in `tokens.css` has a blue bias (dark `#0e0e10`, `#1a1a1d`, `#2b2b2f`, text `#9d9da3`,
   `#6c6c72`; light likewise), and `--accent` blue is used broadly (active nav, volume ring, badges), so the whole UI
   reads blue.

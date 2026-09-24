@@ -17,7 +17,7 @@ public static class StatusPresentation
         PodStatus.Orphaned => new StatusLook("dash", "tone-neutral", "PodStatus_Orphaned", 3),
         PodStatus.Incompatible => new StatusLook("warning", "tone-danger", "PodStatus_Incompatible", 2.4),
         PodStatus.Warning => new StatusLook("warning", "tone-warning", "PodStatus_Warning", 2.4),
-        PodStatus.Handshaking => new StatusLook("handshake", "tone-accent", "PodStatus_Handshaking", 2.2),
+        PodStatus.Handshaking => new StatusLook("handshake", "tone-info", "PodStatus_Handshaking", 2.2),
         PodStatus.Disconnected => new StatusLook("offline", "tone-faint", "PodStatus_Disconnected", 2.2),
         _ => new StatusLook("dash", "tone-neutral", "PodStatus_Orphaned", 3),
     };

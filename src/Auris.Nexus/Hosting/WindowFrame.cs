@@ -17,8 +17,8 @@ namespace Auris.Nexus.Hosting;
 public static class WindowFrame
 {
     // tokens.css's --window-edge in each theme. Duplicated here because Windows draws this border, not the page.
-    private const uint LightBorder = 0xC0BCBC; // #bcbcc0, as COLORREF (0x00BBGGRR)
-    private const uint DarkBorder = 0x2F2B2B;  // #2b2b2f
+    private const uint LightBorder = 0xBCBCBC; // #bcbcbc, as COLORREF (0x00BBGGRR)
+    private const uint DarkBorder = 0x2C2C2C;  // #2c2c2c
 
     private const int DwmwaWindowCornerPreference = 33;
     private const int DwmwaBorderColor = 34;

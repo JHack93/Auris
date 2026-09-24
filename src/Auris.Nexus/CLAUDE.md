@@ -556,23 +556,28 @@ two token blocks (§8.3).
 
 ### 8.3 Palette
 
-Neutral grayscale base (near-black in dark, near-white in light); saturated color reserved for semantic status plus
-one restrained interactive accent — never used interchangeably. Exact values carried over from the mockup (§12), to
-save re-deriving them:
+**Rewritten 2026-09-24 (backlog F1), on Darkly-like principles, not a copy.** Every background, surface, border and
+text token is a **pure neutral grey (R = G = B)** in both themes — the mockup's values carried a blue bias, and with
+the accent used for every "current" state the whole UI read blue. Saturated colour is reserved for a small semantic
+set, the same in both themes, and only on small details:
 
 | Token | Light | Dark |
 |---|---|---|
-| `--bg` | `#f5f5f6` | `#0e0e10` |
-| `--surface` | `#ffffff` | `#1a1a1d` |
-| `--surface-2` | `#eeeeef` | `#212124` |
-| `--border` | `#e2e2e4` | `#2b2b2f` |
-| `--text` | `#19191b` | `#f2f2f3` |
-| `--text-muted` | `#68686d` | `#9d9da3` |
-| `--text-faint` | `#9a9a9f` | `#6c6c72` |
+| `--bg` | `#f4f4f4` | `#0f0f0f` |
+| `--surface` | `#ffffff` | `#1a1a1a` |
+| `--surface-2` | `#ebebeb` | `#242424` |
+| `--border` | `#e0e0e0` | `#2c2c2c` |
+| `--window-edge` | `#bcbcbc` | `#2c2c2c` |
+| `--text` | `#1a1a1a` | `#f2f2f2` |
+| `--text-muted` | `#666666` | `#9e9e9e` |
+| `--text-faint` | `#9a9a9a` | `#6e6e6e` |
 
-Theme-invariant semantic/accent tokens: `--success` `#2fb872` (+ `--success-bg` at 14% alpha), `--warning`
-`#e2992f` (+15%), `--danger` `#e5555c` (+14%), `--accent` `#5b7cfa` (+13%). Radii: `--radius-card` `18px`,
-`--radius-pill` `999px`, `--radius-control` `10px`.
+Semantic set (each with a `-bg` tint at ~15%): `--primary` `#3d6fb6` — the action and the chosen option (primary
+button, toggle, radio, focus ring, a selected row's edge, the volume arc); `--secondary` `#6c6c6c`; `--info` `#3a9bd9`
+— something live or under way (handshaking, the trace's live markers); `--success` `#2fb872`; `--warning` `#e2992f`;
+`--danger` `#e5555c`; plus the separate `--dev` marker. **Where you are is neutral**: the active nav item, tab and
+icon-link are a grey fill in the text colour, not a colour. `--accent` no longer exists. Radii: `--radius-card`,
+`--radius-pill`, `--radius-control` (rem, `tokens.css`).
 
 ### 8.4 Typography
 
