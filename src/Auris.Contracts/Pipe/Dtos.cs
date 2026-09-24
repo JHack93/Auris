@@ -123,6 +123,13 @@ public sealed record PairStateInfo(
 /// </summary>
 public enum SettingCategory
 {
+    /// <summary>
+    /// How the app itself looks and speaks — theme, language. First, because it is what a user opening Settings
+    /// most often came for. Added 2026-09-24; the wire carries names, not numbers, so inserting it first changed no
+    /// existing value.
+    /// </summary>
+    General,
+
     Logging,
     Protocol,
     Security,

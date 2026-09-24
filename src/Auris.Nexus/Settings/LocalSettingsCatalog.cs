@@ -23,13 +23,8 @@ public static class LocalSettingsCatalog
     public static readonly string LogRetentionDaysKey = MirroredSettings.ServiceToLocal[LoggingSettings.RetentionDaysKey];
     public static readonly string LogMaxFileSizeKey = MirroredSettings.ServiceToLocal[LoggingSettings.MaxFileSizeKey];
 
-    /// <summary>
-    /// Where the user-facing local settings sit for now. <see cref="SettingCategory"/> has no "Appearance"-like
-    /// value, and adding one belongs in Auris.Contracts with Service in the room (root §5.2) — until then these use
-    /// the nearest existing category rather than inventing a heading the merge could not reconcile.
-    /// <see cref="SettingCategory.Developer"/> is not it: that one is for settings a user never sees.
-    /// </summary>
-    private const SettingCategory NexusCategory = SettingCategory.Logging;
+    /// <summary>Where Nexus's own user-facing settings — theme and language — sit (root §5.2).</summary>
+    private const SettingCategory NexusCategory = SettingCategory.General;
 
     /// <summary>
     /// Everything a user is ever shown, plus — in a Dev-Release build only — the connection knobs of

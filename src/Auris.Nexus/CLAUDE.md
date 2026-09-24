@@ -856,7 +856,9 @@ reader can see what was decided by building rather than by discussing:
 - Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — **built
   2026-09-22** and confirmed on the service's descriptor (`src/Auris.Setup/CLAUDE.md` §5 step 5, §11). Not yet
   exercised end to end: Nexus actually starting a *stopped* service unelevated.
-- **`SettingCategory` has no "Appearance", and the mockup's Settings page shows one** (§5.4, §10, root §5.2). Theme
+- ~~**`SettingCategory` has no "Appearance", and the mockup's Settings page shows one**~~ — **closed 2026-09-24**
+  (backlog D2): `SettingCategory.General`, first in declaration order, now holds theme and language (root §5.2). The
+  original entry, for the record: (§5.4, §10, root §5.2). Theme
   and language are real, user-facing Nexus settings and no existing category fits them: `LocalSettingsCatalog`
   files them under `Logging`, which reads plainly wrong on screen. Deliberately not fixed unilaterally — the enum
   is shared with Auris Service and its values are enumerated in the root document, so adding a member is an
@@ -866,7 +868,7 @@ reader can see what was decided by building rather than by discussing:
 - Whether `SettingInfo`'s shape needs adjustment now that real Nexus-local settings are built against it (§10) —
   largely answered by building: `RequiresRestart` is meaningful locally (language needs one, theme does not), and
   `Category`/`Owner` round-trip fine because the local file stores values only while the metadata lives in the
-  catalog in code. The missing category above is the one genuine misfit found.
+  catalog in code. The missing category above was the one genuine misfit found, now fixed.
 - ~~**Window chrome details Photino itself governs**~~ — **superseded 2026-09-24**: the WPF host (§2, §3.5) drags,
   snaps and maximises natively, so the delta-reporting drag and its mixed-DPI question below are gone. Still to try by
   hand: resize/snap/maximise on the user's desktop, including a mixed-DPI one. The original entry, for the record: was

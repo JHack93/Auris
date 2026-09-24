@@ -6,7 +6,7 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1. **Next: D2** (settings category "General"); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2. **Next: D3** (protocol/architectural values as dev tools); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -164,7 +164,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   monitor; too big → shrink to fit; unreadable file → defaults silently. Saved on close **and** at the end of each
   move/resize. Move window bounds out of `LocalSettingsCatalog`. Closes §13's dock-persistence item.
 
-### D2. Settings categories: add "General" — [ecosystem]
+### ~~D2. Settings categories: add "General" — [ecosystem]~~ — done 2026-09-24: first in `SettingCategory`; theme and language moved there; heading string added; root §5.2 and Nexus §13 updated. Wire unaffected (enum names, not numbers)
 - **Wrong:** theme and language are filed under Logging (no fitting `SettingCategory`).
 - **Decided:** add `SettingCategory.General`, first in declaration order. Update root `CLAUDE.md` §5.2 and
   `LocalSettingsCatalog`. Closes the §13 "no Appearance category" item.
