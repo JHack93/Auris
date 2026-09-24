@@ -19,22 +19,31 @@
 *@
 
 <div class="device-frame @(Dimmed ? "dimmed" : null)">
-    @* The one runtime value here — the arc's sweep — travels as a CSS variable; its colours are the stylesheet's. *@
-    <div class="device-screen @_screenClass @(_changing ? "changing" : null)" style="--level: @_level">
+    <div class="device-screen @_screenClass @(_changing ? "changing" : null)">
+        @* The arc, shaped like the Pod's own slider: 270° from bottom-left over the top, open at the bottom, with
+           round ends. The fill's length is the one runtime value (a dash on a path measured as 100); its colours
+           are the stylesheet's. *@
+        <svg class="device-arc" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+            <path class="arc-track" d="@ArcPath" />
+            @if (_percent > 0 && _state == PreviewState.Live)
+            {
+                <path class="arc-fill" d="@ArcPath" pathLength="100" stroke-dasharray="@_dash" />
+            }
+        </svg>
         <div class="device-screen-inner">
             @if (_state == PreviewState.Live)
             {
-                <Icon Name="@(_muted ? _icon + "-muted" : _icon)" Size="18" />
+                <Icon Name="@(_muted ? _mutedIcon : _icon)" Size="18" />
                 <span class="device-value">@_percent%</span>
             }
             else if (_state == PreviewState.NoCard)
             {
-                <Icon Name="offline" Size="18" Class="faint" />
+                <Icon Name="IconName.CardUnavailable" Size="18" Class="faint" />
                 <span class="device-note">@T["Dashboard_NoCard"]</span>
             }
             else if (_state == PreviewState.PodOffline)
             {
-                <Icon Name="offline" Size="18" Class="faint" />
+                <Icon Name="IconName.Offline" Size="18" Class="faint" />
                 <span class="device-note">@T["Dashboard_PodOffline"]</span>
             }
             else if (_state == PreviewState.Waiting)
@@ -44,11 +53,11 @@
             }
             else if (_state == PreviewState.Unpaired)
             {
-                <Icon Name="plus" Size="20" />
+                <Icon Name="IconName.PairCard" Size="20" />
             }
             else
             {
-                <Icon Name="warning" Size="20" />
+                <Icon Name="IconName.Warning" Size="20" />
             }
         </div>
     </div>

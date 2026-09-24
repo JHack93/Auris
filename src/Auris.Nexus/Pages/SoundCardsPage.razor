@@ -21,12 +21,12 @@
         <h1>@T["Cards_Title"]</h1>
         <span class="spacer"></span>
         <div class="search">
-            <Icon Name="search" Size="13" StrokeWidth="2.4" />
+            <Icon Name="IconName.Search" Size="13" />
             <input type="search" placeholder="@T["Cards_Search"]" @bind="_filter" @bind:event="oninput"
                    aria-label="@T["Cards_Search"]" />
         </div>
         <button class="btn" @onclick="RescanAsync" disabled="@_rescanning">
-            <Icon Name="refresh" Size="13" StrokeWidth="2.2" Class="@(_rescanning ? "spinner" : null)" />
+            <Icon Name="IconName.Rescan" Size="16" Class="@(_rescanning ? "spinner" : null)" />
             @T["Common_Rescan"]
         </button>
     </div>
@@ -35,7 +35,7 @@
     @if (_all.Count == 0)
     {
         <div class="empty">
-            <div class="empty-icon"><Icon Name="cards" Size="28" StrokeWidth="1.8" /></div>
+            <div class="empty-icon"><Icon Name="IconName.SoundCards" Size="28" /></div>
             <h2>@T["Cards_Empty"]</h2>
             <p>@T["Cards_EmptyHint"]</p>
         </div>
@@ -51,7 +51,7 @@
 
                 <button class="card-row @(absent ? "faded" : null)" @onclick="() => Open(card)">
                     <span class="row-icon @(card.Status == AudioStatus.Active ? "tone-success" : null)">
-                        <Icon Name="@(card.Flow == AudioFlow.Capture ? "microphone" : "speaker")" Size="15" />
+                        <Icon Name="@(card.Flow == AudioFlow.Capture ? IconName.Microphone : IconName.Speaker)" Size="15" />
                     </span>
                     <span class="fill">
                         <span class="row-title @(absent ? "text-muted" : null)">
@@ -66,7 +66,7 @@
                         <a class="link-chip @(StatusPresentation.IsAbsent(owner.Status) ? "muted" : null)"
                            href="@($"/pods/{Uri.EscapeDataString(owner.Serial)}")"
                            @onclick:stopPropagation="true">
-                            <span class="pod-avatar"><Icon Name="auris" Size="10" StrokeWidth="3" /></span>
+                            <span class="pod-avatar"><Icon Name="IconName.Pod" Size="10" /></span>
                             @Display.PodName(owner)
                         </a>
                     }
@@ -76,7 +76,7 @@
                     }
 
                     <StatusPill Audio="card" />
-                    <Icon Name="chevron-right" Size="16" StrokeWidth="2.2" Class="chevron" />
+                    <Icon Name="IconName.OpenDetail" Size="16" Class="chevron" />
                 </button>
             }
         </div>

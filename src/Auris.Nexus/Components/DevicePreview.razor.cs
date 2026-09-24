@@ -14,6 +14,8 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
 
+using Auris.Nexus.Components.Icons;
+
 namespace Auris.Nexus.Components;
 
 public partial class DevicePreview
@@ -29,17 +31,22 @@ public partial class DevicePreview
     [Parameter] public AudioFlow? Flow { get; set; }
 
     private PreviewState _state;
-    private string _icon = "microphone";
+    private IconName _icon = IconName.Microphone;
+    private IconName _mutedIcon = IconName.MicrophoneMuted;
     private bool _muted;
     private int _percent;
     private bool _changing;
     private string _screenClass = "arc-idle";
-    private string _level = "0%";
+    private string _dash = "0 100";
+
+    // 270° on a radius-48 circle in a 100-unit box, from bottom-left (135°) clockwise over the top to bottom-right.
+    private const string ArcPath = "M16.06 83.94A48 48 0 1 1 83.94 83.94";
 
     protected override void OnParametersSet()
     {
-        // The flow picks the glyph in both states: "speaker"/"speaker-muted", "microphone"/"microphone-muted".
-        _icon = Flow == AudioFlow.Render ? "speaker" : "microphone";
+        // The flow picks the glyph in both states: a speaker for output, a microphone for capture.
+        _icon = Flow == AudioFlow.Render ? IconName.Speaker : IconName.Microphone;
+        _mutedIcon = Flow == AudioFlow.Render ? IconName.SpeakerMuted : IconName.MicrophoneMuted;
         _state = Resolve();
         _muted = Pair?.Muted ?? false;
         _changing = Pair?.IsChangeInProgress ?? false;
@@ -48,11 +55,11 @@ public partial class DevicePreview
         var volume = Pair?.Volume ?? 0;
         _percent = (int)Math.Round(Math.Clamp(volume, 0, 1) * 100);
 
-        _level = _percent.ToString(CultureInfo.InvariantCulture) + "%";
+        _dash = _percent.ToString(CultureInfo.InvariantCulture) + " 100";
         _screenClass = _state switch
         {
-            // A conic gradient standing in for the Pod's own arc control, with the filled sweep at the current
-            // volume (DevicePreview.razor.css). Muted, the arc still shows where the volume is, in the danger tone,
+            // An arc standing in for the Pod's own arc control, filled to the current volume
+            // (DevicePreview.razor.css). Muted, the arc still shows where the volume is, in the danger tone,
             // because the value has not changed — only whether it is being heard.
             PreviewState.Live => _muted ? "arc-muted" : "arc-live",
             PreviewState.Faulted => "arc-faulted",

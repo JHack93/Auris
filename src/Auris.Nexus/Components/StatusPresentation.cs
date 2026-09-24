@@ -1,4 +1,5 @@
 using Auris.Contracts.Pipe;
+using Auris.Nexus.Components.Icons;
 
 namespace Auris.Nexus.Components;
 
@@ -12,22 +13,22 @@ public static class StatusPresentation
 {
     public static StatusLook For(PodStatus status) => status switch
     {
-        PodStatus.Paired => new StatusLook("check", "tone-success", "PodStatus_Paired", 3),
-        PodStatus.PairedAudioUnavailable => new StatusLook("offline", "tone-warning", "PodStatus_PairedAudioUnavailable", 2.4),
-        PodStatus.Orphaned => new StatusLook("dash", "tone-neutral", "PodStatus_Orphaned", 3),
-        PodStatus.Incompatible => new StatusLook("warning", "tone-danger", "PodStatus_Incompatible", 2.4),
-        PodStatus.Warning => new StatusLook("warning", "tone-warning", "PodStatus_Warning", 2.4),
-        PodStatus.Handshaking => new StatusLook("handshake", "tone-info", "PodStatus_Handshaking", 2.2),
-        PodStatus.Disconnected => new StatusLook("offline", "tone-faint", "PodStatus_Disconnected", 2.2),
-        _ => new StatusLook("dash", "tone-neutral", "PodStatus_Orphaned", 3),
+        PodStatus.Paired => new StatusLook(IconName.StatusOk, "tone-success", "PodStatus_Paired"),
+        PodStatus.PairedAudioUnavailable => new StatusLook(IconName.CardUnavailable, "tone-warning", "PodStatus_PairedAudioUnavailable"),
+        PodStatus.Orphaned => new StatusLook(IconName.StatusIdle, "tone-neutral", "PodStatus_Orphaned"),
+        PodStatus.Incompatible => new StatusLook(IconName.Warning, "tone-danger", "PodStatus_Incompatible"),
+        PodStatus.Warning => new StatusLook(IconName.Warning, "tone-warning", "PodStatus_Warning"),
+        PodStatus.Handshaking => new StatusLook(IconName.Handshaking, "tone-info", "PodStatus_Handshaking"),
+        PodStatus.Disconnected => new StatusLook(IconName.Offline, "tone-faint", "PodStatus_Disconnected"),
+        _ => new StatusLook(IconName.StatusIdle, "tone-neutral", "PodStatus_Orphaned"),
     };
 
     public static StatusLook For(AudioStatus status) => status switch
     {
-        AudioStatus.Active => new StatusLook("check", "tone-success", "AudioStatus_Active", 3),
-        AudioStatus.Idle => new StatusLook("dash", "tone-neutral", "AudioStatus_Idle", 3),
-        AudioStatus.Disconnected => new StatusLook("offline", "tone-faint", "AudioStatus_Disconnected", 2.2),
-        _ => new StatusLook("dash", "tone-neutral", "AudioStatus_Idle", 3),
+        AudioStatus.Active => new StatusLook(IconName.StatusOk, "tone-success", "AudioStatus_Active"),
+        AudioStatus.Idle => new StatusLook(IconName.StatusIdle, "tone-neutral", "AudioStatus_Idle"),
+        AudioStatus.Disconnected => new StatusLook(IconName.Offline, "tone-faint", "AudioStatus_Disconnected"),
+        _ => new StatusLook(IconName.StatusIdle, "tone-neutral", "AudioStatus_Idle"),
     };
 
     /// <summary>
@@ -44,8 +45,5 @@ public static class StatusPresentation
     public static bool IsAbsent(AudioStatus status) => status == AudioStatus.Disconnected;
 }
 
-/// <summary>
-/// How one status is drawn: which glyph, which tone class from app.css, which resource key for the word, and the
-/// stroke weight that glyph needs to read correctly at badge size.
-/// </summary>
-public readonly record struct StatusLook(string Icon, string Tone, string LabelKey, double StrokeWidth);
+/// <summary>How one status is drawn: which icon, which tone class from app.css, and which resource key for the word.</summary>
+public readonly record struct StatusLook(IconName Icon, string Tone, string LabelKey);

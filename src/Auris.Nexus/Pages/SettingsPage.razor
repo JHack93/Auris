@@ -40,10 +40,10 @@
         @if (_error is { } error)
         {
             <div class="inline-note tone-danger">
-                <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+                <Icon Name="IconName.Error" Size="13" />
                 <span class="grow">@T["Error_CommandFailed", error]</span>
                 <button class="icon-link" aria-label="@T["Error_Dismiss"]" @onclick="() => _error = null">
-                    <Icon Name="close" Size="13" StrokeWidth="2.2" />
+                    <Icon Name="IconName.Dismiss" Size="13" />
                 </button>
             </div>
         }

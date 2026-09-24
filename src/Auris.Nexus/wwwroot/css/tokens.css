@@ -67,7 +67,6 @@
 
     --radius-card: 1.125rem;
     --radius-pill: 62.4375rem;
-    --radius-control: .625rem;
 
     /* §8.7: motion is a first-class requirement, so its durations and easings are tokens like the colors, rather
        than the one-off literals the nav rail was mocked up with. §13 lists the systematized set as open; this is

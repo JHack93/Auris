@@ -25,12 +25,12 @@
         <h1>@T["Pods_Title"]</h1>
         <span class="spacer"></span>
         <div class="search">
-            <Icon Name="search" Size="13" StrokeWidth="2.4" />
+            <Icon Name="IconName.Search" Size="13" />
             <input type="search" placeholder="@T["Pods_Search"]" @bind="_filter" @bind:event="oninput"
                    aria-label="@T["Pods_Search"]" />
         </div>
         <button class="btn" @onclick="RescanAsync" disabled="@_rescanning">
-            <Icon Name="refresh" Size="13" StrokeWidth="2.2" Class="@(_rescanning ? "spinner" : null)" />
+            <Icon Name="IconName.Rescan" Size="16" Class="@(_rescanning ? "spinner" : null)" />
             @T["Common_Rescan"]
         </button>
     </div>
@@ -39,7 +39,7 @@
     @if (_all.Count == 0)
     {
         <div class="empty">
-            <div class="empty-icon"><Icon Name="pods" Size="28" StrokeWidth="1.8" /></div>
+            <div class="empty-icon"><Icon Name="IconName.Pods" Size="28" /></div>
             <h2>@T["Pods_Empty"]</h2>
             <p>@T["Pods_EmptyHint"]</p>
         </div>
@@ -55,14 +55,14 @@
 
                 <button class="card-row @(absent ? "faded" : null)" @onclick="() => Open(pod)">
                     <span class="row-icon @look.Tone">
-                        <Icon Name="@look.Icon" Size="14" StrokeWidth="look.StrokeWidth" />
+                        <Icon Name="@look.Icon" Size="14" />
                     </span>
                     <span class="fill">
                         <span class="row-title">@Display.PodName(pod)</span>
                         <span class="row-sub mono">@SubLine(pod, card)</span>
                     </span>
                     <StatusPill Pod="pod" />
-                    <Icon Name="chevron-right" Size="16" StrokeWidth="2.2" Class="chevron" />
+                    <Icon Name="IconName.OpenDetail" Size="16" Class="chevron" />
                 </button>
             }
         </div>
@@ -72,7 +72,7 @@
     @if (_rejected.Count > 0)
     {
         <button class="disclosure mt-md" @onclick="() => _showRejected = !_showRejected">
-            <Icon Name="warning" Size="13" StrokeWidth="2.4" />
+            <Icon Name="IconName.Warning" Size="13" />
             <span>@(_rejected.Count == 1 ? T["Pods_RejectedOne"] : T["Pods_RejectedMany", _rejected.Count])</span>
         </button>
 

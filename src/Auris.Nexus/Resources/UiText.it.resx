@@ -711,14 +711,8 @@
   <data name="Trace_DockRight" xml:space="preserve">
     <value>Aggancia a destra</value>
   </data>
-  <data name="Trace_DockLabel" xml:space="preserve">
-    <value>Aggancia:</value>
-  </data>
-  <data name="Trace_Undock" xml:space="preserve">
-    <value>Sgancia</value>
-  </data>
-  <data name="Trace_Dock" xml:space="preserve">
-    <value>Aggancia</value>
+  <data name="Trace_DockWindow" xml:space="preserve">
+    <value>Finestra propria</value>
   </data>
   <data name="Trace_Close" xml:space="preserve">
     <value>Chiudi il pannello trace</value>
@@ -767,9 +761,6 @@
   </data>
   <data name="Trace_ResizeHint" xml:space="preserve">
     <value>Trascina per ridimensionare. Doppio clic per ripristinare.</value>
-  </data>
-  <data name="Trace_UndockedNote" xml:space="preserve">
-    <value>Sposta il terminale tra questa finestra e una sua finestra dedicata. Il tracciamento continua in entrambi i casi.</value>
   </data>
   <data name="Health_Title" xml:space="preserve">
     <value>Stato del servizio</value>

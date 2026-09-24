@@ -1,14 +1,10 @@
 @*
-    One icon source (§8.8). That section leaves the *library* undecided and calls a real build's need "one
-    consistent icon source" — this is that source, not a decision against Fluent System Icons or anything else.
-    Every glyph is the mockup canvas's own (§12), carried over rather than redrawn, and every one of them strokes
-    with currentColor so an icon takes the color of whatever pill, badge or row it sits in. That is what keeps a
-    status color defined once in tokens.css (§8.1) instead of being repeated per icon.
-
-    Swapping to a real icon set later is a change to this one file: nothing else in the app names a path.
+    The one place an icon is drawn (§8.8). The glyph comes from the registered icon set by its meaning; this
+    component only paints it, always in currentColor, so an icon takes the colour of whatever pill, badge or row it
+    sits in and a status colour stays defined once in tokens.css (§8.1).
 *@
-<svg width="@SizeRem" height="@SizeRem" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-     stroke-width="@Stroke" stroke-linecap="round" stroke-linejoin="round"
-     class="@Class" aria-hidden="true" focusable="false">
-    @Path(Name)
+<svg width="@SizeRem" height="@SizeRem" viewBox="@_glyph.ViewBox" fill="@FillValue" stroke="@StrokeValue"
+     stroke-width="@StrokeWidthValue" stroke-linecap="@LineCap" stroke-linejoin="@LineCap"
+     class="@CssClass" aria-hidden="true" focusable="false">
+    @((MarkupString)_glyph.Markup)
 </svg>

@@ -6,7 +6,8 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4, E5, F1. **Next: E6** (Fluent icons — show current vs replacement to the user first). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4, E5, E6, F1. **Left:** G2 (deferred by the user), C1 (user to confirm by eye), the app logo
+(its own design session, not a backlog item yet). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -260,7 +261,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   Order: paired box, Name, Identity, Forget. Status line on both boxes is plain status only ("Connected" /
   "Disconnected") — drop "driving this card live".
 
-### E6. Icons: Fluent UI System Icons, swappable
+### ~~E6. Icons: Fluent UI System Icons, swappable~~ — done 2026-09-24 (`Components/Icons/`, §8.8). Verified: all three builds, 0 warnings, tests pass (the coverage test checked to fail on a removed glyph); every route in both themes over CDP with two Virtual Pods (one left handshaking), no empty or unsized icon. Found on the way: the Dashboard cards' status badges sit on a fractional position, so disc and icon snapped apart by almost a pixel — the badge is now its own layer (`will-change: transform`), measured back to centre
 - **Decided:** adopt Fluent UI System Icons (MIT), SVG paths embedded in code — no package at runtime, no CDN,
   works offline; keep the licence notice in the repo. Structure for swapping:
   - a fixed Nexus-owned list of role names (`Microphone`, `MicrophoneMuted`, `Speaker`, `SpeakerMuted`, `Settings`,
@@ -270,6 +271,27 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
     `currentColor`;
   - a test that every set covers every name.
   Show current vs replacement icons to the user before swapping. Rewrite §8.8 as a decision.
+- **Chosen with the user (2026-09-24),** after a comparison of every use (not per glyph — several glyphs carried
+  more than one meaning):
+  - **App logo:** unchanged here; it needs a dedicated session. It stops doubling as "a Pod" (Sound Cards chip,
+    card "Paired with" box), which take the Pod icon instead.
+  - **Pod, custom** (Fluent has nothing fitting a round device), 1.5 line on the 24 grid:
+    single = ring `r8.75` at 12,12 + volume arc `r5` open at the bottom (`M8.46 15.54A5 5 0 1 1 15.54 15.54`), no foot;
+    two Pods = detailed Pod top-left (ring `r7.31` at 9.31,9.31, arc `M6.21 12.41A4.39 4.39 0 1 1 12.41 12.41`) and a
+    second one only as an outline, bottom-right at 45°, 88% the size (`r6.47` at 15.53,15.53), cut back by a
+    `r8.56` mask around the front one. Two Pods = nav rail and empty states; single = one Pod anywhere.
+  - **Handshaking:** our own spinning ring (a faint full ring + a quarter arc, CSS rotation), not the clock.
+  - **Links** (View card / View Pod / Go to pairing / row arrows): `chevron_circle_right`.
+  - **Chevrons:** keep all four directions in the set, `chevron-down` included, even unused.
+  - **Trace dock:** one three-way selector — `panel_bottom` / `panel_right` / `window_new` — replacing the two-way
+    picker plus the separate Undock/Dock button.
+  - **Everything else** as in the first comparison: `grid`, `device_eq`, `settings`, `mic`/`mic_off`,
+    `speaker_2`/`speaker_mute`, `checkmark`, `subtract`, `warning`, `add`, `plug_disconnected`, `arrow_clockwise`,
+    `search`, `delete`, `dismiss`, `window_console`, `developer_board`, titlebar
+    `subtract`/`square`/`square_multiple`. Meanings split into glyphs of their own: errors `error_circle`, not-found
+    `question_circle`, reconnecting `arrow_sync`, reset-to-default `arrow_reset`, developer note `code`.
+  - **Names are meanings, not shapes:** every use gets a role name of its own even where two roles share a glyph
+    today, so one can change later without touching its callers.
 
 ---
 

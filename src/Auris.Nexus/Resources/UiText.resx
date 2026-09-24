@@ -711,14 +711,8 @@
   <data name="Trace_DockRight" xml:space="preserve">
     <value>Dock to the right</value>
   </data>
-  <data name="Trace_DockLabel" xml:space="preserve">
-    <value>Dock:</value>
-  </data>
-  <data name="Trace_Undock" xml:space="preserve">
-    <value>Undock</value>
-  </data>
-  <data name="Trace_Dock" xml:space="preserve">
-    <value>Dock</value>
+  <data name="Trace_DockWindow" xml:space="preserve">
+    <value>Own window</value>
   </data>
   <data name="Trace_Close" xml:space="preserve">
     <value>Close the trace panel</value>
@@ -767,9 +761,6 @@
   </data>
   <data name="Trace_ResizeHint" xml:space="preserve">
     <value>Drag to resize. Double-click to reset.</value>
-  </data>
-  <data name="Trace_UndockedNote" xml:space="preserve">
-    <value>Moves the terminal between this window and one of its own. Tracing carries on either way.</value>
   </data>
   <data name="Health_Title" xml:space="preserve">
     <value>Service health</value>

@@ -12,16 +12,18 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
 
+using Auris.Nexus.Components.Icons;
+
 namespace Auris.Nexus.Components;
 
 public partial class NavRail
 {
     private static readonly NavItem[] Items =
     [
-        new("/dashboard", "dashboard", "Nav_Dashboard"),
-        new("/pods", "pods", "Nav_Pods"),
-        new("/cards", "cards", "Nav_SoundCards"),
-        new("/settings", "settings", "Nav_Settings"),
+        new("/dashboard", IconName.Dashboard, "Nav_Dashboard"),
+        new("/pods", IconName.Pods, "Nav_Pods"),
+        new("/cards", IconName.SoundCards, "Nav_SoundCards"),
+        new("/settings", IconName.Settings, "Nav_Settings"),
     ];
 
     protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
@@ -39,5 +41,5 @@ public partial class NavRail
         return path.StartsWith(href, StringComparison.OrdinalIgnoreCase);
     }
 
-    private readonly record struct NavItem(string Href, string Icon, string LabelKey);
+    private readonly record struct NavItem(string Href, IconName Icon, string LabelKey);
 }

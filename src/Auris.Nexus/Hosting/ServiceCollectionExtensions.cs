@@ -56,6 +56,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<UiLanguageService>();
         services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizer<Resources.UiText>, Resources.UiTextLocalizer>();
         services.AddSingleton<UiState>();
+
+        // The icon set in use (§8.8) — the one line to change to swap every icon in the app.
+        services.AddSingleton<Components.Icons.IIconSet, Components.Icons.FluentIconSet>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<NexusWindow>();
         services.AddSingleton<NexusShell>();

@@ -16,7 +16,7 @@
     @if (_owner is { } owner)
     {
         <div class="hstack-center">
-            <span class="row-icon tone-primary"><Icon Name="auris" Size="16" /></span>
+            <span class="row-icon tone-primary"><Icon Name="IconName.Pod" Size="16" /></span>
             <div>
                 <div class="item-title strong">
                     @T["CardDetail_PairedWith", Display.PodName(owner)]
@@ -29,7 +29,7 @@
         </div>
         <a class="btn" href="@($"/pods/{Uri.EscapeDataString(owner.Serial)}")">
             @T["CardDetail_ViewPod"]
-            <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+            <Icon Name="IconName.Link" Size="16" />
         </a>
     }
     else
@@ -37,7 +37,7 @@
         <div class="item-title strong">@T["CardDetail_NotPaired"]</div>
         <a class="btn" href="@($"/cards/{Uri.EscapeDataString(Card.Id)}/pairing")">
             @T["CardDetail_GoPair"]
-            <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+            <Icon Name="IconName.Link" Size="16" />
         </a>
     }
 </div>
@@ -58,7 +58,7 @@
     @if (_message is { } message)
     {
         <div class="inline-note tone-danger m-0">
-            <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+            <Icon Name="IconName.Error" Size="13" />
             <span>@message</span>
         </div>
     }

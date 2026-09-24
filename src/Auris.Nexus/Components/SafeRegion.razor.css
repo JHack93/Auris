@@ -4,7 +4,7 @@
     gap: .625rem;
     margin: 1.5rem;
     padding: .875rem 1.125rem;
-    border-radius: var(--radius-control);
+    border-radius: var(--radius-pill);
     color: var(--danger);
     background: var(--danger-bg);
     font-size: .8125rem;

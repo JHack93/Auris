@@ -38,7 +38,7 @@
             @if (_pod is null)
             {
                 <div class="empty">
-                    <div class="empty-icon"><Icon Name="offline" Size="28" StrokeWidth="1.8" /></div>
+                    <div class="empty-icon"><Icon Name="IconName.NotFound" Size="28" /></div>
                     <h2>@T["PodDetail_NotFound"]</h2>
                     <p>@T["PodDetail_NotFoundHint"]</p>
                     <a class="btn" href="/pods">@T["Nav_Pods"]</a>
@@ -63,14 +63,14 @@
                     @* The reason behind a fault state (Service §21's StatusDetail) — on the Dashboard it only fits in a
                        tooltip, and this page is where there is room to say it outright. *@
                     <div class="inline-note @(_pod.Status == PodStatus.Incompatible ? "tone-danger" : "tone-warning")">
-                        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+                        <Icon Name="IconName.Warning" Size="13" />
                         @(_pod.StatusDetail ?? T[StatusPresentation.For(_pod.Status).LabelKey].Value)
                     </div>
                 }
                 else if (_pair is { ChannelState: PairChannelState.Suspended })
                 {
                     <div class="inline-note tone-warning">
-                        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+                        <Icon Name="IconName.Warning" Size="13" />
                         @T["Pairing_Suspended", SuspendedReason(_pair)]
                     </div>
                 }
@@ -81,7 +81,7 @@
                        leftover frames until the Pod's next gesture boundary — which, on an idle Pod, is its next touch,
                        so this can stay armed indefinitely. A fact, not progress: no spinner, no ellipsis. *@
                     <div class="inline-note tone-dev">
-                        <Icon Name="chip" Size="13" StrokeWidth="2.2" />
+                        <Icon Name="IconName.DevNote" Size="13" />
                         @T["Dev_StaleInputGuard"]
                     </div>
                 }

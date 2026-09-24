@@ -42,7 +42,7 @@
                     @* Undocked, this is the window's caption: dragging it moves the window. The actions sit outside it,
                        so a click on them is never read as the start of a drag (as in TitleBar.razor). *@
                     <div class="dock-header-grip @(Position == TraceDock.Floating ? "drag" : null)" @onpointerdown="BeginDrag">
-                        <Icon Name="terminal" Size="14" />
+                        <Icon Name="IconName.Terminal" Size="14" />
                         <span class="dock-title">@T["Trace_Title"]</span>
                         <span class="dev-chip">@T["Dev_Badge"]</span>
                     </div>
@@ -64,7 +64,7 @@
         else
         {
             <div class="dock-header">
-                <Icon Name="terminal" Size="14" />
+                <Icon Name="IconName.Terminal" Size="14" />
                 <span class="dock-title">@T["Trace_Title"]</span>
                 <span class="dev-chip">@T["Dev_Badge"]</span>
                 <TraceTargetPicker />

@@ -17,12 +17,12 @@
         @if (BackHref is { } href)
         {
             <a class="icon-btn" href="@href" aria-label="@T["Common_Back"]" @onpointerdown:stopPropagation="true">
-                <Icon Name="chevron-left" Size="15" StrokeWidth="2.2" />
+                <Icon Name="IconName.Back" Size="15" />
             </a>
         }
         else
         {
-            <Icon Name="auris" Size="16" Class="accent" />
+            <Icon Name="IconName.AppLogo" Size="16" Class="accent" />
         }
 
         <span class="titlebar-title">@(Title ?? T["App_Name"])</span>
@@ -37,12 +37,12 @@
     }
 
     <button class="icon-btn" aria-label="@T["Window_Minimize"]" @onclick="() => Window.Minimize()">
-        <Icon Name="win-minimize" Size="12" StrokeWidth="1.6" />
+        <Icon Name="IconName.WindowMinimize" Size="12" />
     </button>
     <button class="icon-btn" aria-label="@(_maximized ? T["Window_Restore"] : T["Window_Maximize"])" @onclick="ToggleMaximize">
-        <Icon Name="@(_maximized ? "win-restore" : "win-maximize")" Size="12" StrokeWidth="1.5" />
+        <Icon Name="@(_maximized ? IconName.WindowRestore : IconName.WindowMaximize)" Size="12" />
     </button>
     <button class="icon-btn danger-hover" aria-label="@T["Window_Close"]" @onclick="() => Window.Close()">
-        <Icon Name="close" Size="12" StrokeWidth="1.6" />
+        <Icon Name="IconName.WindowClose" Size="12" />
     </button>
 </div>

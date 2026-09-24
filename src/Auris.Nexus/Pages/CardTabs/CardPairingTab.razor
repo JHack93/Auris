@@ -66,13 +66,13 @@
                 <a class="icon-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}")"
                    aria-label="@T["CardDetail_ViewPod"]" title="@T["CardDetail_ViewPod"]"
                    @onclick:stopPropagation="true">
-                    <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+                    <Icon Name="IconName.Link" Size="13" />
                 </a>
 
                 @if (chosen && theirCard is not null)
                 {
                     <span class="row-warning">
-                        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+                        <Icon Name="IconName.Warning" Size="13" />
                         <span>@T["CardDetail_StealWarning", Display.AudioName(theirCard)]</span>
                     </span>
                 }
@@ -83,7 +83,7 @@
     @if (_message is { } message)
     {
         <div class="inline-note @(_failed ? "tone-danger" : "tone-success") m-0">
-            <Icon Name="@(_failed ? "warning" : "check")" Size="13" StrokeWidth="2.2" />
+            <Icon Name="@(_failed ? IconName.Error : IconName.Saved)" Size="13" />
             <span>@message</span>
         </div>
     }

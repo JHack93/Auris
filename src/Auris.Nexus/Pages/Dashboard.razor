@@ -30,11 +30,11 @@
     @if (_live.Count == 0)
     {
         <div class="empty">
-            <div class="empty-icon"><Icon Name="pods" Size="28" StrokeWidth="1.8" /></div>
+            <div class="empty-icon"><Icon Name="IconName.Pods" Size="28" /></div>
             <h2>@T["Dashboard_Empty"]</h2>
             <p>@T["Dashboard_EmptyHint"]</p>
             <button class="btn" @onclick="RescanAsync" disabled="@_rescanning">
-                <Icon Name="refresh" Size="13" StrokeWidth="2.2" Class="@(_rescanning ? "spinner" : null)" />
+                <Icon Name="IconName.Rescan" Size="16" Class="@(_rescanning ? "spinner" : null)" />
                 @T["Common_Rescan"]
             </button>
         </div>

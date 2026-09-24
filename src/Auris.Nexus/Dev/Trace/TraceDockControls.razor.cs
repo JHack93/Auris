@@ -1,4 +1,5 @@
 #if AURIS_DEV_TOOLS
+using Auris.Nexus.Components.Icons;
 using Auris.Nexus.State;
 using Microsoft.AspNetCore.Components;
 
@@ -6,29 +7,20 @@ namespace Auris.Nexus.Components.Trace;
 
 public partial class TraceDockControls
 {
+    private static readonly DockOption[] Options =
+    [
+        new(TraceDock.Bottom, IconName.DockBottom, "Trace_DockBottom"),
+        new(TraceDock.Right, IconName.DockRight, "Trace_DockRight"),
+        new(TraceDock.Floating, IconName.DockWindow, "Trace_DockWindow"),
+    ];
+
     [Inject] private UiState Ui { get; set; } = default!;
 
+    /// <summary>Where this panel is now — the option shown as chosen.</summary>
     [Parameter, EditorRequired] public TraceDock Position { get; set; }
-
-    /// <summary>The highlighted position: where the panel is while docked, where it will land while floating.</summary>
-    private TraceDock DockTarget => Position == TraceDock.Floating ? Ui.TraceDockPreference : Position;
 
     protected override void OnInitialized() => Subscribe(h => Ui.Changed += h, h => Ui.Changed -= h);
 
-    /// <summary>
-    /// Docked, a position button moves the panel. Floating, it only chooses where the next Dock lands (§7.3) —
-    /// it used to dock on the spot, and the Dock button then always went to the bottom whatever had been picked.
-    /// </summary>
-    private void ChoosePosition(TraceDock position)
-    {
-        if (Position == TraceDock.Floating)
-        {
-            Ui.TraceDockPreference = position;
-        }
-        else
-        {
-            Ui.TraceDock = position;
-        }
-    }
+    private readonly record struct DockOption(TraceDock Dock, IconName Icon, string LabelKey);
 }
 #endif

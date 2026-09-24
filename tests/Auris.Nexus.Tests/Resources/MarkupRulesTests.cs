@@ -17,8 +17,7 @@ public partial class MarkupRulesTests
     /// </summary>
     private static readonly HashSet<string> AllowedInlineStyles =
     [
-        "Dev/TraceTerminalPanel.razor: style=\"@SizeStyle\"",       // the docked size, set by dragging
-        "Components/DevicePreview.razor: style=\"--level: @_level\"", // the arc's sweep, the live volume
+        "Dev/TraceTerminalPanel.razor: style=\"@SizeStyle\"", // the docked size, set by dragging
     ];
 
     [Fact]

@@ -1,5 +1,8 @@
-/* The arc (§8.6): its sweep is --level, set per render from the live volume; everything else is fixed here. */
-.arc-live { background: conic-gradient(var(--primary) 0% var(--level), var(--border) var(--level) 100%); }
-.arc-muted { background: conic-gradient(var(--danger) 0% var(--level), var(--border) var(--level) 100%); }
-.arc-faulted { background: var(--danger-bg); }
-.arc-idle { background: var(--border); }
+/* The arc (§8.6), shaped like the Pod's own slider: 270°, open at the bottom, round ends. The track is always drawn;
+   the fill's length is set per render from the live volume, its colour by state here. */
+.device-arc { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.device-arc path { fill: none; stroke-width: 4; stroke-linecap: round; }
+.arc-track { stroke: var(--border); }
+.arc-fill { stroke: var(--primary); transition: stroke-dasharray var(--dur-base) var(--ease-standard); }
+.arc-muted .arc-fill { stroke: var(--danger); }
+.arc-faulted .arc-track { stroke: var(--danger-bg); }

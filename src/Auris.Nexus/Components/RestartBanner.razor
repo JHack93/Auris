@@ -11,7 +11,7 @@
 @if (Restart.AnyPending)
 {
     <div class="banner tone-warning restart-banner" role="status">
-        <Icon Name="refresh" Size="14" StrokeWidth="2.2" />
+        <Icon Name="IconName.RestartPending" Size="14" />
         <span class="grow">@T[Restart.DescriptionKey]@(_error is null ? null : " " + _error)</span>
         @if (Restart.CanRestartAutomatically)
         {

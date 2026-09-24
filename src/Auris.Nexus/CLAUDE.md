@@ -481,10 +481,11 @@ therefore has exactly one entry point, **Open**, which brings it up docked.
   full-width header row and inline serial/timestamp columns, versus a narrow vertical panel with a stacked header
   and one-Pod-at-a-time compact log lines — that they're genuinely two layouts sharing one data source, not one
   layout with a CSS flip; see the mockup (§12) rather than re-deriving the exact breakpoints here.
-- **Undocking and re-docking are the same action from either side.** The docked panel's header carries an
-  **Undock** control that opens the floating window (`Hosting/TraceWindow.cs`, owned by the main window); that
-  window's header carries a **Dock** control that closes it and re-attaches the panel — same subscription, same in-flight data, no re-subscribe-from-scratch
-  flicker implied by the round trip.
+- **Undocking and re-docking are the same control from either side (2026-09-24, backlog E6):** one three-way
+  selector — bottom, right, own window — with the current one lit, in the docked panel's header and in the floating
+  window's (`Hosting/TraceWindow.cs`, owned by the main window). It replaced a bottom/right picker plus a separate
+  Undock/Dock button, which let the picker look chosen while the terminal was in its own window. Same subscription,
+  same in-flight data across the move, no re-subscribe-from-scratch flicker.
 - **Where the terminal was left is remembered (decided 2026-09-24):** the last docked position, the size at each
   docked position (bottom height and right width, separately) and the undocked window's position and size, saved as
   they change — the undocked window at the end of each move or resize and on close — so opening the terminal brings it
@@ -576,8 +577,10 @@ Semantic set (each with a `-bg` tint at ~15%): `--primary` `#3d6fb6` — the act
 button, toggle, radio, focus ring, a selected row's edge, the volume arc); `--secondary` `#6c6c6c`; `--info` `#3a9bd9`
 — something live or under way (handshaking, the trace's live markers); `--success` `#2fb872`; `--warning` `#e2992f`;
 `--danger` `#e5555c`; plus the separate `--dev` marker. **Where you are is neutral**: the active nav item, tab and
-icon-link are a grey fill in the text colour, not a colour. `--accent` no longer exists. Radii: `--radius-card`,
-`--radius-pill`, `--radius-control` (rem, `tokens.css`).
+icon-link are a grey fill in the text colour, not a colour. `--accent` no longer exists. Radii: `--radius-card` for
+cards and panels, `--radius-pill` for every control, row, chip and note (rem, `tokens.css`) — since 2026-09-24 there is
+no in-between rounded-rectangle radius; the old `--radius-control` is gone. A dropdown's open list is drawn by Nexus
+too (`appearance: base-select`, `app.css`), not by Windows.
 
 ### 8.4 Typography
 
@@ -598,7 +601,8 @@ description, §12).
 
 Every Pod card (Dashboard, §5.1) contains a fixed round bezel/screen element, proportioned like the Pod's actual
 1.43" AMOLED — an icon, a value, and for the connected case a conic-gradient arc-slider standing in for the Pod's
-own on-device arc control, with the mute icon at its center, matching the mockup (§12). **Confirmed 2026-09-22:
+own on-device arc control (shaped like it since 2026-09-24: 270°, open at the bottom, the volume filling it from
+bottom-left over the top), with the mute icon at its center, matching the mockup (§12). **Confirmed 2026-09-22:
 the values behind it are real and live today, no further Service work needed** — `pair-status`/`pair-changed`
 (§4) already carry everything this rendering needs (live volume/mute, `IsChangeInProgress` for a
 currently-being-dragged visual state), with real-time coverage for every origin of a change except the live
@@ -623,9 +627,23 @@ considered done anywhere beyond the nav rail.
 
 ### 8.8 Iconography
 
-Undecided, deliberately deferred — not needed for a functional prototype. The mockups used ad hoc hand-drawn inline
-SVGs per instance; a real build wants one consistent icon source. Fluent System Icons would fit the
-Segoe-UI/Windows-native direction (§8.4) if a decision is wanted later, but nothing is committed.
+**Decided and built 2026-09-24 (backlog E6): Fluent UI System Icons, Regular style**, which fit the
+Segoe-UI/Windows-native direction (§8.4). The paths are embedded in code (`Components/Icons/FluentIconSet.cs`, MIT
+notice in `FLUENT-ICONS-LICENSE.txt` beside it) — no package at runtime, no CDN, works offline.
+
+- **Names are meanings, not shapes.** `IconName` lists what an icon means where it is used (`Pod`, `Offline`,
+  `ServiceDisconnected`, `Error`, `NotFound`, `Link`, …). Two names may share a drawing today and each stays its own
+  name, so one can be redrawn later without touching a page. A typo is a compile error, not a fallback circle.
+- **Swappable.** A set implements `IIconSet` and supplies every name; each glyph declares its own grid (24, or 20 for
+  the few Fluent only publishes there), whether it is filled or stroked, and whether it spins. The set in use is
+  registered once in `AddNexusUi`; `Components/Icon.razor` draws whatever it returns, always in `currentColor`.
+  `IconSetTests` fails when a set misses a name or a glyph paints in a colour of its own.
+- **Our own glyphs** where Fluent has nothing fitting, drawn to its 1.5 line: the Pod (round screen with the volume
+  arc, open at the bottom), two Pods (for the nav rail and empty states: the detailed one top-left, a smaller outline
+  behind it at 45°), and the handshaking spinner (Fluent's spinner is a component, not an icon). The app logo is the
+  old one, unchanged until it gets a design session of its own.
+- **Links to another page** (View card / View Pod / Go to pairing, row arrows) use `chevron_circle_right`: a link, not
+  a direction. The trace terminal's position is one three-way selector (bottom / right / own window, §7.3).
 
 ### 8.9 Content Width and Scrollbars
 
@@ -650,8 +668,9 @@ and after and diffing them).
 - **Three files per component**: `.razor` holds markup and simple bindings only; `.razor.cs` is the partial class
   with all logic (handlers, state, lifecycle); `.razor.css`, when there is anything component-specific to say
   (§8.1's split), holds the component's scoped styles. **No `@code` block, no inline `style=` and no `<style>` block
-  in a `.razor` file** — with exactly two inline styles allowed by name, each a value set at runtime that no
-  stylesheet can hold: the docked trace panel's dragged size, and the device preview's arc sweep (`--level`). A
+  in a `.razor` file** — with exactly one inline style allowed by name, a value set at runtime that no stylesheet can
+  hold: the docked trace panel's dragged size. (The device preview's arc sweep used to be the second; since it became
+  an SVG, 2026-09-24, it is a `stroke-dasharray` attribute instead.) A
   Dev-only component's `.razor.cs` is wrapped in `#if AURIS_DEV_TOOLS`, and its `.razor.css` is dropped from a Release
   build by the csproj, like its `.razor`.
 - **Small, single-purpose components.** Extract a child component when a section is meaningfully more complex than
@@ -934,10 +953,8 @@ reader can see what was decided by building rather than by discussing:
   eye); injection end to end (the simulated Pods do not replay `SetVolume`/`SetMute` the way firmware does — the
   command reaches Service, which logs it); `list-rejected`'s strip (needs a refused USB device); a mixed-DPI
   desktop (§3.5's drag reasoning); and a real Pod, which §22 of Service's doc shows is now within reach.
-- Icon library/source (§8.8) — still deferred as a decision, but no longer a gap in practice: `Components/Icon.razor`
-  is the single icon source that section asks a real build to have, carrying the canvas's own glyphs and stroking
-  with `currentColor` so a status colour stays defined once in `tokens.css`. Swapping in Fluent System Icons later
-  is a change to that one file; nothing else in the app names a path.
+- ~~Icon library/source (§8.8)~~ — **decided and built 2026-09-24**: Fluent UI System Icons behind a swappable,
+  meaning-named icon set (§8.8). Still open: the app logo, which needs a design session of its own.
 - ~~Motion/easing token system beyond the one nav-rail reference (§8.7)~~ — **done**: `tokens.css` carries a
   duration and easing scale (`--dur-*`, `--ease-*`) alongside the colours, kept to the scale the mockups actually
   imply rather than invented past it, and the nav rail's own values are now named once instead of retyped.

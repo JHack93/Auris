@@ -3,37 +3,20 @@
 @using Auris.Nexus.State
 
 @*
-    The dock controls: position, and the one action that moves the panel between attached and floating. Both appear
-    in every state — §7.3 is explicit that the floating window shows the same position control, so where it will
-    land is chosen before re-docking rather than decided for you.
+    Where the terminal is: one three-way choice — docked at the bottom, docked on the right, or in a window of its
+    own — with exactly one of them lit. It used to be a bottom/right picker plus a separate Undock/Dock button, which
+    let the picker look chosen while the terminal was in its own window.
 *@
 <span class="dock-controls">
-    <span class="dock-label">@T["Trace_DockLabel"]</span>
     <span class="pos-seg">
-        <button class="icon-link pos-btn @(DockTarget == TraceDock.Bottom ? "active" : null)"
-                aria-label="@T["Trace_DockBottom"]" title="@T["Trace_DockBottom"]"
-                @onclick="() => ChoosePosition(TraceDock.Bottom)">
-            <Icon Name="dock-bottom" Size="13" StrokeWidth="2" />
-        </button>
-        <button class="icon-link pos-btn @(DockTarget == TraceDock.Right ? "active" : null)"
-                aria-label="@T["Trace_DockRight"]" title="@T["Trace_DockRight"]"
-                @onclick="() => ChoosePosition(TraceDock.Right)">
-            <Icon Name="dock-right" Size="13" StrokeWidth="2" />
-        </button>
+        @foreach (var option in Options)
+        {
+            <button class="icon-link pos-btn @(Position == option.Dock ? "active" : null)"
+                    aria-label="@T[option.LabelKey]" title="@T[option.LabelKey]"
+                    aria-pressed="@(Position == option.Dock ? "true" : "false")"
+                    @onclick="() => Ui.TraceDock = option.Dock">
+                <Icon Name="option.Icon" Size="13" />
+            </button>
+        }
     </span>
-
-    @if (Position == TraceDock.Floating)
-    {
-        <button class="btn dock-btn" title="@T["Trace_UndockedNote"]" @onclick="() => Ui.TraceDock = Ui.TraceDockPreference">
-            <Icon Name="@(Ui.TraceDockPreference == TraceDock.Right ? "dock-right" : "dock-bottom")" Size="13" StrokeWidth="2" />
-            @T["Trace_Dock"]
-        </button>
-    }
-    else
-    {
-        <button class="btn dock-btn" title="@T["Trace_UndockedNote"]" @onclick="() => Ui.TraceDock = TraceDock.Floating">
-            <Icon Name="external" Size="13" StrokeWidth="2.2" />
-            @T["Trace_Undock"]
-        </button>
-    }
 </span>
