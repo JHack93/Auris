@@ -443,7 +443,8 @@ h1, h2, h3 { font-weight: 700; }
 .field::placeholder, .field-num::placeholder { color: var(--text-faint); font-weight: 500; }
 
 .field-num {
-    width: 5.75rem;
+    --num-chars: 5;
+    width: calc(var(--num-chars) * 1ch + 1.375rem);
     padding: .5rem .625rem;
     font-size: .78125rem;
     text-align: right;
@@ -455,14 +456,27 @@ h1, h2, h3 { font-weight: 700; }
     padding: .4375rem 1.875rem .4375rem .75rem;
     font-size: .78125rem;
     cursor: pointer;
+/* Number fields are typed into, nothing else (backlog D6): no spinner buttons, and nexus.js keeps the wheel and the
+   arrow keys from changing the value. Width fits the longest value the range allows (Components/NumberField.cs):
+   N monospace characters plus the padding and border. */
     /* The chevron is drawn with currentColor via a mask, not a hard-coded fill: a data-URI with a hex stroke in
        it would be a color literal outside tokens.css, and would stay light-theme grey in the dark theme. */
     background-image: none;
     position: relative;
 }
 
+    appearance: textfield;
 .select-wrap { position: relative; display: inline-flex; align-items: center; }
 .select-wrap > .select { padding-right: 1.875rem; }
+.field-num::-webkit-inner-spin-button,
+.field-num::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+.field-num.num-4 { --num-chars: 4; }
+.field-num.num-5 { --num-chars: 5; }
+.field-num.num-6 { --num-chars: 6; }
+.field-num.num-7 { --num-chars: 7; }
+.field-num.num-8 { --num-chars: 8; }
+
 
 .select-wrap::after {
     content: '';

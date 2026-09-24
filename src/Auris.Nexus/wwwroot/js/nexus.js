@@ -34,6 +34,20 @@ window.aurisLanguage = {
     apply: lang => { document.documentElement.lang = lang; },
 };
 
+// Number fields change only by typing (backlog D6). A wheel over the focused field would step its value; letting go of
+// focus first leaves the value alone and lets the page scroll as the user meant. The arrow keys step it too.
+document.addEventListener('wheel', e => {
+    if (e.target instanceof HTMLInputElement && e.target.type === 'number' && e.target === document.activeElement) {
+        e.target.blur();
+    }
+}, { capture: true, passive: true });
+
+document.addEventListener('keydown', e => {
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.target instanceof HTMLInputElement && e.target.type === 'number') {
+        e.preventDefault();
+    }
+}, true);
+
 window.aurisScroll = {
     // The trace terminal follows the tail only while the user is already at the bottom (§7.3): scrolling up to
     // read something must not be yanked back by the next frame that arrives.

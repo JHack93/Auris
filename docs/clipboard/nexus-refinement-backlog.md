@@ -205,7 +205,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 - **Italian:** Claude drafts `UiText.it.resx` for **every** key; the user reviews and corrects it before commit
   (their review is what makes it hand-authored per §9).
 
-### D6. Number inputs
+### ~~D6. Number inputs~~ — done 2026-09-24: spinners hidden (`.field-num`), width from the range as `num-4`…`num-8` (`Components/NumberField.cs`, monospace `ch`), wheel and ↑/↓ inert (`nexus.js`); validation stays where values are saved (local store, Service)
 - **Decided:** hide native spinners globally; widen fields to fit their max value (e.g. 30000); disable
   mouse-wheel value changes; typing only, still validated against min/max.
 

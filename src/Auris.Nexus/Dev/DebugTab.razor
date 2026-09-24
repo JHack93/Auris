@@ -76,7 +76,8 @@
                         </div>
                     </div>
                     @* Placeholder shows the Pod's own default; a blank field means "send nothing". *@
-                    <input class="field-num" type="number" min="@tunable.Min" max="@tunable.Max"
+                    <input class="field-num @NumberField.WidthClass(tunable.Min, tunable.Max)" type="number"
+                           min="@tunable.Min" max="@tunable.Max"
                            placeholder="@tunable.PodDefault" value="@Edited(tunable)"
                            aria-label="@Humanize(tunable.Key)"
                            @onchange="e => OnTunableEdited(tunable.Key, e.Value?.ToString())" />

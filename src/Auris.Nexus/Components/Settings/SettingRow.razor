@@ -76,7 +76,8 @@
             break;
 
         case ControlKind.Number:
-            <input class="field-num" type="number" min="@Setting.Min" max="@Setting.Max" value="@_value"
+            <input class="field-num @NumberField.WidthClass(Setting.Min, Setting.Max)" type="number"
+                   min="@Setting.Min" max="@Setting.Max" value="@_value"
                    disabled="@Busy" aria-label="@Label"
                    @onchange="e => CommitAsync(e.Value?.ToString() ?? _value)" />
             break;
