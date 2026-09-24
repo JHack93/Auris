@@ -26,6 +26,8 @@ One GitHub release per version, tag `vX.Y.Z-beta.N`, flagged **pre-release**, on
 | `Auris-Setup-Light-<ver>-dev.exe` | **Light installer** — same install logic, downloads the two zips from *this same release* (§7) |
 | `SHA256SUMS.txt` | SHA-256 of every other asset |
 
+Language packs are **not** among these assets: they live in their own `languages` release, versioned apart from the app (§10.1).
+
 The light installer has the expected SHA-256 of both zips **compiled into it** at release-build time and refuses a download that does not match, so a replaced or corrupted asset cannot be installed. One release per version (rather than separate app and setup releases) is what makes the light installer's target unambiguous: same tag, known file names.
 
 ## 4. Technology
@@ -95,7 +97,20 @@ Moving this to a GitHub Actions workflow becomes necessary when signing moves to
 - Mechanism for major `state.json` migrations on upgrade (`src/Auris.Service/CLAUDE.md` §3.7, §15.6).
 - Normal (non-Dev) installer variant and normal/Dev coexistence — after beta (`src/Auris.Service/CLAUDE.md` §18.3).
 - Auris Pod firmware beta releases — separate, not part of Setup.
-- **Optional language packs** (decided 2026-09-24, not built). English is built into Auris Nexus and mandatory; every other language is its own release asset — one package per language, holding that language's satellite folder (`<culture>\Auris.Nexus.resources.dll`). Setup asks which languages to install and downloads the chosen packages into the Nexus installation; adding one later means running Setup again (no in-app download, for now). Nexus needs no change for any of this: it lists whatever satellite folders are on disk (`src/Auris.Nexus/CLAUDE.md` §9). **Until it is built**, every translated language simply rides in the Nexus zip, because `dotnet publish` puts the satellite folders there — splitting them out is the release pipeline's part (§8) of this item.
+- **Optional language packs** (decided 2026-09-24, built 2026-09-25 — see below). Open: an in-app "check for language updates" at Nexus startup (deferred by the user); until then a newer pack arrives by running Setup again.
+
+### 10.1 Language packs (built 2026-09-25)
+
+English is built into Auris Nexus and mandatory. Every other language is a data pack (`src/Auris.Nexus/CLAUDE.md` §9) that **versions on its own**, not with the app: fixing a translation is a new pack, and re-running Setup installs it, with no app release.
+
+- **Where packs live**: one rolling GitHub release, tag **`languages`**, marked pre-release so it never becomes "Latest". Assets: `Auris.Language-<culture>-c<contract>-v<version>.zip` (the pack's `pack.json` and `strings.json`) and **`languages.json`**, the index — `{ format: 1, packs: [ { culture, nativeName, contract, version, asset, sha256 } ] }`. Nothing is ever removed, so an older installer still finds the last pack written for its contract.
+- **Publishing**: `tools/release/publish-languages.ps1` zips each repo pack (fixed timestamps, so unchanged content gives the same hash), appends new `(culture, contract, version)` entries to the index, skips one already published unchanged, and **refuses** one already published with different content — bump `version`. It refuses a pack whose contract is not Nexus's current one. `-Publish` uploads the packs first, then the index; outward-facing, so run only on the user's go-ahead.
+- **Which pack an installer picks**: for each language, the highest `version` whose `contract` equals the string contract of the Nexus it installs — baked in as `/DStringContract`, read by the release script from `StringContract.cs`. A language with no matching pack is not offered. The pick is `src/Auris.Setup/language-packs.ps1`, shared by both installers, which writes a tab-separated list (UTF-8 **with** BOM, which is what makes Inno's `TStringList.LoadFromFile` read it as UTF-8).
+- **Light installer**: after GitHub access, downloads `languages.json` from the `languages` release, picks, and shows the Languages page; the chosen zips come down at the Ready page with Auris itself. Each is checked against the **index's** SHA-256 — the installer cannot carry a pack's hash, since packs are published after it.
+- **Full installer**: `build-release.ps1` makes the same pick from the published index at build time and embeds those zips, so it stays offline; its packs are as fresh as its build. A repo pack newer than what is published is warned about, not shipped. No `languages` release → English only, with a warning.
+- **Wizard**: a Languages page ("also install"), after the single/multi-user page (full) or GitHub access (light). Pre-ticked: what the existing installation has, read from `Nexus\Languages\` before the upgrade wipes it. **Repair / upgrade** skips the page and reinstalls those same languages at their newest matching pack — that is the "re-download to get current texts" path. **Change** and fresh installs show it. A pack no longer offered for the new contract is dropped (logged).
+- **Install**: `{app}\Nexus` is wiped as before, and every chosen pack is extracted afresh into `{app}\Nexus\Languages\<culture>`, so an unticked one simply disappears; uninstall removes them with `Nexus\`. The Nexus zip no longer carries `Languages\` (the release script strips it from the publish output).
+- **Never fatal**: a pack list that cannot be fetched, a download that fails, a hash that does not match — each is reported, and Auris is installed with English for that language.
 
 ## 11. Implementation (built 2026-09-22)
 
@@ -104,7 +119,10 @@ Moving this to a GitHub Actions workflow becomes necessary when signing moves to
 | `src/Auris.Setup/Auris-Setup.iss` | The one Inno script; `/DLight=1` selects the light variant. Every other define comes from the release script |
 | `src/Auris.Setup/provision.ps1` | The administrator-only steps of §5 (service, SCM descriptor, data-dir ACLs, `settings.json` bake, Event Log source), idempotent, installed to `{app}\Setup\` so the uninstaller can run it and a human can re-run it elevated |
 | `src/Auris.Setup/github-download.ps1` | Light installer's asset download (§7) |
+| `src/Auris.Setup/language-packs.ps1` | Picks the language packs for a string contract from the index (§10.1) |
 | `tools/release/build-release.ps1` | §8; output in `artifacts/release/<version>/` (git-ignored) |
+| `tools/release/publish-languages.ps1` | Builds and publishes language packs to the `languages` release (§10.1); output in `artifacts/languages/` |
+| `tools/release/string-contract.ps1` | Reads Nexus's string contract for the two release scripts |
 
 Choices made while building, not discussed beforehand:
 - Publish is `-r win-x64 --self-contained false`: the RID drops every other platform's native files (zips: Service 1.4 MB, Nexus 1.7 MB; full installer 34 MB, almost all of it the .NET runtime; light installer 2 MB), still framework-dependent.

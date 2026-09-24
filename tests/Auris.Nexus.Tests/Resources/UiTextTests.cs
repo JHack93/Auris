@@ -40,7 +40,7 @@ public partial class UiTextTests
             var store = new LocalSettingsStore(Path.Combine(directory, "settings.json"),
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalSettingsStore>.Instance);
             using var language = new UiLanguageService(store);
-            var localizer = new UiTextLocalizer(language);
+            var localizer = new UiTextLocalizer(language, Microsoft.Extensions.Logging.Abstractions.NullLogger<UiTextLocalizer>.Instance);
             var changed = 0;
             language.Changed += () => changed++;
 
@@ -83,27 +83,72 @@ public partial class UiTextTests
     }
 
     /// <summary>
-    /// §9: a translation covers every key. A missing one would silently show English in the middle of another
-    /// language, which nobody reviewing the translation would ever see.
+    /// §9: a pack kept in the repo covers every key. A missing one would silently show English in the middle of another
+    /// language, which nobody reviewing the translation would ever see. (A pack in the field may lag behind; that is
+    /// what the fallback is for, not what the repo ships.)
     /// </summary>
     [Fact]
-    public void EveryTranslation_HasExactlyTheNeutralKeys()
+    public void EveryRepoPack_HasExactlyTheNeutralKeys_AndFitsThisBuild()
     {
         var neutral = ResxKeys();
-        var translations = Directory.GetFiles(Path.Combine(NexusSourceRoot(), "Resources"), "UiText.*.resx");
-        Assert.NotEmpty(translations);
+        var packs = Directory.GetDirectories(Path.Combine(NexusSourceRoot(), LanguagePack.FolderName));
+        Assert.NotEmpty(packs);
 
-        foreach (var file in translations)
+        var (usable, rejected) = LanguagePack.Scan(Path.Combine(NexusSourceRoot(), LanguagePack.FolderName));
+        Assert.True(rejected.Count == 0, string.Join("; ", rejected));
+
+        foreach (var pack in usable)
         {
-            using var reader = new ResXResourceReaderShim(file);
-            var missing = neutral.Except(reader.Keys).ToList();
-            var extra = reader.Keys.Except(neutral).ToList();
+            var strings = pack.ReadStrings(out var problem);
+            Assert.True(strings is not null, $"{pack.Culture.Name}: {problem}");
+            var missing = neutral.Except(strings.Keys).ToList();
+            var extra = strings.Keys.Except(neutral).ToList();
             Assert.True(missing.Count == 0 && extra.Count == 0,
-                $"{Path.GetFileName(file)}: missing {string.Join(", ", missing)}; extra {string.Join(", ", extra)}");
+                $"{pack.Culture.Name}: missing {string.Join(", ", missing)}; extra {string.Join(", ", extra)}");
         }
     }
 
-    private static HashSet<string> ResxKeys()
+    /// <summary>A pack in the field may predate a key, or be damaged: either way the UI shows English, never a key.</summary>
+    [Fact]
+    public async Task AKeyThePackLacks_FallsBackToEnglish_AndAnUnreadablePackShowsEnglish()
+    {
+        var directory = Directory.CreateTempSubdirectory("auris-nexus-lang-").FullName;
+        try
+        {
+            var partial = Path.Combine(directory, "partial");
+            var broken = Path.Combine(directory, "broken");
+            WritePack(partial, "it", """{ "Nav_Settings": "Impostazioni" }""");
+            WritePack(broken, "it", "not json");
+            var store = new LocalSettingsStore(Path.Combine(directory, "settings.json"),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalSettingsStore>.Instance);
+            using var language = new UiLanguageService(store);
+            var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<UiTextLocalizer>.Instance;
+            var fromPartial = new UiTextLocalizer(language, logger, partial);
+            var fromBroken = new UiTextLocalizer(language, logger, broken);
+
+            // Italian is installed in this build's output (the repo pack), so the setting resolves to it.
+            await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it");
+
+            Assert.Equal("Impostazioni", fromPartial["Nav_Settings"].Value);
+            Assert.Equal("Auris Nexus", fromPartial["App_Name"].Value);
+            Assert.False(fromPartial["App_Name"].ResourceNotFound);
+            Assert.Equal("Settings", fromBroken["Nav_Settings"].Value);
+        }
+        finally
+        {
+            // The service sets the process-wide default for new threads; left at Italian, it changes what later tests start from.
+            System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = null;
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+    private static void WritePack(string directory, string culture, string strings)
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(directory, culture)).FullName;
+        File.WriteAllText(Path.Combine(folder, LanguagePack.ManifestFileName),
+            $$"""{ "language": "{{culture}}", "nativeName": "x", "contract": {{StringContract.Current}}, "version": 1 }""");
+        File.WriteAllText(Path.Combine(folder, LanguagePack.StringsFileName), strings);
+    }
+    internal static HashSet<string> ResxKeys()
     {
         using var reader = new ResXResourceReaderShim(Path.Combine(NexusSourceRoot(), "Resources", "UiText.resx"));
         return reader.Keys;

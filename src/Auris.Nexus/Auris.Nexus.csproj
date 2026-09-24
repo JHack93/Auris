@@ -17,7 +17,7 @@
     -->
     <OutputType>WinExe</OutputType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <!-- §9: the neutral UiText.resx is the English fallback; a satellite assembly is built per translated .resx. -->
+    <!-- §9: the neutral UiText.resx is English, built in; every other language is a data pack under Languages\. -->
     <NeutralLanguage>en</NeutralLanguage>
   </PropertyGroup>
 
@@ -74,6 +74,13 @@
     <Content Update="wwwroot\**\*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!--
+    §9: the language packs kept in the repo, copied beside the executable so a Debug run shows them. The release
+    pipeline takes them back out of the Nexus zip: a pack ships on its own (src/Auris.Setup/CLAUDE.md §10).
+  -->
+  <ItemGroup>
+    <None Include="Languages\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Auris.Nexus.Tests" />
   </ItemGroup>

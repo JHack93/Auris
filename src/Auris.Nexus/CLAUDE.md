@@ -711,16 +711,31 @@ and after and diffing them).
 English string itself used as the key — so reworking the English copy later can never silently break a lookup.
 Translations are **hand-authored per language only** — no automatic/machine-translation step anywhere in this
 pipeline, by explicit instruction; a `.resx` file is just static key→string pairs someone (the user, or a human
-translator) wrote. This also gives the stated future goal — downloadable single-language packs — for free: each
-language is already its own satellite resource assembly by construction, so "download and install a language pack
-later" needs no bespoke package format, just a distribution mechanism for satellite assemblies (undesigned, not
-needed for a first build).
+translator) wrote.
+
+**Language packs (built 2026-09-25).** English is the neutral `Resources/UiText.resx`, compiled in, always present
+and the fallback. Every other language is a **data pack**, not a satellite assembly, so a translation fix is a new
+pack and never a new Nexus build: a folder `Languages\<culture>\` beside the executable with `pack.json`
+(`language`, `nativeName`, `contract`, `version`) and `strings.json` (flat key → text). The repo's packs live in
+`src/Auris.Nexus/Languages/` and are copied to the build output, so a Debug run has them; a release ships them
+separately, and Auris Setup installs the chosen ones (`src/Auris.Setup/CLAUDE.md` §10). `Resources/LanguagePack.cs`
+reads them; `Resources/UiTextLocalizer.cs` looks a key up in the current pack, then in English. A pack that lacks a
+key, or cannot be read at all, shows English for it and is logged, never a crash.
+
+**String contract.** `Resources/StringContract.cs` declares one integer, `StringContract.Current`: what the key set
+*means*, independent of the app version. A pack is used only when its `contract` matches — by Nexus (a mismatched
+pack is left out of the language list and logged) and by Setup when it picks which pack to install. **Bump it** when
+a key is renamed or removed, or an existing key's text changes meaning; a pack written for the old meanings would
+show wrong text. **Do not bump it** for an added key: an older pack shows English there, and a newer pack's extra key
+is unused. `Resources/StringContracts/<N>.txt` is contract N's key list; `StringContractTests` fails when the neutral
+resx drifts from the current list — an addition is appended to it, a removal needs a bump and a new list. A changed
+meaning cannot be detected, so it is a review rule. tools/release reads the value from that file with a regex; keep
+it a plain literal.
 
 **Language choice (built 2026-09-24, backlog D5).** `nexus.language` is a dropdown: "Match Windows" (`auto`) first,
-then every **installed** language, each named in itself ("English", "Italiano"). Installed means a satellite folder
-next to the executable holding `Auris.Nexus.resources.dll`, plus English, which is the neutral resources and always
-there (`Settings/UiLanguage.cs`) — so an optional language pack that Auris Setup drops in appears on its own
-(`src/Auris.Setup/CLAUDE.md` §10). `auto` follows Windows' display language up its parents (it-IT → it) to the first
+then every **installed** language, each named in itself ("English", "Italiano"). Installed means a usable language
+pack on disk, as above, plus English (`Settings/UiLanguage.cs`) — so a pack that Auris Setup drops in appears on its
+own (`src/Auris.Setup/CLAUDE.md` §10). `auto` follows Windows' display language up its parents (it-IT → it) to the first
 installed one; an unsupported Windows language, or a chosen pack since removed, falls back that way and then to
 English. Only the UI language changes; number and date formatting keep following Windows. **It applies live
 (2026-09-24)**: the value is first resolved on the main thread before any window exists, and a saved change takes
@@ -736,9 +751,10 @@ options; `SettingRow` asks it before it looks for a `SettingOption_*` string and
 setting uses the `select` type — a dropdown however few options there are — so the control does not change shape the
 day a pack is added.
 
-**Italian** (`Resources/UiText.it.resx`) was drafted by Claude for every key and is reviewed and corrected by the user,
-which is what makes it hand-authored in the sense above. `UiTextTests` fails the build when any translation lacks a
-neutral key or carries one the neutral file does not have. **Still English in every language:** setting
+**Italian** (`Languages/it/strings.json`, moved from `UiText.it.resx` 2026-09-25) was drafted by Claude for every key
+and is reviewed and corrected by the user, which is what makes it hand-authored in the sense above. `UiTextTests`
+fails the build when a repo pack lacks a neutral key, carries one the neutral file does not have, or does not fit the
+current contract. Changing a pack's text means bumping its `version` before publishing it (§10 of the Setup doc). **Still English in every language:** setting
 *descriptions*, which are `SettingInfo.Description` — Service's travel the pipe, Nexus's are in its catalog — and have
 no resource key yet (§13).
 

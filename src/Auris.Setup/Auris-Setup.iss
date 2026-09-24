@@ -10,6 +10,9 @@
 #ifndef NumericVersion
   #error NumericVersion is required (ISCC /DNumericVersion=0.1.0.0)
 #endif
+#ifndef StringContract
+  #error StringContract is required (ISCC /DStringContract=1) — the Nexus string contract language packs must match (§10)
+#endif
 #ifndef Light
   #define Light "0"
 #endif
@@ -85,7 +88,11 @@ Type: filesandordirs; Name: "{app}\Nexus"
 Source: "provision.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion
 #if Light == "1"
 Source: "github-download.ps1"; Flags: dontcopy
+Source: "language-packs.ps1"; Flags: dontcopy
 #else
+; Language packs picked at release-build time (§10): the list, and each pack's zip.
+Source: "{#PayloadDir}\languages\packs.tsv"; Flags: dontcopy
+Source: "{#PayloadDir}\languages\*.zip"; Flags: dontcopy skipifsourcedoesntexist
 Source: "{#PayloadDir}\Service\*"; DestDir: "{app}\Service"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PayloadDir}\Nexus\*"; DestDir: "{app}\Nexus"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PayloadDir}\prereqs\windowsdesktop-runtime-win-x64.exe"; Flags: dontcopy
@@ -127,6 +134,12 @@ var
   UserModePage: TInputOptionWizardPage;
   NeedDotNet, NeedWebView2: Boolean;
   UninstallDeleteData: Boolean;
+  { Language packs (§10): the page, what can be installed (parallel arrays, one entry per language), and the
+    languages the existing installation has, as ";it;fr;". }
+  LanguagePage: TInputOptionWizardPage;
+  PackCultures, PackAssets, PackHashes: TArrayOfString;
+  PacksLoaded: Boolean;
+  PreviousLanguages: String;
 #if Light == "1"
   AccessPage: TInputQueryWizardPage;
   AccessStatusLabel: TNewStaticText;
@@ -171,6 +184,11 @@ end;
 function RunProvision(const Arguments: String; var ErrorText: String): Boolean;
 begin
   Result := RunPowerShell('-File "' + ExpandConstant('{tmp}\') + ProvisionScript + '" ' + Arguments, ErrorText);
+end;
+
+function ExtractZip(const Zip, Destination: String; var ErrorText: String): Boolean;
+begin
+  Result := RunPowerShell('-Command "Expand-Archive -LiteralPath ''' + Zip + ''' -DestinationPath ''' + Destination + ''' -Force"', ErrorText);
 end;
 
 { Graceful first (WM_CLOSE lets Nexus save its window state), forced only if it is still there. }
@@ -430,17 +448,23 @@ begin
   end;
 end;
 
-function DownloadFromGitHub(var ErrorText: String): Boolean;
+{ Assets is a comma-separated list; github-download.ps1 splits it itself. }
+function DownloadAssets(const Tag, Assets: String; var ErrorText: String): Boolean;
 begin
   ExtractTemporaryFile('github-download.ps1');
   { Inherited by the child process only; cleared straight after. }
   SetEnvironmentVariable('AURIS_GH_TOKEN', GitHubToken);
   try
-    Result := RunPowerShell('-File "' + ExpandConstant('{tmp}\github-download.ps1') + '" -Repo "{#Repo}" -Tag "{#Tag}"' +
-      ' -OutDir "' + ExpandConstant('{tmp}') + '" -Assets "{#ServiceZip}","{#NexusZip}"', ErrorText);
+    Result := RunPowerShell('-File "' + ExpandConstant('{tmp}\github-download.ps1') + '" -Repo "{#Repo}" -Tag "' + Tag + '"' +
+      ' -OutDir "' + ExpandConstant('{tmp}') + '" -Assets "' + Assets + '"', ErrorText);
   finally
     SetEnvironmentVariable('AURIS_GH_TOKEN', '');
   end;
+end;
+
+function DownloadFromGitHub(var ErrorText: String): Boolean;
+begin
+  Result := DownloadAssets('{#Tag}', '{#ServiceZip},{#NexusZip}', ErrorText);
   if not Result then Exit;
 
   if GetSHA256OfFile(ExpandConstant('{tmp}\{#ServiceZip}')) <> LowerCase('{#ServiceSha256}') then
@@ -448,11 +472,6 @@ begin
   else if GetSHA256OfFile(ExpandConstant('{tmp}\{#NexusZip}')) <> LowerCase('{#NexusSha256}') then
     ErrorText := '{#NexusZip} does not match the checksum this installer was built with.';
   Result := ErrorText = '';
-end;
-
-function ExtractZip(const Zip, Destination: String; var ErrorText: String): Boolean;
-begin
-  Result := RunPowerShell('-Command "Expand-Archive -LiteralPath ''' + Zip + ''' -DestinationPath ''' + Destination + ''' -Force"', ErrorText);
 end;
 #endif
 
@@ -659,6 +678,142 @@ begin
   if ClosingForUninstall then Confirm := False;
 end;
 
+{ ---------- language packs (§10) ---------- }
+
+{ The languages the installed Nexus has, before this run's upgrade wipes its folder. }
+procedure ReadPreviousLanguages;
+var
+  FindRec: TFindRec;
+begin
+  PreviousLanguages := ';';
+  if InstalledDir = '' then Exit;
+  if FindFirst(InstalledDir + '\Nexus\Languages\*', FindRec) then
+  try
+    repeat
+      if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+        PreviousLanguages := PreviousLanguages + Lowercase(FindRec.Name) + ';';
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+  Log('Installed language packs: ' + PreviousLanguages);
+end;
+
+{ culture <TAB> nativeName <TAB> version <TAB> asset <TAB> sha256 — written by language-packs.ps1. }
+procedure ParsePackList(const Path: String);
+var
+  Lines, Fields: TStringList;
+  I, N: Integer;
+  Culture: String;
+begin
+  if not FileExists(Path) then Exit;
+  Lines := TStringList.Create;
+  Fields := TStringList.Create;
+  try
+    { The file carries a UTF-8 BOM, which is what makes LoadFromFile read it as UTF-8. }
+    Lines.LoadFromFile(Path);
+    Fields.Delimiter := #9;
+    Fields.StrictDelimiter := True;
+    for I := 0 to Lines.Count - 1 do
+    begin
+      if Trim(Lines[I]) = '' then Continue;
+      Fields.DelimitedText := Lines[I];
+      if Fields.Count < 5 then Continue;
+      Culture := Lowercase(Fields[0]);
+      N := GetArrayLength(PackCultures);
+      SetArrayLength(PackCultures, N + 1);
+      SetArrayLength(PackAssets, N + 1);
+      SetArrayLength(PackHashes, N + 1);
+      PackCultures[N] := Culture;
+      PackAssets[N] := Fields[3];
+      PackHashes[N] := Lowercase(Fields[4]);
+      LanguagePage.Add(Fields[1] + ' (' + Culture + ')');
+      LanguagePage.Values[N] := Pos(';' + Culture + ';', PreviousLanguages) > 0;
+    end;
+  finally
+    Fields.Free;
+    Lines.Free;
+  end;
+end;
+
+{ Once per run, when the language page is reached. Not being able to list packs never stops the install: Nexus
+  then has English, which it always has. }
+procedure LoadPacks;
+var
+  ErrorText: String;
+begin
+  if PacksLoaded then Exit;
+  PacksLoaded := True;
+#if Light == "1"
+  ExtractTemporaryFile('language-packs.ps1');
+  if not DownloadAssets('languages', 'languages.json', ErrorText)
+     or not RunPowerShell('-File "' + ExpandConstant('{tmp}\language-packs.ps1') + '" -IndexPath "' +
+       ExpandConstant('{tmp}\languages.json') + '" -Contract {#StringContract} -OutFile "' + ExpandConstant('{tmp}\packs.tsv') + '"', ErrorText) then
+  begin
+    Log('Language packs unavailable: ' + ErrorText);
+    if not WizardSilent then
+      MsgBox('Could not get the list of language packs, so Auris Nexus will be installed in English only.' + #13#10#13#10 +
+        ErrorText, mbInformation, MB_OK);
+    Exit;
+  end;
+#else
+  ExtractTemporaryFile('packs.tsv');
+#endif
+  ParsePackList(ExpandConstant('{tmp}\packs.tsv'));
+end;
+
+function IsPackSelected(const I: Integer): Boolean;
+begin
+  Result := LanguagePage.Values[I];
+end;
+
+#if Light == "1"
+{ Light: at the Ready page, with Auris itself. Checked against the index's SHA-256 — the installer cannot carry a
+  pack's hash, since packs are published after it. }
+function DownloadPacks(var ErrorText: String): Boolean;
+var
+  I: Integer;
+  Assets: String;
+begin
+  Result := True;
+  Assets := '';
+  for I := 0 to GetArrayLength(PackCultures) - 1 do
+    if IsPackSelected(I) then
+    begin
+      if Assets <> '' then Assets := Assets + ',';
+      Assets := Assets + PackAssets[I];
+    end;
+  if Assets = '' then Exit;
+  Result := DownloadAssets('languages', Assets, ErrorText);
+end;
+#endif
+
+{ After Nexus is in place: Setup wiped the app's Nexus folder, so every chosen pack is written afresh and an unticked one is
+  simply not there any more. A pack that fails is reported and skipped; Nexus falls back to English for it. }
+procedure InstallPacks;
+var
+  I: Integer;
+  Zip, ErrorText, Failed: String;
+begin
+  Failed := '';
+  for I := 0 to GetArrayLength(PackCultures) - 1 do
+  begin
+    if not IsPackSelected(I) then Continue;
+#if Light != "1"
+    ExtractTemporaryFile(PackAssets[I]);
+#endif
+    Zip := ExpandConstant('{tmp}\') + PackAssets[I];
+    if GetSHA256OfFile(Zip) <> PackHashes[I] then
+      Failed := Failed + PackAssets[I] + ': does not match the language index' + #13#10
+    else if not ExtractZip(Zip, ExpandConstant('{app}\Nexus\Languages\') + PackCultures[I], ErrorText) then
+      Failed := Failed + PackAssets[I] + ': ' + ErrorText + #13#10
+    else
+      Log('Installed language pack ' + PackAssets[I]);
+  end;
+  if (Failed <> '') and not WizardSilent then
+    MsgBox('Some language packs could not be installed; Auris Nexus shows English instead:' + #13#10#13#10 + Failed, mbError, MB_OK);
+end;
+
 { ---------- wizard ---------- }
 
 procedure InitializeWizard;
@@ -712,7 +867,14 @@ begin
   AccessStatusLabel.Caption := '';
 
   MicrosoftDownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Downloading prerequisites from Microsoft...', nil);
+  { After GitHub access: the light installer needs it to read the list of packs. }
+  LanguagePage := CreateInputOptionPage(AccessPage.ID,
+#else
+  LanguagePage := CreateInputOptionPage(UserModePage.ID,
 #endif
+    'Languages', 'Auris Nexus is always available in English.',
+    'Also install these languages:', False, False);
+  ReadPreviousLanguages;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -726,6 +888,12 @@ begin
     Result := AccessGranted;
   end;
 #endif
+  { Loaded even when skipped: Repair / upgrade keeps the installed languages, refreshed to their newest pack. }
+  if PageID = LanguagePage.ID then
+  begin
+    LoadPacks;
+    Result := IsRepair or (GetArrayLength(PackCultures) = 0);
+  end;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -790,7 +958,12 @@ begin
     begin
       MsgBox('Downloading Auris failed:' + #13#10#13#10 + ErrorText, mbError, MB_OK);
       Result := False;
+      Exit;
     end;
+
+    { A language that fails to download is not worth stopping for: InstallPacks reports it and Nexus shows English. }
+    if not DownloadPacks(ErrorText) then
+      Log('Downloading language packs failed: ' + ErrorText);
   end;
 #endif
 end;
@@ -837,6 +1010,7 @@ begin
     Exit;
   end;
 #endif
+  InstallPacks;
 
   Arguments := '-Action Install -ServiceExe "' + ExpandConstant('{app}\Service\Auris.Service.exe') + '"' +
     ' -InstallDir "' + ExpandConstant('{app}') + '"';

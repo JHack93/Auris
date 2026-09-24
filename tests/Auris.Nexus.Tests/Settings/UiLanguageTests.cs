@@ -1,10 +1,11 @@
 using System.Globalization;
+using Auris.Nexus.Resources;
 using Auris.Nexus.Settings;
 
 namespace Auris.Nexus.Tests.Settings;
 
 /// <summary>
-/// The UI language (src/Auris.Nexus/CLAUDE.md §9): installed means a satellite assembly on disk, and whatever is
+/// The UI language (src/Auris.Nexus/CLAUDE.md §9): installed means a language pack on disk that fits this build, and whatever is
 /// chosen — or whatever Windows speaks — resolves to an installed language, English when nothing else fits.
 /// </summary>
 public class UiLanguageTests : IDisposable
@@ -32,18 +33,17 @@ public class UiLanguageTests : IDisposable
         Assert.Equal(Italian, UiLanguage.Resolve("fr", EnglishAndItalian, CultureInfo.GetCultureInfo("it-IT")));
 
     [Fact]
-    public void Installed_IsEnglishPlusEveryFolderWithASatellite()
+    public void Installed_IsEnglishPlusEveryPackThatFitsThisBuild()
     {
-        Directory.CreateDirectory(Path.Combine(_directory, "it"));
-        File.WriteAllText(Path.Combine(_directory, "it", "Auris.Nexus.resources.dll"), "");
-        Directory.CreateDirectory(Path.Combine(_directory, "fr")); // a culture folder of some other library's satellites
-        File.WriteAllText(Path.Combine(_directory, "fr", "Other.resources.dll"), "");
-        Directory.CreateDirectory(Path.Combine(_directory, "runtimes"));
-        File.WriteAllText(Path.Combine(_directory, "runtimes", "Auris.Nexus.resources.dll"), "");
+        WritePack("it", StringContract.Current);
+        WritePack("fr", StringContract.Current + 1); // written for another build's keys
+        WritePack("de", StringContract.Current, language: "es"); // manifest disagrees with its folder
+        Directory.CreateDirectory(Path.Combine(_directory, "ja")); // no manifest
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_directory, "pt")).FullName, LanguagePack.ManifestFileName), "{");
 
         Assert.Equal([English, Italian], UiLanguage.Installed(_directory));
+        Assert.Equal(4, LanguagePack.Scan(_directory).Rejected.Count);
     }
-
     [Fact]
     public void Installed_IsJustEnglish_WithNoPacks() =>
         Assert.Equal([English], UiLanguage.Installed(_directory));
@@ -59,6 +59,14 @@ public class UiLanguageTests : IDisposable
         Assert.Equal("Italiano", SettingOptionLabels.For(LocalSettingsCatalog.LanguageKey, "it"));
         Assert.Null(SettingOptionLabels.For(LocalSettingsCatalog.LanguageKey, UiLanguage.MatchWindows));
         Assert.Null(SettingOptionLabels.For(LocalSettingsCatalog.ThemeKey, "dark"));
+    }
+
+    private void WritePack(string folder, int contract, string? language = null)
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(_directory, folder)).FullName;
+        File.WriteAllText(Path.Combine(directory, LanguagePack.ManifestFileName),
+            $$"""{ "language": "{{language ?? folder}}", "nativeName": "x", "contract": {{contract}}, "version": 1 }""");
+        File.WriteAllText(Path.Combine(directory, LanguagePack.StringsFileName), "{}");
     }
 
     public void Dispose()

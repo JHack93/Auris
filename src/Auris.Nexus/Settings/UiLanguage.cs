@@ -1,15 +1,16 @@
 using System.Globalization;
 using System.Text.Json;
+using Auris.Nexus.Resources;
 
 namespace Auris.Nexus.Settings;
 
 /// <summary>
 /// The UI language (src/Auris.Nexus/CLAUDE.md §9): which languages are installed, and which one this run uses.
 ///
-/// Installed means "a satellite resource assembly is on disk" — English is built in, every other language is a
-/// folder next to the executable holding <c>Auris.Nexus.resources.dll</c>. That is the shape an optional language
-/// pack takes when Auris Setup adds one (src/Auris.Setup/CLAUDE.md), so a new pack appears in the list with no change
-/// here.
+/// Installed means "a usable language pack is on disk" (<see cref="LanguagePack"/>): English is built in, every other
+/// language is a <c>Languages\&lt;culture&gt;\</c> folder next to the executable whose pack matches this build's
+/// <see cref="StringContract"/>. That is what Auris Setup installs (src/Auris.Setup/CLAUDE.md §10), so a new pack
+/// appears in the list with no change here.
 ///
 /// The choice is first applied on the main thread before any window exists; a change after that is applied live by
 /// <see cref="UiLanguageService"/>.
@@ -25,35 +26,19 @@ public static class UiLanguage
     /// <summary>Windows' display language, as it was before <see cref="ApplyAtStartup"/> replaced it — what "Match Windows" follows.</summary>
     public static CultureInfo Windows { get; private set; } = CultureInfo.CurrentUICulture;
 
-    private const string SatelliteFileName = "Auris.Nexus.resources.dll";
-
-    /// <summary>English first, then every language with a satellite assembly under <paramref name="baseDirectory"/>.</summary>
-    public static IReadOnlyList<CultureInfo> Installed(string baseDirectory)
+    /// <summary>English first, then every usable pack under <paramref name="languagesDirectory"/>, by name.</summary>
+    public static IReadOnlyList<CultureInfo> Installed(string languagesDirectory)
     {
-        var found = new List<CultureInfo> { Fallback };
-        if (!Directory.Exists(baseDirectory))
-        {
-            return found;
-        }
-
-        foreach (var directory in Directory.EnumerateDirectories(baseDirectory))
-        {
-            if (!File.Exists(Path.Combine(directory, SatelliteFileName)) || TryGetCulture(Path.GetFileName(directory)) is not { } culture)
-            {
-                continue;
-            }
-
-            if (!found.Contains(culture))
-            {
-                found.Add(culture);
-            }
-        }
-
-        return [found[0], .. found.Skip(1).OrderBy(Name, StringComparer.CurrentCultureIgnoreCase)];
+        var packs = LanguagePack.Scan(languagesDirectory).Usable
+            .Select(p => p.Culture)
+            .Where(c => !c.Equals(Fallback))
+            .Distinct()
+            .OrderBy(Name, StringComparer.CurrentCultureIgnoreCase);
+        return [Fallback, .. packs];
     }
 
     /// <summary>The languages installed next to this executable.</summary>
-    public static IReadOnlyList<CultureInfo> InstalledHere() => Installed(AppContext.BaseDirectory);
+    public static IReadOnlyList<CultureInfo> InstalledHere() => Installed(LanguagePack.DirectoryHere);
 
     /// <summary>
     /// What a stored value resolves to. An explicit, installed language is used as is. <see cref="MatchWindows"/> — or
@@ -115,19 +100,6 @@ public static class UiLanguage
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             // The store reports an unreadable file itself when it loads; here it only means "no choice made".
-            return null;
-        }
-    }
-
-    private static CultureInfo? TryGetCulture(string name)
-    {
-        try
-        {
-            var culture = CultureInfo.GetCultureInfo(name, predefinedOnly: true);
-            return culture.Equals(CultureInfo.InvariantCulture) ? null : culture;
-        }
-        catch (CultureNotFoundException)
-        {
             return null;
         }
     }
