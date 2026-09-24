@@ -56,11 +56,11 @@
                     <input type="radio" name="pairing" checked="@chosen" @onchange="() => Select(card.Id)" />
                     <span class="radio @(chosen ? "on" : null)"></span>
                     <Icon Name="@(card.Flow == AudioFlow.Capture ? IconName.Microphone : IconName.Speaker)" Size="16" />
-                    <span class="fill">
-                        <span class="item-title @(absent ? "text-muted" : null)">
+                    <span class="one-line">
+                        <span class="item-title @(absent ? "text-muted" : null)" title="@Display.AudioName(card)">
                             @Display.AudioName(card)
                         </span>
-                        <span class="row-sub">@RowSub(card, isCurrent)</span>
+                        <span class="row-sub" title="@RowSub(card, isCurrent)">@RowSub(card, isCurrent)</span>
                     </span>
 
                     @if (stealsFrom is not null)

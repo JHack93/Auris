@@ -41,9 +41,9 @@
             <label class="row @(chosen ? "selected" : null) wrap">
                 <input type="radio" name="pod-pairing" checked="@chosen" @onchange="() => Select(pod.Serial)" />
                 <span class="radio @(chosen ? "on" : null)"></span>
-                <span class="fill">
-                    <span class="item-title">@Display.PodName(pod)</span>
-                    <span class="row-sub">@PodSub(pod, isCurrent)</span>
+                <span class="one-line">
+                    <span class="item-title" title="@Display.PodName(pod)">@Display.PodName(pod)</span>
+                    <span class="row-sub" title="@PodSub(pod, isCurrent)">@PodSub(pod, isCurrent)</span>
                 </span>
 
                 @if (isCurrent)

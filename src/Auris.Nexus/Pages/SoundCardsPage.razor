@@ -53,11 +53,11 @@
                     <span class="row-icon @(card.Status == AudioStatus.Active ? "tone-success" : null)">
                         <Icon Name="@(card.Flow == AudioFlow.Capture ? IconName.Microphone : IconName.Speaker)" Size="15" />
                     </span>
-                    <span class="fill">
-                        <span class="row-title @(absent ? "text-muted" : null)">
+                    <span class="one-line">
+                        <span class="row-title @(absent ? "text-muted" : null)" title="@Display.AudioName(card)">
                             @Display.AudioName(card)
                         </span>
-                        <span class="row-sub">@RowSub(card)</span>
+                        <span class="row-sub" title="@RowSub(card)">@RowSub(card)</span>
                     </span>
 
                     @if (owner is not null)

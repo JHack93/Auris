@@ -725,6 +725,16 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 .row.disabled:hover { border-color: var(--border); }
 .row input[type="radio"] { position: absolute; opacity: 0; pointer-events: none; }
 
+/* A list row's title and subtitle on one line, cut with an ellipsis rather than wrapped (a device name is as long
+   as its driver makes it). The subtitle gives way first; the full text is the element's tooltip. flex-basis 0 is
+   what keeps the text from claiming a whole line in a row that wraps, which pushed the row's trailing controls
+   onto a second line. */
+.one-line { display: flex; align-items: baseline; gap: .5rem; flex: 1 1 0; min-width: 0; overflow: hidden; }
+.one-line > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.one-line > :first-child { flex: 0 1 auto; }
+.one-line > :not(:first-child) { flex: 0 1000 auto; }
+.one-line > span.row-title + span.row-sub { margin-left: 0; }
+
 /* The inline steal warning (§6), on the row that would take a card away from another Pod. */
 .row-warning {
     flex-basis: 100%;
