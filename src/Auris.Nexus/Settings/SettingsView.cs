@@ -25,8 +25,7 @@ public sealed class SettingsView(NexusClient client, NexusState state, LocalSett
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var ownRows = local.All().Where(setting =>
-            !LocalSettingsCatalog.IsHiddenFromSettingsPage(setting.Key)
-            && (!MirroredSettings.IsLocalMirror(setting.Key) || StandsInForService(setting, mirroredShown, service.Count)));
+            !MirroredSettings.IsLocalMirror(setting.Key) || StandsInForService(setting, mirroredShown, service.Count));
 
         return service
             .Concat(ownRows)

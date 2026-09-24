@@ -1,5 +1,5 @@
 using System.Windows;
-using Auris.Nexus.Settings;
+using Auris.Nexus.State;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -9,7 +9,7 @@ namespace Auris.Nexus.Hosting;
 /// Which windows exist and when (src/Auris.Nexus/CLAUDE.md §3.3): the splash first, then — once startup succeeds —
 /// the main window, opened already populated, with the splash closing behind it. Closing the main window ends the app.
 /// </summary>
-public sealed class NexusShell(IServiceProvider services, NexusWindow window, LocalSettingsStore settings, ILogger<NexusShell> logger)
+public sealed class NexusShell(IServiceProvider services, NexusWindow window, UiStateStore uiState, ILogger<NexusShell> logger)
 {
     private SplashWindow? _splash;
     private MainWindow? _main;
@@ -31,14 +31,21 @@ public sealed class NexusShell(IServiceProvider services, NexusWindow window, Lo
         }
 
         _main = new MainWindow(services);
-        NexusWindow.RestoreBounds(_main, settings);
+        NexusWindow.RestoreBounds(_main, uiState);
         window.Attach(_main);
 
-        // §10: where the window ended up, saved while it still exists — the one moment its bounds are readable. The
-        // first close is held back until the save has finished, then repeated: blocking on the save here instead would
-        // deadlock, because its continuation needs this same UI thread (root §10.1).
-        var boundsSaved = false;
+        // §10: where the window was left, saved as soon as a move or resize ends and on every maximise/restore — so a
+        // crash or a power loss loses nothing — and once more on close.
         var main = _main;
+        MoveResizeWatcher.OnMoveResizeEnded(main, () => _ = window.SaveBoundsAsync(main, uiState));
+        main.StateChanged += (_, _) => _ = window.SaveBoundsAsync(main, uiState);
+
+        // The close-time save runs while the window still exists — the one moment its bounds are readable. If it has
+        // to write, the first close is held back until the write has finished, then repeated: blocking on it here
+        // instead would deadlock, because its continuation needs this same UI thread (root §10.1). If nothing changed
+        // since the last save it completes at once, and the close simply goes ahead — repeating it from inside this
+        // handler is not allowed while the window is still closing.
+        var boundsSaved = false;
         main.Closing += async (_, e) =>
         {
             if (boundsSaved)
@@ -46,9 +53,15 @@ public sealed class NexusShell(IServiceProvider services, NexusWindow window, Lo
                 return;
             }
 
-            e.Cancel = true;
-            await window.SaveBoundsAsync(main, settings);
+            var save = window.SaveBoundsAsync(main, uiState);
             boundsSaved = true;
+            if (save.IsCompleted)
+            {
+                return;
+            }
+
+            e.Cancel = true;
+            await save;
             main.Close();
         };
 

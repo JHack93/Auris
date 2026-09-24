@@ -16,6 +16,7 @@ public sealed class StartupSequence(
     NexusClient client,
     NexusState state,
     LocalSettingsStore settings,
+    UiStateStore uiState,
     SettingsMirror mirror,
     ILogger<StartupSequence> logger)
 {
@@ -33,6 +34,7 @@ public sealed class StartupSequence(
     {
         Report(StartupStep.LoadingSettings);
         await settings.LoadAsync(cancellationToken);
+        await uiState.LoadAsync(cancellationToken);
 
 #if AURIS_DEV_TOOLS
         // Dev-Release only (§7.2): a developer's connection-timing overrides, applied before the first connect.

@@ -1,8 +1,6 @@
 #if AURIS_DEV_TOOLS
-using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
-using Auris.Nexus.Settings;
 using Auris.Nexus.State;
 using Auris.Nexus.Trace;
 using Microsoft.Extensions.Logging;
@@ -20,7 +18,7 @@ public sealed class TraceWindowHost(
     IServiceProvider services,
     UiState ui,
     TraceController trace,
-    LocalSettingsStore settings,
+    UiStateStore store,
     ILogger<TraceWindowHost> logger)
 {
     private Window? _owner;
@@ -29,15 +27,17 @@ public sealed class TraceWindowHost(
 
     /// <summary>
     /// Restores the remembered layout and starts following the dock state, once the main window — the trace window's
-    /// owner — exists. The settings file has been read by then (§3.3).
+    /// owner — exists. <c>ui-state.json</c> has been read by then (§3.3).
     /// </summary>
     public void Attach(Window owner)
     {
         _owner = owner;
 
-        ui.TraceDockPreference = settings.Get(LocalSettingsCatalog.TraceDockKey) == "right" ? TraceDock.Right : TraceDock.Bottom;
-        ui.TraceBottomSize = ReadSize(LocalSettingsCatalog.TraceBottomSizeKey, UiState.DefaultTraceBottomSize);
-        ui.TraceRightSize = ReadSize(LocalSettingsCatalog.TraceRightSizeKey, UiState.DefaultTraceRightSize);
+        // Where it docks and how big, not whether it is open: opening the terminal is always the user's action (§7.3).
+        var saved = store.Current;
+        ui.TraceDockPreference = saved.TraceDock == TraceDock.Right ? TraceDock.Right : TraceDock.Bottom;
+        ui.TraceBottomSize = saved.TraceBottomSize is int bottom and > 0 ? bottom : UiState.DefaultTraceBottomSize;
+        ui.TraceRightSize = saved.TraceRightSize is int right and > 0 ? right : UiState.DefaultTraceRightSize;
         _saved = Layout();
 
         ui.Changed += () => owner.Dispatcher.Invoke(OnUiChanged);
@@ -64,9 +64,6 @@ public sealed class TraceWindowHost(
 
     private (TraceDock Dock, int Bottom, int Right) Layout() => (ui.TraceDockPreference, ui.TraceBottomSize, ui.TraceRightSize);
 
-    private int ReadSize(string key, int fallback) =>
-        int.TryParse(settings.Get(key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var size) && size > 0 ? size : fallback;
-
     private void OnUiChanged()
     {
         Sync();
@@ -77,35 +74,19 @@ public sealed class TraceWindowHost(
             return;
         }
 
-        var previous = _saved;
         _saved = layout;
-        if (layout.Dock != previous.Dock)
+        _ = store.UpdateAsync(state => state with
         {
-            Save(LocalSettingsCatalog.TraceDockKey, layout.Dock == TraceDock.Right ? "right" : "bottom");
-        }
-
-        if (layout.Bottom != previous.Bottom)
-        {
-            Save(LocalSettingsCatalog.TraceBottomSizeKey, layout.Bottom.ToString(CultureInfo.InvariantCulture));
-        }
-
-        if (layout.Right != previous.Right)
-        {
-            Save(LocalSettingsCatalog.TraceRightSizeKey, layout.Right.ToString(CultureInfo.InvariantCulture));
-        }
+            TraceDock = layout.Dock,
+            TraceBottomSize = layout.Bottom,
+            TraceRightSize = layout.Right,
+        });
     }
 
-    // async void on purpose: called from UI event handlers with nothing to hand a task to; every failure is caught here.
-    private async void Save(string key, string value)
+    private void SaveWindowBounds(TraceWindow window)
     {
-        try
-        {
-            await settings.SetAsync(key, value);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Couldn't remember the trace terminal layout ({Key})", key);
-        }
+        var bounds = window.CurrentBounds();
+        _ = store.UpdateAsync(state => state with { TraceWindow = bounds });
     }
 
     private void Sync()
@@ -127,11 +108,13 @@ public sealed class TraceWindowHost(
             return;
         }
 
-        var window = new TraceWindow(services, _owner, WindowBounds.Parse(settings.Get(LocalSettingsCatalog.TraceWindowBoundsKey)));
+        var window = new TraceWindow(services, _owner, store.Current.TraceWindow);
 
-        // Read while the window still exists: a closed window reports nothing useful. Covers every way it closes —
-        // Dock, the panel's close, Alt+F4, and the main window taking it with it.
-        window.Closing += (_, _) => Save(LocalSettingsCatalog.TraceWindowBoundsKey, window.CurrentBounds().ToString());
+        // Saved at the end of each move or resize, and on close — read while the window still exists, since a closed
+        // window reports nothing useful. Closing covers every way it goes: Dock, the panel's close, Alt+F4, and the
+        // main window taking it with it.
+        MoveResizeWatcher.OnMoveResizeEnded(window, () => SaveWindowBounds(window));
+        window.Closing += (_, _) => SaveWindowBounds(window);
         window.Closed += async (_, _) => await OnClosedAsync(window);
         _window = window;
         window.Show();

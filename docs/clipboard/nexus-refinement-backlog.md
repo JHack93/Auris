@@ -6,8 +6,8 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2; D1 partly (trace layout). **Next: C1** (user to confirm by eye on
-their other PC), then C6/D1, D2… Verification harness used this session, worth reusing: a Debug build with
+G1, H1, H2, C6/D1. **Next: D2** (settings category "General"); C1 waits for the user to confirm by eye on
+their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
 
@@ -150,14 +150,14 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   2. a separate transparent splash window (needs multi-window, E1) — page draws rounded corners, or just a logo;
   3. fallback: `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND` on the HWND.
 
-### C6. Window and terminal state persist silently
+### ~~C6. Window and terminal state persist silently~~ — done with D1
 - **Decided:** see D1.
 
 ---
 
 ## D. State and settings
 
-### D1. Silent UI-state persistence (not settings) — **trace terminal part done 2026-09-24** (dock position, per-position size, undocked window bounds; restored after restart, verified) — stored for now in `settings.json` under hidden keys, beside the main window's bounds; off-screen handling done for both windows (main → primary monitor, undocked terminal → the main window's monitor, per-monitor check in `Hosting/Displays.cs`, shrink to fit); the move to `ui-state.json` is still to do
+### ~~D1. Silent UI-state persistence (not settings)~~ — done 2026-09-24: `ui-state.json` (`State/UiStateStore.cs`), hidden keys gone from `settings.json`; main window saved on move/resize end, maximise/restore and close, reopens maximised if it was. **Changed by the user:** whether the terminal was open is *not* saved — opening and undocking stay manual, and bring it back docked where/as big as it was, or undocked where it was. Old values not migrated (each window opens at its default once). Verified live: every field written on the triggering action, restored after restart, both off-screen fallbacks. Found alongside: closing with nothing new to save threw (`Close()` re-entered from `Closing`) — fixed
 - **Decided:** new file `%LocalAppData%\Auris\Nexus\ui-state.json` (write-then-replace, like the settings file),
   never shown on the Settings page. Holds: main window position/size/maximised (+ restore bounds); terminal dock
   position, per-position size, open/closed (ignored in Release). Off-screen saved position → centre on primary

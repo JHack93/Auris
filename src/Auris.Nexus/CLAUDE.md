@@ -460,9 +460,11 @@ therefore has exactly one entry point, **Open**, which brings it up docked.
   flicker implied by the round trip.
 - **Where the terminal was left is remembered (decided 2026-09-24):** the last docked position, the size at each
   docked position (bottom height and right width, separately) and the undocked window's position and size, saved as
-  they change and restored at startup, so docking and undocking bring it back as it was. Stored in the local settings
-  file (§10) under keys the Settings screen never shows, beside the main window's bounds; the docked panel is resized
-  from its handle (drag; double-click resets). Developer builds only, like the terminal. `Hosting/TraceWindowHost.cs`.
+  they change — the undocked window at the end of each move or resize and on close — so opening the terminal brings it
+  back docked where it last was at that position's size, and undocking brings the window back where it last was.
+  **Whether it was open is not remembered**: opening it, and undocking it, are always the user's actions. Stored in
+  `ui-state.json` (§10); the docked panel is resized from its handle (drag; double-click resets). Developer builds only,
+  like the terminal. `Hosting/TraceWindowHost.cs`.
 - **A remembered place on a display that is gone is not used (decided 2026-09-24, both windows).** A saved position
   counts only if the window's top strip — where it is dragged from — lands on a monitor that is still connected
   (`Hosting/Displays.cs`), not merely inside the box around all monitors, which on unequal monitors includes gaps no
@@ -706,12 +708,19 @@ contribute, and screen mockups/testing should reflect that rather than assuming 
 
 **Content**: no fixed list — grows as a genuine UX need is identified ("every time something can be a setting for
 the UX, we'll add it"). Baseline candidates already implied by decisions elsewhere in this document: theme override
-(§8.2, only meaningful when not "Match OS"), language (§9), window position/size, and — since the trace terminal's
-redesign (§7.3) — the terminal's layout. Window bounds and the terminal's layout are **remembered state, not
-settings**: stored in this same file under keys the Settings page never shows (`LocalSettingsCatalog.
-IsHiddenFromSettingsPage`), until backlog D1 moves them to a file of their own. Explicitly **not** a "launch
+(§8.2, only meaningful when not "Match OS") and language (§9). Explicitly **not** a "launch
 minimized" setting — rejected outright, since Nexus has no tray/background presence to minimize into (§3.1); it
 wouldn't make sense in this app's model.
+
+**Where the windows were left is remembered state, not a setting — built 2026-09-24** (`State/UiStateStore.cs`,
+backlog D1). It lives in its own file beside this one, `%LocalAppData%\Auris\Nexus\ui-state.json` (`Nexus.Debug` for a
+Debug build), so `settings.json` holds only what the Settings page shows. It holds the main window's normal bounds and
+whether it was maximised, and — developer builds only — the trace terminal's layout (§7.3). The main window is saved
+at the end of each move or resize (`WM_EXITSIZEMOVE`, `Hosting/MoveResizeWatcher.cs`), on every maximise/restore, and
+on close; it reopens where it was, maximised if it was closed maximised, or centred on the primary monitor when that
+place is on no connected display (§7.3's rule). Write-then-replace, one writer at a time; an unreadable file means
+defaults, silently. The values a pre-D1 build kept in `settings.json` were not migrated — each window opens at its
+default once.
 
 **Nexus's own log file — built 2026-09-23** (`Hosting/NexusLogging.cs`). Serilog behind
 `Microsoft.Extensions.Logging`, the same set Service uses, writing `%LocalAppData%\Auris\Nexus\logs\nexus-YYYYMMDD.log`

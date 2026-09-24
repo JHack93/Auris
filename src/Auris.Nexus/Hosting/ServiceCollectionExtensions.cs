@@ -31,6 +31,9 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(provider => new LocalSettingsStore(
             LocalSettingsStore.DefaultFilePath,
             provider.GetRequiredService<ILogger<LocalSettingsStore>>()));
+        services.AddSingleton(provider => new UiStateStore(
+            UiStateStore.DefaultFilePath,
+            provider.GetRequiredService<ILogger<UiStateStore>>()));
 
 #if AURIS_DEV_TOOLS
         // §7.2. The trace subscription lives on the connection, not on a component, which is what lets the docked

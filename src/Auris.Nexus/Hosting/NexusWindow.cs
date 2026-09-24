@@ -1,6 +1,7 @@
+using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Input;
-using Auris.Nexus.Settings;
+using Auris.Nexus.State;
 using Microsoft.Extensions.Logging;
 
 namespace Auris.Nexus.Hosting;
@@ -66,35 +67,44 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
     });
 
     /// <summary>
-    /// §3.3's last step: the main window opens where the user left it (§10's window-bounds setting). The first time,
-    /// and whenever that place is on no connected monitor any more (a display unplugged since), it opens centred on
-    /// the primary monitor at the default size, shrunk to fit if that monitor is smaller.
+    /// §3.3's last step: the main window opens where the user left it, maximised again if it was closed maximised
+    /// (with its normal bounds behind it to restore to). The first time, and whenever that place is on no connected
+    /// monitor any more (a display unplugged since), it opens centred on the primary monitor at the default size,
+    /// shrunk to fit if that monitor is smaller.
     /// </summary>
-    public static void RestoreBounds(Window window, LocalSettingsStore settings)
+    public static void RestoreBounds(Window window, UiStateStore store)
     {
         window.WindowStartupLocation = WindowStartupLocation.Manual;
-        var saved = WindowBounds.Parse(settings.Get(LocalSettingsCatalog.WindowBoundsKey));
-        if (saved is { IsUsable: true } bounds && Displays.IsOnAMonitor(bounds))
+        var saved = store.Current;
+        if (saved.MainWindow is { IsUsable: true } bounds && Displays.IsOnAMonitor(bounds))
         {
             window.Left = bounds.X;
             window.Top = bounds.Y;
             window.Width = bounds.Width;
             window.Height = bounds.Height;
-            return;
+        }
+        else
+        {
+            var place = Displays.CentredIn(Displays.PrimaryWorkArea, new Size(MainWidth, MainHeight));
+            window.Left = place.X;
+            window.Top = place.Y;
+            window.Width = place.Width;
+            window.Height = place.Height;
         }
 
-        var place = Displays.CentredIn(Displays.PrimaryWorkArea, new Size(MainWidth, MainHeight));
-        window.Left = place.X;
-        window.Top = place.Y;
-        window.Width = place.Width;
-        window.Height = place.Height;
+        if (saved.MainWindowMaximized)
+        {
+            window.WindowState = WindowState.Maximized;
+        }
     }
 
     /// <summary>
-    /// Saves where the window ended up — its restored size when maximised, since that is the size to come back to.
-    /// Read while the window still exists (from <c>Closing</c>): a closed window reports nothing useful.
+    /// Saves where the window is now — its normal bounds whatever its state, since those are what a restore comes back
+    /// to, and whether it is maximised. A minimised window keeps the maximised flag it had: minimising is not a choice
+    /// about how it should reopen. Called at the end of each move or resize, on maximise/restore, and from
+    /// <c>Closing</c>, while the window still exists — a closed window reports nothing useful.
     /// </summary>
-    public async Task SaveBoundsAsync(Window window, LocalSettingsStore settings)
+    public Task SaveBoundsAsync(Window window, UiStateStore store)
     {
         var rect = window.WindowState == WindowState.Normal
             ? new Rect(window.Left, window.Top, window.Width, window.Height)
@@ -104,17 +114,19 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
         if (!bounds.IsUsable)
         {
             logger.LogDebug("Not saving unusable window bounds {Bounds}", bounds);
-            return;
+            return Task.CompletedTask;
         }
 
-        try
+        return store.UpdateAsync(state => state with
         {
-            await settings.SetAsync(LocalSettingsCatalog.WindowBoundsKey, bounds.ToString());
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Couldn't save the window position");
-        }
+            MainWindow = bounds,
+            MainWindowMaximized = window.WindowState switch
+            {
+                WindowState.Maximized => true,
+                WindowState.Normal => false,
+                _ => state.MainWindowMaximized,
+            },
+        });
     }
 
     private void SetState(WindowState state)
@@ -147,38 +159,10 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
     }
 }
 
-/// <summary>
-/// The <c>x,y,width,height</c> string behind <see cref="LocalSettingsCatalog.WindowBoundsKey"/>, in WPF's
-/// device-independent units.
-/// </summary>
+/// <summary>A window's position and size as remembered in <c>ui-state.json</c>, in WPF's device-independent units.</summary>
 public readonly record struct WindowBounds(int X, int Y, int Width, int Height)
 {
-    public bool IsUsable => Width >= NexusWindow.MinWidth && Height >= NexusWindow.MinHeight;
-
-    public static WindowBounds? Parse(string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return null;
-        }
-
-        var parts = value.Split(',');
-        if (parts.Length != 4)
-        {
-            return null;
-        }
-
-        var numbers = new int[4];
-        for (var i = 0; i < 4; i++)
-        {
-            if (!int.TryParse(parts[i], out numbers[i]))
-            {
-                return null;
-            }
-        }
-
-        return new WindowBounds(numbers[0], numbers[1], numbers[2], numbers[3]);
-    }
-
-    public override string ToString() => $"{X},{Y},{Width},{Height}";
+    /// <summary>Large enough to be the main window — a smaller saved size is a broken file, not a choice.</summary>
+    [JsonIgnore]
+    public bool IsUsable =>Width >= NexusWindow.MinWidth && Height >= NexusWindow.MinHeight;
 }
