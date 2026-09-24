@@ -287,6 +287,19 @@ h1, h2, h3 { font-weight: 700; }
 
 .card.flush { gap: 0; }
 
+/* A card that opens something as a whole (the Dashboard's Pod cards): .card-link is a real link stretched over it, and
+   anything interactive inside is lifted above it with .above-card-link rather than nested in it. */
+.card.clickable {
+    position: relative;
+    transition: border-color var(--dur-fast) var(--ease-standard), transform var(--dur-instant) var(--ease-standard);
+}
+.card.clickable:hover { border-color: var(--text-faint); }
+.card.clickable:active { transform: scale(.99); }
+.card.clickable:has(.above-card-link:active) { transform: none; }
+.card-link { position: absolute; inset: 0; border-radius: inherit; z-index: 0; cursor: pointer; }
+.card-link:focus-visible { outline-offset: -1px; }
+.above-card-link { position: relative; z-index: 1; }
+
 .card-head h2 { margin: 0 0 .125rem; font-size: .875rem; }
 .card-head p { margin: 0; font-size: .75rem; color: var(--text-muted); }
 
@@ -442,6 +455,9 @@ h1, h2, h3 { font-weight: 700; }
 .field { width: 100%; }
 .field::placeholder, .field-num::placeholder { color: var(--text-faint); font-weight: 500; }
 
+/* Number fields are typed into, nothing else (backlog D6): no spinner buttons, and nexus.js keeps the wheel and the
+   arrow keys from changing the value. Width fits the longest value the range allows (Components/NumberField.cs):
+   N monospace characters plus the padding and border. */
 .field-num {
     --num-chars: 5;
     width: calc(var(--num-chars) * 1ch + 1.375rem);
@@ -449,25 +465,9 @@ h1, h2, h3 { font-weight: 700; }
     font-size: .78125rem;
     text-align: right;
     font-family: var(--mono, 'Cascadia Code', Consolas, monospace);
-}
-
-.select {
-    appearance: none;
-    padding: .4375rem 1.875rem .4375rem .75rem;
-    font-size: .78125rem;
-    cursor: pointer;
-/* Number fields are typed into, nothing else (backlog D6): no spinner buttons, and nexus.js keeps the wheel and the
-   arrow keys from changing the value. Width fits the longest value the range allows (Components/NumberField.cs):
-   N monospace characters plus the padding and border. */
-    /* The chevron is drawn with currentColor via a mask, not a hard-coded fill: a data-URI with a hex stroke in
-       it would be a color literal outside tokens.css, and would stay light-theme grey in the dark theme. */
-    background-image: none;
-    position: relative;
-}
-
     appearance: textfield;
-.select-wrap { position: relative; display: inline-flex; align-items: center; }
-.select-wrap > .select { padding-right: 1.875rem; }
+}
+
 .field-num::-webkit-inner-spin-button,
 .field-num::-webkit-outer-spin-button { appearance: none; margin: 0; }
 
@@ -477,6 +477,19 @@ h1, h2, h3 { font-weight: 700; }
 .field-num.num-7 { --num-chars: 7; }
 .field-num.num-8 { --num-chars: 8; }
 
+.select {
+    appearance: none;
+    padding: .4375rem 1.875rem .4375rem .75rem;
+    font-size: .78125rem;
+    cursor: pointer;
+    /* The chevron is drawn with currentColor via a mask, not a hard-coded fill: a data-URI with a hex stroke in
+       it would be a color literal outside tokens.css, and would stay light-theme grey in the dark theme. */
+    background-image: none;
+    position: relative;
+}
+
+.select-wrap { position: relative; display: inline-flex; align-items: center; }
+.select-wrap > .select { padding-right: 1.875rem; }
 
 .select-wrap::after {
     content: '';

@@ -47,11 +47,18 @@
                 var pair = State.FindPair(pod.Serial);
                 var card = pod.PairedAudioId is { } id ? State.FindAudio(id) : null;
 
-                <div class="card">
+                @* The whole card opens the Pod (backlog E2): a real link laid over the card, so focus and Enter work
+                   natively. "Pair a card" is a sibling drawn above it, never nested inside, so neither triggers the
+                   other. Read-only still means no volume/mute control here (§5.1), not "not interactive". *@
+                <div class="card clickable">
+                    <a class="card-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}")"
+                       aria-label="@Display.PodName(pod)"></a>
+
                     <div class="page-head m-0">
                         <span class="row-title">@Display.PodName(pod)</span>
                         <span class="spacer"></span>
-                        <StatusPill Pod="pod" IconOnly="true" />
+                        @* Above the link so its tooltip (the reason behind a warning, §5.1) still shows on hover. *@
+                        <span class="above-card-link"><StatusPill Pod="pod" IconOnly="true" /></span>
                     </div>
 
                     <DevicePreview Pod="pod" Pair="pair" Flow="card?.Flow" />
@@ -65,7 +72,7 @@
                     }
                     else if (pod.PairedAudioId is null)
                     {
-                        <a class="btn self-center" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing")"
+                        <a class="btn self-center above-card-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing")"
                           >@T["Dashboard_PairCard"]</a>
                     }
                     else if (card is { Present: false })

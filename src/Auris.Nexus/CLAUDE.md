@@ -268,7 +268,10 @@ Landing screen. Shows only Pods with a *live* PodLink — every `PodStatus` exce
 compact icon-only status indicator (§8.5), and a read-only device-preview container (§8.6) mirroring current
 volume/mute — **corrected 2026-09-22: sourced from `PairStateInfo` only** (via `pair-status`/`pair-changed`, §4),
 never `PodInfo`, which carries no volume/mute field at all — no controls, quick mute/volume stays the Pod's/OS's
-job (root §2). The status indicator's tooltip is `PodInfo.StatusDetail` when present
+job (root §2). **Read-only means no volume/mute control, not "not interactive" (2026-09-24, backlog E2):** the whole
+card opens that Pod's detail page (General tab) — a real link stretched over the card, so focus + Enter works — with
+a hover/press affordance; "Pair a card" is a separate target to the Pairing tab, drawn above the link rather than
+nested in it, and so is the status pill, whose tooltip must stay reachable. The status indicator's tooltip is `PodInfo.StatusDetail` when present
 (`src/Auris.Service/CLAUDE.md` §21's addition — the actual reason behind `warning`/`incompatible`/`handshaking`,
 prose for a human) falling back to the bare status word for states that explain themselves (`orphaned`, `paired`,
 …) and have no detail to show.

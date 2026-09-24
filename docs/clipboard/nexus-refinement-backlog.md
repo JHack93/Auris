@@ -6,10 +6,14 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit). **Next: D6** (number inputs). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2. **Next: E3** (a link on every pairing row). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
+Refined 2026-09-24: the DevTools port works again (it had silently stopped after the move to WPF); drive input with
+CDP `Input.dispatchMouseEvent`/`dispatchKeyEvent` (real clicks, wheel, keys — not synthetic DOM events); run a Virtual
+Pod with redirected stdin and write `Handshake 1 0.1.0` to it, so no human is needed. **No screen captures**: a
+PowerShell script compiling Win32 inline to copy the screen was blocked by the user's antivirus.
 
 Items marked **[test first]** are to be settled by a throwaway spike under `tools/debug/` before touching Nexus.
 Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `CLAUDE.md`, or Service).
@@ -228,7 +232,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   If neither is acceptable: remove the floating state and Dock/Undock controls, keep bottom/right docking, rewrite
   §7.3. The spike also covers C5's splash strategies.
 
-### E2. Dashboard cards are clickable
+### ~~E2. Dashboard cards are clickable~~ — done 2026-09-24: stretched link (`.card.clickable`, `.card-link`, `.above-card-link` in `app.css`), no JS; the status pill is lifted above the link too, so its tooltip still shows (clicking the pill itself does not navigate). §5.1 rewritten
 - **Decided:** whole card → Pod detail **General** tab; hover/press affordance; keyboard (focus + Enter). "Pair a
   card" stays a separate target → **Pairing** tab; the two never trigger each other (no nested links).
   "Read-only" in §5.1 means *no volume/mute control from Nexus* (injection is Dev-only in the Debug tab), not
