@@ -143,8 +143,9 @@ public sealed class NexusState : IDisposable
     }
 
     /// <summary>
-    /// Service settings are not part of the hydration snapshot — only the Settings screen needs them, so they are
-    /// fetched when it opens and kept current by <c>setting-changed</c> from then on.
+    /// Service settings are not part of the hydration snapshot. They are fetched at startup and after every reconnect
+    /// (a pending restart must be visible without opening Settings, and must clear once Service has restarted — which
+    /// is itself a reconnect), when the Settings screen opens, and kept current by <c>setting-changed</c> in between.
     /// </summary>
     public async Task LoadServiceSettingsAsync(CancellationToken cancellationToken = default)
     {
@@ -161,7 +162,24 @@ public sealed class NexusState : IDisposable
         Changed?.Invoke();
     }
 
-    private void OnHydrated(NexusSnapshot snapshot) => Apply(snapshot);
+    private void OnHydrated(NexusSnapshot snapshot)
+    {
+        Apply(snapshot);
+        _ = Task.Run(RefreshServiceSettingsAsync);
+    }
+
+    /// <summary>Never throws: a catalog that cannot be fetched right now keeps the last one, and the next event or reconnect retries.</summary>
+    public async Task RefreshServiceSettingsAsync()
+    {
+        try
+        {
+            await LoadServiceSettingsAsync();
+        }
+        catch (Exception ex) when (ex is NexusCommandException or IOException or TimeoutException or OperationCanceledException or InvalidOperationException)
+        {
+            _logger.LogDebug(ex, "Couldn't refresh Service's settings catalog");
+        }
+    }
 
     private void OnServiceStatusChanged(ServiceStatusInfo status)
     {
@@ -189,6 +207,9 @@ public sealed class NexusState : IDisposable
     private void OnPairChanged(PairStateInfo pair) => Upsert(_pairs, pair.Serial, pair);
 
     private void OnSettingChanged(SettingInfo setting) => Upsert(_serviceSettings, setting.Key, setting);
+
+    /// <summary>A setting as Service returned it from a command this instance sent — the same upsert its push will repeat.</summary>
+    public void ApplySetting(SettingInfo setting) => Upsert(_serviceSettings, setting.Key, setting);
 
     private void Upsert<T>(Dictionary<string, T> map, string key, T value)
     {

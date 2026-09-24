@@ -27,8 +27,11 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
     private long _nextId;
     private int _disposed;
 
-    public NexusPipeConnection(string pipeName, Action<PipeEvent> onEvent, ILogger logger)
+    private readonly TimeSpan _stopWait;
+
+    public NexusPipeConnection(string pipeName, Action<PipeEvent> onEvent, ILogger logger, TimeSpan? stopWait = null)
     {
+        _stopWait = stopWait ?? TimeSpan.FromSeconds(2);
         _stream = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
         _onEvent = onEvent;
         _logger = logger;
@@ -206,7 +209,7 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
         await _cts.CancelAsync();
         try
         {
-            await _readLoop.WaitAsync(TimeSpan.FromSeconds(2));
+            await _readLoop.WaitAsync(_stopWait);
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
         {

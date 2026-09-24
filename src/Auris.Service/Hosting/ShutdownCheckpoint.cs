@@ -2,6 +2,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Auris.Service.Settings;
 
 namespace Auris.Service.Hosting;
 
@@ -59,22 +60,24 @@ public sealed class AurisServiceLifetime(
 /// phase's start (<see cref="IShutdownCheckpoint"/>). <strong>Guessed from the code's own internal bounds, not
 /// measured</strong> — no real Pod or installed service exists yet to validate against (root §9, §15.6). Revisit
 /// once Auris Pod hardware and Auris Setup both exist: watch actual shutdown timing (Event Viewer's System log
-/// flags a service that overruns its wait hint) with a real Pod attached and, ideally, more than one.
+/// flags a service that overruns its wait hint) with a real Pod attached and, ideally, more than one. Since
+/// 2026-09-24 each is a developer setting (<see cref="ServiceSettings"/>), read at stop time, so a measured value can be
+/// tried without a rebuild; the defaults are the original guesses.
 /// </summary>
 public static class ShutdownPhaseHints
 {
-    /// <summary>Pairs disposed, `ServiceStopping` sent, every Pod detached (parallel across Pods). Bounded today by
-    /// <c>PodLink.DrainTimeout</c> (1s) plus the WinUSB transport's own close-drain (two sequential 2s waits) —
-    /// worst case ~5s per Pod, parallelized; padded here for more than the single Pod in current real-world use.</summary>
-    public static readonly TimeSpan PodDetach = TimeSpan.FromSeconds(8);
+    /// <summary>Pairs disposed, `ServiceStopping` sent, every Pod detached (parallel across Pods). Bounded by the Pod
+    /// detach drain (1s) plus the WinUSB transport's own close-drain (two sequential 2s waits) — worst case ~5s per
+    /// Pod, parallelized; padded for more than the single Pod in current real-world use.</summary>
+    public static TimeSpan PodDetach(ServiceSettings settings) => TimeSpan.FromMilliseconds(settings.ShutdownPodDetachMs);
 
     /// <summary>Final `state.json` write. Normally sub-second; padded for a slow disk or antivirus scan.</summary>
-    public static readonly TimeSpan PersistenceFlush = TimeSpan.FromSeconds(3);
+    public static TimeSpan PersistenceFlush(ServiceSettings settings) => TimeSpan.FromMilliseconds(settings.ShutdownPersistenceFlushMs);
 
     /// <summary>A discovery watcher's sources stopping (CM/COM notification unregistration, device handle close) —
     /// sequential across a watcher's sources, no per-source timeout of their own today.</summary>
-    public static readonly TimeSpan DiscoveryWatcherStop = TimeSpan.FromSeconds(3);
+    public static TimeSpan DiscoveryWatcherStop(ServiceSettings settings) => TimeSpan.FromMilliseconds(settings.ShutdownWatcherStopMs);
 
-    /// <summary>Pipe sessions closing, parallel across sessions, each already bounded to 2s (<c>UiPipeSession</c>).</summary>
-    public static readonly TimeSpan PipeSessionsClose = TimeSpan.FromSeconds(3);
+    /// <summary>Pipe sessions closing, parallel across sessions, each bounded by the session close timeout.</summary>
+    public static TimeSpan PipeSessionsClose(ServiceSettings settings) => TimeSpan.FromMilliseconds(settings.ShutdownPipeSessionsMs);
 }

@@ -78,6 +78,32 @@ public class LocalSettingsStoreTests : IDisposable
         Assert.DoesNotContain(store.All(), s => s.Key == "nexus.from-a-newer-build");
     }
 
+    [Fact]
+    public async Task ARestartSettingIsPendingUntilTheNextLoad()
+    {
+        var store = NewStore();
+        await store.LoadAsync();
+
+        // Language needs a restart: saved now, still running on the value it started with.
+        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it-IT");
+        var pending = store.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey);
+        Assert.Equal("it-IT", pending.Value);
+        Assert.Equal("auto", pending.RunningValue);
+
+        // Theme applies live, so it is never pending.
+        await store.SetAsync(LocalSettingsCatalog.ThemeKey, "dark");
+        Assert.Null(store.All().Single(s => s.Key == LocalSettingsCatalog.ThemeKey).RunningValue);
+
+        // Back to the running value clears it; and a fresh start (the restart) runs on what was saved.
+        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "auto");
+        Assert.False(store.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey).IsRestartPending);
+
+        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it-IT");
+        var restarted = NewStore();
+        await restarted.LoadAsync();
+        Assert.Null(restarted.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey).RunningValue);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))

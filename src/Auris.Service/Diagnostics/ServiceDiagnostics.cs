@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Auris.Contracts.Pipe;
 using Auris.Service.Persistence;
+using Auris.Service.Settings;
 
 namespace Auris.Service.Diagnostics;
 
@@ -13,13 +14,16 @@ namespace Auris.Service.Diagnostics;
 /// concurrency-safe on its own — this is a side channel for diagnostics, deliberately not part of the Device Registry's
 /// single-threaded state (§4).
 /// </summary>
-public sealed class ServiceDiagnostics(TimeProvider timeProvider)
+public sealed class ServiceDiagnostics(TimeProvider timeProvider, ISettingsManager? settings = null)
 {
     /// <summary>
     /// Enough to see what was tried and rejected without becoming a log. A machine with many non-Auris USB devices
-    /// would otherwise grow this without bound, and the oldest entries are the least interesting.
+    /// would otherwise grow this without bound, and the oldest entries are the least interesting. A developer setting,
+    /// read at each rejection; lowering it trims on the next one.
     /// </summary>
-    private const int MaxRejectedDevices = 64;
+    private const int DefaultMaxRejectedDevices = 64;
+
+    private int MaxRejectedDevices => settings?.Current.RejectedDevicesCapacity ?? DefaultMaxRejectedDevices;
 
     private readonly ConcurrentDictionary<(DiscoverySourceKind Kind, string Name), DiscoverySourceInfo> _sources = new();
     private readonly object _rejectedLock = new();
@@ -53,7 +57,8 @@ public sealed class ServiceDiagnostics(TimeProvider timeProvider)
                 ? existing with { Category = category, Reason = reason, LastSeenUtc = now, Count = existing.Count + 1 }
                 : new RejectedDeviceInfo(path, category, reason, now, now, 1);
 
-            if (_rejected.Count > MaxRejectedDevices)
+            var capacity = MaxRejectedDevices;
+            while (_rejected.Count > capacity)
             {
                 var oldest = _rejected.Values.OrderBy(r => r.LastSeenUtc).First();
                 _rejected.Remove(oldest.Path);

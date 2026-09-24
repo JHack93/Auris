@@ -51,3 +51,13 @@
         <p class="hint">@(DevToolsBuild ? T["Settings_DevBuildNote"] : T["Settings_NormalBuildNote"])</p>
     }
 </div>
+
+@* §10: saving a restart-required setting asks at once. Later leaves the layout's RestartBanner up until it happens. *@
+<ConfirmDialog Visible="_promptRestart"
+               Title="@T["Restart_PromptTitle"]"
+               Body="@T[Restart.DescriptionKey]"
+               ConfirmLabel="@T["Restart_Now"]"
+               CancelLabel="@T["Restart_Later"]"
+               ShowConfirm="Restart.CanRestartAutomatically"
+               OnConfirmed="RestartNowAsync"
+               OnCancelled="() => _promptRestart = false" />

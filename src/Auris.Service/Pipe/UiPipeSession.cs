@@ -14,25 +14,32 @@ namespace Auris.Service.Pipe;
 /// </summary>
 public sealed class UiPipeSession : IUiPipeClient
 {
-    private const int OutboundCapacity = 1024;
-
     private readonly Stream _stream;
     private readonly ICommandCaller _caller;
     private readonly ICommandDispatcher _dispatcher;
     private readonly ILogger _logger;
-    private readonly Channel<string> _outbound = Channel.CreateBounded<string>(
-        new BoundedChannelOptions(OutboundCapacity) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+    private readonly PipeSessionLimits _limits;
+    private readonly Channel<string> _outbound;
     private readonly CancellationTokenSource _cts = new();
     private volatile int _mode = (int)PipeOutputMode.Text;
     private Task _writer = Task.CompletedTask;
     private int _traceDropped;
 
-    public UiPipeSession(Stream stream, ICommandCaller caller, ICommandDispatcher dispatcher, ILogger logger, Guid? id = null)
+    public UiPipeSession(
+        Stream stream,
+        ICommandCaller caller,
+        ICommandDispatcher dispatcher,
+        ILogger logger,
+        Guid? id = null,
+        PipeSessionLimits? limits = null)
     {
         _stream = stream;
         _caller = caller;
         _dispatcher = dispatcher;
         _logger = logger;
+        _limits = limits ?? PipeSessionLimits.Default;
+        _outbound = Channel.CreateBounded<string>(
+            new BoundedChannelOptions(_limits.QueueCapacity) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
         Id = id ?? Guid.NewGuid();
     }
 
@@ -74,7 +81,7 @@ public sealed class UiPipeSession : IUiPipeClient
     public async Task CloseAsync()
     {
         _outbound.Writer.TryComplete();
-        await Task.WhenAny(_writer, Task.Delay(TimeSpan.FromSeconds(2)));
+        await Task.WhenAny(_writer, Task.Delay(_limits.CloseTimeout()));
         try
         {
             await _cts.CancelAsync();
@@ -108,7 +115,7 @@ public sealed class UiPipeSession : IUiPipeClient
             {
                 // Bounded: a client that never reads (e.g. still blocked writing an overlong line) must not pin the
                 // session forever. Disposing the stream below breaks any write still pending.
-                await writer.WaitAsync(TimeSpan.FromSeconds(2));
+                await writer.WaitAsync(_limits.CloseTimeout());
             }
             catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException or ChannelClosedException or TimeoutException)
             {
@@ -121,7 +128,7 @@ public sealed class UiPipeSession : IUiPipeClient
 
     private async Task ReadLoopAsync(CancellationToken ct)
     {
-        var reader = new BoundedLineReader(_stream, PipeProtocol.MaxLineBytes);
+        var reader = new BoundedLineReader(_stream, _limits.MaxLineBytes);
         while (true)
         {
             string? line;
@@ -325,4 +332,14 @@ internal sealed class BoundedLineReader(Stream stream, int maxLineBytes)
     }
 
     private string Decode(int offset, int count) => Encoding.UTF8.GetString(_buffer, offset, count).TrimEnd('\r');
+}
+
+/// <summary>
+/// A pipe session's bounds (§3.10, §15.2). The queue capacity and line limit are fixed for the session's life and come
+/// from the startup settings — the line limit is mirrored with Nexus and must not change under a live connection; the
+/// close timeout is read each time it is used.
+/// </summary>
+public sealed record PipeSessionLimits(int QueueCapacity, int MaxLineBytes, Func<TimeSpan> CloseTimeout)
+{
+    public static PipeSessionLimits Default { get; } = new(1024, PipeProtocol.MaxLineBytes, () => TimeSpan.FromSeconds(2));
 }

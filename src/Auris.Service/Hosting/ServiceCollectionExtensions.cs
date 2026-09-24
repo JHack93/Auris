@@ -17,6 +17,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
 
 namespace Auris.Service.Hosting;
 
@@ -29,7 +30,8 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddAurisService(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddOptions<AurisOptions>().Bind(configuration.GetSection(AurisOptions.SectionName));
-        services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(15));
+        services.AddOptions<HostOptions>()
+            .Configure<IOptions<AurisOptions>>((host, auris) => host.ShutdownTimeout = auris.Value.ShutdownTimeout);
 
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<AurisPaths>();

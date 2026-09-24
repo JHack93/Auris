@@ -23,9 +23,14 @@ public sealed class TraceLog
 {
     /// <summary>
     /// How many entries are kept. A frames-level trace of a single drag is dozens of lines a second, and this is
-    /// a diagnostic window, not an archive: the oldest entries are dropped rather than growing without bound.
+    /// a diagnostic window, not an archive: the oldest entries are dropped rather than growing without bound. A
+    /// developer setting (<see cref="Settings.DevConnectionSettings"/>), fixed for this log's life.
     /// </summary>
-    public const int Capacity = 2000;
+    public const int DefaultCapacity = 2000;
+
+    public TraceLog(int capacity = DefaultCapacity) => Capacity = capacity;
+
+    public int Capacity { get; }
 
     private readonly Lock _gate = new();
     private readonly List<TraceEntry> _entries = [];

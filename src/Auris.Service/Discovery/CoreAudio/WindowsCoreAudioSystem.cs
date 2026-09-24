@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Auris.Contracts.Pipe;
 using Auris.Service.Audio;
+using Auris.Service.Settings;
 using Windows.Win32;
 using Windows.Win32.Devices.DeviceAndDriverInstallation;
 using Windows.Win32.Devices.Properties;
@@ -26,7 +27,16 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
     private const string EndpointDevicePrefix = @"SWD\MMDEVAPI\";
 
     /// <summary>A composite USB audio device sits at most two levels up (endpoint → interface → device); spare headroom.</summary>
-    private const int MaxAncestorDepth = 4;
+    public const int DefaultMaxAncestorDepth = 4;
+
+    /// <summary>
+    /// Fixed for this instance's life — a developer setting read from the startup snapshot, because the lineage is part of
+    /// an endpoint's identity (§17.3) and must describe every endpoint of one run the same way.
+    /// </summary>
+    private readonly int _maxAncestorDepth;
+
+    public WindowsCoreAudioSystem(ISettingsManager? settings = null) =>
+        _maxAncestorDepth = settings?.Startup.AudioLineageDepth ?? DefaultMaxAncestorDepth;
 
     private readonly Lock _gate = new();
     private IMMDeviceEnumerator? _enumerator;
@@ -254,7 +264,7 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
     /// Reads the endpoint's Container ID and walks its PnP ancestry to the hardware node (§17.3). The endpoint property
     /// store only names the endpoint's own software device (<c>SWD\MMDEVAPI\…</c>); the serial is on an ancestor.
     /// </summary>
-    internal static (string? HardwareInstanceId, Guid? ContainerId) ReadLineage(string endpointInstanceId)
+    internal (string? HardwareInstanceId, Guid? ContainerId) ReadLineage(string endpointInstanceId)
     {
         uint devInst;
         fixed (char* id = endpointInstanceId)
@@ -266,9 +276,9 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
         }
 
         var containerId = ReadGuidProperty(devInst, PInvoke.DEVPKEY_Device_ContainerId);
-        var ancestors = new List<string>(MaxAncestorDepth);
+        var ancestors = new List<string>(_maxAncestorDepth);
         var current = devInst;
-        while (ancestors.Count < MaxAncestorDepth && PInvoke.CM_Get_Parent(out var parent, current, 0) == CONFIGRET.CR_SUCCESS)
+        while (ancestors.Count < _maxAncestorDepth && PInvoke.CM_Get_Parent(out var parent, current, 0) == CONFIGRET.CR_SUCCESS)
         {
             if (ReadDeviceId(parent) is not { } parentId)
             {

@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.Versioning;
 using Auris.Contracts.Protocol;
 using Auris.Service.Pods;
+using Auris.Service.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
@@ -14,7 +15,7 @@ namespace Auris.Service.Discovery.Usb;
 /// only place a real Pod's serial comes from, since <c>Handshake</c> does not carry it (src/Auris.Service/CLAUDE.md §16.2).
 /// </summary>
 [SupportedOSPlatform("windows8.0")] // CM_Register_Notification on the device handle (§3.2); DI registers this behind the same guard as the monitor
-internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logger) : IUsbPodDeviceOpener
+internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logger, ISettingsManager? serviceSettings = null) : IUsbPodDeviceOpener
 {
     private const uint GenericRead = 0x80000000;
     private const uint GenericWrite = 0x40000000;
@@ -44,7 +45,9 @@ internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logge
                 throw new Win32Exception();
             }
 
-            return new Handle(file, usb, ReadIdentity(usb), logger);
+            return new Handle(
+                file, usb, ReadIdentity(usb), logger,
+                serviceSettings is null ? null : () => TimeSpan.FromMilliseconds(serviceSettings.Current.UsbCloseDrainMs));
         }
         catch
         {
@@ -79,7 +82,9 @@ internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logge
         return new PodIdentity(device.VendorId, device.ProductId, serial);
     }
 
-    private sealed class Handle(SafeFileHandle file, WinUsb_FreeSafeHandle usb, PodIdentity identity, ILogger logger) : IUsbPodDeviceHandle
+    private sealed class Handle(
+        SafeFileHandle file, WinUsb_FreeSafeHandle usb, PodIdentity identity, ILogger logger, Func<TimeSpan>? closeDrain)
+        : IUsbPodDeviceHandle
     {
         public PodIdentity Identity { get; } = identity;
 
@@ -106,7 +111,8 @@ internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logge
                 throw new InvalidDataException("The interface has no Interrupt IN/OUT endpoint pair.");
             }
 
-            var transport = new WinUsbPodTransport(file, usb, interruptIn, interruptOut, handshakeTimeout);
+            var transport = new WinUsbPodTransport(
+                file, usb, interruptIn, interruptOut, handshakeTimeout, closeDrain);
 
             // §3.2: registered only once the transport exists, because answering a query-remove means closing *its*
             // handles. Best-effort — a refused registration costs the reboot prompt, not the Pod.

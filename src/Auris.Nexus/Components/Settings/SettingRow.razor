@@ -25,7 +25,12 @@
             }
         </div>
         <div class="setting-desc">@Setting.Description</div>
-        @if (Setting.RequiresRestart)
+        @if (Setting.RunningValue is { } running)
+        {
+            @* §10: saved, not applied yet — the value still in use is shown, so the row never pretends otherwise. *@
+            <div class="setting-note">@T["Settings_RestartPending", OptionLabel(running)]</div>
+        }
+        else if (Setting.RequiresRestart)
         {
             <div class="setting-note">@T["Settings_RequiresRestart"]</div>
         }

@@ -22,6 +22,14 @@ internal static class DevConnectionSettings
     public const string ReconnectMaxDelayKey = "nexus.dev.reconnect-max-delay-ms";
     public const string ReconnectMaxAttemptsKey = "nexus.dev.reconnect-max-attempts";
 
+    // Backlog D3 (2026-09-24): the rest of the connection's timing constants, and the trace history.
+    public const string ReconnectBackoffFactorKey = "nexus.dev.reconnect-backoff-factor";
+    public const string InitializingRetryDelayKey = "nexus.dev.initializing-retry-delay-ms";
+    public const string InitializingBudgetKey = "nexus.dev.initializing-budget-ms";
+    public const string ServiceStartTimeoutKey = "nexus.dev.service-start-timeout-ms";
+    public const string StopWaitKey = "nexus.dev.stop-wait-ms";
+    public const string TraceHistoryKey = "nexus.dev.trace-history";
+
     private static readonly NexusClientOptions Shipped = new();
 
     public static IReadOnlyList<SettingInfo> Defaults { get; } =
@@ -36,6 +44,18 @@ internal static class DevConnectionSettings
             "Cap on the doubling reconnect delay."),
         Number(ReconnectMaxAttemptsKey, Shipped.ReconnectMaxAttempts, 1, 100,
             "Reconnect attempts before Nexus settles on showing a disconnected UI."),
+        Number(ReconnectBackoffFactorKey, Shipped.ReconnectBackoffFactor, 1, 10,
+            "What the reconnect delay is multiplied by after each failed attempt."),
+        Number(InitializingRetryDelayKey, Shipped.InitializingRetryDelay.TotalMilliseconds, 50, 10_000,
+            "Delay between retries while Auris Service is still starting up."),
+        Number(InitializingBudgetKey, Shipped.InitializingBudget.TotalMilliseconds, 1_000, 300_000,
+            "How long to keep retrying while Auris Service is still starting up."),
+        Number(ServiceStartTimeoutKey, Shipped.ServiceStartTimeout.TotalMilliseconds, 1_000, 300_000,
+            "How long to wait for the Windows service to start."),
+        Number(StopWaitKey, Shipped.StopWait.TotalMilliseconds, 100, 30_000,
+            "How long closing a connection waits for its background work to stop."),
+        Number(TraceHistoryKey, Trace.TraceLog.DefaultCapacity, 100, 100_000,
+            "Trace lines the terminal keeps before dropping the oldest."),
     ];
 
     /// <summary>Applies whatever is stored over the shipped defaults. A missing or unparsable value keeps its default.</summary>
@@ -46,7 +66,17 @@ internal static class DevConnectionSettings
         ReconnectInitialDelay = Milliseconds(store, ReconnectInitialDelayKey, options.ReconnectInitialDelay),
         ReconnectMaxDelay = Milliseconds(store, ReconnectMaxDelayKey, options.ReconnectMaxDelay),
         ReconnectMaxAttempts = Integer(store, ReconnectMaxAttemptsKey, options.ReconnectMaxAttempts),
+        ReconnectBackoffFactor = double.TryParse(store.Get(ReconnectBackoffFactorKey), NumberStyles.Float, CultureInfo.InvariantCulture, out var factor)
+            ? factor
+            : options.ReconnectBackoffFactor,
+        InitializingRetryDelay = Milliseconds(store, InitializingRetryDelayKey, options.InitializingRetryDelay),
+        InitializingBudget = Milliseconds(store, InitializingBudgetKey, options.InitializingBudget),
+        ServiceStartTimeout = Milliseconds(store, ServiceStartTimeoutKey, options.ServiceStartTimeout),
+        StopWait = Milliseconds(store, StopWaitKey, options.StopWait),
     };
+
+    /// <summary>The trace terminal's history size; read once, when the trace log is first created.</summary>
+    public static int TraceHistory(LocalSettingsStore store) => Integer(store, TraceHistoryKey, Trace.TraceLog.DefaultCapacity);
 
     private static SettingInfo Number(string key, double @default, double min, double max, string description) =>
         new(
@@ -60,7 +90,8 @@ internal static class DevConnectionSettings
             AllowedValues: null,
             min,
             max,
-            // Read when a connection is opened, so a change lands on the next connect rather than the current one.
+            // Read once at startup (and the trace history when the log is first made), so a change waits for the
+            // restart instead of applying half-way through a connection's life.
             RequiresRestart: true,
             IsDeveloperTool: true);
 

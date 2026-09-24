@@ -24,6 +24,11 @@ internal sealed class WinUsbPodTransport : IPodTransport
     private readonly ThreadPoolBoundHandle _bound;
     private readonly UsbPipeInfo _in;
     private readonly UsbPipeInfo _out;
+
+    /// <summary>Bound on each of the two close-drain waits below; read each time the transport closes.</summary>
+    private readonly Func<TimeSpan> _closeDrain;
+
+    public static readonly TimeSpan DefaultCloseDrain = TimeSpan.FromSeconds(2);
     private readonly Lock _submitGate = new();
     private readonly TaskCompletionSource _drained = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private int _inFlight;
@@ -38,8 +43,9 @@ internal sealed class WinUsbPodTransport : IPodTransport
     private bool _disposed;
     private DeviceHandleNotification? _notification;
 
-    public WinUsbPodTransport(SafeFileHandle file, WinUsb_FreeSafeHandle usb, UsbPipeInfo interruptIn, UsbPipeInfo interruptOut, TimeSpan handshakeTimeout)
+    public WinUsbPodTransport(SafeFileHandle file, WinUsb_FreeSafeHandle usb, UsbPipeInfo interruptIn, UsbPipeInfo interruptOut, TimeSpan handshakeTimeout, Func<TimeSpan>? closeDrain = null)
     {
+        _closeDrain = closeDrain ?? (() => DefaultCloseDrain);
         _file = file;
         _usb = usb;
         _in = interruptIn;
@@ -159,14 +165,14 @@ internal sealed class WinUsbPodTransport : IPodTransport
             _drained.TrySetResult();
         }
 
-        var drained = await Task.WhenAny(_drained.Task, Task.Delay(TimeSpan.FromSeconds(2))) == _drained.Task;
+        var drained = await Task.WhenAny(_drained.Task, Task.Delay(_closeDrain())) == _drained.Task;
 
         // Idempotent, and already done when a query-remove got here first.
         _usb.Dispose();
         _file.Dispose(); // closing the handle completes anything the driver did not cancel
         if (!drained)
         {
-            drained = await Task.WhenAny(_drained.Task, Task.Delay(TimeSpan.FromSeconds(2))) == _drained.Task;
+            drained = await Task.WhenAny(_drained.Task, Task.Delay(_closeDrain())) == _drained.Task;
         }
 
         // Safe here and nowhere else: this runs on a teardown thread, never inside the PnP callback, so waiting for

@@ -19,6 +19,13 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
     private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// The values as loaded at startup, never updated afterwards. A restart-required setting is applied from these by
+    /// whoever reads it at startup; comparing them with <see cref="_values"/> is how a pending restart is reported,
+    /// exactly as Service reports its own (<see cref="SettingInfo.RunningValue"/>).
+    /// </summary>
+    private Dictionary<string, string> _startup = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// <c>Nexus.Debug</c> for a Debug build (§3.6), so running one never rewrites the installed Nexus's preferences.
     /// </summary>
     public static string DefaultFilePath { get; } = Path.Combine(
@@ -40,7 +47,16 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
         lock (_gate)
         {
             return LocalSettingsCatalog.Defaults
-                .Select(setting => _values.TryGetValue(setting.Key, out var stored) ? setting with { Value = stored } : setting)
+                .Select(setting =>
+                {
+                    var value = _values.GetValueOrDefault(setting.Key, setting.Default);
+                    var running = _startup.GetValueOrDefault(setting.Key, setting.Default);
+                    return setting with
+                    {
+                        Value = value,
+                        RunningValue = setting.RequiresRestart && running != value ? running : null,
+                    };
+                })
                 .ToList();
         }
     }
@@ -92,6 +108,11 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
     public async Task LoadAsync(CancellationToken cancellationToken = default)
     {
         await ReadAsync(cancellationToken);
+        lock (_gate)
+        {
+            _startup = new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase);
+        }
+
         Loaded?.Invoke();
     }
 

@@ -13,6 +13,14 @@ public sealed class AurisOptions
     /// <summary>Overrides <c>%ProgramData%\Auris</c> (root CLAUDE.md §4.4). Intended for tests and development only.</summary>
     public string? DataDirectory { get; set; }
 
+    /// <summary>
+    /// How long the host waits for every hosted service to stop (§8). Deployment configuration rather than a runtime
+    /// setting because the host reads it before <c>settings.json</c> is loaded. At least the sum of the SCM phase hints
+    /// (<see cref="ShutdownPhaseHints"/>, 17 s by default) so the worst case is never cut short; raised from 15 s on
+    /// 2026-09-24 when that gap was found. Still unmeasured, like the hints.
+    /// </summary>
+    public TimeSpan ShutdownTimeout { get; set; } = TimeSpan.FromSeconds(20);
+
     public PipeOptions Pipe { get; set; } = new();
 
     public PodOptions Pod { get; set; } = new();

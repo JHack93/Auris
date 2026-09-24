@@ -19,11 +19,16 @@ public sealed class TraceController : IDisposable
 {
     private readonly NexusClient _client;
     private readonly ILogger<TraceController> _logger;
+    private readonly Lazy<TraceLog> _log;
 
-    public TraceController(NexusClient client, ILogger<TraceController> logger)
+    public TraceController(NexusClient client, ILogger<TraceController> logger, Settings.LocalSettingsStore? settings = null)
     {
         _client = client;
         _logger = logger;
+
+        // Created on first use, which is after startup has loaded the local settings: its capacity is a developer
+        // setting read once, and this singleton can be constructed before that load.
+        _log = new Lazy<TraceLog>(() => new TraceLog(settings is null ? TraceLog.DefaultCapacity : Settings.DevConnectionSettings.TraceHistory(settings)));
 
         _client.TraceFrame += OnFrame;
         _client.TraceSummary += OnSummary;
@@ -34,7 +39,7 @@ public sealed class TraceController : IDisposable
         _client.Hydrated += OnHydrated;
     }
 
-    public TraceLog Log { get; } = new();
+    public TraceLog Log => _log.Value;
 
     /// <summary>Null means <c>--all</c>: every Pod, with serials interleaved (§7.3's grouping key).</summary>
     public string? Serial { get; private set; }

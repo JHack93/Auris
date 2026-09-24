@@ -1,0 +1,21 @@
+@inherits NexusComponentBase
+
+@*
+    §10: a restart-required setting was saved and has not taken effect yet — the component that owns it is still
+    running on the value it started with. The banner stays until the restart happens (the pending state is read off
+    each setting, from Service and from the local file, so it also survives Nexus being closed and reopened), and
+    offers the restart again for whoever chose Later at the prompt. It says what would restart, and says so when this
+    build cannot restart Auris Service by itself.
+*@
+
+@if (Restart.AnyPending)
+{
+    <div class="banner tone-warning restart-banner" role="status">
+        <Icon Name="refresh" Size="14" StrokeWidth="2.2" />
+        <span class="grow">@T[Restart.DescriptionKey]@(_error is null ? null : " " + _error)</span>
+        @if (Restart.CanRestartAutomatically)
+        {
+            <button class="btn" disabled="@_busy" @onclick="RestartAsync">@T["Restart_Now"]</button>
+        }
+    </div>
+}

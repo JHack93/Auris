@@ -57,6 +57,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ThemeService>();
         services.AddSingleton<NexusWindow>();
         services.AddSingleton<NexusShell>();
+        services.AddSingleton<RestartCoordinator>();
 #if AURIS_DEV_TOOLS
         services.AddSingleton<TraceWindowHost>();
 #endif

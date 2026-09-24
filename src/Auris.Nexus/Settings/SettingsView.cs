@@ -49,7 +49,9 @@ public sealed class SettingsView(NexusClient client, NexusState state, LocalSett
         switch (setting.Owner)
         {
             case SettingOwner.Service:
-                await client.SetSettingAsync(setting.Key, value, cancellationToken);
+                // The reply is applied to the mirror at once: the setting-changed push that also carries it may land
+                // after the caller has already asked whether a restart is pending.
+                state.ApplySetting(await client.SetSettingAsync(setting.Key, value, cancellationToken));
                 if (MirroredSettings.TryGetLocalKey(setting.Key, out var localKey))
                 {
                     // Written only once Service accepted it, so the two never disagree because of a refused value.
@@ -70,7 +72,7 @@ public sealed class SettingsView(NexusClient client, NexusState state, LocalSett
         switch (setting.Owner)
         {
             case SettingOwner.Service:
-                await client.ResetSettingAsync(setting.Key, cancellationToken);
+                state.ApplySetting(await client.ResetSettingAsync(setting.Key, cancellationToken));
                 if (MirroredSettings.TryGetLocalKey(setting.Key, out var localKey))
                 {
                     await local.ResetAsync(localKey, cancellationToken);

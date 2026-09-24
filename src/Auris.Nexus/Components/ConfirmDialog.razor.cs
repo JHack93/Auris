@@ -31,6 +31,12 @@ public partial class ConfirmDialog
     /// <summary>Red confirm button rather than accent — for the actions that delete or tear something down.</summary>
     [Parameter] public bool Destructive { get; set; }
 
+    /// <summary>Replaces the Cancel label — "Later" for a prompt that can be answered again.</summary>
+    [Parameter] public string? CancelLabel { get; set; }
+
+    /// <summary>False for a prompt that only informs: nothing to confirm, and the cancel button closes it.</summary>
+    [Parameter] public bool ShowConfirm { get; set; } = true;
+
     [Parameter] public EventCallback OnConfirmed { get; set; }
 
     [Parameter] public EventCallback OnCancelled { get; set; }
@@ -41,7 +47,10 @@ public partial class ConfirmDialog
         if (Visible && !_wasVisible)
         {
             _wasVisible = true;
-            await _confirmButton.FocusAsync();
+            if (ShowConfirm)
+            {
+                await _confirmButton.FocusAsync();
+            }
         }
         else if (!Visible)
         {

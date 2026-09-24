@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using Auris.Contracts.Pipe;
@@ -173,7 +174,13 @@ public class PipeAndSettingsTests
         // carrying the dev surface adds the deeper logging knobs (file size, Event Log detail), still under Logging but
         // flagged as developer tools, plus change-timeout-ms (§18.2) and require-active-console-session (§10.2).
 #if AURIS_DEV_TOOLS
-        Assert.Equal(6, all.Count);
+        // Plus the D3 developer tunables (2026-09-24), all under Developer; the debug-bridge one only where the bridge is.
+#if AURIS_DEBUG_BRIDGE
+        Assert.Equal(19, all.Count);
+#else
+        Assert.Equal(18, all.Count);
+#endif
+        Assert.All(all.Where(s => s.Category == SettingCategory.Developer), s => Assert.True(s.IsDeveloperTool));
 
         var changeTimeout = Assert.Single(all, s => s.Key == "change-timeout-ms");
         Assert.Equal(SettingCategory.Developer, changeTimeout.Category);
@@ -248,6 +255,30 @@ public class PipeAndSettingsTests
 
         Assert.Equal(CommandStatus.NotFound, (await host.RunAsync("reset-setting --key nope")).Status);
     }
+
+#if AURIS_DEV_TOOLS
+    [Fact]
+    public async Task RestartSetting_IsSavedButReportedAsPendingUntilARestart()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+
+        // A restart setting takes effect only at the next start: saved now, reported with the value still running.
+        var saved = (SettingInfo)(await host.RunOkAsync($"set-setting --key pipe-max-line-bytes --value 16384")).Data!;
+        Assert.Equal("16384", saved.Value);
+        Assert.Equal(PipeProtocol.MaxLineBytes.ToString(CultureInfo.InvariantCulture), saved.RunningValue);
+        Assert.True(saved.IsRestartPending);
+
+        // Setting it back to the running value clears the pending state.
+        var back = (SettingInfo)(await host.RunOkAsync(
+            $"set-setting --key pipe-max-line-bytes --value {PipeProtocol.MaxLineBytes}")).Data!;
+        Assert.Null(back.RunningValue);
+
+        // A live setting is never pending.
+        var live = (SettingInfo)(await host.RunOkAsync("set-setting --key pod-detach-drain-ms --value 1500")).Data!;
+        Assert.False(live.RequiresRestart);
+        Assert.Null(live.RunningValue);
+    }
+#endif
 
     private sealed class LineClient(Stream stream) : IDisposable
     {

@@ -165,6 +165,12 @@ public enum SettingOwner
 /// display fact, added 2026-09-23: a developer setting may sit inside a user-facing category — the log file size beside
 /// the log level, both under Logging — and a client styles it as developer information there, which it cannot do
 /// without being told. Last and defaulted, so a payload from before it existed reads as <c>false</c>.
+///
+/// <see cref="RunningValue"/> (added 2026-09-24) belongs to a <see cref="RequiresRestart"/> setting: the owning
+/// component reads such a setting once at startup and keeps running on that value until it restarts, so a saved change
+/// never takes effect half-way. <see cref="Value"/> is always what is saved; <see cref="RunningValue"/> is what is in
+/// use, and is null whenever the two are the same — so a non-null one means "a restart is pending", for every client
+/// and across a client being reopened.
 /// </summary>
 public sealed record SettingInfo(
     string Key,
@@ -178,7 +184,12 @@ public sealed record SettingInfo(
     double? Min,
     double? Max,
     bool RequiresRestart,
-    bool IsDeveloperTool = false);
+    bool IsDeveloperTool = false,
+    string? RunningValue = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsRestartPending => RunningValue is not null;
+}
 
 /// <summary>
 /// One overridable Pod timing value, for one Pod (src/Auris.Service/CLAUDE.md §19). <c>Value</c> is null when nothing

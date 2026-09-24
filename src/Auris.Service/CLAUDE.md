@@ -127,6 +127,18 @@ Runtime settings — **implemented (2026-09-14)**, `SettingsManager.Definitions`
 | `change-timeout-ms` | Developer | `1500` | **dev only** | Sliding timeout of echo suppression (§3.6); `AurisPair` reads it live (a `Func<TimeSpan>`, not a captured value) so a change applies the next time the bracket timer is (re-)armed. One of Service's own calibrations (§18.2): the value exists in `ServiceSettings` in every build and the default is what a normal installation runs on — it is the *definition*, and therefore the ability to read or change it over the pipe, that lives inside `#if AURIS_DEV_TOOLS` |
 | `require-active-console-session` | Developer | `true` | **dev only** | Security control of §10.1; `ActiveConsoleSessionAuthorizer` reads `ISettingsManager.Current` live, per connection, **in every build**. A normal installation has the value chosen once by Auris Setup (single-user / multi-user) and no pipe path to change it; only a dev build carries the definition that makes it live-toggleable (§10.2) |
 
+**Developer tunables (2026-09-24, backlog D3).** Besides the rows above, a dev build declares fourteen more `Developer` settings, each a former constant whose default is the old value (`ServiceSettings`, `docs/clipboard/hardcoded-values-survey.md`):
+- **Shutdown:** the four SCM phase hints of §8.
+- **Pipe sessions:** the per-session queue capacity, the close timeout and the command line limit (`pipe-max-line-bytes`). Only Service enforces a line limit; Nexus reads replies unbounded, so the limit is not mirrored.
+- **Pods and USB:** the Pod send-queue capacity, the Pod detach drain and the WinUSB close drain.
+- **Diagnostics:** the `list-rejected` capacity.
+- **Audio:** the hardware-lineage depth (§17.3).
+- **Debug bridge:** the preamble timeout, only in `AURIS_DEBUG_BRIDGE` builds.
+
+The host's own shutdown cap cannot be one of them, because the host reads it before `settings.json` is loaded. It is deployment configuration instead (`Auris:ShutdownTimeout`), raised from 15 s to 20 s so it covers the 17 s the hints add up to.
+
+**Restart-required settings read the startup snapshot.** `ISettingsManager.Startup` holds the settings as loaded at start and is never replaced; `Current` holds what is saved. A capacity, the line limit and the lineage depth are read from `Startup`, so a change never reaches a running component; everything else is read from `Current` at the moment of use and applies live. `get-setting` reports a restart-required setting whose two differ with `RunningValue` (root §5.2).
+
 **Categories (2026-09-24):** a developer setting that belongs to a user topic stays in that topic's category, flagged `IsDeveloperTool` (the two Logging rows); one with no user topic goes to `Developer` (the last two). The `Protocol` and `Security` categories those two used to have were removed from `SettingCategory` (root §5.2).
 
 Every setting is self-describing over the pipe (`SettingInfo`, root CLAUDE.md §5.2) — key, current value, **default** (always `Read(new ServiceSettings())`, one source of truth: the record's own property initializers, never duplicated in the definition), description, **category** and **owner** (root §5.2 — every setting Service returns is `Owner: Service`), **type** (`string`/`number`/`choice`) with its constraint (allowed values or min/max), and requires-restart (every setting above is live; the field exists for a future one that isn't) — so a client builds its settings UI from this instead of hard-coding anything. `reset-setting --key K` restores the default through the same validated apply path.

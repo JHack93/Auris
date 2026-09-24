@@ -49,12 +49,67 @@ public sealed record ServiceSettings
     /// chosen at install time (single-user/multi-user) and changeable over the pipe only in a dev build (§10.2).
     /// </summary>
     public bool RequireActiveConsoleSession { get; init; } = true;
+
+    // Developer tunables (backlog D3, 2026-09-24): values that used to be constants, each default the figure the
+    // constant had. Declared in every build like ChangeTimeoutMs — only their definitions are dev-only (§3.8.1).
+    // The ones marked "startup" are read once from ISettingsManager.Startup and need a restart; the rest are read at
+    // the moment they are used.
+
+    /// <summary>SCM wait hint for detaching every Pod at shutdown (§8). Guessed, not measured.</summary>
+    public int ShutdownPodDetachMs { get; init; } = 8000;
+
+    /// <summary>SCM wait hint for the final <c>state.json</c> write (§8).</summary>
+    public int ShutdownPersistenceFlushMs { get; init; } = 3000;
+
+    /// <summary>SCM wait hint for one discovery watcher's sources stopping (§8).</summary>
+    public int ShutdownWatcherStopMs { get; init; } = 3000;
+
+    /// <summary>SCM wait hint for pipe sessions closing (§8).</summary>
+    public int ShutdownPipeSessionsMs { get; init; } = 3000;
+
+    /// <summary>Startup. Outbound queue per pipe session (§3.10); a full queue makes the writer wait.</summary>
+    public int PipeSessionQueueCapacity { get; init; } = 1024;
+
+    /// <summary>Bound on a closing pipe session's writer drain and on its final flush, each (§15.2).</summary>
+    public int PipeSessionCloseTimeoutMs { get; init; } = 2000;
+
+    /// <summary>Startup. Outbound frame queue per Pod; drops the oldest frame when full.</summary>
+    public int PodSendQueueCapacity { get; init; } = 64;
+
+    /// <summary>Bound on flushing a Pod's queued frames (e.g. <c>ServiceStopping</c>) when its session detaches.</summary>
+    public int PodDetachDrainMs { get; init; } = 1000;
+
+    /// <summary>Bound on each of a WinUSB transport's two close-drain waits.</summary>
+    public int UsbCloseDrainMs { get; init; } = 2000;
+
+    /// <summary>How long a debug-bridge connection may take to send its preamble (§9).</summary>
+    public int DebugBridgePreambleTimeoutMs { get; init; } = 5000;
+
+    /// <summary>Entries <c>list-rejected</c> keeps, newest first (§21).</summary>
+    public int RejectedDevicesCapacity { get; init; } = 64;
+
+    /// <summary>
+    /// Startup. How many device-tree levels the hardware-lineage walk climbs (§17.3). A restart setting because the
+    /// lineage is part of an endpoint's identity snapshot: changing it mid-run would describe new arrivals differently
+    /// from the ones already reported.
+    /// </summary>
+    public int AudioLineageDepth { get; init; } = 4;
+
+    /// <summary>Startup. Longest command line accepted from a pipe client (§10.4). Nexus reads replies unbounded, so only this side enforces a limit.</summary>
+    public int PipeMaxLineBytes { get; init; } = PipeProtocol.MaxLineBytes;
 }
 
 public interface ISettingsManager
 {
     /// <summary>Immutable snapshot, safe to read from any thread (passive configuration source role).</summary>
     ServiceSettings Current { get; }
+
+    /// <summary>
+    /// The settings as loaded when the service started, never replaced afterwards. A setting that requires a restart is
+    /// read from here, so a saved change waits for the restart instead of taking effect half-way; <see cref="Current"/>
+    /// already holds the saved value, and <c>get-setting</c> reports the difference as a pending restart.
+    /// </summary>
+    ServiceSettings Startup { get; }
 
     /// <summary>In-process notification raised after a change is applied and persisted.</summary>
     event Action<ServiceSettings>? Changed;
@@ -176,8 +231,59 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             (s, v) => bool.TryParse(v, out var enabled) ? s with { RequireActiveConsoleSession = enabled } : null,
             AllowedValues: ["true", "false"],
             IsDeveloperTool: true),
+
+        // Backlog D3 (2026-09-24): protocol and architectural values that used to be constants. Timings read at the
+        // moment of use apply live; capacities and identity-shaping values are read from ISettingsManager.Startup and
+        // apply after a restart, so nothing changes under a running component.
+        Tunable("shutdown-pod-detach-ms", "Stop-time budget reported to Windows for detaching every Pod.",
+            s => s.ShutdownPodDetachMs, (s, v) => s with { ShutdownPodDetachMs = v }, 500, 60_000),
+        Tunable("shutdown-persistence-flush-ms", "Stop-time budget reported to Windows for the final state write.",
+            s => s.ShutdownPersistenceFlushMs, (s, v) => s with { ShutdownPersistenceFlushMs = v }, 500, 60_000),
+        Tunable("shutdown-watcher-stop-ms", "Stop-time budget reported to Windows for each discovery watcher.",
+            s => s.ShutdownWatcherStopMs, (s, v) => s with { ShutdownWatcherStopMs = v }, 500, 60_000),
+        Tunable("shutdown-pipe-sessions-ms", "Stop-time budget reported to Windows for closing pipe sessions.",
+            s => s.ShutdownPipeSessionsMs, (s, v) => s with { ShutdownPipeSessionsMs = v }, 500, 60_000),
+        Tunable("pipe-session-queue-capacity", "Outbound messages queued per pipe client before the writer waits.",
+            s => s.PipeSessionQueueCapacity, (s, v) => s with { PipeSessionQueueCapacity = v }, 64, 65_536, requiresRestart: true),
+        Tunable("pipe-session-close-timeout-ms", "Bound on a closing pipe session's drain and on its final flush.",
+            s => s.PipeSessionCloseTimeoutMs, (s, v) => s with { PipeSessionCloseTimeoutMs = v }, 100, 30_000),
+        Tunable("pod-send-queue-capacity", "Frames queued per Pod before the oldest is dropped.",
+            s => s.PodSendQueueCapacity, (s, v) => s with { PodSendQueueCapacity = v }, 8, 1024, requiresRestart: true),
+        Tunable("pod-detach-drain-ms", "Bound on flushing a Pod's queued frames when its session detaches.",
+            s => s.PodDetachDrainMs, (s, v) => s with { PodDetachDrainMs = v }, 100, 10_000),
+        Tunable("usb-close-drain-ms", "Bound on each of a USB Pod connection's two close-drain waits.",
+            s => s.UsbCloseDrainMs, (s, v) => s with { UsbCloseDrainMs = v }, 100, 10_000),
+        Tunable("rejected-devices-capacity", "Refused USB devices remembered for list-rejected.",
+            s => s.RejectedDevicesCapacity, (s, v) => s with { RejectedDevicesCapacity = v }, 8, 1024),
+        Tunable("audio-lineage-depth", "Device-tree levels climbed to find an audio endpoint's hardware.",
+            s => s.AudioLineageDepth, (s, v) => s with { AudioLineageDepth = v }, 1, 16, requiresRestart: true),
+        Tunable("pipe-max-line-bytes", "Longest command line accepted from a pipe client, in bytes.",
+            s => s.PipeMaxLineBytes, (s, v) => s with { PipeMaxLineBytes = v }, 1024, 1024 * 1024, requiresRestart: true),
+#if AURIS_DEBUG_BRIDGE
+        Tunable("debug-bridge-preamble-timeout-ms", "How long a Virtual Pod connection may take to identify itself.",
+            s => s.DebugBridgePreambleTimeoutMs, (s, v) => s with { DebugBridgePreambleTimeoutMs = v }, 100, 60_000),
+#endif
 #endif
     }.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
+
+    private static SettingDefinition Tunable(
+        string key,
+        string description,
+        Func<ServiceSettings, int> read,
+        Func<ServiceSettings, int, ServiceSettings> apply,
+        int min,
+        int max,
+        bool requiresRestart = false) => new(
+            key,
+            description,
+            SettingCategory.Developer,
+            SettingValueType.Number,
+            s => read(s).ToString(CultureInfo.InvariantCulture),
+            (s, v) => TryParseInRange(v, min, max, out var parsed) ? apply(s, parsed) : null,
+            Min: min,
+            Max: max,
+            RequiresRestart: requiresRestart,
+            IsDeveloperTool: true);
 
     private static bool TryParseInRange(string value, int min, int max, out int result)
     {
@@ -195,6 +301,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<SettingsManager> _logger;
     private volatile ServiceSettings _current = new();
+    private volatile ServiceSettings _startup = new();
 
     public SettingsManager(AurisPaths paths, TimeProvider timeProvider, ILogger<SettingsManager> logger)
     {
@@ -205,6 +312,8 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
 
     public ServiceSettings Current => _current;
 
+    public ServiceSettings Startup => _startup;
+
     public event Action<ServiceSettings>? Changed;
 
     public bool TryGetDefinition(string key, out SettingDefinition definition) =>
@@ -213,6 +322,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
     public override async Task StartAsync(CancellationToken cancellationToken)
     {
         _current = await LoadAsync(cancellationToken);
+        _startup = _current;
         Changed?.Invoke(_current);
         await base.StartAsync(cancellationToken);
     }
@@ -333,10 +443,13 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
         }
     }
 
-    private static SettingInfo ToInfo(SettingDefinition definition, ServiceSettings settings) =>
-        new(
+    private SettingInfo ToInfo(SettingDefinition definition, ServiceSettings settings)
+    {
+        var value = definition.Read(settings);
+        var running = definition.Read(_startup);
+        return new(
             definition.Key,
-            definition.Read(settings),
+            value,
             definition.Read(new ServiceSettings()),
             definition.Description,
             definition.Category,
@@ -346,5 +459,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             definition.Min,
             definition.Max,
             definition.RequiresRestart,
-            definition.IsDeveloperTool);
+            definition.IsDeveloperTool,
+            RunningValue: definition.RequiresRestart && running != value ? running : null);
+    }
 }

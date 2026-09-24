@@ -99,7 +99,7 @@ public sealed class NexusClient : IAsyncDisposable
         await _connectionLock.WaitAsync(cancellationToken);
         try
         {
-            var connection = new NexusPipeConnection(Options.PipeName, OnEvent, _logger);
+            var connection = new NexusPipeConnection(Options.PipeName, OnEvent, _logger, Options.StopWait);
             await connection.OpenAsync(Options.ConnectTimeout, cancellationToken);
             _connection = connection;
         }
@@ -275,7 +275,7 @@ public sealed class NexusClient : IAsyncDisposable
                     _logger.LogDebug(ex, "Reconnect attempt {Attempt} failed", attempt);
                 }
 
-                delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * 2, Options.ReconnectMaxDelay.TotalMilliseconds));
+                delay = TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds * Options.ReconnectBackoffFactor, Options.ReconnectMaxDelay.TotalMilliseconds));
             }
         }
 
@@ -616,7 +616,7 @@ public sealed class NexusClient : IAsyncDisposable
 
         try
         {
-            await _supervisor.WaitAsync(TimeSpan.FromSeconds(2));
+            await _supervisor.WaitAsync(Options.StopWait);
         }
         catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
         {

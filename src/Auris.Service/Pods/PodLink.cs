@@ -14,22 +14,36 @@ namespace Auris.Service.Pods;
 /// </summary>
 public sealed class PodLink : IAsyncDisposable
 {
-    /// <summary>Bound on flushing queued frames (e.g. <see cref="ServiceStopping"/>) when a session is detached.</summary>
-    private static readonly TimeSpan DrainTimeout = TimeSpan.FromSeconds(1);
+    public const int DefaultSendQueueCapacity = 64;
+    public static readonly TimeSpan DefaultDetachDrain = TimeSpan.FromSeconds(1);
 
     private readonly IOrchestratorInbox _inbox;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
+    private readonly int _sendQueueCapacity;
+    private readonly Func<TimeSpan> _detachDrain;
     private IPodInputSink? _sink;
     private Session? _session;
     private int _sessionId;
 
-    public PodLink(string serial, IOrchestratorInbox inbox, TimeProvider timeProvider, ILogger logger)
+    /// <param name="sendQueueCapacity">Frames queued per session before the oldest is dropped — fixed for this link's life.</param>
+    /// <param name="detachDrain">
+    /// Bound on flushing queued frames (e.g. <see cref="ServiceStopping"/>) when a session is detached; read each time.
+    /// </param>
+    public PodLink(
+        string serial,
+        IOrchestratorInbox inbox,
+        TimeProvider timeProvider,
+        ILogger logger,
+        int sendQueueCapacity = DefaultSendQueueCapacity,
+        Func<TimeSpan>? detachDrain = null)
     {
         Serial = serial;
         _inbox = inbox;
         _timeProvider = timeProvider;
         _logger = logger;
+        _sendQueueCapacity = sendQueueCapacity;
+        _detachDrain = detachDrain ?? (() => DefaultDetachDrain);
     }
 
     public string Serial { get; }
@@ -103,7 +117,7 @@ public sealed class PodLink : IAsyncDisposable
             Transport = transport;
             _id = id;
             _outbound = Channel.CreateBounded<OutboundFrame>(
-                new BoundedChannelOptions(64) { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest },
+                new BoundedChannelOptions(owner._sendQueueCapacity) { SingleReader = true, FullMode = BoundedChannelFullMode.DropOldest },
                 static dropped => ArrayPool<byte>.Shared.Return(dropped.Buffer));
             _handshakeTimer = owner._timeProvider.CreateTimer(
                 static state => ((Session)state!).OnHandshakeTimeout(),
@@ -140,7 +154,7 @@ public sealed class PodLink : IAsyncDisposable
         {
             _disposing = true;
             _outbound.Writer.TryComplete();
-            await _writer.WaitAsync(DrainTimeout).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await _writer.WaitAsync(_owner._detachDrain()).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await _cts.CancelAsync();
             await _reader;
             await _writer.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);

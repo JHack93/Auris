@@ -47,6 +47,39 @@ public sealed class ServiceStarter(ILogger<ServiceStarter> logger)
             return ServiceStartOutcome.TimedOut;
         }
     }
+
+    /// <summary>
+    /// Stops and starts the service so its restart-required settings take effect (§10). Unelevated for the same reason
+    /// <see cref="EnsureRunning"/> is — Setup grants <c>SERVICE_STOP</c> as well as <c>SERVICE_START</c> (§3.4). Blocks
+    /// for up to twice <paramref name="timeout"/>; run it off the UI thread. The pipe drops and Nexus reconnects on its own.
+    /// </summary>
+    public ServiceStartOutcome Restart(TimeSpan timeout)
+    {
+        try
+        {
+            using var controller = new ServiceController(ServiceName);
+            if (controller.Status is not (ServiceControllerStatus.Stopped or ServiceControllerStatus.StopPending))
+            {
+                logger.LogInformation("Restarting Auris Service to apply settings");
+                controller.Stop();
+            }
+
+            controller.WaitForStatus(ServiceControllerStatus.Stopped, timeout);
+            controller.Start();
+            controller.WaitForStatus(ServiceControllerStatus.Running, timeout);
+            return ServiceStartOutcome.Started;
+        }
+        catch (InvalidOperationException ex) when (ex.InnerException is not null)
+        {
+            logger.LogError(ex, "Could not restart Auris Service");
+            return ServiceStartOutcome.Failed;
+        }
+        catch (System.ServiceProcess.TimeoutException ex)
+        {
+            logger.LogError(ex, "Auris Service did not restart within {Timeout}", timeout);
+            return ServiceStartOutcome.TimedOut;
+        }
+    }
 }
 
 public enum ServiceStartOutcome

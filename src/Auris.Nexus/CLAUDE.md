@@ -733,6 +733,25 @@ and unobserved-task exceptions are logged too, and the pipeline is flushed on ex
 rolls at its size limit instead of stopping, retention is by age with Serilog's default 31-file count disabled, and
 Serilog's own failures go to `logs\serilog-selflog.txt`. `NexusLoggingTests` covers all three.
 
+**Restart-required settings (built 2026-09-24, backlog D3).** A setting marked "takes effect after a restart" is read once at startup, by Service or by Nexus, and the running component keeps its startup value until it restarts. A saved change is therefore *pending*, never half-applied. `SettingInfo.RunningValue` (root §5.2) reports the value still in use, from Service over the pipe and from `LocalSettingsStore`'s own startup snapshot. The row shows "Restart pending — still using X until then".
+
+- **The prompt.** Saving or resetting such a setting asks at once whether to restart.
+- **What restarts** (`Hosting/RestartCoordinator.cs`): only what is needed.
+  - A pending Service setting restarts `AurisService` through the SCM (`ServiceStarter.Restart`, using the stop/start rights Setup grants, §3.4). Nexus just reconnects and refetches the catalog.
+  - A pending Nexus setting relaunches Nexus with its own arguments plus `--restarted-from <pid>`. The new process waits for the old one to exit before taking the single-instance lock (§3.2).
+- **Later** leaves `Components/RestartBanner.razor` up, with its own **Restart now**, until nothing is pending. Service's catalog is now fetched at startup and after every reconnect, so the banner appears without opening Settings and clears once Service is back.
+- **Debug builds** run Service under `dotnet run`, which Nexus cannot restart (§3.6). The prompt and banner say to restart it by hand, and offer only the Nexus restart, if one is pending.
+
+Nexus's own developer settings grew to cover the rest of the connection timing and the trace history: the backoff factor, the initializing retry delay and budget, the service-start timeout, the stop waits, and the number of trace lines kept.
+
+Verified live in a Debug build against a dev Service:
+- the Service-setting prompt (Later only) and the banner;
+- the Nexus relaunch, with a new PID and the pending Nexus row cleared;
+- the Service row still pending after the Nexus restart;
+- the banner clearing after the Service was restarted by hand.
+
+The SCM path (an installed build) is not yet exercised.
+
 **Its settings are mirrored with Service's** (root §5.2, "Mirrored settings"): `nexus.log-verbosity`,
 `nexus.log-retention-days` and `nexus.log-max-file-size-mb` are Nexus's own copies of Service's `log-verbosity`,
 `log-retention-days` and `log-max-file-size-mb`, declared from the same `Auris.Contracts` `LoggingSettings`. The

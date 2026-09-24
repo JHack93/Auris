@@ -2,6 +2,7 @@ using Auris.Contracts.Pipe;
 using Auris.Nexus.Client;
 using Auris.Nexus.Components;
 using Auris.Nexus.Components.Settings;
+using Auris.Nexus.Hosting;
 using Auris.Nexus.Resources;
 using Auris.Nexus.Settings;
 using Auris.Nexus.Startup;
@@ -21,6 +22,9 @@ public partial class SettingsPage
     private bool _loaded;
     private bool _busy;
     private string? _error;
+    private bool _promptRestart;
+
+    [Inject] private RestartCoordinator Restart { get; set; } = default!;
 
 #if AURIS_DEV_TOOLS
     private static readonly bool DevToolsBuild = true;
@@ -64,6 +68,7 @@ public partial class SettingsPage
         try
         {
             await Settings.ApplyAsync(change.Setting, change.Value);
+            PromptIfRestartPending(change.Setting);
         }
         catch (NexusCommandException ex)
         {
@@ -83,6 +88,7 @@ public partial class SettingsPage
         try
         {
             await Settings.ResetAsync(setting);
+            PromptIfRestartPending(setting);
         }
         catch (NexusCommandException ex)
         {
@@ -93,6 +99,21 @@ public partial class SettingsPage
             _busy = false;
             _groups = Settings.Grouped();
         }
+    }
+
+    /// <summary>
+    /// Asked only when this change needs a restart and one is actually pending afterwards — setting a value back to the
+    /// one already running clears the pending state instead, and must not prompt.
+    /// </summary>
+    private void PromptIfRestartPending(SettingInfo changed) =>
+        _promptRestart = changed.RequiresRestart && Restart.AnyPending;
+
+    private async Task RestartNowAsync()
+    {
+        _promptRestart = false;
+        _busy = true;
+        _error = await Restart.RestartNowAsync();
+        _busy = false;
     }
 
     /// <summary>

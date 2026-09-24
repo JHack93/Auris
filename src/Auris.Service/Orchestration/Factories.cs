@@ -7,10 +7,23 @@ using Microsoft.Extensions.Logging;
 
 namespace Auris.Service.Orchestration;
 
-public sealed class PodLinkFactory(IOrchestratorInbox inbox, TimeProvider timeProvider, ILoggerFactory loggerFactory)
+public sealed class PodLinkFactory(
+    IOrchestratorInbox inbox,
+    TimeProvider timeProvider,
+    ILoggerFactory loggerFactory,
+    ISettingsManager? settings = null)
 {
+    // The queue capacity is a restart setting, so it comes from the startup snapshot; the drain is read live.
     public PodLink Create(string serial) =>
-        new(serial, inbox, timeProvider, loggerFactory.CreateLogger<PodLink>());
+        settings is null
+            ? new(serial, inbox, timeProvider, loggerFactory.CreateLogger<PodLink>())
+            : new(
+                serial,
+                inbox,
+                timeProvider,
+                loggerFactory.CreateLogger<PodLink>(),
+                settings.Startup.PodSendQueueCapacity,
+                () => TimeSpan.FromMilliseconds(settings.Current.PodDetachDrainMs));
 }
 
 public sealed class AurisPairFactory(

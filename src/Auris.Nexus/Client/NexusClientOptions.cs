@@ -21,6 +21,15 @@ public sealed record NexusClientOptions
 
     public TimeSpan ReconnectMaxDelay { get; init; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>What the reconnect delay is multiplied by after each failed attempt, up to <see cref="ReconnectMaxDelay"/>.</summary>
+    public double ReconnectBackoffFactor { get; init; } = 2;
+
+    /// <summary>Bound on waiting for the connection supervisor, and for a connection's read loop, to stop on close.</summary>
+    public TimeSpan StopWait { get; init; } = TimeSpan.FromSeconds(2);
+
+    /// <summary>How long startup waits for the Windows service to reach Running after starting it (§3.3 step 2).</summary>
+    public TimeSpan ServiceStartTimeout { get; init; } = TimeSpan.FromSeconds(20);
+
     /// <summary>
     /// Attempts in the fast burst, after which the state goes <see cref="NexusConnectionState.Disconnected"/> so the
     /// UI can say so. Not a budget after which Nexus stops trying: retries continue at

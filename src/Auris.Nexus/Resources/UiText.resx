@@ -518,6 +518,33 @@
   <data name="Settings_RequiresRestart" xml:space="preserve">
     <value>Takes effect after a restart</value>
   </data>
+  <data name="Settings_RestartPending" xml:space="preserve">
+    <value>Restart pending — still using {0} until then</value>
+  </data>
+  <data name="Restart_PromptTitle" xml:space="preserve">
+    <value>Restart to apply?</value>
+  </data>
+  <data name="Restart_Now" xml:space="preserve">
+    <value>Restart now</value>
+  </data>
+  <data name="Restart_Later" xml:space="preserve">
+    <value>Later</value>
+  </data>
+  <data name="Restart_Service" xml:space="preserve">
+    <value>Some settings take effect when Auris Service restarts.</value>
+  </data>
+  <data name="Restart_Nexus" xml:space="preserve">
+    <value>Some settings take effect when Nexus restarts.</value>
+  </data>
+  <data name="Restart_Both" xml:space="preserve">
+    <value>Some settings take effect when Auris Service and Nexus restart.</value>
+  </data>
+  <data name="Restart_ServiceByHand" xml:space="preserve">
+    <value>Some settings take effect when Auris Service restarts. In this build, restart it by hand.</value>
+  </data>
+  <data name="Restart_NexusAndServiceByHand" xml:space="preserve">
+    <value>Some settings take effect when Nexus and Auris Service restart. Restart now restarts Nexus; in this build, restart Auris Service by hand.</value>
+  </data>
   <data name="Settings_ResetToDefault" xml:space="preserve">
     <value>Reset to default</value>
   </data>

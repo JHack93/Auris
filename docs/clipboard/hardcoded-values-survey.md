@@ -9,6 +9,42 @@ as of the survey and will drift.
 Proposed values: **dev** = Dev-Release tunable · **const** = keep a constant · **deploy** = deployment configuration
 (`appsettings.json`) · **pod-deferred** = Pod calibration, deferred until the Bulk data channel works (root §5.3).
 
+## Built 2026-09-24
+
+Everything decided below is implemented, except as noted here:
+- **`MaxLineBytes` is a Service-only setting, not mirrored.** The decision assumed Nexus also enforces the limit;
+  it does not (it reads replies with an unbounded `StreamReader`). With nothing to keep in step, it became
+  `pipe-max-line-bytes`, restart-required, on Service alone.
+- **The SCM restart path is unexercised.** It needs an installed build.
+
+## Decided by the user, 2026-09-24
+
+- **Service → developer settings, all four groups:** shutdown timing (host cap + the four phase hints), queues and
+  capacities (session outbound queue, Pod outbound frame queue, `list-rejected`), close/drain timeouts (pipe writer
+  drain + flush, Pod detach drain, WinUSB close drain, debug-bridge preamble), audio lineage depth.
+- **Shutdown cap raised to cover the hints** (≥ their sum), still to be measured later (Service §8).
+- **Nexus → developer settings, all four groups:** startup waits (initialising retry delay and total budget, Windows
+  service start wait), reconnect backoff multiplier, stop waits (supervisor, read loop), trace history size.
+- **`MaxLineBytes` → a mirrored setting**, declared once in `Auris.Contracts` like the logging settings, Service's value
+  authoritative, restart on both sides.
+- **Settings read at construction are marked "takes effect after a restart"** rather than made live.
+- **Pod TX queue and core rings stay constants** — static array sizes, not safely calibratable live. The Pod deferred
+  list is the existing touch/gesture table only (`input_tunables.c`, plus the arc touch band).
+- **Restart-required settings never take effect early (user, 2026-09-24).** Each component reads them once at
+  startup and runs on those values until restarted; a saved new value is pending, not applied. `get-setting`
+  reports the running and the saved value (a `SettingInfo` addition, `Auris.Contracts`), so a pending restart is
+  visible from any client and survives Nexus being reopened.
+- **Saving one prompts to restart now**, restarting only what is needed: a Service setting → Service (Nexus just
+  reconnects); a mirrored/interop setting (the pipe line limit) → both; a Nexus-only one → Nexus. Nexus restarts
+  Service through the SCM (the rights Setup grants, Nexus §3.4) and relaunches itself, the new process waiting for
+  the old one to release the single-instance lock. **Later** leaves a persistent "Restart pending — Restart now"
+  banner, and changed rows show the pending value. A Debug build (Service under `dotnet run`, not the SCM) says the
+  Service must be restarted by hand and offers only the Nexus restart.
+- **The host shutdown cap cannot be a runtime setting**: the host reads it before `settings.json` is loaded. It
+  becomes deployment configuration (`Auris:ShutdownTimeout`, raised to 20 s) — flagged to the user.
+- Everything not listed stays a constant. The survey was a full sweep; anything further found while building is
+  flagged rather than added silently.
+
 ## Already exposed — no decision needed
 
 Service `log-verbosity`, `log-retention-days`, `log-max-file-size-mb`, `event-log-verbosity`, `change-timeout-ms`,

@@ -1,6 +1,7 @@
 using System.IO.Pipes;
 using Auris.Service.Commands;
 using Auris.Service.Hosting;
+using Auris.Service.Settings;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
@@ -18,6 +19,7 @@ public sealed class PipeListener(
     UiPipeRegistry registry,
     IHostApplicationLifetime lifetime,
     IShutdownCheckpoint checkpoint,
+    ISettingsManager settings,
     ILoggerFactory loggerFactory) : BackgroundService
 {
     private readonly ILogger _logger = loggerFactory.CreateLogger<PipeListener>();
@@ -71,7 +73,7 @@ public sealed class PipeListener(
 
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
-        checkpoint.Report(ShutdownPhaseHints.PipeSessionsClose);
+        checkpoint.Report(ShutdownPhaseHints.PipeSessionsClose(settings.Current));
         await base.StopAsync(cancellationToken);
         await registry.CloseAllAsync();
 
@@ -94,7 +96,11 @@ public sealed class PipeListener(
             new PipeCommandCaller(sessionId, $"pipe client (session {sessionId:N})"),
             dispatcher,
             loggerFactory.CreateLogger<UiPipeSession>(),
-            sessionId);
+            sessionId,
+            new PipeSessionLimits(
+                settings.Startup.PipeSessionQueueCapacity,
+                settings.Startup.PipeMaxLineBytes,
+                () => TimeSpan.FromMilliseconds(settings.Current.PipeSessionCloseTimeoutMs)));
 
         registry.Register(session);
         _logger.LogDebug("Pipe session {SessionId} connected ({Count} active)", session.Id, registry.Count);

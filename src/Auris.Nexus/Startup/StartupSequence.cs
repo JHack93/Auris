@@ -48,7 +48,7 @@ public sealed class StartupSequence(
         // splash, on the UI thread, so it runs on the pool — otherwise the window freezes while it waits.
         var outcome = SkipServiceStart
             ? ServiceStartOutcome.AlreadyRunning
-            : await Task.Run(() => serviceStarter.EnsureRunning(TimeSpan.FromSeconds(20)), cancellationToken);
+            : await Task.Run(() => serviceStarter.EnsureRunning(client.Options.ServiceStartTimeout), cancellationToken);
         if (outcome is ServiceStartOutcome.Failed or ServiceStartOutcome.TimedOut)
         {
             return StartupResult.Failure(
@@ -69,6 +69,9 @@ public sealed class StartupSequence(
             // Root §5.2: Service's values of the mirrored settings are authoritative. Pulled once here; reconnects and
             // setting-changed pushes keep them current from now on. Never fails startup.
             await mirror.SyncFromServiceAsync(cancellationToken);
+
+            // So a restart left pending from a previous run is visible at once, not only once Settings is opened.
+            await state.RefreshServiceSettingsAsync();
 
             logger.LogInformation(
                 "Connected to Auris Service {Version} (protocol {Protocol}): {Pods} pod(s), {Audio} endpoint(s)",

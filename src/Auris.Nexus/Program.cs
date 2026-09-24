@@ -111,6 +111,8 @@ public static class Program
 
     private static int RunApplication(string[] args, NexusLogging logging, ServiceProvider services)
     {
+        // §10: a Nexus relaunched to apply settings waits for the instance it replaces to let go of the lock first.
+        RestartCoordinator.WaitForPreviousInstance(args, TimeSpan.FromSeconds(30));
 
         // §3.2: a second launch never opens a window — it asks this instance to come forward, then exits.
         var guard = SingleInstanceGuard.Acquire(services.GetRequiredService<ILogger<SingleInstanceGuard>>());

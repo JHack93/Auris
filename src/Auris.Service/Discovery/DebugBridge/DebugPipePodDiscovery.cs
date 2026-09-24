@@ -6,6 +6,7 @@ using Auris.Contracts.DebugBridge;
 using Auris.Contracts.Protocol;
 using Auris.Service.Hosting;
 using Auris.Service.Pods;
+using Auris.Service.Settings;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -17,9 +18,15 @@ namespace Auris.Service.Discovery.DebugBridge;
 /// <see cref="PodIdentityPolicy"/> as real hardware, and stripped before PodLink ever sees the transport. Compiled only
 /// into AURIS_DEBUG_BRIDGE builds (§10.3): a Release binary contains none of this.
 /// </summary>
-public sealed class DebugPipePodDiscovery(IOptions<AurisOptions> options, ILogger<DebugPipePodDiscovery> logger) : IPodDiscoverySource
+public sealed class DebugPipePodDiscovery(
+    IOptions<AurisOptions> options,
+    ILogger<DebugPipePodDiscovery> logger,
+    ISettingsManager? settings = null) : IPodDiscoverySource
 {
-    private static readonly TimeSpan PreambleTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan DefaultPreambleTimeout = TimeSpan.FromSeconds(5);
+
+    private TimeSpan PreambleTimeout =>
+        settings is null ? DefaultPreambleTimeout : TimeSpan.FromMilliseconds(settings.Current.DebugBridgePreambleTimeoutMs);
 
     private readonly CancellationTokenSource _stopping = new();
     private readonly Lock _connectionsGate = new();
