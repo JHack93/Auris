@@ -11,6 +11,8 @@
 @*
     The app frame: titlebar, nav rail, page, and — in a Dev-Release build only — the trace panel (§7.3).
 
+    Undocked, it is not here at all: it is a window of its own (Hosting/TraceWindowHost.cs).
+
     The panel lives here rather than on any page for the reason that section gives: it is an attached drawer, not
     a dialog, and it must keep receiving trace events while the user works on an unrelated page. Hanging it off
     the layout is what makes "the rest of Nexus stays fully interactive" structurally true rather than a promise.
@@ -34,11 +36,6 @@
             }
         </div>
     </div>
-
-    @if (Ui.TraceDock == TraceDock.Floating)
-    {
-        @TracePanel(TraceDock.Floating)
-    }
 </div>
 
 @code {

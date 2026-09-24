@@ -4,6 +4,7 @@
 @inject NexusState State
 @inject UiState Ui
 @inject IJSRuntime JS
+@inject Auris.Nexus.Hosting.TraceWindowHost TraceWindow
 @using Auris.Contracts.Pipe
 @using Auris.Nexus.Components
 @using Auris.Nexus.State
@@ -20,21 +21,20 @@
     header and compact log lines that wrap. Sharing one markup and flipping it with CSS would give a right-hand
     panel with 88px of timestamp column and no room for the message.
 
-    The floating state is §7.3's "undocked into its own OS window", as far as the host allows: Photino.Blazor
-    hosts exactly one Blazor window — PhotinoBlazorApp exposes a single MainWindow and a single WebView manager,
-    with no factory for a second — so this floats inside the main window instead. Everything else about the state
-    is as designed: the same subscription, the same in-flight data, and Dock/Undock as one action from either side
-    with no re-subscribe. Called out in the panel itself rather than passed off as finished.
+    The floating state is §7.3's undocked terminal: this same component filling a window of its own
+    (Hosting/TraceWindow.cs), over the same services — the same subscription, the same in-flight data, and
+    Dock/Undock as one action from either side with no re-subscribe. There, the title line is the window's drag
+    region, since the window has no caption of its own.
 *@
 
-<div class="dock-panel @PositionClass">
+<div class="dock-panel @PositionClass" style="@SizeStyle" @ref="_panel">
     @if (Position == TraceDock.Bottom)
     {
-        <div class="dock-handle horizontal"></div>
+        <div class="dock-handle horizontal" @ref="_handle" title="@T["Trace_ResizeHint"]"></div>
     }
     else if (Position == TraceDock.Right)
     {
-        <div class="dock-handle vertical"></div>
+        <div class="dock-handle vertical" @ref="_handle" title="@T["Trace_ResizeHint"]"></div>
     }
 
     <div class="dock-body">
@@ -43,10 +43,13 @@
             @* Right-docked and floating: the controls stack, because 340px will not hold them in a row. *@
             <div class="dock-header stacked">
                 <div class="dock-header-line">
-                    <Icon Name="terminal" Size="14" />
-                    <span class="dock-title">@T["Trace_Title"]</span>
-                    <span class="dev-chip">@T["Dev_Badge"]</span>
-                    <span class="spacer"></span>
+                    @* Undocked, this is the window's caption: dragging it moves the window. The actions sit outside it,
+                       so a click on them is never read as the start of a drag (as in TitleBar.razor). *@
+                    <div class="dock-header-grip @(Position == TraceDock.Floating ? "drag" : null)" @onpointerdown="BeginDrag">
+                        <Icon Name="terminal" Size="14" />
+                        <span class="dock-title">@T["Trace_Title"]</span>
+                        <span class="dev-chip">@T["Dev_Badge"]</span>
+                    </div>
                     @PanelActions
                 </div>
                 <div class="dock-header-line">
@@ -103,6 +106,9 @@
     [Parameter, EditorRequired] public TraceDock Position { get; set; }
 
     private ElementReference _terminal;
+    private ElementReference _panel;
+    private ElementReference _handle;
+    private DotNetObjectReference<TraceTerminalPanel>? _self;
     private IReadOnlyList<TraceEntry> _entries = [];
     private bool _followTail = true;
 
@@ -126,6 +132,42 @@
             Ui.TraceDock = position;
         }
     }
+
+    private void BeginDrag(PointerEventArgs e)
+    {
+        if (Position == TraceDock.Floating && e.Button == 0)
+        {
+            TraceWindow.BeginDrag();
+        }
+    }
+
+    /// <summary>
+    /// The size this docked position was last left at (UiState, remembered by TraceWindowHost). The one inline style
+    /// here, because it is a value the user sets by dragging, not a design decision a stylesheet could hold; the
+    /// stylesheet still caps it, so a size saved on a larger window never swallows a smaller one.
+    /// </summary>
+    private string? SizeStyle => Position switch
+    {
+        TraceDock.Bottom => $"height: {Ui.TraceBottomSize}px",
+        TraceDock.Right => $"width: {Ui.TraceRightSize}px",
+        _ => null,
+    };
+
+    /// <summary>The handle's drag ended (or it was double-clicked): the size to render and remember.</summary>
+    [JSInvokable]
+    public void OnResized(int size)
+    {
+        if (Position == TraceDock.Bottom)
+        {
+            Ui.TraceBottomSize = size;
+        }
+        else if (Position == TraceDock.Right)
+        {
+            Ui.TraceRightSize = size;
+        }
+    }
+
+    protected override void OnDisposing() => _self?.Dispose();
 
     private string PositionClass => Position switch
     {
@@ -153,6 +195,16 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (Position is TraceDock.Bottom or TraceDock.Right)
+        {
+            // Every render: the handle is a different element after a move between bottom and right; attaching the
+            // same one again only refreshes its reference (nexus.js).
+            _self ??= DotNetObjectReference.Create(this);
+            var bottom = Position == TraceDock.Bottom;
+            await JS.InvokeVoidAsync("aurisDock.attach", _handle, _panel, bottom ? "horizontal" : "vertical", _self,
+                bottom ? 120 : 260, bottom ? UiState.DefaultTraceBottomSize : UiState.DefaultTraceRightSize);
+        }
+
         // Follow the tail only while the reader is already at the bottom: scrolling up to look at something must
         // not be yanked back by the next frame that lands, and at frames level they land constantly.
         if (_followTail)

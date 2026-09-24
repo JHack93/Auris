@@ -444,11 +444,21 @@ therefore has exactly one entry point, **Open**, which brings it up docked.
   and one-Pod-at-a-time compact log lines — that they're genuinely two layouts sharing one data source, not one
   layout with a CSS flip; see the mockup (§12) rather than re-deriving the exact breakpoints here.
 - **Undocking and re-docking are the same action from either side.** The docked panel's header carries an
-  **Undock** control that opens the floating window; that window's titlebar carries a **Dock** control that
-  closes it and re-attaches the panel — same subscription, same in-flight data, no re-subscribe-from-scratch
+  **Undock** control that opens the floating window (`Hosting/TraceWindow.cs`, owned by the main window); that
+  window's header carries a **Dock** control that closes it and re-attaches the panel — same subscription, same in-flight data, no re-subscribe-from-scratch
   flicker implied by the round trip.
-- Whether the dock position (and the docked panel's size) persists as a Nexus local setting (§10) is a reasonable
-  default but not yet decided — flagged there, §13.
+- **Where the terminal was left is remembered (decided 2026-09-24):** the last docked position, the size at each
+  docked position (bottom height and right width, separately) and the undocked window's position and size, saved as
+  they change and restored at startup, so docking and undocking bring it back as it was. Stored in the local settings
+  file (§10) under keys the Settings screen never shows, beside the main window's bounds; the docked panel is resized
+  from its handle (drag; double-click resets). Developer builds only, like the terminal. `Hosting/TraceWindowHost.cs`.
+- **A remembered place on a display that is gone is not used (decided 2026-09-24, both windows).** A saved position
+  counts only if the window's top strip — where it is dragged from — lands on a monitor that is still connected
+  (`Hosting/Displays.cs`), not merely inside the box around all monitors, which on unequal monitors includes gaps no
+  display shows. Otherwise the **main window** opens centred on the **primary** monitor at its default size, and the
+  **undocked terminal** opens on **the monitor the main window is on**, in the main window's bottom-right corner, kept
+  inside that monitor's work area; each is shrunk to fit a monitor smaller than it. Verified on a three-monitor desktop
+  with both windows saved into the uncovered band above the side monitors, and with the main window on a side monitor.
 
 What Service's design fixes, and what Nexus must therefore honor regardless of dock state:
 
@@ -850,11 +860,16 @@ reader can see what was decided by building rather than by discussing:
   normal-Release-Service pairing (§7.1) and explain the resulting `unknown-command` failures, versus letting them
   surface as ordinary command errors. Built as the latter: the Debug tab and the trace terminal each report the
   failure and carry on, which §7.1 already calls ordinary expected behaviour rather than a fault.
-- **Whether the trace terminal's dock position/size (§7.3) persists as a Nexus local setting** (§10) — still not
-  decided, and now with a concrete default to argue against: the position lives in `UiState` and resets each launch.
+- ~~**Whether the trace terminal's dock position/size (§7.3) persists as a Nexus local setting**~~ — **decided and
+  built 2026-09-24**: it does, per docked position, plus the undocked window's bounds (§7.3).
 - **§3.3's splash — no longer an approximation (2026-09-24):** a window of its own on the WPF host. **§7.3's
-  undocked trace window — now buildable** as a real second window over the same services (backlog E1, decided: a
-  second window inside the Nexus process). The original entry follows, for the record.
+  undocked trace window — built 2026-09-24** as a real second window over the same services
+  (`Hosting/TraceWindow.cs`, opened and closed by `Hosting/TraceWindowHost.cs` following `UiState.TraceDock`). It is
+  owned by the main window — stays above it, minimises and closes with it, no taskbar button of its own — and its
+  panel's title line is its drag region. Alt+F4 on it means the panel's close: the terminal goes and its subscription
+  stops. `ThemeService` now serves every open page at once (it held one, so the second window would have taken
+  theme changes away from the first) and drops a page that does not answer within 2 s — a closed window's runtime
+  neither threw nor returned, which stalled every repaint after it. The original entry follows, for the record.
 - ~~**§3.3's separate splash window and §7.3's undocked trace window are both single-window approximations.**~~
   Photino.Blazor 4.0.13 hosts exactly one Blazor window — `PhotinoBlazorApp` exposes one `MainWindow` and one
   WebView manager, with no factory for a second — so the splash is this window at splash size growing into the main

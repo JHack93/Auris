@@ -14,9 +14,12 @@ namespace Auris.Nexus.Theming;
 /// </summary>
 public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeService> logger) : IDisposable
 {
-    private IJSRuntime? _js;
-    private DotNetObjectReference<ThemeService>? _self;
+    // Every page currently showing Nexus — the splash, the main window, the undocked trace window — each with the
+    // reference its own JS runtime was handed. Touched only from the UI thread, where every renderer runs (§2).
+    private readonly Dictionary<IJSRuntime, DotNetObjectReference<ThemeService>> _pages = new(ReferenceEqualityComparer.Instance);
+    private static readonly TimeSpan PageTimeout = TimeSpan.FromSeconds(2);
     private string _osTheme = "light";
+    private bool _settingsAttached;
 
     /// <summary>Raised when the rendered theme changes, so the shell can re-render anything that reads it.</summary>
     public event Action? Changed;
@@ -33,31 +36,36 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
     };
 
     /// <summary>
-    /// Attaches to the browser side once, at first render of the shell. The OS theme comes back from the same call
-    /// that subscribes to it, so there is no window in which the app is showing a theme nothing has reported yet.
+    /// Attaches a page to the theme, once per JS runtime, at its first render. The OS theme comes back from the same
+    /// call that subscribes to it, so there is no moment in which a page shows a theme nothing has reported yet.
+    /// Several pages can be attached at once, one per window, and a change repaints all of them.
     /// </summary>
     public async Task InitializeAsync(IJSRuntime js)
     {
-        if (ReferenceEquals(js, _js))
+        if (_pages.ContainsKey(js))
         {
             // The same page again (a layout re-created by navigation): already subscribed, only repaint.
-            await ApplyAsync();
+            await ApplyAsync(js);
             return;
         }
 
-        // A new page instance — another window (the splash, then the main window), or a reload. A DotNetObjectReference
-        // belongs to the JS runtime it was first handed to, so each runtime gets its own; reusing one across runtimes
-        // is what once stopped the renderer on F5 (src/Auris.Nexus/CLAUDE.md §8.10).
-        _self?.Dispose();
-        _js = js;
-        _self = DotNetObjectReference.Create(this);
-        _osTheme = await js.InvokeAsync<string>("aurisTheme.subscribe", _self);
+        // A new page instance — another window, or a reload of one. A DotNetObjectReference belongs to the JS runtime
+        // it was first handed to, so each runtime gets its own; reusing one across runtimes is what once stopped the
+        // renderer on F5 (src/Auris.Nexus/CLAUDE.md §8.10).
+        var self = DotNetObjectReference.Create(this);
+        _pages[js] = self;
+        _osTheme = await js.InvokeAsync<string>("aurisTheme.subscribe", self);
 
+        // Re-read for every new page: the splash attaches before the settings file has loaded.
         Preference = Parse(settings.Get(LocalSettingsCatalog.ThemeKey));
-        settings.SettingChanged -= OnSettingChanged;
-        settings.SettingChanged += OnSettingChanged;
+        if (!_settingsAttached)
+        {
+            settings.SettingChanged += OnSettingChanged;
+            _settingsAttached = true;
+        }
 
-        await ApplyAsync();
+        await ApplyAsync(js);
+        Changed?.Invoke();
     }
 
     /// <summary>
@@ -77,7 +85,7 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
         // Only worth a repaint while we are actually following the OS; an explicit override ignores this entirely.
         if (Preference == NexusTheme.MatchOs)
         {
-            await ApplyAsync();
+            await ApplyAllAsync();
         }
     }
 
@@ -103,30 +111,45 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
         }
 
         Preference = Parse(setting.Value);
-        _ = ApplyAsync();
+        _ = ApplyAllAsync();
     }
 
-    private async Task ApplyAsync()
+    /// <summary>
+    /// Every attached page at once, so one that no longer answers cannot hold up the others. A window that has closed
+    /// does not always say so: the splash's runtime, called after its window was gone, neither threw nor returned, and
+    /// every window listed after it stopped repainting. A page gets <see cref="PageTimeout"/> to answer, then is dropped.
+    /// </summary>
+    private async Task ApplyAllAsync()
     {
-        if (_js is null)
-        {
-            return;
-        }
+        await Task.WhenAll(_pages.Keys.ToList().Select(ApplyAsync));
+        Changed?.Invoke();
+    }
 
+    private async Task ApplyAsync(IJSRuntime js)
+    {
         try
         {
-            await _js.InvokeVoidAsync("aurisTheme.apply", Resolved);
-            Changed?.Invoke();
+            await js.InvokeVoidAsync("aurisTheme.apply", PageTimeout, Resolved);
         }
-        catch (JSDisconnectedException)
+        catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException or OperationCanceledException)
         {
-            // The window is closing; there is nothing left to paint.
+            // That window has closed or reloaded: nothing left to paint, and it is not asked again.
+            logger.LogDebug(ex, "Theme not applied to a page that has gone");
+            if (_pages.Remove(js, out var self))
+            {
+                self.Dispose();
+            }
         }
     }
 
     public void Dispose()
     {
         settings.SettingChanged -= OnSettingChanged;
-        _self?.Dispose();
+        foreach (var self in _pages.Values)
+        {
+            self.Dispose();
+        }
+
+        _pages.Clear();
     }
 }

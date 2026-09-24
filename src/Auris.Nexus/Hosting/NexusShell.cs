@@ -1,5 +1,6 @@
 using System.Windows;
 using Auris.Nexus.Settings;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Auris.Nexus.Hosting;
@@ -57,6 +58,10 @@ public sealed class NexusShell(IServiceProvider services, NexusWindow window, Lo
 
         _splash?.Close();
         _splash = null;
+#if AURIS_DEV_TOOLS
+        // §7.3: the undocked trace terminal is a window owned by this one, opened and closed by the dock state.
+        services.GetRequiredService<TraceWindowHost>().Attach(_main);
+#endif
         logger.LogInformation("Main window opened");
     });
 

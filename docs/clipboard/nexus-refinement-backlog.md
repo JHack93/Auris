@@ -75,7 +75,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   guard armed"). Compiled under `AURIS_DEV_TOOLS`. No Service change. Rewrite the §6 paragraph that suggested a
   "reassigning…" state, recording why it was rejected.
 
-### B4. Trace terminal resize handle does nothing
+### ~~B4. Trace terminal resize handle does nothing~~ — done 2026-09-24 with the trace layout persistence (below, D1): pointer drag in `nexus.js`, final size to .NET on release, per-position size, double-click resets, wider hit area; min 120/260 px, max 75% of the page area. Verified by scripted drag in a Debug build
 - **Wrong:** `.dock-handle` (`TraceTerminalPanel.razor:33/37`, `app.css:1021`) is decoration only; no drag code.
 - **Decided:** JS-side pointer drag (like the titlebar), report final size to .NET on release; min and max per dock
   position, each position remembers its own size; double-click resets to default; hit area larger than the 6px
@@ -151,7 +151,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 ## D. State and settings
 
-### D1. Silent UI-state persistence (not settings)
+### D1. Silent UI-state persistence (not settings) — **trace terminal part done 2026-09-24** (dock position, per-position size, undocked window bounds; restored after restart, verified) — stored for now in `settings.json` under hidden keys, beside the main window's bounds; off-screen handling done for both windows (main → primary monitor, undocked terminal → the main window's monitor, per-monitor check in `Hosting/Displays.cs`, shrink to fit); the move to `ui-state.json` is still to do
 - **Decided:** new file `%LocalAppData%\Auris\Nexus\ui-state.json` (write-then-replace, like the settings file),
   never shown on the Settings page. Holds: main window position/size/maximised (+ restore bounds); terminal dock
   position, per-position size, open/closed (ignored in Release). Off-screen saved position → centre on primary
@@ -201,7 +201,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 ## E. Features / screens
 
-### E1. Multi-window: real terminal undocking — **spike done, host moved to WPF (2026-09-24); decided: a second window inside the Nexus process over the same services** — to build next
+### ~~E1. Multi-window: real terminal undocking~~ — done 2026-09-24: a second window inside the Nexus process over the same services (`Hosting/TraceWindow.cs`, `TraceWindowHost.cs`); verified in a Debug build against a simulated Service — undock, live events in the window, theme change reaching both windows, Dock keeps the history, Alt+F4, closing main with it open. Found and fixed alongside: every Nexus exit crashed disposing the container synchronously (`NexusClient` is async-disposable only). Window position/size not remembered yet — D1
 - **Wrong:** "undocked" terminal floats inside the main window, clipped by it (Photino.Blazor hosts one Blazor
   window, §13). Not what undocking means.
 - **Decided:** find a way to get more Blazor windows, **or remove undocking**. Spike order:

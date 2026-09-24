@@ -95,7 +95,22 @@ public static class Program
             .AddNexusBackend(OptionsFrom(args))
             .AddNexusUi();
         collection.AddWpfBlazorWebView();
-        using var services = collection.BuildServiceProvider();
+        var services = collection.BuildServiceProvider();
+        try
+        {
+            return RunApplication(args, logging, services);
+        }
+        finally
+        {
+            // NexusClient is async-disposable only, so a synchronous Dispose of the container threw on every exit. Main
+            // has to stay synchronous (see its comment), hence the one blocking wait — on the thread pool, because this
+            // thread still carries WPF's synchronisation context and a continuation posted back to it would never run.
+            Task.Run(() => services.DisposeAsync().AsTask()).GetAwaiter().GetResult();
+        }
+    }
+
+    private static int RunApplication(string[] args, NexusLogging logging, ServiceProvider services)
+    {
 
         // §3.2: a second launch never opens a window — it asks this instance to come forward, then exits.
         var guard = SingleInstanceGuard.Acquire(services.GetRequiredService<ILogger<SingleInstanceGuard>>());

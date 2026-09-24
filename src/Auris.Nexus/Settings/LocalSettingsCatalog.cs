@@ -16,13 +16,19 @@ public static class LocalSettingsCatalog
     public const string ThemeKey = "nexus.theme";
     public const string LanguageKey = "nexus.language";
     public const string WindowBoundsKey = "nexus.window-bounds";
+    public const string TraceDockKey = "nexus.trace-dock";
+    public const string TraceBottomSizeKey = "nexus.trace-bottom-size";
+    public const string TraceRightSizeKey = "nexus.trace-right-size";
+    public const string TraceWindowBoundsKey = "nexus.trace-window-bounds";
 
     /// <summary>
-    /// Keys the store persists but the Settings screen must never offer. Window bounds are remembered state, not a
-    /// preference: typing "x,y,width,height" into a text field is not something a user should be asked to do, and
-    /// a half-typed value there moved the window. They stay in the catalog because the store drops unknown keys.
+    /// Keys the store persists but the Settings screen must never offer. Window bounds and the trace terminal's layout
+    /// are remembered state, not preferences: typing "x,y,width,height" into a text field is not something a user
+    /// should be asked to do, and a half-typed value there moved the window. They stay in the catalog because the
+    /// store drops unknown keys.
     /// </summary>
-    public static bool IsHiddenFromSettingsPage(string key) => key == WindowBoundsKey;
+    public static bool IsHiddenFromSettingsPage(string key) =>
+        key is WindowBoundsKey or TraceDockKey or TraceBottomSizeKey or TraceRightSizeKey or TraceWindowBoundsKey;
 
     public static readonly string LogVerbosityKey = MirroredSettings.ServiceToLocal[LoggingSettings.VerbosityKey];
     public static readonly string LogRetentionDaysKey = MirroredSettings.ServiceToLocal[LoggingSettings.RetentionDaysKey];
@@ -117,6 +123,16 @@ public static class LocalSettingsCatalog
             RequiresRestart: false,
             IsDeveloperTool: true),
 
+#if AURIS_DEV_TOOLS
+        // §7.3: where the trace terminal was left — docked position, its size at each docked position (CSS pixels),
+        // and the undocked window's bounds — so docking and undocking bring it back as it was. Developer builds only,
+        // like the terminal.
+        Remembered(TraceDockKey, "bottom", "Last docked position of the trace terminal."),
+        Remembered(TraceBottomSizeKey, string.Empty, "Height of the trace terminal docked at the bottom."),
+        Remembered(TraceRightSizeKey, string.Empty, "Width of the trace terminal docked on the right."),
+        Remembered(TraceWindowBoundsKey, string.Empty, "Last undocked trace window position and size, as x,y,width,height."),
+#endif
+
         new SettingInfo(
             WindowBoundsKey,
             Value: string.Empty,
@@ -130,6 +146,19 @@ public static class LocalSettingsCatalog
             Max: null,
             RequiresRestart: false),
     ];
+
+    private static SettingInfo Remembered(string key, string defaultValue, string description) => new(
+        key,
+        Value: defaultValue,
+        Default: defaultValue,
+        Description: description,
+        Category: NexusCategory,
+        Owner: SettingOwner.Nexus,
+        Type: "text",
+        AllowedValues: null,
+        Min: null,
+        Max: null,
+        RequiresRestart: false);
 }
 
 /// <summary>§8.2's three theme modes; "Match OS" is the default and tracks <c>prefers-color-scheme</c> by event.</summary>

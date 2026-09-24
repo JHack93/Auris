@@ -995,34 +995,32 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
     background: var(--surface);
 }
 
+/* Height and width are the user's (inline, from UiState); these bound them, so a size remembered on a larger window
+   never swallows a smaller one. */
 .dock-panel.bottom {
     flex-direction: column;
-    height: 260px;
+    min-height: 120px;
+    max-height: 75%;
     border-top: 1px solid var(--border);
 }
 
 .dock-panel.right {
-    width: 340px;
+    min-width: 260px;
+    max-width: 75%;
     border-left: 1px solid var(--border);
 }
 
-/* Floating: §7.3's undocked state. Photino.Blazor hosts exactly one Blazor window, so "its own window" is a
-   free-floating panel inside this one — see this component's own notes and §13. */
-.dock-panel.floating {
-    position: fixed;
-    right: 40px;
-    bottom: 40px;
-    width: 560px;
-    height: 380px;
-    flex-direction: column;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow);
-    overflow: hidden;
-    z-index: 30;
-}
+/* Floating: §7.3's undocked state — the panel is the whole page of a window of its own (Hosting/TraceWindow.cs),
+   whose corners, border and shadow are Windows'. */
+.trace-window { height: 100vh; display: flex; }
+.dock-panel.floating { flex-grow: 1; min-width: 0; flex-direction: column; }
+
+.dock-header-grip { flex-grow: 1; min-width: 0; display: flex; align-items: center; gap: 8px; align-self: stretch; }
+.dock-header-grip.drag { cursor: default; user-select: none; }
 
 .dock-handle {
+    position: relative;
+    touch-action: none;
     flex-shrink: 0;
     display: flex;
     align-items: center;
@@ -1032,6 +1030,9 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
 .dock-handle.horizontal { height: 6px; cursor: ns-resize; }
 .dock-handle.horizontal::after { content: ''; width: 36px; height: 3px; border-radius: var(--radius-pill); background: var(--border); }
 .dock-handle.vertical { width: 6px; cursor: ew-resize; }
+/* The grip is 6px to look at and wider to hit. */
+.dock-handle.horizontal::before { content: ''; position: absolute; inset: -4px 0; }
+.dock-handle.vertical::before { content: ''; position: absolute; inset: 0 -4px; }
 .dock-handle.vertical::after { content: ''; width: 3px; height: 36px; border-radius: var(--radius-pill); background: var(--border); }
 
 .dock-body { flex-grow: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }

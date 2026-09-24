@@ -1,0 +1,29 @@
+@inherits NexusComponentBase
+@inject Auris.Nexus.Theming.ThemeService Theme
+@inject IJSRuntime JS
+@using Auris.Nexus.Components
+@using Auris.Nexus.State
+@using Microsoft.JSInterop
+@namespace Auris.Nexus.Components.Trace
+
+@*
+    The undocked trace window's whole page (Hosting/TraceWindow.cs, §7.3): the same panel the main window docks,
+    filling a window of its own. No router and no layout — there is nothing to navigate to from here.
+*@
+
+<div class="trace-window">
+    <ErrorBoundary>
+        <TraceTerminalPanel Position="TraceDock.Floating" />
+    </ErrorBoundary>
+</div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Its own page, so its own theme attachment (§8.2) — the main window's does not reach this document.
+            await Theme.InitializeAsync(JS);
+        }
+    }
+}

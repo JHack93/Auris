@@ -66,15 +66,16 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
     });
 
     /// <summary>
-    /// §3.3's last step: the main window opens where the user left it (§10's window-bounds setting), or centred at the
-    /// default size the first time — and centred too when the saved place is on no monitor any more.
+    /// §3.3's last step: the main window opens where the user left it (§10's window-bounds setting). The first time,
+    /// and whenever that place is on no connected monitor any more (a display unplugged since), it opens centred on
+    /// the primary monitor at the default size, shrunk to fit if that monitor is smaller.
     /// </summary>
     public static void RestoreBounds(Window window, LocalSettingsStore settings)
     {
+        window.WindowStartupLocation = WindowStartupLocation.Manual;
         var saved = WindowBounds.Parse(settings.Get(LocalSettingsCatalog.WindowBoundsKey));
-        if (saved is { IsUsable: true } bounds && IsOnScreen(bounds))
+        if (saved is { IsUsable: true } bounds && Displays.IsOnAMonitor(bounds))
         {
-            window.WindowStartupLocation = WindowStartupLocation.Manual;
             window.Left = bounds.X;
             window.Top = bounds.Y;
             window.Width = bounds.Width;
@@ -82,9 +83,11 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
             return;
         }
 
-        window.Width = MainWidth;
-        window.Height = MainHeight;
-        window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var place = Displays.CentredIn(Displays.PrimaryWorkArea, new Size(MainWidth, MainHeight));
+        window.Left = place.X;
+        window.Top = place.Y;
+        window.Width = place.Width;
+        window.Height = place.Height;
     }
 
     /// <summary>
@@ -113,11 +116,6 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
             logger.LogWarning(ex, "Couldn't save the window position");
         }
     }
-
-    private static bool IsOnScreen(WindowBounds bounds) =>
-        new Rect(SystemParameters.VirtualScreenLeft, SystemParameters.VirtualScreenTop,
-                SystemParameters.VirtualScreenWidth, SystemParameters.VirtualScreenHeight)
-            .IntersectsWith(new Rect(bounds.X, bounds.Y, bounds.Width, bounds.Height));
 
     private void SetState(WindowState state)
     {

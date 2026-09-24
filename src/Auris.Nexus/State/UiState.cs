@@ -50,6 +50,26 @@ public sealed class UiState
 
     public bool TraceOpen => TraceDock != TraceDock.Hidden;
 
+    public const int DefaultTraceBottomSize = 260;
+    public const int DefaultTraceRightSize = 340;
+
+    private int _traceBottomSize = DefaultTraceBottomSize;
+    private int _traceRightSize = DefaultTraceRightSize;
+
+    /// <summary>The docked terminal's height at the bottom, in CSS pixels — each docked position keeps its own size.</summary>
+    public int TraceBottomSize
+    {
+        get => _traceBottomSize;
+        set => Set(ref _traceBottomSize, value);
+    }
+
+    /// <summary>The docked terminal's width on the right, in CSS pixels.</summary>
+    public int TraceRightSize
+    {
+        get => _traceRightSize;
+        set => Set(ref _traceRightSize, value);
+    }
+
     private void Set<T>(ref T field, T value)
     {
         if (EqualityComparer<T>.Default.Equals(field, value))

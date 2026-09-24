@@ -35,3 +35,43 @@ window.aurisScroll = {
     isAtBottom: element => !element || element.scrollHeight - element.scrollTop - element.clientHeight < 24,
     toBottom: element => { if (element) element.scrollTop = element.scrollHeight; },
 };
+
+window.aurisDock = {
+    // The docked trace terminal's resize handle (§7.3). The drag itself is here, applied straight to the panel's
+    // style so it follows the pointer frame by frame; .NET hears only the final size, once, on release — to render and
+    // remember it. A double-click puts the default size back. Attached once per handle element.
+    attach: (handle, panel, axis, dotNetRef, min, defaultSize) => {
+        handle.aurisDockRef = dotNetRef;
+        if (handle.aurisDockAttached) return;
+        handle.aurisDockAttached = true;
+
+        const prop = axis === 'vertical' ? 'width' : 'height';
+        let start = null;
+
+        handle.addEventListener('pointerdown', e => {
+            if (e.button !== 0) return;
+            const rect = panel.getBoundingClientRect();
+            start = { pos: axis === 'vertical' ? e.clientX : e.clientY, size: axis === 'vertical' ? rect.width : rect.height };
+            handle.setPointerCapture(e.pointerId);
+            e.preventDefault();
+        });
+
+        handle.addEventListener('pointermove', e => {
+            if (!start) return;
+            const parent = panel.parentElement.getBoundingClientRect();
+            const max = (axis === 'vertical' ? parent.width : parent.height) * 0.75;
+            const delta = start.pos - (axis === 'vertical' ? e.clientX : e.clientY);
+            panel.style[prop] = Math.round(Math.min(max, Math.max(min, start.size + delta))) + 'px';
+        });
+
+        const end = e => {
+            if (!start) return;
+            start = null;
+            handle.releasePointerCapture(e.pointerId);
+            handle.aurisDockRef.invokeMethodAsync('OnResized', Math.round(panel.getBoundingClientRect()[prop]));
+        };
+        handle.addEventListener('pointerup', end);
+        handle.addEventListener('pointercancel', end);
+        handle.addEventListener('dblclick', () => handle.aurisDockRef.invokeMethodAsync('OnResized', defaultSize));
+    },
+};
