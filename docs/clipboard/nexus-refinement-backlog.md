@@ -5,9 +5,9 @@ Service and the real Pod). Each item carries **what is wrong**, **what was decid
 fixed one at a time without re-discussing it. Nothing here is implemented yet. Strike items as they land; delete
 the file when it is empty.
 
-**Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), B1–B5, B7, B8, C2–C5, E1,
-G1, H1, H2; D1 partly (trace layout). **Next: B6** (nav rail buttons), then C1 (user to confirm by eye on
-their other PC), C6/D1, D2… Verification harness used this session, worth reusing: a Debug build with
+**Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
+G1, H1, H2; D1 partly (trace layout). **Next: C1** (user to confirm by eye on
+their other PC), then C6/D1, D2… Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
 
@@ -93,7 +93,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 - **Decided:** remove line 49 so the webkit rules apply (no arrows, transparent track, rounded token-colored
   thumb). Verify on screen in the real window.
 
-### B6. Nav rail buttons are 48×40 rounded rectangles
+### ~~B6. Nav rail buttons are 48×40 rounded rectangles~~ — done 2026-09-24: 2.5rem circle collapsed, 10.25rem pill expanded, `--radius-pill` throughout so only the width animates (rail's duration/easing). Measured over CDP at the 19px root: 47.5×47.5 collapsed, 194.8 wide expanded, icon at the same x collapsed, mid-animation and expanded, labels still at 0 opacity mid-animation
 - **Wrong:** rail 64px − 2×8px padding stretches items to 48px wide × 40px tall, fixed 12px radius
   (`app.css:170–224`).
 - **Decided:** collapsed = 40×40 circle (radius half the size, rail padding 12px); expanded = full inner width,
