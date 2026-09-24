@@ -6,7 +6,7 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4. **Next: E5** (the paired-card box on Pod → General). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4, E5. **Next: E6** (Fluent icons — show current vs replacement to the user first) or F1 (neutral palette). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -254,7 +254,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
     shows as the current pairing.
   - Rewrite §5.6. Mockup (§12) becomes stale for this page — note it, don't redraw unless asked.
 
-### E5. Pod General tab gets the paired-card box
+### ~~E5. Pod General tab gets the paired-card box~~ — done 2026-09-24. The card page's box got the same plain status line, and its unpaired state a button to its Pairing tab (its help said "pick a Pod below", untrue since E4). Verified over CDP with a Virtual Pod, unpaired and paired, both pages
 - **Decided:** "Paired with <card>" box at the top of Pod → General (card flow icon, status line, **View card**
   button); unpaired → "Not paired" with a button to the Pairing tab. Remove the "Paired card" row from Identity.
   Order: paired box, Name, Identity, Forget. Status line on both boxes is plain status only ("Connected" /

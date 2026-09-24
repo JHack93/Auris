@@ -234,9 +234,6 @@
   <data name="PodDetail_FirmwareVersion" xml:space="preserve">
     <value>Versione del firmware</value>
   </data>
-  <data name="PodDetail_PairedCard" xml:space="preserve">
-    <value>Scheda associata</value>
-  </data>
   <data name="PodDetail_SubLine" xml:space="preserve">
     <value>Seriale {0} · Protocollo v{1} · Firmware {2}</value>
   </data>
@@ -381,12 +378,6 @@
   <data name="CardDetail_PairedWith" xml:space="preserve">
     <value>Associata a {0}</value>
   </data>
-  <data name="CardDetail_PairedWithLive" xml:space="preserve">
-    <value>Connesso · controlla questa scheda in tempo reale</value>
-  </data>
-  <data name="CardDetail_PairedWithIdle" xml:space="preserve">
-    <value>Associata, ma quel Pod non è connesso</value>
-  </data>
   <data name="CardDetail_ViewPod" xml:space="preserve">
     <value>Vedi Pod</value>
   </data>
@@ -440,9 +431,6 @@
   </data>
   <data name="CardDetail_UnpairHelp" xml:space="preserve">
     <value>Lascia questa scheda senza Pod.</value>
-  </data>
-  <data name="CardDetail_NotPairedHelp" xml:space="preserve">
-    <value>Scegli un Pod qui sotto per dare a questa scheda un controllo fisico.</value>
   </data>
   <data name="CardDetail_Unpair" xml:space="preserve">
     <value>Dissocia</value>
@@ -833,5 +821,26 @@
   </data>
   <data name="Error_Dismiss" xml:space="preserve">
     <value>Chiudi</value>
+  </data>
+  <data name="PodDetail_PairedWith" xml:space="preserve">
+    <value>Associato a {0}</value>
+  </data>
+  <data name="PodDetail_CardPresent" xml:space="preserve">
+    <value>Collegata</value>
+  </data>
+  <data name="PodDetail_CardAbsent" xml:space="preserve">
+    <value>Scollegata</value>
+  </data>
+  <data name="PodDetail_ViewCard" xml:space="preserve">
+    <value>Vedi scheda</value>
+  </data>
+  <data name="PodDetail_NotPaired" xml:space="preserve">
+    <value>Non associato</value>
+  </data>
+  <data name="PodDetail_GoPair" xml:space="preserve">
+    <value>Associa</value>
+  </data>
+  <data name="CardDetail_GoPair" xml:space="preserve">
+    <value>Associa</value>
   </data>
 </root>

@@ -8,14 +8,44 @@
 @using Auris.Nexus.State
 
 @*
-    §5.3's General tab: rename, identity, and Forget behind a confirmation.
+    §5.3's General tab: the paired card and the way across to it, rename, identity, and Forget behind a
+    confirmation — in that order (backlog E5).
 
     Forget needs no client-side special-casing beyond the dialog. Service's own persistence rule already gives the
     rest for free: the Pod disappears from every list the moment it is also not connected, and stays listed as an
     ordinary connected-but-unknown Pod if it is still plugged in. Nothing here has to reason about which.
 *@
 
-<div class="card">
+@* Which card this Pod drives, and the way across to it — the mirror of the card page's "Paired with" box. The status
+   line is plain presence; what the pairing does is not this box's business (§9). *@
+<div class="card row-card">
+    @if (_card is { } card)
+    {
+        <div class="hstack-center">
+            <span class="row-icon tone-accent">
+                <Icon Name="@(card.Flow == AudioFlow.Capture ? "microphone" : "speaker")" Size="16" />
+            </span>
+            <div>
+                <div class="item-title strong">@T["PodDetail_PairedWith", Display.AudioName(card)]</div>
+                <div class="row-sub">@T[card.Present ? "PodDetail_CardPresent" : "PodDetail_CardAbsent"]</div>
+            </div>
+        </div>
+        <a class="btn" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")">
+            @T["PodDetail_ViewCard"]
+            <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+        </a>
+    }
+    else
+    {
+        <div class="item-title strong">@T["PodDetail_NotPaired"]</div>
+        <a class="btn" href="@($"/pods/{Uri.EscapeDataString(Pod.Serial)}/pairing")">
+            @T["PodDetail_GoPair"]
+            <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+        </a>
+    }
+</div>
+
+<div class="card mt-lg">
     <div class="card-head">
         <h2>@T["PodDetail_NameTitle"]</h2>
         <p>@T["PodDetail_NameHelp"]</p>
@@ -43,19 +73,6 @@
         <div class="kv-row">
             <div class="kv-label">@T["PodDetail_FirmwareVersion"]</div>
             <div class="kv-value mono">@(Pod.FirmwareVersion ?? "—")</div>
-        </div>
-        <div class="kv-row">
-            <div class="kv-label">@T["PodDetail_PairedCard"]</div>
-            <div class="kv-value">
-                @if (_card is { } card)
-                {
-                    <a class="link-chip" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")">@Display.AudioName(card)</a>
-                }
-                else
-                {
-                    @("—")
-                }
-            </div>
         </div>
     </div>
 </div>

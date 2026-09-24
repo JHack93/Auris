@@ -21,10 +21,9 @@
                 <div class="item-title strong">
                     @T["CardDetail_PairedWith", Display.PodName(owner)]
                 </div>
+                @* Plain presence, like the Pod page's box (backlog E5). *@
                 <div class="row-sub">
-                    @(StatusPresentation.IsAbsent(owner.Status)
-                        ? T["CardDetail_PairedWithIdle"]
-                        : T["CardDetail_PairedWithLive"])
+                    @T[StatusPresentation.IsAbsent(owner.Status) ? "PodStatus_Disconnected" : "PodStatus_Connected"]
                 </div>
             </div>
         </div>
@@ -35,10 +34,11 @@
     }
     else
     {
-        <div>
-            <div class="item-title strong">@T["CardDetail_NotPaired"]</div>
-            <div class="row-sub">@T["CardDetail_NotPairedHelp"]</div>
-        </div>
+        <div class="item-title strong">@T["CardDetail_NotPaired"]</div>
+        <a class="btn" href="@($"/cards/{Uri.EscapeDataString(Card.Id)}/pairing")">
+            @T["CardDetail_GoPair"]
+            <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+        </a>
     }
 </div>
 

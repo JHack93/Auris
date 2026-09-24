@@ -234,9 +234,6 @@
   <data name="PodDetail_FirmwareVersion" xml:space="preserve">
     <value>Firmware version</value>
   </data>
-  <data name="PodDetail_PairedCard" xml:space="preserve">
-    <value>Paired card</value>
-  </data>
   <data name="PodDetail_SubLine" xml:space="preserve">
     <value>Serial {0} · Protocol v{1} · Firmware {2}</value>
   </data>
@@ -381,12 +378,6 @@
   <data name="CardDetail_PairedWith" xml:space="preserve">
     <value>Paired with {0}</value>
   </data>
-  <data name="CardDetail_PairedWithLive" xml:space="preserve">
-    <value>Connected · driving this card live</value>
-  </data>
-  <data name="CardDetail_PairedWithIdle" xml:space="preserve">
-    <value>Paired, but that Pod isn&apos;t connected</value>
-  </data>
   <data name="CardDetail_ViewPod" xml:space="preserve">
     <value>View Pod</value>
   </data>
@@ -440,9 +431,6 @@
   </data>
   <data name="CardDetail_UnpairHelp" xml:space="preserve">
     <value>Leave this card without a Pod.</value>
-  </data>
-  <data name="CardDetail_NotPairedHelp" xml:space="preserve">
-    <value>Pick a Pod below to give this card a physical control.</value>
   </data>
   <data name="CardDetail_Unpair" xml:space="preserve">
     <value>Unpair</value>
@@ -833,5 +821,26 @@
   </data>
   <data name="Error_Dismiss" xml:space="preserve">
     <value>Dismiss</value>
+  </data>
+  <data name="PodDetail_PairedWith" xml:space="preserve">
+    <value>Paired with {0}</value>
+  </data>
+  <data name="PodDetail_CardPresent" xml:space="preserve">
+    <value>Connected</value>
+  </data>
+  <data name="PodDetail_CardAbsent" xml:space="preserve">
+    <value>Disconnected</value>
+  </data>
+  <data name="PodDetail_ViewCard" xml:space="preserve">
+    <value>View card</value>
+  </data>
+  <data name="PodDetail_NotPaired" xml:space="preserve">
+    <value>Not paired</value>
+  </data>
+  <data name="PodDetail_GoPair" xml:space="preserve">
+    <value>Pair</value>
+  </data>
+  <data name="CardDetail_GoPair" xml:space="preserve">
+    <value>Pair</value>
   </data>
 </root>

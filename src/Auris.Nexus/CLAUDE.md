@@ -301,7 +301,9 @@ available here; only the visual treatment is open, not the data.
 
 The page header carries the same device-preview container as the Dashboard card (§8.6, same `PairStateInfo`
 source, §5.1) — worded rather than icon-only here, per §8.5's "full badges where there's room" rule, but the same
-live data and the same component. Below it, tabs: **General** (rename via `set-name`), **Pairing** (§6), **Firmware** (stub, §11), and
+live data and the same component. Below it, tabs: **General** (since 2026-09-24, backlog E5: a "Paired with <card>"
+box first — the card's flow icon, a plain Connected/Disconnected line, **View card**; unpaired, "Not paired" with a
+button to the Pairing tab — then rename via `set-name`, identity, Forget), **Pairing** (§6), **Firmware** (stub, §11), and
 — **Dev-Release only** — **Debug** (§7.2): injection (`inject-volume`/`inject-mute`) and this Pod's tunable
 overrides (`get/set/reset-pod-tunable`). The tab itself does not exist in a normal-release Nexus, mirroring how
 the commands behind it don't exist in a normal-release Service (§7.1) — not a hidden/disabled tab, an absent one.
