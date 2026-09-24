@@ -1,0 +1,14 @@
+html, body { margin: 0; height: 100%; background: #1c1c1c; color: #eee; font-family: "Segoe UI", sans-serif; }
+.spike { padding: 24px; }
+.spike h1 { font-size: 18px; margin: 0 0 8px; }
+.big { font-size: 56px; margin: 8px 0; font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+button { background: #333; color: #eee; border: 1px solid #555; border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.hint { color: #999; font-size: 12px; margin-top: 16px; }
+a { color: #8ab4f8; }
+
+/* Splash: a transparent page body, and a rounded card that is the only thing painted. */
+body.splash, html:has(.splash-card), html:has(.splash-card) body { background: transparent; }
+.splash-card { position: absolute; inset: 0; margin: 0; border-radius: 22px; background: #242424; color: #eee;
+    display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 6px; }
+.splash-card small { color: #999; }

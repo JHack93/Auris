@@ -1,0 +1,13 @@
+@inject IServiceProvider Services
+@* The splash strategies: the page paints only a rounded card; everything else must be see-through. *@
+<div class="splash-card">
+    <b>Auris Nexus</b>
+    <small>@Label</small>
+</div>
+
+@code {
+    [Parameter] public string? Label { get; set; }
+
+    protected override void OnParametersSet() =>
+        Label ??= (Services.GetService(typeof(WindowContext)) as WindowContext)?.Name ?? "splash";
+}
