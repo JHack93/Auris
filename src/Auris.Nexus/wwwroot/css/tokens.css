@@ -76,5 +76,6 @@
        if changing it is one edit. The detail pages sit narrower than the list pages, as the mockups have them. */
     --content-max: 57.5rem;
     --content-max-narrow: 53.75rem;
-    --content-max-settings: 42.5rem;
+    /* Kept as its own token, set to the Dashboard's width for now (backlog D7). */
+    --content-max-settings: 57.5rem;
 }

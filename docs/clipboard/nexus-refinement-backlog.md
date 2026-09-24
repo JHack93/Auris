@@ -209,7 +209,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 - **Decided:** hide native spinners globally; widen fields to fit their max value (e.g. 30000); disable
   mouse-wheel value changes; typing only, still validated against min/max.
 
-### D7. Settings page width
+### ~~D7. Settings page width~~ — done 2026-09-24: `--content-max-settings` 42.5rem → 57.5rem, still its own token
 - **Decided:** keep `--content-max-settings` as its own variable, set to the same value as `--content-max`
   (Dashboard). Detail pages (`--content-max-narrow`) unchanged.
 
