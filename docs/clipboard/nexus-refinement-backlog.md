@@ -6,7 +6,7 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4, E5, E6, F1. **Left:** G2 (deferred by the user), C1 (user to confirm by eye), the app logo
+G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4, E5, E6, F1. C1 confirmed by the user. **Left:** G2 (deferred by the user), the app logo
 (its own design session, not a backlog item yet). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
@@ -119,7 +119,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 
 ## C. Window, chrome and WebView behaviour
 
-### C1. Transparent strip at the top of the window — **expected gone with the WPF host (2026-09-24)**: no strip in zoomed captures; **user to confirm by eye**, then strike
+### ~~C1. Transparent strip at the top of the window~~ — gone with the WPF host, confirmed by the user by eye 2026-09-24 on the PC where it was first seen. The stale Photino build launched by mistake the same day still showed it, which confirms the cause was the Photino window
 - **Wrong:** a thin band at the top shows the desktop through it. Not in the app's CSS; most likely Windows 11
   drawing the resize frame's top edge on Photino's chromeless window (`Program.cs:95`).
 - **Decided:** stop DWM drawing it while keeping resize/maximise/snap. Confirm cause first. Related to C5/E1
