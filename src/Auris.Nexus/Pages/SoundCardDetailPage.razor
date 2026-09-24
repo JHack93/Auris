@@ -1,25 +1,24 @@
 @page "/cards/{AudioId}"
+@page "/cards/{AudioId}/{Tab}"
 @layout EmptyLayout
 @inherits NexusComponentBase
 @inject NexusState State
-@inject NexusClient Client
-@inject PairingCoordinator Pairing
 @inject ThemeService Theme
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 @using Auris.Contracts.Pipe
-@using Auris.Nexus.Client
-@using Auris.Nexus.Pairing
+@using Auris.Nexus.Pages.CardTabs
 @using Auris.Nexus.State
 @using Auris.Nexus.Theming
 @using Microsoft.JSInterop
 
 @*
-    §5.6. This page exists rather than being a drill-down of §5.5 for one reason: the "Pair with a Pod" picker,
-    symmetric to the Pairing tab's card picker but with the roles reversed — rows are Pods, the currently-paired
-    one shows selected, an already-paired-elsewhere Pod carries the identical steal warning, and Save calls the
-    same PairingCoordinator method. There is one pairing implementation; this is the other door into it.
+    §5.6. A card's own page, tabbed like Pod Detail (backlog E4): the same header, then General (who it is paired
+    with, its name, its identity) and Pairing (the "Pair with a Pod" picker, the Pod's Pairing tab with the roles
+    reversed). No Firmware and no Debug tab — a sound card has neither.
 
-    The View Pod shortcut completes the round trip §5.3 describes: Pod → Pairing tab → this page → View Pod → back.
+    The View Pod shortcut and the per-row arrows complete the round trip §5.3 describes:
+    Pod → Pairing tab → this page → View Pod → back.
 *@
 
 <div class="app-shell">
@@ -49,184 +48,25 @@
                     </div>
                 </div>
 
-                @* Who owns it now, and the way across to that Pod. *@
-                <div class="card row-card">
-                    @if (_owner is { } owner)
-                    {
-                        <div class="hstack-center">
-                            <span class="row-icon tone-accent"><Icon Name="auris" Size="16" /></span>
-                            <div>
-                                <div class="item-title strong">
-                                    @T["CardDetail_PairedWith", Display.PodName(owner)]
-                                </div>
-                                <div class="row-sub">
-                                    @(StatusPresentation.IsAbsent(owner.Status)
-                                        ? T["CardDetail_PairedWithIdle"]
-                                        : T["CardDetail_PairedWithLive"])
-                                </div>
-                            </div>
-                        </div>
-                        <a class="btn" href="@($"/pods/{Uri.EscapeDataString(owner.Serial)}")">
-                            @T["CardDetail_ViewPod"]
-                            <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
-                        </a>
-                    }
-                    else
-                    {
-                        <div>
-                            <div class="item-title strong">@T["CardDetail_NotPaired"]</div>
-                            <div class="row-sub">@T["CardDetail_NotPairedHelp"]</div>
-                        </div>
-                    }
+                <div class="tabs" role="tablist">
+                    <button class="tab @(_tab == "general" ? "active" : null)" role="tab"
+                            aria-selected="@(_tab == "general")" @onclick='() => Go("general")'>
+                        @T["CardDetail_TabGeneral"]
+                    </button>
+                    <button class="tab @(_tab == "pairing" ? "active" : null)" role="tab"
+                            aria-selected="@(_tab == "pairing")" @onclick='() => Go("pairing")'>
+                        @T["CardDetail_TabPairing"]
+                    </button>
                 </div>
 
-                <div class="card mt-lg">
-                    <div class="card-head">
-                        <h2>@T["CardDetail_PairTitle"]</h2>
-                        <p>@T["CardDetail_PairHelp"]</p>
-                    </div>
-
-                    <div class="stack tight" role="radiogroup" aria-label="@T["CardDetail_PairTitle"]">
-                        <label class="row @(_selected is null ? "selected" : null)">
-                            <input type="radio" name="pod-pairing" checked="@(_selected is null)" @onchange="() => Select(null)" />
-                            <span class="radio @(_selected is null ? "on" : null)"></span>
-                            <span class="grow">
-                                <span class="item-title">@T["CardDetail_Unpair"]</span>
-                                <span class="row-sub">@T["CardDetail_UnpairHelp"]</span>
-                            </span>
-                        </label>
-
-                        @foreach (var pod in _pods)
-                        {
-                            var isCurrent = _owner is { } o && o.Serial.Equals(pod.Serial, StringComparison.OrdinalIgnoreCase);
-                            var theirCard = !isCurrent && pod.PairedAudioId is { } other ? State.FindAudio(other) : null;
-                            var chosen = _selected == pod.Serial;
-                            var unusable = pod.Status == PodStatus.Incompatible;
-
-                            <label class="row @(chosen ? "selected" : null) wrap @(unusable ? "disabled" : null)"
-                                  >
-                                <input type="radio" name="pod-pairing" checked="@chosen" disabled="@unusable"
-                                       @onchange="() => Select(pod.Serial)" />
-                                <span class="radio @(chosen ? "on" : null)"></span>
-                                <span class="fill">
-                                    <span class="item-title">@Display.PodName(pod)</span>
-                                    <span class="row-sub">@PodSub(pod, isCurrent, unusable)</span>
-                                </span>
-
-                                @if (isCurrent)
-                                {
-                                    <span class="chip tone-success">@T["CardDetail_ThisPod"]</span>
-                                }
-                                else if (theirCard is not null)
-                                {
-                                    <span class="chip tone-warning">
-                                        @T["CardDetail_PairedElsewhere", Display.AudioName(theirCard)]
-                                    </span>
-                                }
-                                else
-                                {
-                                    <StatusPill Pod="pod" />
-                                }
-
-                                @* The way across to each Pod (backlog E3), mirroring the Pairing tab's arrow to each
-                                   card. It only navigates: a link inside a label never selects the row. *@
-                                <a class="icon-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}")"
-                                   aria-label="@T["CardDetail_ViewPod"]" title="@T["CardDetail_ViewPod"]"
-                                   @onclick:stopPropagation="true">
-                                    <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
-                                </a>
-
-                                @if (chosen && theirCard is not null)
-                                {
-                                    <span class="row-warning">
-                                        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
-                                        <span>@T["CardDetail_StealWarning", Display.AudioName(theirCard)]</span>
-                                    </span>
-                                }
-                            </label>
-                        }
-                    </div>
-
-                    @if (_message is { } message)
-                    {
-                        <div class="inline-note @(_failed ? "tone-danger" : "tone-success") m-0">
-                            <Icon Name="@(_failed ? "warning" : "check")" Size="13" StrokeWidth="2.2" />
-                            <span>@message</span>
-                        </div>
-                    }
-
-                    <div class="row-actions">
-                        <button class="btn" @onclick="Reset" disabled="@(!_dirty || _busy)">@T["Common_Cancel"]</button>
-                        <button class="btn primary" @onclick="SavePairingAsync" disabled="@(!_dirty || _busy)">
-                            @T["Pairing_Save"]
-                        </button>
-                    </div>
-                </div>
-
-                <div class="card mt-lg">
-                    <div class="card-head">
-                        <h2>@T["CardDetail_NameTitle"]</h2>
-                        <p>@T["CardDetail_NameHelp"]</p>
-                    </div>
-                    <div class="hstack">
-                        <input class="field" @bind="_nameField" @bind:event="oninput"
-                               placeholder="@_card.FriendlyName" aria-label="@T["CardDetail_NameTitle"]" />
-                        <button class="btn primary no-shrink" @onclick="SaveNameAsync"
-                                disabled="@(!_nameDirty || _busy)">
-                            @T["Common_Save"]
-                        </button>
-                    </div>
-                </div>
-
-                @* §5.6's read-only identity snapshot: what Service last saw this entity as. *@
-                <div class="card mt-lg">
-                    <div class="card-head"><h2>@T["CardDetail_Identity"]</h2></div>
-                    <div>
-                        <div class="kv-row">
-                            <div class="kv-label">@T["CardDetail_Flow"]</div>
-                            <div class="kv-value">@T[_card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"]</div>
-                        </div>
-                        <div class="kv-row">
-                            <div class="kv-label">@T["CardDetail_WindowsName"]</div>
-                            <div class="kv-value">@_card.FriendlyName</div>
-                        </div>
-                        @if (_card.EndpointName is { } endpointName)
-                        {
-                            <div class="kv-row">
-                                <div class="kv-label">@T["CardDetail_EndpointName"]</div>
-                                <div class="kv-value">@endpointName</div>
-                            </div>
-                        }
-                        @if (_card.AdapterName is { } adapterName)
-                        {
-                            <div class="kv-row">
-                                <div class="kv-label">@T["CardDetail_Adapter"]</div>
-                                <div class="kv-value">@adapterName</div>
-                            </div>
-                        }
-                        @if (_card.HardwareInstanceId is { } hardwareId)
-                        {
-                            <div class="kv-row">
-                                <div class="kv-label">@T["CardDetail_HardwareInstance"]</div>
-                                <div class="kv-value mono">@hardwareId</div>
-                            </div>
-                        }
-                        @if (_card.Slot is { } slot)
-                        {
-                            <div class="kv-row">
-                                <div class="kv-label">@T["CardDetail_Slot"]</div>
-                                <div class="kv-value mono">@slot</div>
-                            </div>
-                        }
-                        @if (_card.FormFactor is { } formFactor)
-                        {
-                            <div class="kv-row">
-                                <div class="kv-label">@T["CardDetail_FormFactor"]</div>
-                                <div class="kv-value mono">@formFactor</div>
-                            </div>
-                        }
-                    </div>
-                </div>
+                @if (_tab == "pairing")
+                {
+                    <CardPairingTab Card="_card" />
+                }
+                else
+                {
+                    <CardGeneralTab Card="_card" />
+                }
             }
         </div>
     </div>

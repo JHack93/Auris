@@ -247,7 +247,13 @@
     <value>Generale</value>
   </data>
   <data name="PodDetail_TabPairing" xml:space="preserve">
-    <value>Associazione</value>
+    <value>Accoppiamento</value>
+  </data>
+  <data name="CardDetail_TabGeneral" xml:space="preserve">
+    <value>Generale</value>
+  </data>
+  <data name="CardDetail_TabPairing" xml:space="preserve">
+    <value>Accoppiamento</value>
   </data>
   <data name="PodDetail_TabFirmware" xml:space="preserve">
     <value>Firmware</value>
@@ -268,7 +274,7 @@
     <value>Dimentica questo Pod</value>
   </data>
   <data name="PodDetail_ForgetHelp" xml:space="preserve">
-    <value>Ne rimuove nome, associazione e cronologia. Non ricomparirà finché non verrà ricollegato.</value>
+    <value>Ne rimuove nome, accoppiamento e cronologia. Non ricomparirà finché non verrà ricollegato.</value>
   </data>
   <data name="PodDetail_ForgetAction" xml:space="preserve">
     <value>Dimentica Pod</value>
@@ -277,7 +283,7 @@
     <value>Dimenticare {0}?</value>
   </data>
   <data name="PodDetail_ForgetConfirmBody" xml:space="preserve">
-    <value>Il nome, l'associazione e tutto ciò che è salvato su di esso vengono eliminati. Se non è collegato, scompare subito da ogni elenco.</value>
+    <value>Il nome, l'accoppiamento e tutto ciò che è salvato su di esso vengono eliminati. Se non è collegato, scompare subito da ogni elenco.</value>
   </data>
   <data name="PodDetail_NotFound" xml:space="preserve">
     <value>Quel Pod non c'è più</value>
@@ -292,7 +298,7 @@
     <value>Scegli quale dispositivo audio controlla questo Pod. Puoi assegnare anche schede scollegate.</value>
   </data>
   <data name="Pairing_Save" xml:space="preserve">
-    <value>Salva associazione</value>
+    <value>Applica</value>
   </data>
   <data name="Pairing_None" xml:space="preserve">
     <value>Nessuna scheda</value>

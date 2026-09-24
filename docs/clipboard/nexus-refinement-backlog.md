@@ -6,7 +6,7 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3. **Next: E4** (Sound Card Detail tabbed like Pod Detail). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4. **Next: E5** (the paired-card box on Pod → General). Small loose ends found in D5: `Settings_NormalBuildNote` still names the removed Protocol/Security categories; `Settings_ThemeMatchOs/Light/Dark` are unused (the `SettingOption_*` keys replaced them); setting descriptions are not localized (`src/Auris.Nexus/CLAUDE.md` §13); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -244,7 +244,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   lost when navigating away — accepted.
 - **Card → Pairing tab (E4):** every Pod row gets the same arrow to its Pod detail.
 
-### E4. Sound Card Detail becomes tabbed like Pod Detail
+### ~~E4. Sound Card Detail becomes tabbed like Pod Detail~~ — done 2026-09-24 (`Pages/CardTabs/`); §5.6 rewritten, §12 notes the mockup is stale. Verified over CDP against two Virtual Pods: tabs and order, an incompatible Pod hidden, a disconnected one kept, the current Pod still listed after reconnecting as incompatible, an unknown tab → General. Wording changed by the user on the way: the pairing button is "Apply"/"Applica" (was "Save pairing"), and Italian "Associazione" is "Accoppiamento" (the noun only so far)
 - **Decided:** header unchanged; tabs **General** and **Pairing** only (no Firmware, no Debug).
   - General: "Paired with <Pod>" box at the top (kept as its own box, with View Pod), then Name, then Identity.
   - Pairing: the "Pair with a Pod" list, arrow on every row, paired one marked, Cancel/Save.
@@ -292,6 +292,13 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 - No architecture or internals in user-facing text (which component shows what, Service safeguards, pairing
   mechanics). Diagnostics go to dev-build UI with dev styling, or nowhere. The texts that break it are fixed by
   their own items (B3, B7, E5).
+
+### G2. Terse controls pass — deferred by the user (2026-09-24)
+- **Rule** (written 2026-09-24, `src/Auris.Nexus/CLAUDE.md` §9): controls get the shortest verb, or an icon alone with
+  the word as tooltip. The pairing button is already "Apply"/"Applica".
+- **Deferred:** a pass over every other control ("Associa una scheda", "Vedi Pod", "Ripeti ricerca", …), proposing a
+  word or icon for each as a list for the user to choose from. Also open: whether the Italian verb forms follow
+  "Accoppiamento" (accoppia/disaccoppia) — only the noun changed so far.
 
 ---
 

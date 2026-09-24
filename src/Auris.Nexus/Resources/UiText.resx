@@ -249,6 +249,12 @@
   <data name="PodDetail_TabPairing" xml:space="preserve">
     <value>Pairing</value>
   </data>
+  <data name="CardDetail_TabGeneral" xml:space="preserve">
+    <value>General</value>
+  </data>
+  <data name="CardDetail_TabPairing" xml:space="preserve">
+    <value>Pairing</value>
+  </data>
   <data name="PodDetail_TabFirmware" xml:space="preserve">
     <value>Firmware</value>
   </data>
@@ -292,7 +298,7 @@
     <value>Pick which audio device this Pod controls. Disconnected cards can still be assigned.</value>
   </data>
   <data name="Pairing_Save" xml:space="preserve">
-    <value>Save pairing</value>
+    <value>Apply</value>
   </data>
   <data name="Pairing_None" xml:space="preserve">
     <value>No card</value>

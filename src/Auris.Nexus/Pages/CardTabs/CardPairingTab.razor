@@ -1,0 +1,97 @@
+@inherits NexusComponentBase
+@inject NexusState State
+@inject PairingCoordinator Pairing
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Components
+@using Auris.Nexus.Pairing
+@using Auris.Nexus.State
+
+@*
+    §5.6's "Pair with a Pod" picker, the Pairing tab's card picker with the roles reversed: rows are Pods, the
+    currently-paired one shows selected, an already-paired-elsewhere Pod carries the identical steal warning, and Save
+    calls the same PairingCoordinator method. There is one pairing implementation; this is the other door into it.
+
+    Only Pods that can drive a card are offered (backlog E4): an incompatible Pod is left out rather than shown
+    disabled. A disconnected one stays — pairing while it is absent is valid (§6). The one exception is the Pod this
+    card is paired with now, shown even if it has since become incompatible, because it is the current pairing.
+*@
+
+<div class="card">
+    <div class="card-head">
+        <h2>@T["CardDetail_PairTitle"]</h2>
+        <p>@T["CardDetail_PairHelp"]</p>
+    </div>
+
+    <div class="stack tight" role="radiogroup" aria-label="@T["CardDetail_PairTitle"]">
+        <label class="row @(_selected is null ? "selected" : null)">
+            <input type="radio" name="pod-pairing" checked="@(_selected is null)" @onchange="() => Select(null)" />
+            <span class="radio @(_selected is null ? "on" : null)"></span>
+            <span class="grow">
+                <span class="item-title">@T["CardDetail_Unpair"]</span>
+                <span class="row-sub">@T["CardDetail_UnpairHelp"]</span>
+            </span>
+        </label>
+
+        @foreach (var pod in _pods)
+        {
+            var isCurrent = IsCurrent(pod);
+            var theirCard = !isCurrent && pod.PairedAudioId is { } other ? State.FindAudio(other) : null;
+            var chosen = _selected == pod.Serial;
+
+            <label class="row @(chosen ? "selected" : null) wrap">
+                <input type="radio" name="pod-pairing" checked="@chosen" @onchange="() => Select(pod.Serial)" />
+                <span class="radio @(chosen ? "on" : null)"></span>
+                <span class="fill">
+                    <span class="item-title">@Display.PodName(pod)</span>
+                    <span class="row-sub">@PodSub(pod, isCurrent)</span>
+                </span>
+
+                @if (isCurrent)
+                {
+                    <span class="chip tone-success">@T["CardDetail_ThisPod"]</span>
+                }
+                else if (theirCard is not null)
+                {
+                    <span class="chip tone-warning">
+                        @T["CardDetail_PairedElsewhere", Display.AudioName(theirCard)]
+                    </span>
+                }
+                else
+                {
+                    <StatusPill Pod="pod" />
+                }
+
+                @* The way across to each Pod (backlog E3), mirroring the Pod's Pairing tab's arrow to each card. It
+                   only navigates: a link inside a label never selects the row. *@
+                <a class="icon-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}")"
+                   aria-label="@T["CardDetail_ViewPod"]" title="@T["CardDetail_ViewPod"]"
+                   @onclick:stopPropagation="true">
+                    <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+                </a>
+
+                @if (chosen && theirCard is not null)
+                {
+                    <span class="row-warning">
+                        <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+                        <span>@T["CardDetail_StealWarning", Display.AudioName(theirCard)]</span>
+                    </span>
+                }
+            </label>
+        }
+    </div>
+
+    @if (_message is { } message)
+    {
+        <div class="inline-note @(_failed ? "tone-danger" : "tone-success") m-0">
+            <Icon Name="@(_failed ? "warning" : "check")" Size="13" StrokeWidth="2.2" />
+            <span>@message</span>
+        </div>
+    }
+
+    <div class="row-actions">
+        <button class="btn" @onclick="Reset" disabled="@(!_dirty || _busy)">@T["Common_Cancel"]</button>
+        <button class="btn primary" @onclick="SaveAsync" disabled="@(!_dirty || _busy)">
+            @T["Pairing_Save"]
+        </button>
+    </div>
+</div>

@@ -1,0 +1,115 @@
+@inherits NexusComponentBase
+@inject NexusState State
+@inject NexusClient Client
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Client
+@using Auris.Nexus.Components
+@using Auris.Nexus.State
+
+@*
+    §5.6's General tab: who the card is paired with and the way across to that Pod, then its name, then the read-only
+    identity snapshot — in that order (backlog E4). Choosing a different Pod is the Pairing tab's job.
+*@
+
+@* Who owns it now, and the way across to that Pod. *@
+<div class="card row-card">
+    @if (_owner is { } owner)
+    {
+        <div class="hstack-center">
+            <span class="row-icon tone-accent"><Icon Name="auris" Size="16" /></span>
+            <div>
+                <div class="item-title strong">
+                    @T["CardDetail_PairedWith", Display.PodName(owner)]
+                </div>
+                <div class="row-sub">
+                    @(StatusPresentation.IsAbsent(owner.Status)
+                        ? T["CardDetail_PairedWithIdle"]
+                        : T["CardDetail_PairedWithLive"])
+                </div>
+            </div>
+        </div>
+        <a class="btn" href="@($"/pods/{Uri.EscapeDataString(owner.Serial)}")">
+            @T["CardDetail_ViewPod"]
+            <Icon Name="arrow-right" Size="13" StrokeWidth="2.2" />
+        </a>
+    }
+    else
+    {
+        <div>
+            <div class="item-title strong">@T["CardDetail_NotPaired"]</div>
+            <div class="row-sub">@T["CardDetail_NotPairedHelp"]</div>
+        </div>
+    }
+</div>
+
+<div class="card mt-lg">
+    <div class="card-head">
+        <h2>@T["CardDetail_NameTitle"]</h2>
+        <p>@T["CardDetail_NameHelp"]</p>
+    </div>
+    <div class="hstack">
+        <input class="field" @bind="_nameField" @bind:event="oninput"
+               placeholder="@Card.FriendlyName" aria-label="@T["CardDetail_NameTitle"]" />
+        <button class="btn primary no-shrink" @onclick="SaveNameAsync"
+                disabled="@(!_nameDirty || _busy)">
+            @T["Common_Save"]
+        </button>
+    </div>
+    @if (_message is { } message)
+    {
+        <div class="inline-note tone-danger m-0">
+            <Icon Name="warning" Size="13" StrokeWidth="2.2" />
+            <span>@message</span>
+        </div>
+    }
+</div>
+
+@* §5.6's read-only identity snapshot: what Service last saw this entity as. *@
+<div class="card mt-lg">
+    <div class="card-head"><h2>@T["CardDetail_Identity"]</h2></div>
+    <div>
+        <div class="kv-row">
+            <div class="kv-label">@T["CardDetail_Flow"]</div>
+            <div class="kv-value">@T[Card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"]</div>
+        </div>
+        <div class="kv-row">
+            <div class="kv-label">@T["CardDetail_WindowsName"]</div>
+            <div class="kv-value">@Card.FriendlyName</div>
+        </div>
+        @if (Card.EndpointName is { } endpointName)
+        {
+            <div class="kv-row">
+                <div class="kv-label">@T["CardDetail_EndpointName"]</div>
+                <div class="kv-value">@endpointName</div>
+            </div>
+        }
+        @if (Card.AdapterName is { } adapterName)
+        {
+            <div class="kv-row">
+                <div class="kv-label">@T["CardDetail_Adapter"]</div>
+                <div class="kv-value">@adapterName</div>
+            </div>
+        }
+        @if (Card.HardwareInstanceId is { } hardwareId)
+        {
+            <div class="kv-row">
+                <div class="kv-label">@T["CardDetail_HardwareInstance"]</div>
+                <div class="kv-value mono">@hardwareId</div>
+            </div>
+        }
+        @if (Card.Slot is { } slot)
+        {
+            <div class="kv-row">
+                <div class="kv-label">@T["CardDetail_Slot"]</div>
+                <div class="kv-value mono">@slot</div>
+            </div>
+        }
+        @if (Card.FormFactor is { } formFactor)
+        {
+            <div class="kv-row">
+                <div class="kv-label">@T["CardDetail_FormFactor"]</div>
+                <div class="kv-value mono">@formFactor</div>
+            </div>
+        }
+    </div>
+</div>

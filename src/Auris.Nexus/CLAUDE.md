@@ -335,6 +335,14 @@ and diagnostics as Pods (§5.2) — available when useful, not a mandated dedica
 
 ### 5.6 Sound Card Detail
 
+**Tabbed like Pod Detail since 2026-09-24 (backlog E4)**: the same header, then **General** — the "Paired with
+<Pod>" box with **View Pod** (or "Not paired"), the rename field, the identity snapshot, in that order — and
+**Pairing**, the picker below with an arrow to every Pod (§5.3). No Firmware or Debug tab. Routes `/cards/{id}`
+(General) and `/cards/{id}/pairing` (`Pages/CardTabs/`). The picker offers only Pods that can drive a card: an
+incompatible Pod is **hidden, not disabled**; a disconnected one stays (pairing while it is absent is valid, §6); the
+exception is the card's current Pod, still listed if it has since become incompatible, with the reason as its
+subtitle. The rest of this section describes the page's content as it was before the split, still accurate per tab.
+
 Single page per audio entity: identity (Flow, Windows name halves, hardware instance ID, form factor — the
 identity snapshot of `src/Auris.Service/CLAUDE.md` §17.1, read-only), a rename field (`set-name --endpoint`), and
 — the reason this page exists rather than just being a drill-down of §5.5 — a **"Pair with a Pod" picker**,
@@ -708,6 +716,12 @@ neutral key or carries one the neutral file does not have. **Still English in ev
 *descriptions*, which are `SettingInfo.Description` — Service's travel the pipe, Nexus's are in its catalog — and have
 no resource key yet (§13).
 
+**Controls say as little as they can (user, 2026-09-24), everywhere.** A control's label is the shortest word that
+names the action, because the context already says what it acts on: the pairing button is "Apply", not "Save
+pairing" — the card you are choosing from says what is being applied. Where an icon can carry the action, prefer the
+icon alone over any label, with the word kept as its `title` tooltip and `aria-label` (§8.5's icon-only rule). This
+is about controls (buttons, links, tabs, chips); headings and help text still say what they need to.
+
 **What the copy says (added 2026-09-23).** User-facing text describes only what the user is looking at, in the
 user's terms. It never explains the architecture — which component shows what, how pairing works underneath, a
 Service safeguard that is running — because nothing there is something the user can act on from that screen, and
@@ -840,6 +854,9 @@ belong to the canvas, not this document:
   architecture (§8.1), the frameless titlebar and hover-expanding nav rail (§8.5; its CSS transition is not
   guaranteed to render in every preview context — §8.7's written values are authoritative over what you see if
   they ever disagree), the device-preview container (§8.6), and the width-cap/scrollbar conventions (§8.9).
+
+**Stale since 2026-09-24:** the Sound Card Detail artboard is one page; the app splits it into General and Pairing
+tabs (§5.6). Not redrawn.
 
 Known gaps, not visual — a mockup exists but a detail described elsewhere isn't drawn: `drop-pod`'s placement on
 the Debug tab (§7.2). The trace terminal's undocked state is drawn floating inside the main window; since
