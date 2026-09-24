@@ -10,6 +10,10 @@
     An empty group simply never renders, which is what makes §10's "a normal release shows exactly one Service
     category" need no special-casing: a normal Service's catalog has nothing under Developer, so that section never
     exists rather than appearing empty.
+
+    Inside Developer Tools the rows are sub-grouped by SettingScope (root §5.2), in its declaration order, each under
+    its own sub-heading; a scope with nothing in it — Auris Pod, for now — gets no heading. A setting without a scope
+    goes last, under no heading, rather than disappearing.
 *@
 
 @if (Group.Settings.Count > 0 || Footer is not null)
@@ -23,9 +27,27 @@
     </p>
 
     <div class="card flush category-card">
-        @foreach (var setting in Group.Settings)
+        @if (Group.Category == SettingCategory.Developer)
         {
-            <SettingRow Setting="setting" Busy="Busy" OnChanged="OnChanged" OnReset="OnReset" />
+            @foreach (var scope in Group.Settings.GroupBy(s => s.Scope).OrderBy(g => g.Key is null).ThenBy(g => g.Key))
+            {
+                @if (scope.Key is { } key)
+                {
+                    <p class="scope-label">@T["Settings_Scope_" + key]</p>
+                }
+
+                @foreach (var setting in scope)
+                {
+                    <SettingRow Setting="setting" Busy="Busy" OnChanged="OnChanged" OnReset="OnReset" />
+                }
+            }
+        }
+        else
+        {
+            @foreach (var setting in Group.Settings)
+            {
+                <SettingRow Setting="setting" Busy="Busy" OnChanged="OnChanged" OnReset="OnReset" />
+            }
         }
 
         @Footer

@@ -875,6 +875,19 @@ h1, h2, h3 { font-weight: 700; }
 }
 
 .setting-row:last-child { border-bottom: none; }
+.setting-row:has(+ .scope-label) { border-bottom: none; }
+
+/* Developer Tools' sub-headings, one per SettingScope. */
+.scope-label {
+    font-size: .6875rem;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin: 0;
+    padding: 1rem 0 .25rem;
+    border-top: 1px solid var(--border);
+}
+
+.category-card > .scope-label:first-child { border-top: none; padding-top: .5rem; }
 .setting-label { font-size: .8125rem; font-weight: 600; }
 .setting-desc { font-size: .71875rem; color: var(--text-faint); margin-top: .125rem; }
 .setting-note { font-size: .6875rem; color: var(--warning); margin-top: .25rem; }

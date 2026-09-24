@@ -6,7 +6,7 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3. **Next: D4** (Developer Tools sub-grouping by scope); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2, D3, D4. **Next: D5** (language selector); C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -190,7 +190,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   cross-side constraints (values Pod and Service must agree on). Pod calibrations are listed and classified but
   **deferred until the Bulk data channel works** (root §5.3). Output is a table the user decides line by line.
 
-### D4. Developer Tools sub-grouping by scope — [ecosystem]
+### ~~D4. Developer Tools sub-grouping by scope — [ecosystem]~~ — done 2026-09-24: `SettingScope` in `Auris.Contracts`, root §5.2, `src/Auris.Service/CLAUDE.md` §3.8.1, `src/Auris.Nexus/CLAUDE.md` §7.2. Scoped by the component that uses a value (`rejected-devices-capacity` → Service, `service-start-timeout-ms` → Nexus).
 - **Decided:** new `SettingScope` field in `Auris.Contracts`, used **only inside Developer Tools** for now. Values
   / subheadings: `Nexus`, `Service`, `Pod` (empty until Bulk), `Pod ↔ Service` (e.g. echo suppression),
   `Nexus ↔ Service` (e.g. active-console-session). Separate from `SettingOwner` (who persists it). Update root

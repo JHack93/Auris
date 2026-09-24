@@ -181,13 +181,19 @@ public class PipeAndSettingsTests
         Assert.Equal(18, all.Count);
 #endif
         Assert.All(all.Where(s => s.Category == SettingCategory.Developer), s => Assert.True(s.IsDeveloperTool));
+        // Backlog D4: every Developer setting names its scope; nothing outside Developer does.
+        Assert.All(all.Where(s => s.Category == SettingCategory.Developer), s => Assert.NotNull(s.Scope));
+        Assert.All(all.Where(s => s.Category != SettingCategory.Developer), s => Assert.Null(s.Scope));
+        Assert.Equal(SettingScope.Service, Assert.Single(all, s => s.Key == "rejected-devices-capacity").Scope);
 
         var changeTimeout = Assert.Single(all, s => s.Key == "change-timeout-ms");
         Assert.Equal(SettingCategory.Developer, changeTimeout.Category);
+        Assert.Equal(SettingScope.PodService, changeTimeout.Scope);
 
         var console = Assert.Single(all, s => s.Key == "require-active-console-session");
         Assert.Equal(SettingCategory.Developer, console.Category);
         Assert.Equal("true", console.Default);
+        Assert.Equal(SettingScope.NexusService, console.Scope);
 
         var fileSize = Assert.Single(all, s => s.Key == LoggingSettings.MaxFileSizeKey);
         Assert.Equal(SettingCategory.Logging, fileSize.Category);

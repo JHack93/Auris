@@ -34,27 +34,27 @@ internal static class DevConnectionSettings
 
     public static IReadOnlyList<SettingInfo> Defaults { get; } =
     [
-        Number(ConnectTimeoutKey, Shipped.ConnectTimeout.TotalMilliseconds, 250, 60_000,
+        Number(ConnectTimeoutKey, SettingScope.NexusService, Shipped.ConnectTimeout.TotalMilliseconds, 250, 60_000,
             "How long one attempt waits for the pipe before giving up."),
-        Number(CommandTimeoutKey, Shipped.CommandTimeout.TotalMilliseconds, 250, 120_000,
+        Number(CommandTimeoutKey, SettingScope.NexusService, Shipped.CommandTimeout.TotalMilliseconds, 250, 120_000,
             "How long a single command waits for its response."),
-        Number(ReconnectInitialDelayKey, Shipped.ReconnectInitialDelay.TotalMilliseconds, 50, 10_000,
+        Number(ReconnectInitialDelayKey, SettingScope.NexusService, Shipped.ReconnectInitialDelay.TotalMilliseconds, 50, 10_000,
             "Delay before the first reconnect attempt after a drop; doubles from there."),
-        Number(ReconnectMaxDelayKey, Shipped.ReconnectMaxDelay.TotalMilliseconds, 250, 60_000,
+        Number(ReconnectMaxDelayKey, SettingScope.NexusService, Shipped.ReconnectMaxDelay.TotalMilliseconds, 250, 60_000,
             "Cap on the doubling reconnect delay."),
-        Number(ReconnectMaxAttemptsKey, Shipped.ReconnectMaxAttempts, 1, 100,
+        Number(ReconnectMaxAttemptsKey, SettingScope.NexusService, Shipped.ReconnectMaxAttempts, 1, 100,
             "Reconnect attempts before Nexus settles on showing a disconnected UI."),
-        Number(ReconnectBackoffFactorKey, Shipped.ReconnectBackoffFactor, 1, 10,
+        Number(ReconnectBackoffFactorKey, SettingScope.NexusService, Shipped.ReconnectBackoffFactor, 1, 10,
             "What the reconnect delay is multiplied by after each failed attempt."),
-        Number(InitializingRetryDelayKey, Shipped.InitializingRetryDelay.TotalMilliseconds, 50, 10_000,
+        Number(InitializingRetryDelayKey, SettingScope.NexusService, Shipped.InitializingRetryDelay.TotalMilliseconds, 50, 10_000,
             "Delay between retries while Auris Service is still starting up."),
-        Number(InitializingBudgetKey, Shipped.InitializingBudget.TotalMilliseconds, 1_000, 300_000,
+        Number(InitializingBudgetKey, SettingScope.NexusService, Shipped.InitializingBudget.TotalMilliseconds, 1_000, 300_000,
             "How long to keep retrying while Auris Service is still starting up."),
-        Number(ServiceStartTimeoutKey, Shipped.ServiceStartTimeout.TotalMilliseconds, 1_000, 300_000,
+        Number(ServiceStartTimeoutKey, SettingScope.Nexus, Shipped.ServiceStartTimeout.TotalMilliseconds, 1_000, 300_000,
             "How long to wait for the Windows service to start."),
-        Number(StopWaitKey, Shipped.StopWait.TotalMilliseconds, 100, 30_000,
+        Number(StopWaitKey, SettingScope.NexusService, Shipped.StopWait.TotalMilliseconds, 100, 30_000,
             "How long closing a connection waits for its background work to stop."),
-        Number(TraceHistoryKey, Trace.TraceLog.DefaultCapacity, 100, 100_000,
+        Number(TraceHistoryKey, SettingScope.Nexus, Trace.TraceLog.DefaultCapacity, 100, 100_000,
             "Trace lines the terminal keeps before dropping the oldest."),
     ];
 
@@ -78,7 +78,7 @@ internal static class DevConnectionSettings
     /// <summary>The trace terminal's history size; read once, when the trace log is first created.</summary>
     public static int TraceHistory(LocalSettingsStore store) => Integer(store, TraceHistoryKey, Trace.TraceLog.DefaultCapacity);
 
-    private static SettingInfo Number(string key, double @default, double min, double max, string description) =>
+    private static SettingInfo Number(string key, SettingScope scope, double @default, double min, double max, string description) =>
         new(
             key,
             Value: @default.ToString(CultureInfo.InvariantCulture),
@@ -93,7 +93,8 @@ internal static class DevConnectionSettings
             // Read once at startup (and the trace history when the log is first made), so a change waits for the
             // restart instead of applying half-way through a connection's life.
             RequiresRestart: true,
-            IsDeveloperTool: true);
+            IsDeveloperTool: true,
+            Scope: scope);
 
     private static TimeSpan Milliseconds(LocalSettingsStore store, string key, TimeSpan fallback) =>
         double.TryParse(store.Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)

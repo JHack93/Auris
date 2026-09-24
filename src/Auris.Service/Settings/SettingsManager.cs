@@ -150,7 +150,8 @@ public sealed record SettingDefinition(
     double? Min = null,
     double? Max = null,
     bool RequiresRestart = false,
-    bool IsDeveloperTool = false);
+    bool IsDeveloperTool = false,
+    SettingScope? Scope = null);
 
 /// <summary>Owns service configuration with its own serialized mailbox (§3.8, §4).</summary>
 public sealed class SettingsManager : BackgroundService, ISettingsManager
@@ -216,7 +217,8 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             (s, v) => TryParseInRange(v, 100, 30_000, out var ms) ? s with { ChangeTimeoutMs = ms } : null,
             Min: 100,
             Max: 30_000,
-            IsDeveloperTool: true),
+            IsDeveloperTool: true,
+            Scope: SettingScope.PodService),
         // §10.2: baked at install time in a normal release and not reachable over the pipe there. The value is read
         // live by ActiveConsoleSessionAuthorizer in *every* build — only this definition, and with it the
         // get-setting/set-setting path, is dev-only. What makes that a real boundary rather than a cosmetic one is
@@ -230,37 +232,38 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             s => s.RequireActiveConsoleSession ? "true" : "false",
             (s, v) => bool.TryParse(v, out var enabled) ? s with { RequireActiveConsoleSession = enabled } : null,
             AllowedValues: ["true", "false"],
-            IsDeveloperTool: true),
+            IsDeveloperTool: true,
+            Scope: SettingScope.NexusService),
 
         // Backlog D3 (2026-09-24): protocol and architectural values that used to be constants. Timings read at the
         // moment of use apply live; capacities and identity-shaping values are read from ISettingsManager.Startup and
         // apply after a restart, so nothing changes under a running component.
-        Tunable("shutdown-pod-detach-ms", "Stop-time budget reported to Windows for detaching every Pod.",
+        Tunable("shutdown-pod-detach-ms", SettingScope.Service, "Stop-time budget reported to Windows for detaching every Pod.",
             s => s.ShutdownPodDetachMs, (s, v) => s with { ShutdownPodDetachMs = v }, 500, 60_000),
-        Tunable("shutdown-persistence-flush-ms", "Stop-time budget reported to Windows for the final state write.",
+        Tunable("shutdown-persistence-flush-ms", SettingScope.Service, "Stop-time budget reported to Windows for the final state write.",
             s => s.ShutdownPersistenceFlushMs, (s, v) => s with { ShutdownPersistenceFlushMs = v }, 500, 60_000),
-        Tunable("shutdown-watcher-stop-ms", "Stop-time budget reported to Windows for each discovery watcher.",
+        Tunable("shutdown-watcher-stop-ms", SettingScope.Service, "Stop-time budget reported to Windows for each discovery watcher.",
             s => s.ShutdownWatcherStopMs, (s, v) => s with { ShutdownWatcherStopMs = v }, 500, 60_000),
-        Tunable("shutdown-pipe-sessions-ms", "Stop-time budget reported to Windows for closing pipe sessions.",
+        Tunable("shutdown-pipe-sessions-ms", SettingScope.Service, "Stop-time budget reported to Windows for closing pipe sessions.",
             s => s.ShutdownPipeSessionsMs, (s, v) => s with { ShutdownPipeSessionsMs = v }, 500, 60_000),
-        Tunable("pipe-session-queue-capacity", "Outbound messages queued per pipe client before the writer waits.",
+        Tunable("pipe-session-queue-capacity", SettingScope.NexusService, "Outbound messages queued per pipe client before the writer waits.",
             s => s.PipeSessionQueueCapacity, (s, v) => s with { PipeSessionQueueCapacity = v }, 64, 65_536, requiresRestart: true),
-        Tunable("pipe-session-close-timeout-ms", "Bound on a closing pipe session's drain and on its final flush.",
+        Tunable("pipe-session-close-timeout-ms", SettingScope.NexusService, "Bound on a closing pipe session's drain and on its final flush.",
             s => s.PipeSessionCloseTimeoutMs, (s, v) => s with { PipeSessionCloseTimeoutMs = v }, 100, 30_000),
-        Tunable("pod-send-queue-capacity", "Frames queued per Pod before the oldest is dropped.",
+        Tunable("pod-send-queue-capacity", SettingScope.PodService, "Frames queued per Pod before the oldest is dropped.",
             s => s.PodSendQueueCapacity, (s, v) => s with { PodSendQueueCapacity = v }, 8, 1024, requiresRestart: true),
-        Tunable("pod-detach-drain-ms", "Bound on flushing a Pod's queued frames when its session detaches.",
+        Tunable("pod-detach-drain-ms", SettingScope.PodService, "Bound on flushing a Pod's queued frames when its session detaches.",
             s => s.PodDetachDrainMs, (s, v) => s with { PodDetachDrainMs = v }, 100, 10_000),
-        Tunable("usb-close-drain-ms", "Bound on each of a USB Pod connection's two close-drain waits.",
+        Tunable("usb-close-drain-ms", SettingScope.PodService, "Bound on each of a USB Pod connection's two close-drain waits.",
             s => s.UsbCloseDrainMs, (s, v) => s with { UsbCloseDrainMs = v }, 100, 10_000),
-        Tunable("rejected-devices-capacity", "Refused USB devices remembered for list-rejected.",
+        Tunable("rejected-devices-capacity", SettingScope.Service, "Refused USB devices remembered for list-rejected.",
             s => s.RejectedDevicesCapacity, (s, v) => s with { RejectedDevicesCapacity = v }, 8, 1024),
-        Tunable("audio-lineage-depth", "Device-tree levels climbed to find an audio endpoint's hardware.",
+        Tunable("audio-lineage-depth", SettingScope.Service, "Device-tree levels climbed to find an audio endpoint's hardware.",
             s => s.AudioLineageDepth, (s, v) => s with { AudioLineageDepth = v }, 1, 16, requiresRestart: true),
-        Tunable("pipe-max-line-bytes", "Longest command line accepted from a pipe client, in bytes.",
+        Tunable("pipe-max-line-bytes", SettingScope.NexusService, "Longest command line accepted from a pipe client, in bytes.",
             s => s.PipeMaxLineBytes, (s, v) => s with { PipeMaxLineBytes = v }, 1024, 1024 * 1024, requiresRestart: true),
 #if AURIS_DEBUG_BRIDGE
-        Tunable("debug-bridge-preamble-timeout-ms", "How long a Virtual Pod connection may take to identify itself.",
+        Tunable("debug-bridge-preamble-timeout-ms", SettingScope.PodService, "How long a Virtual Pod connection may take to identify itself.",
             s => s.DebugBridgePreambleTimeoutMs, (s, v) => s with { DebugBridgePreambleTimeoutMs = v }, 100, 60_000),
 #endif
 #endif
@@ -268,6 +271,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
 
     private static SettingDefinition Tunable(
         string key,
+        SettingScope scope,
         string description,
         Func<ServiceSettings, int> read,
         Func<ServiceSettings, int, ServiceSettings> apply,
@@ -283,7 +287,8 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             Min: min,
             Max: max,
             RequiresRestart: requiresRestart,
-            IsDeveloperTool: true);
+            IsDeveloperTool: true,
+            Scope: scope);
 
     private static bool TryParseInRange(string value, int min, int max, out int result)
     {
@@ -460,6 +465,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             definition.Max,
             definition.RequiresRestart,
             definition.IsDeveloperTool,
-            RunningValue: definition.RequiresRestart && running != value ? running : null);
+            RunningValue: definition.RequiresRestart && running != value ? running : null,
+            Scope: definition.Scope);
     }
 }

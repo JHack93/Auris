@@ -24,6 +24,10 @@ public class DevConnectionSettingsTests : IDisposable
 #if AURIS_DEV_TOOLS
         Assert.NotEmpty(connectionKeys);
         Assert.All(connectionKeys, s => Assert.Equal(SettingOwner.Nexus, s.Owner));
+        Assert.All(connectionKeys, s => Assert.NotNull(s.Scope));
+        Assert.Equal(SettingScope.Nexus, Assert.Single(connectionKeys, s => s.Key == DevConnectionSettings.ServiceStartTimeoutKey).Scope);
+        Assert.Equal(SettingScope.Nexus, Assert.Single(connectionKeys, s => s.Key == DevConnectionSettings.TraceHistoryKey).Scope);
+        Assert.Equal(SettingScope.NexusService, Assert.Single(connectionKeys, s => s.Key == DevConnectionSettings.ConnectTimeoutKey).Scope);
 #else
         Assert.Empty(connectionKeys);
 #endif

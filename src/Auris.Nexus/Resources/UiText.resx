@@ -459,6 +459,22 @@
   <data name="Settings_Category_Developer" xml:space="preserve">
     <value>Developer Tools</value>
   </data>
+  <!-- Sub-headings inside Developer Tools, one per SettingScope (root CLAUDE.md §5.2). -->
+  <data name="Settings_Scope_Nexus" xml:space="preserve">
+    <value>Auris Nexus</value>
+  </data>
+  <data name="Settings_Scope_Service" xml:space="preserve">
+    <value>Auris Service</value>
+  </data>
+  <data name="Settings_Scope_Pod" xml:space="preserve">
+    <value>Auris Pod</value>
+  </data>
+  <data name="Settings_Scope_PodService" xml:space="preserve">
+    <value>Pod ↔ Service</value>
+  </data>
+  <data name="Settings_Scope_NexusService" xml:space="preserve">
+    <value>Nexus ↔ Service</value>
+  </data>
   <!--
     Setting labels. SettingInfo carries a description but no display name, so SettingRow looks for
     Setting_<key with '.' and '-' as '_'> and falls back to a humanized key. A setting Service adds later still

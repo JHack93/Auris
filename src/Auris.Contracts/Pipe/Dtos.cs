@@ -156,6 +156,31 @@ public enum SettingOwner
 }
 
 /// <summary>
+/// What part of the ecosystem a developer setting tunes (root CLAUDE.md §5.2) — the sub-heading it is shown under
+/// inside the <see cref="SettingCategory.Developer"/> category. A display fact, like the category itself, and
+/// deliberately separate from <see cref="SettingOwner"/>: the owner is who persists a value, the scope is what the
+/// value is about (Nexus owns its pipe timings, but they tune the Nexus ↔ Service link). Declaration order is the
+/// display order. Added 2026-09-24 (backlog D4); only Developer settings carry one for now.
+/// </summary>
+public enum SettingScope
+{
+    /// <summary>Auris Nexus on its own — nothing another component takes part in.</summary>
+    Nexus,
+
+    /// <summary>Auris Service on its own: its shutdown budgets, its audio discovery, its diagnostics.</summary>
+    Service,
+
+    /// <summary>Auris Pod on its own. Empty until Pod settings travel the Data channel (root §5.3).</summary>
+    Pod,
+
+    /// <summary>The Pod ↔ Service link: USB queues and drains, echo suppression.</summary>
+    PodService,
+
+    /// <summary>The Nexus ↔ Service link: the pipe, its sessions, and who may connect to it.</summary>
+    NexusService,
+}
+
+/// <summary>
 /// One self-describing setting (src/Auris.Service/CLAUDE.md §3.8.1) — key, current value, default, description, type
 /// and its constraint (allowed values or numeric range), and whether changing it needs a restart. A client builds its
 /// settings UI from this instead of hard-coding anything about a specific setting.
@@ -171,6 +196,9 @@ public enum SettingOwner
 /// never takes effect half-way. <see cref="Value"/> is always what is saved; <see cref="RunningValue"/> is what is in
 /// use, and is null whenever the two are the same — so a non-null one means "a restart is pending", for every client
 /// and across a client being reopened.
+///
+/// <see cref="Scope"/> (added 2026-09-24) sub-groups the Developer category; null outside it, and on a payload from
+/// before it existed.
 /// </summary>
 public sealed record SettingInfo(
     string Key,
@@ -185,7 +213,8 @@ public sealed record SettingInfo(
     double? Max,
     bool RequiresRestart,
     bool IsDeveloperTool = false,
-    string? RunningValue = null)
+    string? RunningValue = null,
+    SettingScope? Scope = null)
 {
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsRestartPending => RunningValue is not null;

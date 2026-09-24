@@ -421,7 +421,11 @@ Everything below exists only when `AURIS_DEV_TOOLS` is defined, mirroring the id
   2026-09-24 (backlog D3):** that category is no longer Nexus-only. Service's developer settings with no user topic
   (`change-timeout-ms`, `require-active-console-session`) are filed there too, and the `Protocol`/`Security`
   categories they used to have are gone; a developer setting that does belong to a user topic stays there with the
-  DEV chip (the log file size under Logging, §10). **Implemented 2026-09-22** as `SettingCategory.Developer` in `Auris.Contracts`
+  DEV chip (the log file size under Logging, §10). **Sub-grouped 2026-09-24 (backlog D4)** by `SettingScope`
+  (root §5.2): one sub-heading per non-empty scope, in its declaration order, inside the one card; an unscoped setting
+  goes last under no heading. Nexus's own: `Nexus` for `nexus.dev.trace-history` and
+  `nexus.dev.service-start-timeout-ms` (service discovery through the SCM — Service never sees it), `NexusService`
+  for the other connection timings. Service's assignments are `src/Auris.Service/CLAUDE.md` §3.8.1. **Implemented 2026-09-22** as `SettingCategory.Developer` in `Auris.Contracts`
   (root §5.2): declared in the shared enum like every other category, so the two components can never spell it two
   ways, and last in declaration order so it sorts to the bottom. Its first residents are Nexus's own
   connection-timing knobs (`Settings/DevConnectionSettings.cs`) — the reconnect cadence and timeouts of §4, which a
