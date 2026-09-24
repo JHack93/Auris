@@ -5,8 +5,8 @@ Service and the real Pod). Each item carries **what is wrong**, **what was decid
 fixed one at a time without re-discussing it. Nothing here is implemented yet. Strike items as they land; delete
 the file when it is empty.
 
-**Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), B1–B4, B8, C2–C5, E1,
-G1, H1, H2; D1 partly (trace layout). **Next: B5** (scrollbar arrows), then B6, B7, C1 (user to confirm by eye on
+**Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), B1–B5, B7, B8, C2–C5, E1,
+G1, H1, H2; D1 partly (trace layout). **Next: B6** (nav rail buttons), then C1 (user to confirm by eye on
 their other PC), C6/D1, D2… Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -87,7 +87,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   position, each position remembers its own size; double-click resets to default; hit area larger than the 6px
   visual. Size persisted silently (D1).
 
-### B5. Scrollbars show arrow buttons
+### ~~B5. Scrollbars show arrow buttons~~ — done 2026-09-24: the standard `scrollbar-width`/`scrollbar-color` rule removed; verified in a Debug window over CDP with an overflowing box — no arrows, transparent track, rounded thumb; re-adding the rule live brings the arrows back
 - **Wrong:** `app.css:49` sets standard `scrollbar-width`/`scrollbar-color` on `*`; current Chromium then ignores
   all `::-webkit-scrollbar*` rules (`app.css:50–60`), so the arrow-hiding never applies.
 - **Decided:** remove line 49 so the webkit rules apply (no arrows, transparent track, rounded token-colored
@@ -100,7 +100,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   `--radius-pill`. Width and radius animate with the rail (same duration/easing). Icon stays exactly in place;
   label fades in with the existing delay.
 
-### B7. Pod name help text is false
+### ~~B7. Pod name help text is false~~ — done 2026-09-24 (`UiText.resx`, only English exists yet)
 - **Wrong:** `PodDetail_NameHelp` says the name is shown on the Pod's screen; the Pod shows the paired card's name.
 - **Decided:** "Shown in Nexus to tell your Pods apart. Leave blank to clear it." No mention of the sound card
   (see copy rule, G1). `CardDetail_NameHelp` is correct, unchanged.

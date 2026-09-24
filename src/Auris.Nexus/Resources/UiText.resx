@@ -262,7 +262,7 @@
     <value>Name</value>
   </data>
   <data name="PodDetail_NameHelp" xml:space="preserve">
-    <value>Shown across Nexus and on the Pod&apos;s own screen. Leave blank to clear it.</value>
+    <value>Shown in Nexus to tell your Pods apart. Leave blank to clear it.</value>
   </data>
   <data name="PodDetail_ForgetTitle" xml:space="preserve">
     <value>Forget this Pod</value>

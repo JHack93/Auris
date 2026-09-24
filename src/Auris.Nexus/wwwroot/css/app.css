@@ -47,8 +47,9 @@ h1, h2, h3 { font-weight: 700; }
 
 /* ---------------------------------------------------------------- scrollbars (§8.9)
    No arrow buttons, transparent track so the themed background shows through, thumb from the existing
-   border/faint tokens — which is what makes the contrast correct in both themes without inventing a color. */
-* { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+   border/faint tokens — which is what makes the contrast correct in both themes without inventing a color.
+   No standard scrollbar-width/scrollbar-color here: current Chromium ignores every ::-webkit-scrollbar rule on
+   an element that has either, and the arrow buttons come back. */
 ::-webkit-scrollbar { width: .625rem; height: .625rem; }
 ::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 ::-webkit-scrollbar-track { background: transparent; }
