@@ -147,6 +147,11 @@ circular icon-only minimize/maximize/close controls (§8, §12 mockup). **Rewrit
   resize border; the content is padded by that amount while maximised. Replaced: the move-by-delta JavaScript bridge
   (`WindowDragBridge`, `aurisWindow` in `nexus.js`) and the hand-sized "maximise to work area" — and with the bridge,
   the renderer crash on F5 (backlog B1).
+- **The frame is Windows' own, with the theme's edge colour (2026-09-24)** — `Hosting/WindowFrame.cs`, shared by the
+  main and the undocked trace window. The glass frame must stay non-zero: at `GlassFrameThickness = 0` Windows drops
+  its frame and only clips the corners, stair-stepped and with no border line (how the first WPF build looked). The
+  1px border takes `--window-edge` (`tokens.css`; darker than `--border` in light, so a window reads against a light
+  desktop), the same colour as the splash card's page-drawn edge, and repaints on a live theme change.
 - **Browser behaviour is a build decision, set on WebView2 itself** (`Hosting/NexusWebView.cs`). A normal release
   turns off developer tools, the context menu, browser accelerator keys (F5/Ctrl+R, Ctrl+F, Ctrl+P, Alt+←/→),
   zoom (Ctrl+wheel, Ctrl+±/0, pinch), swipe navigation, the link status bar, and the mouse's back/forward buttons (a

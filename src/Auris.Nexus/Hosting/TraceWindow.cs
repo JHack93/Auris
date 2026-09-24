@@ -50,13 +50,7 @@ public sealed class TraceWindow : Window
             Top = Math.Clamp(owner.Top + owner.ActualHeight - Height - 40, area.Top, area.Bottom - Height);
         }
 
-        WindowChrome.SetWindowChrome(this, new WindowChrome
-        {
-            CaptionHeight = 0,
-            ResizeBorderThickness = new Thickness(6),
-            GlassFrameThickness = new Thickness(0),
-            UseAeroCaptionButtons = false,
-        });
+        WindowFrame.Apply(this, (Theming.ThemeService)services.GetService(typeof(Theming.ThemeService))!);
 
         Content = NexusWebView.Create(services, typeof(Components.Trace.TraceWindowRoot));
     }

@@ -1005,7 +1005,7 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
     text-align: center;
     padding: 1.5rem;
     border-radius: 1rem;
-    border: 1px solid var(--border);
+    border: 1px solid var(--window-edge);
     background: var(--bg);
 }
 

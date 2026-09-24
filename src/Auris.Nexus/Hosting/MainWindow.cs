@@ -20,13 +20,7 @@ public sealed class MainWindow : Window
         // Neutral, and only ever seen for the instant before the page paints its own background.
         Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x14));
 
-        WindowChrome.SetWindowChrome(this, new WindowChrome
-        {
-            CaptionHeight = 0, // the drag region is the Razor titlebar's, not a band of non-client area
-            ResizeBorderThickness = new Thickness(6),
-            GlassFrameThickness = new Thickness(0),
-            UseAeroCaptionButtons = false,
-        });
+        WindowFrame.Apply(this, (Theming.ThemeService)services.GetService(typeof(Theming.ThemeService))!);
 
         Content = NexusWebView.Create(services, typeof(App), startPath: "/dashboard");
 
