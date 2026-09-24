@@ -4,8 +4,13 @@
 > document from §3 to §11 describes code that exists under `src/Auris.Nexus/` — all four screens of §5 with their
 > detail pages and tabs, §6's pairing from both directions, §7's release-variant split including the Debug tab and
 > the trace terminal, §8's token architecture and visual language, §9's keyed strings, and §11's placeholder. All
-> three build configurations compile with zero warnings; 41 tests pass (36 in Release, where the dev-only ones are
+> three build configurations compile with zero warnings; 60 tests pass (55 in Release, where the dev-only ones are
 > not compiled).
+>
+> **Refinement pass, 2026-09-24:** hosted by WPF instead of Photino (§2), the undocked trace terminal is a real
+> window with its layout remembered (§7.3), and every component follows §8.10's rules at a 19px root — worked through
+> item by item from [`docs/clipboard/nexus-refinement-backlog.md`](../../docs/clipboard/nexus-refinement-backlog.md),
+> which says what is done and what is next.
 >
 > **The window paints, and every screen has now been driven against a live Service** — a Development-environment
 > Auris Service with three simulated Pods (one on an incompatible protocol), the real Core Audio endpoints of the
@@ -702,8 +707,9 @@ contribute, and screen mockups/testing should reflect that rather than assuming 
 **Content**: no fixed list — grows as a genuine UX need is identified ("every time something can be a setting for
 the UX, we'll add it"). Baseline candidates already implied by decisions elsewhere in this document: theme override
 (§8.2, only meaningful when not "Match OS"), language (§9), window position/size, and — since the trace terminal's
-redesign (§7.3) — the chosen dock position (bottom/right) and possibly the docked panel's size, both Dev-Release-only
-and both not yet decided as actual persisted settings (§13). Explicitly **not** a "launch
+redesign (§7.3) — the terminal's layout. Window bounds and the terminal's layout are **remembered state, not
+settings**: stored in this same file under keys the Settings page never shows (`LocalSettingsCatalog.
+IsHiddenFromSettingsPage`), until backlog D1 moves them to a file of their own. Explicitly **not** a "launch
 minimized" setting — rejected outright, since Nexus has no tray/background presence to minimize into (§3.1); it
 wouldn't make sense in this app's model.
 
@@ -765,8 +771,8 @@ belong to the canvas, not this document:
   they ever disagree), the device-preview container (§8.6), and the width-cap/scrollbar conventions (§8.9).
 
 Known gaps, not visual — a mockup exists but a detail described elsewhere isn't drawn: `drop-pod`'s placement on
-the Debug tab (§7.2); the dock position/size as a persisted setting (§7.3, §10) has no settings-page control drawn
-for it, since whether it's a setting at all isn't decided yet.
+the Debug tab (§7.2). The trace terminal's undocked state is drawn floating inside the main window; since
+2026-09-24 it is a window of its own (§7.3). Its remembered layout needs no settings control — it is not a setting (§10).
 
 ## 13. Open Items
 

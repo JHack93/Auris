@@ -5,6 +5,12 @@ Service and the real Pod). Each item carries **what is wrong**, **what was decid
 fixed one at a time without re-discussing it. Nothing here is implemented yet. Strike items as they land; delete
 the file when it is empty.
 
+**Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), B1–B4, B8, C2–C5, E1,
+G1, H1, H2; D1 partly (trace layout). **Next: B5** (scrollbar arrows), then B6, B7, C1 (user to confirm by eye on
+their other PC), C6/D1, D2… Verification harness used this session, worth reusing: a Debug build with
+`--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
+Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
+
 Items marked **[test first]** are to be settled by a throwaway spike under `tools/debug/` before touching Nexus.
 Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `CLAUDE.md`, or Service).
 
