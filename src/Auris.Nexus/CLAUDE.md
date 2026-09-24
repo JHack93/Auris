@@ -616,7 +616,10 @@ and after and diffing them).
 - **`rem` for every size** — font sizes, spacing, radii, widths, heights, icon sizes (an icon's size follows the
   text beside it) — so the root font size scales the whole UI. **`px` only where scaling makes no sense**: borders,
   divider lines, focus rings and similar hairlines of 1–2px. Converted at the browser's 16px root, so 1rem = 16px
-  and the conversion changed nothing on screen; backlog A3 scales from that one value. `Icon`'s `Size` is still
+  and the conversion changed nothing on screen. **The root is 19px** (`--root-size: 118.75%` in `tokens.css`, set on
+  `html`), chosen with the user on their screens 2026-09-24 — the one value that scales the whole UI. The docked
+  trace panel's dragged size is the exception, kept in CSS pixels: it is a size the user set on screen, not a design
+  value, so it comes back as left whatever the root is. `Icon`'s `Size` is still
   written as the pixel number every design reference uses, and rendered as rem.
 - **Themed values come from `tokens.css` variables** (§8.1). A literal in a component stylesheet is allowed only
   when it is genuinely one-off and not part of the theme; a color literal never is.

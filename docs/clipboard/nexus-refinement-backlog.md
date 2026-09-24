@@ -41,7 +41,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   - Tests that fail on a stray `px` (outside the hairline exceptions) and on inline `style=` in `.razor` files.
   - Order: convert 1:1 first (no visual change), **then** scale — see A3.
 
-### A3. Scale the UI up slightly
+### ~~A3. Scale the UI up slightly~~ — done 2026-09-24: root **19px** (`--root-size: 118.75%` in `tokens.css`), picked by the user live on their screens from 17.12px / 18px / 19px — past the +15% first guessed. Checked at 19px: every route scanned for overflowing content (none beyond the collapsed nav rail's hidden labels, by design). The docked trace panel's dragged size is now kept in real pixels, so it is unaffected by the root size
 - **Wrong:** UI looks too empty at normal scale; nothing scales because of px (A2).
 - **Decided:** after A2, one root font-size drives everything. Try roughly +7% to +15% with the user on real
   screens; chosen value goes into `tokens.css`. Not WebView2 zoom.

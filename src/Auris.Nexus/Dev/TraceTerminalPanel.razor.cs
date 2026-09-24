@@ -40,19 +40,17 @@ public partial class TraceTerminalPanel
     };
 
     /// <summary>
-    /// The size this docked position was last left at (UiState, remembered by TraceWindowHost) — the one inline style
-    /// in Nexus (see the markup's note). The stylesheet still bounds it, so a size saved on a larger window never
-    /// swallows a smaller one. rem at the 16px root, like every size, so it scales with the rest of the UI.
+    /// The size this docked position was last left at (UiState, remembered by TraceWindowHost) — one of the two inline
+    /// styles in Nexus (see the markup's note). In CSS pixels, deliberately not rem: it is the size the user dragged the
+    /// panel to on screen, measured in pixels by nexus.js, so it comes back exactly as left whatever the root size is.
+    /// The stylesheet still bounds it, so a size saved on a larger window never swallows a smaller one.
     /// </summary>
     private string? SizeStyle => Position switch
     {
-        TraceDock.Bottom => $"height: {Rem(Ui.TraceBottomSize)}",
-        TraceDock.Right => $"width: {Rem(Ui.TraceRightSize)}",
+        TraceDock.Bottom => $"height: {Ui.TraceBottomSize}px",
+        TraceDock.Right => $"width: {Ui.TraceRightSize}px",
         _ => null,
     };
-
-    private static string Rem(int cssPixels) =>
-        (cssPixels / 16.0).ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) + "rem";
 
     /// <summary>The handle's drag ended (or it was double-clicked): the size to render and remember.</summary>
     [JSInvokable]

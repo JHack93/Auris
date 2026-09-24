@@ -8,6 +8,8 @@
 
 * { box-sizing: border-box; }
 
+html { font-size: var(--root-size); }
+
 html, body {
     margin: 0;
     height: 100%;
