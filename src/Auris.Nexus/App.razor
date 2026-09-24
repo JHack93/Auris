@@ -3,6 +3,7 @@
     titlebar, nav rail and the docked trace panel (§5, §7.3) — and the two detail pages (§5.3, §5.6) opt out with
     EmptyLayout, since they have a back control where the rail would be.
 *@
+<LanguageScope>
 <Router AppAssembly="@typeof(App).Assembly">
     <Found Context="routeData">
         <RouteView RouteData="@routeData" DefaultLayout="@typeof(Components.MainLayout)" />
@@ -20,3 +21,4 @@
         </LayoutView>
     </NotFound>
 </Router>
+</LanguageScope>

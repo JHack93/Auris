@@ -62,9 +62,8 @@ public static class LocalSettingsCatalog
             AllowedValues: [UiLanguage.MatchWindows, .. UiLanguage.InstalledHere().Select(c => c.Name)],
             Min: null,
             Max: null,
-            // The one local setting where §10's open "is RequiresRestart even meaningful locally?" question has a
-            // clear answer: a satellite-assembly language switch is not applied live (§9).
-            RequiresRestart: true),
+            // Applied live (UiLanguageService, §9).
+            RequiresRestart: false),
 
         // Nexus's own copies of the mirrored logging settings (MirroredSettings). Shown only as the Service row they
         // mirror — SettingsView falls back to these when Service's catalog is out of reach — and applied to Nexus's

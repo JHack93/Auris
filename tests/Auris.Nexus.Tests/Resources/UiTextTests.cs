@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Auris.Contracts.Pipe;
 using Auris.Nexus.Hosting;
 using Auris.Nexus.Resources;
+using Auris.Nexus.Settings;
 using Auris.Nexus.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
@@ -20,13 +21,40 @@ public partial class UiTextTests
     [Fact]
     public void TheLocalizerTheUiIsGiven_FindsTheResourceFile()
     {
-        using var services = new ServiceCollection().AddLogging().AddNexusUi().BuildServiceProvider();
+        using var services = new ServiceCollection().AddLogging().AddNexusBackend().AddNexusUi().BuildServiceProvider();
         var localizer = services.GetRequiredService<IStringLocalizer<UiText>>();
 
         var name = localizer["App_Name"];
 
         Assert.False(name.ResourceNotFound, $"looked for resource '{name.SearchedLocation}'");
         Assert.Equal("Auris Nexus", name.Value);
+    }
+
+    /// <summary>§9: the language applies the moment it is saved, with no restart — the localizer follows the setting.</summary>
+    [Fact]
+    public async Task TheLocalizer_FollowsALanguageChangeLive()
+    {
+        var directory = Directory.CreateTempSubdirectory("auris-nexus-lang-").FullName;
+        try
+        {
+            var store = new LocalSettingsStore(Path.Combine(directory, "settings.json"),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalSettingsStore>.Instance);
+            using var language = new UiLanguageService(store);
+            var localizer = new UiTextLocalizer(language);
+            var changed = 0;
+            language.Changed += () => changed++;
+
+            await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it");
+            Assert.Equal("Impostazioni", localizer["Nav_Settings"].Value);
+
+            await store.SetAsync(LocalSettingsCatalog.LanguageKey, "en");
+            Assert.Equal("Settings", localizer["Nav_Settings"].Value);
+            Assert.Equal(2, changed);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
     }
 
     [Fact]

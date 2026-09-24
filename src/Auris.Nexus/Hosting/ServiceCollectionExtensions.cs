@@ -51,8 +51,10 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddNexusUi(this IServiceCollection services)
     {
-        // No ResourcesPath: the marker type already sits in the .resx's own namespace (Resources/UiText.cs).
-        services.AddLocalization();
+        // Not the framework's AddLocalization: that localizer reads the ambient UI culture, which cannot follow a live
+        // language change (§9). This one reads UiLanguageService.
+        services.AddSingleton<UiLanguageService>();
+        services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizer<Resources.UiText>, Resources.UiTextLocalizer>();
         services.AddSingleton<UiState>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<NexusWindow>();

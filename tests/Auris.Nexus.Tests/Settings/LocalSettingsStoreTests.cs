@@ -78,31 +78,46 @@ public class LocalSettingsStoreTests : IDisposable
         Assert.DoesNotContain(store.All(), s => s.Key == "nexus.from-a-newer-build");
     }
 
+    /// <summary>Theme and language apply live (§8.2, §9), so neither is ever pending a restart.</summary>
     [Fact]
-    public async Task ARestartSettingIsPendingUntilTheNextLoad()
+    public async Task LiveSettingsAreNeverPending()
     {
         var store = NewStore();
         await store.LoadAsync();
 
-        // Language needs a restart: saved now, still running on the value it started with.
-        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it");
-        var pending = store.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey);
-        Assert.Equal("it", pending.Value);
-        Assert.Equal("auto", pending.RunningValue);
-
-        // Theme applies live, so it is never pending.
         await store.SetAsync(LocalSettingsCatalog.ThemeKey, "dark");
+        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it");
+
         Assert.Null(store.All().Single(s => s.Key == LocalSettingsCatalog.ThemeKey).RunningValue);
+        Assert.Null(store.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey).RunningValue);
+    }
+
+#if AURIS_DEV_TOOLS
+    // Nexus's only restart-required settings are its developer ones, so this is a developer-build test.
+    [Fact]
+    public async Task ARestartSettingIsPendingUntilTheNextLoad()
+    {
+        var key = DevConnectionSettings.TraceHistoryKey;
+        var store = NewStore();
+        await store.LoadAsync();
+        var started = store.All().Single(s => s.Key == key).Value;
+
+        // Saved now, still running on the value it started with.
+        await store.SetAsync(key, "500");
+        var pending = store.All().Single(s => s.Key == key);
+        Assert.Equal("500", pending.Value);
+        Assert.Equal(started, pending.RunningValue);
 
         // Back to the running value clears it; and a fresh start (the restart) runs on what was saved.
-        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "auto");
-        Assert.False(store.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey).IsRestartPending);
+        await store.SetAsync(key, started);
+        Assert.False(store.All().Single(s => s.Key == key).IsRestartPending);
 
-        await store.SetAsync(LocalSettingsCatalog.LanguageKey, "it");
+        await store.SetAsync(key, "500");
         var restarted = NewStore();
         await restarted.LoadAsync();
-        Assert.Null(restarted.All().Single(s => s.Key == LocalSettingsCatalog.LanguageKey).RunningValue);
+        Assert.Null(restarted.All().Single(s => s.Key == key).RunningValue);
     }
+#endif
 
     public void Dispose()
     {

@@ -200,7 +200,8 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 - **Wrong:** free text box expecting `auto` or a culture code.
 - **Decided:** dropdown — "Match Windows" first, then every language actually installed, each in its own name
   ("English", "Italiano"). List discovered from the satellite resource assemblies present (future language packs
-  appear by themselves, §9). Unsupported Windows language → English. "Takes effect after a restart" stays.
+  appear by themselves, §9). Unsupported Windows language → English. ~~"Takes effect after a restart" stays.~~ Changed 2026-09-24 by the user:
+  the language applies live, no restart (§9).
 - **Italian:** Claude drafts `UiText.it.resx` for **every** key; the user reviews and corrects it before commit
   (their review is what makes it hand-authored per §9).
 

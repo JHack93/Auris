@@ -677,9 +677,14 @@ next to the executable holding `Auris.Nexus.resources.dll`, plus English, which 
 there (`Settings/UiLanguage.cs`) — so an optional language pack that Auris Setup drops in appears on its own
 (`src/Auris.Setup/CLAUDE.md` §10). `auto` follows Windows' display language up its parents (it-IT → it) to the first
 installed one; an unsupported Windows language, or a chosen pack since removed, falls back that way and then to
-English. Only the UI language changes; number and date formatting keep following Windows. The value is read once,
-**synchronously, on the main thread before the first window exists** — the splash included — because a culture set
-later from inside an async method never reaches the UI thread; that is also why it requires a restart.
+English. Only the UI language changes; number and date formatting keep following Windows. **It applies live
+(2026-09-24)**: the value is first resolved on the main thread before any window exists, and a saved change takes
+effect at once. It is not kept in `CultureInfo.CurrentUICulture` — .NET holds that per async flow, so set from a
+change handler it reverts when the handler returns, which is why D5 first shipped it as restart-required. Instead
+`Settings/UiLanguageService.cs` holds the current language, `Resources/UiTextLocalizer.cs` (registered in place of the
+framework's localizer) looks every string up in it, and `Components/LanguageScope.razor` wraps each window's root,
+keyed on the language, so a change rebuilds the tree and sets the page's `lang`. WebView2's own language (its built-in
+menus) is fixed per profile and still follows the startup value.
 Language names cannot be resource strings (a pack installed later has none, and "Italiano" is "Italiano" whatever the
 UI language), so `Settings/SettingOptionLabels.cs` lets the catalog that declares a setting register labels for its
 options; `SettingRow` asks it before it looks for a `SettingOption_*` string and knows nothing about languages. The
@@ -917,7 +922,7 @@ reader can see what was decided by building rather than by discussing:
   `SettingInfo`'s shape need adjustment" item below; the decision is the user's, and it is a one-line change either
   way.
 - Whether `SettingInfo`'s shape needs adjustment now that real Nexus-local settings are built against it (§10) —
-  largely answered by building: `RequiresRestart` is meaningful locally (language needs one, theme does not), and
+  largely answered by building: `RequiresRestart` is meaningful locally (the developer connection settings need one; theme and language apply live), and
   `Category`/`Owner` round-trip fine because the local file stores values only while the metadata lives in the
   catalog in code. The missing category above was the one genuine misfit found, now fixed.
 - ~~**Window chrome details Photino itself governs**~~ — **superseded 2026-09-24**: the WPF host (§2, §3.5) drags,

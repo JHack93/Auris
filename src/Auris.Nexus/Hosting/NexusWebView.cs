@@ -83,12 +83,6 @@ public static class NexusWebView
         // startup this line appearing again means the page was reloaded (F5, or WebView2 restarting its renderer).
         webView.NavigationStarting += (_, e) => logger?.LogInformation("WebView page load: {Uri}", e.Uri);
 
-        // The page's language is the UI language (§9), not index.html's static one — for screen readers and anything
-        // else that reads it. Set on every document before it renders.
-        var language = System.Globalization.CultureInfo.CurrentUICulture.Name is { Length: > 0 } name ? name : "en";
-        _ = webView.AddScriptToExecuteOnDocumentCreatedAsync(
-            $"document.addEventListener('DOMContentLoaded', () => document.documentElement.lang = '{language}');");
-
         var settings = webView.Settings;
 #if AURIS_DEV_TOOLS
         settings.AreDevToolsEnabled = true;

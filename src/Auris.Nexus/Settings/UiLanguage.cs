@@ -11,8 +11,8 @@ namespace Auris.Nexus.Settings;
 /// pack takes when Auris Setup adds one (src/Auris.Setup/CLAUDE.md), so a new pack appears in the list with no change
 /// here.
 ///
-/// The choice is read once, synchronously, on the main thread before the first window exists — it is a restart-
-/// required setting, and a culture set later from inside an async method would not reach the UI thread at all.
+/// The choice is first applied on the main thread before any window exists; a change after that is applied live by
+/// <see cref="UiLanguageService"/>.
 /// </summary>
 public static class UiLanguage
 {
@@ -21,6 +21,9 @@ public static class UiLanguage
 
     /// <summary>The neutral resources' language — always installed, and the fallback for anything unsupported.</summary>
     public static CultureInfo Fallback { get; } = CultureInfo.GetCultureInfo("en");
+
+    /// <summary>Windows' display language, as it was before <see cref="ApplyAtStartup"/> replaced it — what "Match Windows" follows.</summary>
+    public static CultureInfo Windows { get; private set; } = CultureInfo.CurrentUICulture;
 
     private const string SatelliteFileName = "Auris.Nexus.resources.dll";
 
@@ -90,7 +93,8 @@ public static class UiLanguage
     /// </summary>
     public static CultureInfo ApplyAtStartup(string settingsFilePath)
     {
-        var culture = Resolve(ReadStored(settingsFilePath), InstalledHere(), CultureInfo.CurrentUICulture);
+        Windows = CultureInfo.CurrentUICulture;
+        var culture = Resolve(ReadStored(settingsFilePath), InstalledHere(), Windows);
         CultureInfo.DefaultThreadCurrentUICulture = culture;
         CultureInfo.CurrentUICulture = culture;
         return culture;

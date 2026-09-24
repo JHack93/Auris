@@ -29,6 +29,11 @@ window.aurisTheme = (() => {
     };
 })();
 
+// The page's language is the UI language (§9), set by each window's LanguageScope — at first render and on a change.
+window.aurisLanguage = {
+    apply: lang => { document.documentElement.lang = lang; },
+};
+
 window.aurisScroll = {
     // The trace terminal follows the tail only while the user is already at the bottom (§7.3): scrolling up to
     // read something must not be yanked back by the next frame that arrives.

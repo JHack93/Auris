@@ -20,27 +20,29 @@
     asks NexusShell to open the main window, already populated, which closes this one behind it.
 *@
 
-<div class="splash">
-    <Icon Name="auris" Size="40" StrokeWidth="1.7" Class="accent" />
+<LanguageScope>
+    <div class="splash">
+        <Icon Name="auris" Size="40" StrokeWidth="1.7" Class="accent" />
 
-    <div>
-        <div class="splash-title">@T["App_Name"]</div>
-        <div class="splash-status">@_status</div>
-    </div>
-
-    @if (_error is { } error)
-    {
-        <div class="splash-error">@error</div>
-        <div class="hstack tight">
-            <button class="btn" @onclick="() => Shell.Quit()">@T["Common_Quit"]</button>
-            <button class="btn primary" @onclick="RunAsync">@T["Common_Retry"]</button>
+        <div>
+            <div class="splash-title">@T["App_Name"]</div>
+            <div class="splash-status">@_status</div>
         </div>
-    }
-    else
-    {
-        <svg class="spinner" width="1.375rem" height="1.375rem" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" stroke="var(--border)" stroke-width="2.4"></circle>
-            <path d="M12 3a9 9 0 0 1 9 9" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"></path>
-        </svg>
-    }
-</div>
+
+        @if (_error is { } error)
+        {
+            <div class="splash-error">@error</div>
+            <div class="hstack tight">
+                <button class="btn" @onclick="() => Shell.Quit()">@T["Common_Quit"]</button>
+                <button class="btn primary" @onclick="RunAsync">@T["Common_Retry"]</button>
+            </div>
+        }
+        else
+        {
+            <svg class="spinner" width="1.375rem" height="1.375rem" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" stroke="var(--border)" stroke-width="2.4"></circle>
+                <path d="M12 3a9 9 0 0 1 9 9" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"></path>
+            </svg>
+        }
+    </div>
+</LanguageScope>
