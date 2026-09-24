@@ -1,4 +1,4 @@
-﻿@page "/"
+@page "/"
 @page "/dashboard"
 @inherits NexusComponentBase
 @inject NexusState State
@@ -48,7 +48,7 @@
                 var card = pod.PairedAudioId is { } id ? State.FindAudio(id) : null;
 
                 <div class="card">
-                    <div class="page-head" style="margin: 0;">
+                    <div class="page-head m-0">
                         <span class="row-title">@Display.PodName(pod)</span>
                         <span class="spacer"></span>
                         <StatusPill Pod="pod" IconOnly="true" />
@@ -65,8 +65,8 @@
                     }
                     else if (pod.PairedAudioId is null)
                     {
-                        <a class="btn" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing")"
-                           style="align-self: center;">@T["Dashboard_PairCard"]</a>
+                        <a class="btn self-center" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing")"
+                          >@T["Dashboard_PairCard"]</a>
                     }
                     else if (card is { Present: false })
                     {
@@ -81,49 +81,3 @@
         </div>
     }
 </div>
-
-@code {
-    private IReadOnlyList<PodInfo> _live = [];
-    private bool _rescanning;
-
-    /// <summary>
-    /// Which side is out of date, from the two protocol versions (src/Auris.Service/CLAUDE.md §16.2 derives the
-    /// direction the same way, without a reason code): a Pod newer than Service needs Auris updated, not its
-    /// firmware. "Update firmware" for a Pod that is ahead would send the user to fix the wrong thing.
-    /// </summary>
-    private string IncompatibleCaptionKey(PodInfo pod) =>
-        pod.ProtocolVersion is { } podVersion
-        && State.ServiceStatus?.ProtocolVersion is { } serviceVersion
-        && podVersion > serviceVersion
-            ? "Dashboard_UpdateAuris"
-            : "Dashboard_UpdateFirmware";
-
-    protected override void OnInitialized()
-    {
-        Subscribe(h => State.Changed += h, h => State.Changed -= h);
-        Refresh();
-    }
-
-    protected override void OnParametersSet() => Refresh();
-
-    private void Refresh() => _live = [.. State.LivePods.OrderBy(Display.PodName, StringComparer.CurrentCultureIgnoreCase)];
-
-    private async Task RescanAsync()
-    {
-        _rescanning = true;
-        try
-        {
-            await Client.ReEnumerateAsync();
-        }
-        catch (NexusCommandException)
-        {
-            // A failed rescan is not worth a dialog here: whatever it would have found simply still is not listed,
-            // which is the state the user is already looking at.
-        }
-        finally
-        {
-            _rescanning = false;
-        }
-    }
-}
-

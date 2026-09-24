@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Auris.Contracts.Pipe;
 using Auris.Nexus.Hosting;
 using Auris.Nexus.Resources;
+using Auris.Nexus.Tests.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Localization;
 
@@ -59,25 +60,9 @@ public partial class UiTextTests
         return reader.Keys;
     }
 
-    private static IEnumerable<string> SourceFiles() =>
-        Directory.EnumerateFiles(NexusSourceRoot(), "*.*", SearchOption.AllDirectories)
-            .Where(f => f.EndsWith(".razor", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".cs", StringComparison.OrdinalIgnoreCase))
-            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}")
-                     && !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"));
+    private static IEnumerable<string> SourceFiles() => NexusSource.Files(".razor", ".cs");
 
-    private static string NexusSourceRoot()
-    {
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine(dir.FullName, "src", "Auris.Nexus");
-            if (Directory.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        throw new DirectoryNotFoundException("src/Auris.Nexus not found above the test output directory.");
-    }
+    private static string NexusSourceRoot() => NexusSource.Root;
 
     /// <summary>
     /// A key handed straight to the localizer (<c>T["Key"]</c>, <c>T["Key", arg]</c>), or a status/nav label key

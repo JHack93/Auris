@@ -1,0 +1,22 @@
+@namespace Auris.Nexus.Components.Trace
+@inherits NexusComponentBase
+@using Auris.Contracts.Pipe
+
+@* How a bracket ended (§7.3) — completed, timed out, discarded — or that it is still open. *@
+@if (IsAtomic(Entry) && Entry.Summary is { Outcome: BracketOutcome.Completed })
+{
+    @* An atomic occurrence that simply happened has no bracket outcome to report. *@
+}
+else if (Entry.Summary is { } summary)
+{
+    <span class="t-badge @OutcomeClass(summary.Outcome)">@T["Trace_Outcome_" + summary.Outcome]</span>
+    @if (summary.Partial)
+    {
+        <span class="t-badge partial">@T["Trace_Partial"]</span>
+    }
+}
+else
+{
+    @* A bracket that is open: stamped on its frames before any summary exists for it (§7.3). *@
+    <span class="t-badge live">@T["Trace_Live"]</span>
+}

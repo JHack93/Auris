@@ -20,16 +20,16 @@
         <h2>@T["PodDetail_NameTitle"]</h2>
         <p>@T["PodDetail_NameHelp"]</p>
     </div>
-    <div style="display: flex; gap: 10px;">
+    <div class="hstack">
         <input class="field" @bind="_name" @bind:event="oninput" aria-label="@T["PodDetail_NameTitle"]"
                @onkeydown="OnNameKeyDown" />
-        <button class="btn primary" style="flex-shrink: 0;" @onclick="SaveNameAsync" disabled="@(!_nameDirty || _busy)">
+        <button class="btn primary no-shrink" @onclick="SaveNameAsync" disabled="@(!_nameDirty || _busy)">
             @T["Common_Save"]
         </button>
     </div>
 </div>
 
-<div class="card" style="margin-top: 18px;">
+<div class="card mt-lg">
     <div class="card-head"><h2>@T["PodDetail_Identity"]</h2></div>
     <div>
         <div class="kv-row">
@@ -61,9 +61,9 @@
 </div>
 
 @* The one destructive action on this page, kept visually apart and behind a confirmation. *@
-<div class="card" style="margin-top: 18px; flex-direction: row; align-items: center; justify-content: space-between; border-color: var(--danger-bg);">
+<div class="card row-card mt-lg danger-edge">
     <div>
-        <div style="font-size: 13px; font-weight: 700;">@T["PodDetail_ForgetTitle"]</div>
+        <div class="item-title strong">@T["PodDetail_ForgetTitle"]</div>
         <div class="row-sub">@T["PodDetail_ForgetHelp"]</div>
     </div>
     <button class="btn danger" @onclick="() => _confirmForget = true" disabled="@_busy">
@@ -73,9 +73,9 @@
 
 @if (_error is { } error)
 {
-    <div class="inline-note tone-danger" style="margin-top: 14px;">
+    <div class="inline-note tone-danger mt-note">
         <Icon Name="warning" Size="13" StrokeWidth="2.2" />
-        <span style="flex-grow: 1;">@T["Error_CommandFailed", error]</span>
+        <span class="grow">@T["Error_CommandFailed", error]</span>
         <button class="icon-link" aria-label="@T["Error_Dismiss"]" @onclick="() => _error = null">
             <Icon Name="close" Size="13" StrokeWidth="2.2" />
         </button>
@@ -89,77 +89,3 @@
                Destructive="true"
                OnConfirmed="ForgetAsync"
                OnCancelled="() => _confirmForget = false" />
-
-@code {
-    [Parameter, EditorRequired] public PodInfo Pod { get; set; } = default!;
-
-    private string _name = "";
-    private string _savedName = "";
-    private AudioInfo? _card;
-    private bool _busy;
-    private bool _confirmForget;
-    private string? _error;
-
-    private bool _nameDirty => _name != _savedName;
-
-    protected override void OnParametersSet()
-    {
-        // Only re-seed the field when the *saved* name changed. A pushed pod-changed event while the user is
-        // mid-edit must not overwrite what they are typing — which is exactly what re-seeding unconditionally
-        // would do, since this component re-renders on every state change.
-        var current = Pod.Name ?? "";
-        if (current != _savedName)
-        {
-            _savedName = current;
-            _name = current;
-        }
-
-        _card = Pod.PairedAudioId is { } id ? State.FindAudio(id) : null;
-    }
-
-    private async Task OnNameKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter" && _nameDirty)
-        {
-            await SaveNameAsync();
-        }
-    }
-
-    private async Task SaveNameAsync()
-    {
-        _busy = true;
-        _error = null;
-        try
-        {
-            await Client.SetPodNameAsync(Pod.Serial, _name);
-            _savedName = _name;
-        }
-        catch (NexusCommandException ex)
-        {
-            _error = ex.ServiceMessage ?? ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task ForgetAsync()
-    {
-        _confirmForget = false;
-        _busy = true;
-        try
-        {
-            await Client.ForgetAsync(Pod.Serial);
-            Nav.NavigateTo("/pods");
-        }
-        catch (NexusCommandException ex)
-        {
-            _error = ex.ServiceMessage ?? ex.Message;
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-}

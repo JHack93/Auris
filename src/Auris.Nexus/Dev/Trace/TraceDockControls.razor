@@ -1,0 +1,39 @@
+@namespace Auris.Nexus.Components.Trace
+@inherits NexusComponentBase
+@using Auris.Nexus.State
+
+@*
+    The dock controls: position, and the one action that moves the panel between attached and floating. Both appear
+    in every state — §7.3 is explicit that the floating window shows the same position control, so where it will
+    land is chosen before re-docking rather than decided for you.
+*@
+<span class="dock-controls">
+    <span class="dock-label">@T["Trace_DockLabel"]</span>
+    <span class="pos-seg">
+        <button class="icon-link pos-btn @(DockTarget == TraceDock.Bottom ? "active" : null)"
+                aria-label="@T["Trace_DockBottom"]" title="@T["Trace_DockBottom"]"
+                @onclick="() => ChoosePosition(TraceDock.Bottom)">
+            <Icon Name="dock-bottom" Size="13" StrokeWidth="2" />
+        </button>
+        <button class="icon-link pos-btn @(DockTarget == TraceDock.Right ? "active" : null)"
+                aria-label="@T["Trace_DockRight"]" title="@T["Trace_DockRight"]"
+                @onclick="() => ChoosePosition(TraceDock.Right)">
+            <Icon Name="dock-right" Size="13" StrokeWidth="2" />
+        </button>
+    </span>
+
+    @if (Position == TraceDock.Floating)
+    {
+        <button class="btn dock-btn" title="@T["Trace_UndockedNote"]" @onclick="() => Ui.TraceDock = Ui.TraceDockPreference">
+            <Icon Name="@(Ui.TraceDockPreference == TraceDock.Right ? "dock-right" : "dock-bottom")" Size="13" StrokeWidth="2" />
+            @T["Trace_Dock"]
+        </button>
+    }
+    else
+    {
+        <button class="btn dock-btn" title="@T["Trace_UndockedNote"]" @onclick="() => Ui.TraceDock = TraceDock.Floating">
+            <Icon Name="external" Size="13" StrokeWidth="2.2" />
+            @T["Trace_Undock"]
+        </button>
+    }
+</span>

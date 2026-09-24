@@ -1,0 +1,13 @@
+@namespace Auris.Nexus.Components.Trace
+@inherits NexusComponentBase
+@using Auris.Contracts.Pipe
+
+@* The trace's verbosity (§7.3): off, one line per gesture, or every wire frame. *@
+<div class="seg">
+    <button class="seg-btn @(Trace.Level == TraceLevel.Off ? "active" : null)"
+            @onclick="() => ChangeLevelAsync(TraceLevel.Off)">@T["Trace_LevelOff"]</button>
+    <button class="seg-btn @(Trace.Level == TraceLevel.Semantic ? "active" : null)"
+            @onclick="() => ChangeLevelAsync(TraceLevel.Semantic)">@T["Trace_LevelSemantic"]</button>
+    <button class="seg-btn @(Trace.Level == TraceLevel.Frames ? "active" : null)"
+            @onclick="() => ChangeLevelAsync(TraceLevel.Frames)">@T["Trace_LevelFrames"]</button>
+</div>

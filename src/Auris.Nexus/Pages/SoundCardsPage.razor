@@ -53,8 +53,8 @@
                     <span class="row-icon @(card.Status == AudioStatus.Active ? "tone-success" : null)">
                         <Icon Name="@(card.Flow == AudioFlow.Capture ? "microphone" : "speaker")" Size="15" />
                     </span>
-                    <span style="flex-grow: 1; min-width: 0;">
-                        <span class="row-title" style="@(absent ? "color: var(--text-muted);" : null)">
+                    <span class="fill">
+                        <span class="row-title @(absent ? "text-muted" : null)">
                             @Display.AudioName(card)
                         </span>
                         <span class="row-sub">@RowSub(card)</span>
@@ -72,7 +72,7 @@
                     }
                     else
                     {
-                        <span style="font-size: 11px; color: var(--text-faint); padding: 3px 9px;">@T["Cards_NotPaired"]</span>
+                        <span class="not-paired">@T["Cards_NotPaired"]</span>
                     }
 
                     <StatusPill Audio="card" />
@@ -82,55 +82,3 @@
         </div>
     }
 </div>
-
-@code {
-    private IReadOnlyList<AudioInfo> _all = [];
-    private string _filter = "";
-    private bool _rescanning;
-
-    protected override void OnInitialized()
-    {
-        Subscribe(h => State.Changed += h, h => State.Changed -= h);
-        Refresh();
-    }
-
-    protected override void OnParametersSet() => Refresh();
-
-    private void Refresh() =>
-        _all = [.. State.Audio
-            .OrderBy(a => !a.Present)
-            // Microphones first: they are the reason this product exists (root §2), and an output endpoint is
-            // usually already covered by the keyboard's own media keys.
-            .ThenBy(a => a.Flow == AudioFlow.Capture ? 0 : 1)
-            .ThenBy(Display.AudioName, StringComparer.CurrentCultureIgnoreCase)];
-
-    private IEnumerable<AudioInfo> Filtered() =>
-        string.IsNullOrWhiteSpace(_filter)
-            ? _all
-            : _all.Where(a => Display.AudioName(a).Contains(_filter, StringComparison.CurrentCultureIgnoreCase));
-
-    private string RowSub(AudioInfo card)
-    {
-        var kind = T[card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"].Value;
-        return card.Present ? kind : $"{kind} · {T["Pairing_NotPluggedIn"].Value}";
-    }
-
-    private void Open(AudioInfo card) => Nav.NavigateTo($"/cards/{Uri.EscapeDataString(card.Id)}");
-
-    private async Task RescanAsync()
-    {
-        _rescanning = true;
-        try
-        {
-            await Client.ReEnumerateAsync(audio: true);
-        }
-        catch (NexusCommandException)
-        {
-            // Same as Pods: a failed rescan leaves the list exactly as the user already sees it.
-        }
-        finally
-        {
-            _rescanning = false;
-        }
-    }
-}

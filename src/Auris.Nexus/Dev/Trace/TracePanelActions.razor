@@ -1,0 +1,15 @@
+@namespace Auris.Nexus.Components.Trace
+@inherits NexusComponentBase
+
+@*
+    Clear and close — kept apart from the dock controls so the narrow layouts can put them on the title line, where
+    they always fit, instead of letting the close button fall off the edge of a 340px panel.
+*@
+<span class="panel-actions">
+    <button class="icon-link" aria-label="@T["Trace_Clear"]" title="@T["Trace_Clear"]" @onclick="() => Trace.Log.Clear()">
+        <Icon Name="trash" Size="13" StrokeWidth="2.2" />
+    </button>
+    <button class="icon-link" aria-label="@T["Trace_Close"]" title="@T["Trace_Close"]" @onclick="CloseAsync">
+        <Icon Name="close" Size="13" StrokeWidth="2.2" />
+    </button>
+</span>

@@ -1,0 +1,4 @@
+.dock-controls { display: inline-flex; align-items: center; gap: .375rem; }
+.dock-label { font-size: .65625rem; color: var(--text-faint); }
+.pos-btn { width: 1.5rem; height: 1.375rem; }
+.dock-btn { padding: .3125rem .75rem; font-size: .71875rem; }

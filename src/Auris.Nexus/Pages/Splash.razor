@@ -1,4 +1,4 @@
-﻿@inherits NexusComponentBase
+@inherits NexusComponentBase
 @inject StartupSequence Startup
 @inject ThemeService Theme
 @inject Auris.Nexus.Hosting.NexusShell Shell
@@ -31,87 +31,16 @@
     @if (_error is { } error)
     {
         <div class="splash-error">@error</div>
-        <div style="display: flex; gap: 8px;">
+        <div class="hstack tight">
             <button class="btn" @onclick="() => Shell.Quit()">@T["Common_Quit"]</button>
             <button class="btn primary" @onclick="RunAsync">@T["Common_Retry"]</button>
         </div>
     }
     else
     {
-        <svg class="spinner" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <svg class="spinner" width="1.375rem" height="1.375rem" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <circle cx="12" cy="12" r="9" stroke="var(--border)" stroke-width="2.4"></circle>
             <path d="M12 3a9 9 0 0 1 9 9" stroke="var(--accent)" stroke-width="2.4" stroke-linecap="round"></path>
         </svg>
     }
 </div>
-
-@code {
-    private string _status = "";
-    private string? _error;
-    private bool _started;
-
-    protected override void OnInitialized()
-    {
-        _status = T["Splash_LoadingSettings"];
-        Startup.Progress += OnProgress;
-    }
-
-    protected override void OnDisposing() => Startup.Progress -= OnProgress;
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender)
-        {
-            return;
-        }
-
-        // The theme is resolved before anything is drawn for real, so the splash never flashes light and then
-        // repaints dark on a machine set to dark (§8.2).
-        await Theme.InitializeAsync(JS);
-
-        if (!_started)
-        {
-            _started = true;
-            await RunAsync();
-        }
-    }
-
-    private async Task RunAsync()
-    {
-        _error = null;
-        StateHasChanged();
-
-        var result = await Startup.RunAsync();
-
-        if (!result.Succeeded)
-        {
-            _error = result.Error;
-            _status = T["Splash_Failed"];
-
-            // Not optional: RunAsync is reached from OnAfterRenderAsync as well as from the Retry button, and only
-            // an event handler re-renders by itself. Without this the first failure never reached the screen — the
-            // splash sat on its last progress line forever, which is exactly the hang this screen exists to rule out.
-            StateHasChanged();
-            return;
-        }
-
-        // §3.3 step 4: the main window opens already populated. StartupSequence has applied the snapshot, so the
-        // Dashboard's first render is the real state — never an empty grid that fills in a moment later.
-        Shell.ShowMain();
-    }
-
-    private void OnProgress(StartupStep step) => InvokeAsync(() =>
-    {
-        _status = step switch
-        {
-            StartupStep.LoadingSettings => T["Splash_LoadingSettings"],
-            StartupStep.StartingService => T["Splash_StartingService"],
-            StartupStep.Connecting => T["Splash_Connecting"],
-            StartupStep.Hydrating => T["Splash_Hydrating"],
-            _ => T["Splash_Ready"],
-        };
-
-        StateHasChanged();
-    });
-}
-

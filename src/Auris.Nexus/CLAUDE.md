@@ -497,12 +497,15 @@ is equally open here — not decided in either direction. Tracked in §13.
 
 One global stylesheet (`wwwroot/css/tokens.css`) owns the **semantic theme variables** — colors, and the size scale
 (spacing, radii, font sizes, content widths), the motion scale (§8.7) — as CSS custom properties named for their
-role, never their value. Every component's own scoped stylesheet (§8.10) consumes them via `var(--token)` and never
-contains a raw color. **Corrected 2026-09-23:** this section used to say the tokens were colors only and that the
-shared structural classes (`.card`, `.pill`, …) lived in one global stylesheet, as the mockup canvas's
-`<helmet><style>` blocks show. That is superseded by §8.10: shared building blocks are their own components with
-their own scoped CSS, and the global layer holds variables (plus the few genuinely document-wide rules, such as the
-root font size and scrollbars), not structure.
+role, never their value. Every stylesheet consumes them via `var(--token)` and never contains a raw color.
+
+**Two layers of structure, decided with the user 2026-09-24** (superseding the 2026-09-23 note that shared building
+blocks would become components with their own scoped CSS): **`wwwroot/css/app.css` keeps every general style** — the
+shared vocabulary (`.card`, `.pill`, `.row`, `.btn`, `.seg`, …), page structure, and a small set of layout/text
+utilities (`.grow`, `.fill`, `.mt-lg`, `.item-title`, …) — because those are what change the whole app's look in one
+edit, and splitting them across components would scatter exactly the thing that must stay in one place. A
+component's own `.razor.css` holds **only what is specific to that component and cannot be generalised** (a fixed
+column width in one row, one badge's padding). When in doubt, it is general.
 
 ### 8.2 Light / Dark / Match-OS
 
@@ -595,36 +598,45 @@ rather than inventing scrollbar-specific colors is what makes contrast correct i
 
 ### 8.10 Blazor Component and CSS Rules
 
-Binding rules for every component in this project, on top of root §10. **Added 2026-09-23. The code does not
-comply yet** — the first build predates these rules being written here; bringing it in line is item A2 of
-[`docs/clipboard/nexus-refinement-backlog.md`](../../docs/clipboard/nexus-refinement-backlog.md). New and touched
-code follows them from now on.
+Binding rules for every component in this project, on top of root §10. **Added 2026-09-23; the code complies since
+2026-09-24** (backlog A2 — a pixel-identical conversion, checked by screenshotting every route in both themes before
+and after and diffing them).
 
 - **Three files per component**: `.razor` holds markup and simple bindings only; `.razor.cs` is the partial class
-  with all logic (handlers, state, lifecycle); `.razor.css` holds the component's scoped styles. **No inline
-  `style=` and no `<style>` block in a `.razor` file.**
+  with all logic (handlers, state, lifecycle); `.razor.css`, when there is anything component-specific to say
+  (§8.1's split), holds the component's scoped styles. **No `@code` block, no inline `style=` and no `<style>` block
+  in a `.razor` file** — with exactly two inline styles allowed by name, each a value set at runtime that no
+  stylesheet can hold: the docked trace panel's dragged size, and the device preview's arc sweep (`--level`). A
+  Dev-only component's `.razor.cs` is wrapped in `#if AURIS_DEV_TOOLS`, and its `.razor.css` is dropped from a Release
+  build by the csproj, like its `.razor`.
 - **Small, single-purpose components.** Extract a child component when a section is meaningfully more complex than
   its surroundings, is easy to get subtly wrong, or is a reusable element (buttons, cards, pills, rows, form
   fields, dialogs) — but do not fragment trivial one-off markup.
 - **Strongly typed `[Parameter]` properties**; no loose `object`/dictionary parameters.
 - **`rem` for every size** — font sizes, spacing, radii, widths, heights, icon sizes (an icon's size follows the
   text beside it) — so the root font size scales the whole UI. **`px` only where scaling makes no sense**: borders,
-  divider lines, focus rings and similar hairlines of 1–2px.
+  divider lines, focus rings and similar hairlines of 1–2px. Converted at the browser's 16px root, so 1rem = 16px
+  and the conversion changed nothing on screen; backlog A3 scales from that one value. `Icon`'s `Size` is still
+  written as the pixel number every design reference uses, and rendered as rem.
 - **Themed values come from `tokens.css` variables** (§8.1). A literal in a component stylesheet is allowed only
   when it is genuinely one-off and not part of the theme; a color literal never is.
 - **Icons are inline SVG** through the single `Icon` component (§8.8), colored with `currentColor` — never an icon
   font, never loaded from the network.
 - **`ErrorBoundary` around every region that can fail independently** — each routed page, the trace panel, the
   Debug tab — so one exception shows a recoverable error in that region instead of stopping the renderer and
-  leaving a window that looks alive but ignores every click (backlog item B1 is exactly that failure).
+  leaving a window that looks alive but ignores every click (backlog item B1 is exactly that failure). Built as
+  `Components/SafeRegion.razor`: the error with a Try again button, recovered on navigation too; it renders no
+  element of its own, so wrapping a region changes nothing about its layout. Every page gets one from its layout.
 - **DI lifetimes, adapted to a desktop app.** Nexus has one user and one Blazor root, so "scoped per circuit" has
   no separate meaning here: **singleton** is for what is shared for the app's lifetime and owns something real —
   the pipe connection (`NexusClient`), the state mirror, the window — and must be thread-safe where it holds
   mutable state reached from pipe threads; **scoped** is for per-render-tree state that must be recreated with the
   Blazor root (anything tied to a `IJSRuntime` or a `DotNetObjectReference`, which a reload replaces); **transient**
   for cheap stateless helpers. A singleton must never cache a JS-runtime-bound object — that is B1's root cause.
-- **Enforced by tests**: a test fails on a `px` value outside the hairline exceptions and on an inline `style=` in a
-  `.razor` file (to be added with A2), the same way `UiTextTests` already enforces the keyed-strings rule (§9).
+- **Enforced by tests** (`MarkupRulesTests`), the same way `UiTextTests` enforces the keyed-strings rule (§9): an
+  inline `style=` or `<style>` block outside the two allowed by name, an `@code` block, a `px` size in any stylesheet
+  beyond a ≤2.5px hairline on a border/outline/shadow/size property, and a pixel size in markup each fail the build's
+  tests. Each was checked to fail on a planted violation.
 
 ## 9. Localization
 

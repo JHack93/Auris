@@ -1,0 +1,13 @@
+@namespace Auris.Nexus.Components.Trace
+@inherits NexusComponentBase
+
+@* Which Pod the trace follows — one, or all of them (§7.3). *@
+<div class="select-wrap">
+    <select class="select" aria-label="@T["Trace_Title"]" @onchange="e => ChangeTargetAsync(e.Value?.ToString())">
+        <option value="" selected="@(Trace.Serial is null)">@T["Trace_AllPods"]</option>
+        @foreach (var pod in State.Pods)
+        {
+            <option value="@pod.Serial" selected="@(Trace.Serial == pod.Serial)">@Display.PodName(pod)</option>
+        }
+    </select>
+</div>

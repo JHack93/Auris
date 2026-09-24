@@ -1,0 +1,20 @@
+@inherits NexusComponentBase
+
+@*
+    §8.10: a region that can fail on its own — a routed page, the trace panel, the Debug tab. An exception inside it
+    replaces only this region with a visible error and a way to try again, instead of stopping the renderer and
+    leaving a window that looks alive but ignores every click (backlog B1's failure). Navigating away recovers it too,
+    so a page that failed does not stay failed once the user has moved on. The exception itself is logged by
+    Blazor through the same logging pipeline as everything else (§10).
+*@
+
+<ErrorBoundary @ref="_boundary">
+    <ChildContent>@ChildContent</ChildContent>
+    <ErrorContent>
+        <div class="region-error">
+            <Icon Name="warning" Size="16" StrokeWidth="2.2" />
+            <span class="grow">@T["Error_RegionFailed"]</span>
+            <button class="btn" @onclick="Recover">@T["Error_TryAgain"]</button>
+        </div>
+    </ErrorContent>
+</ErrorBoundary>

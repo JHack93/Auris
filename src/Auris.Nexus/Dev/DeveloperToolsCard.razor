@@ -21,7 +21,7 @@
 
 @* Rows only: the heading and the card are the Developer category section's, which renders this as its footer. *@
 <div class="setting-row">
-        <div style="flex-grow: 1;">
+        <div class="grow">
             <div class="setting-label">@T["Trace_Title"]</div>
             <div class="setting-desc">@T["Trace_OpenHelp"]</div>
         </div>
@@ -32,7 +32,7 @@
     </div>
 
     <div class="setting-row">
-        <div style="flex-grow: 1;">
+        <div class="grow">
             <div class="setting-label">@T["Dev_SaveNow"]</div>
             <div class="setting-desc">@T["Dev_SaveNowHelp"]</div>
         </div>
@@ -40,9 +40,9 @@
     </div>
 
     <div class="setting-row">
-        <div style="flex-grow: 1;">
+        <div class="grow">
             <div class="setting-label">@T["Dev_ReloadState"]</div>
-            <div class="setting-desc" style="color: var(--warning);">@T["Dev_ReloadStateHelp"]</div>
+            <div class="setting-desc text-warning">@T["Dev_ReloadStateHelp"]</div>
         </div>
         <button class="btn warn" @onclick="() => _confirmReload = true" disabled="@_busy">
             @T["Dev_ReloadStateAction"]
@@ -56,51 +56,3 @@
                Destructive="true"
                OnConfirmed="ReloadStateAsync"
                OnCancelled="() => _confirmReload = false" />
-
-@code {
-    [Parameter] public EventCallback<string> OnError { get; set; }
-
-    private bool _busy;
-    private bool _confirmReload;
-
-    protected override void OnInitialized() =>
-        Subscribe(h => Ui.Changed += h, h => Ui.Changed -= h);
-
-    // Docked, as §7.3 says Open does — at the last docked position rather than always the bottom.
-    private void OpenTrace() => Ui.TraceDock = Ui.TraceDockPreference;
-
-    private async Task SaveNowAsync()
-    {
-        _busy = true;
-        try
-        {
-            await Client.SaveNowAsync();
-        }
-        catch (NexusCommandException ex)
-        {
-            await OnError.InvokeAsync(ex.ServiceMessage ?? ex.Message);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private async Task ReloadStateAsync()
-    {
-        _confirmReload = false;
-        _busy = true;
-        try
-        {
-            await Client.ReloadStateAsync();
-        }
-        catch (NexusCommandException ex)
-        {
-            await OnError.InvokeAsync(ex.ServiceMessage ?? ex.Message);
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-}

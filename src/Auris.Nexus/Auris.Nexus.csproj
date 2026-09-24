@@ -52,9 +52,19 @@
     can live anywhere.
   -->
   <ItemGroup Condition="'$(AurisDevTools)' != 'true'">
-    <Content Remove="Dev\**\*.razor" />
-    <None Include="Dev\**\*.razor" />
+    <Content Remove="Dev\**\*.razor;Dev\**\*.razor.css" />
+    <None Include="Dev\**\*.razor;Dev\**\*.razor.css" />
   </ItemGroup>
+
+  <!--
+    Their scoped stylesheets go with them: a .razor.css whose component is not compiled is a build error (BLAZOR102).
+    The SDK collects them inside ResolveScopedCssInputs, so they are dropped right after it rather than statically.
+  -->
+  <Target Name="DropDevScopedCss" AfterTargets="ResolveScopedCssInputs" Condition="'$(AurisDevTools)' != 'true'">
+    <ItemGroup>
+      <ScopedCssInput Remove="@(ScopedCssInput)" Condition="$([System.String]::Copy('%(Identity)').StartsWith('Dev\'))" />
+    </ItemGroup>
+  </Target>
 
   <!--
     The BlazorWebView's HostPage is a path beside the executable (wwwroot/index.html), so the files have to actually

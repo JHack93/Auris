@@ -1,0 +1,80 @@
+@namespace Auris.Nexus.Components.Trace
+@inherits NexusComponentBase
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Trace
+
+@*
+    One entry of the trace log (§7.3): a dropped-events marker, an atomic occurrence, or a bracket — its header,
+    then the frames that belong to it, indented under the header they opened before it existed. Two layouts, as the
+    panel's: inline timestamp and serial columns when wide, a stacked line that wraps when narrow.
+*@
+
+@switch (Entry.Kind)
+{
+    case TraceEntryKind.Dropped:
+        <div class="@LineClass(false, false)">
+            @if (!Narrow) { <span class="t-ts">@Time(Entry.Timestamp)</span><span class="t-serial"></span> }
+            <span class="@MsgClass t-drop">⚠ @T["Trace_Dropped", Entry.DroppedCount]</span>
+        </div>
+        break;
+
+    case TraceEntryKind.Atomic:
+        <div class="@LineClass(false, false)">
+            @if (Narrow)
+            {
+                <span class="t-top-r">
+                    <span class="t-ts-r">@Time(Entry.Timestamp)</span>
+                    <span class="t-serial">@PodName(Entry.Serial)</span>
+                </span>
+                <span class="@MsgClass">@FrameText(Entry.Frame!)</span>
+            }
+            else
+            {
+                <span class="t-ts">@Time(Entry.Timestamp)</span>
+                <span class="t-serial">@PodName(Entry.Serial)</span>
+                <span class="@MsgClass">@FrameText(Entry.Frame!)</span>
+            }
+        </div>
+        break;
+
+    default:
+        <div class="@LineClass(false, false) head">
+            @if (Narrow)
+            {
+                <span class="t-top-r">
+                    <span class="t-ts-r">@Time(Entry.Timestamp)</span>
+                    <span class="t-serial">@PodName(Entry.Serial)</span>
+                    <TraceOutcomeBadge Entry="Entry" />
+                </span>
+                <span class="@MsgClass @(IsDiscarded ? "t-discarded" : null)">@GroupText</span>
+            }
+            else
+            {
+                <span class="t-ts">@Time(Entry.Timestamp)</span>
+                <span class="t-serial">@PodName(Entry.Serial)</span>
+                <span class="@MsgClass @(IsDiscarded ? "t-discarded" : null)">@GroupText</span>
+                <TraceOutcomeBadge Entry="Entry" />
+                @if (Meta is { } meta)
+                {
+                    <span class="t-meta">@meta</span>
+                }
+            }
+        </div>
+
+        @foreach (var frame in Entry.Frames)
+        {
+            <div class="@LineClass(true, true)">
+                @if (Narrow)
+                {
+                    <span class="@MsgClass">@FrameText(frame)</span>
+                }
+                else
+                {
+                    <span class="t-ts">@Time(frame.Ts)</span>
+                    <span class="t-serial"></span>
+                    <span class="@MsgClass">@FrameText(frame)</span>
+                }
+            </div>
+        }
+        break;
+}

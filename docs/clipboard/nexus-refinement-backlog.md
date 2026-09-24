@@ -26,7 +26,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
     always state how the work was verified.
   - `src/Auris.Nexus/CLAUDE.md` §8 (rewritten): the Blazor rules — see A2.
 
-### A2. Restructure Nexus to the Blazor rules
+### ~~A2. Restructure Nexus to the Blazor rules~~ — done 2026-09-24, pixel-identical: every route in both themes plus the docked trace panel (32 screenshots) diffed before/after with zero differing pixels. **Changed from the plan below by the user:** shared building blocks did **not** become components — general styles stay in `app.css` (so one edit restyles the app), a `.razor.css` holds only what is component-specific (`src/Auris.Nexus/CLAUDE.md` §8.1). Two inline styles remain by name (runtime values: the docked trace size, the preview arc's `--level`). A Release window was built and tested but not screenshotted (no DevTools port in Release)
 - **Wrong (measured):** 26 components — 0 `.razor.cs`, 0 `.razor.css`, 22 with an `@code` block, 76 inline
   `style=`, ~280 `px` values vs 3 `rem`, 62 icon sizes in px in markup, 0 `ErrorBoundary`.
 - **Decided:**

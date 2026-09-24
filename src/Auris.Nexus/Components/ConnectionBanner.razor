@@ -30,8 +30,3 @@ else if (State.ConnectionState is NexusConnectionState.Disconnected)
         <span>@T["Connection_Disconnected"]</span>
     </div>
 }
-
-@code {
-    protected override void OnInitialized() =>
-        Subscribe(h => State.Changed += h, h => State.Changed -= h);
-}
