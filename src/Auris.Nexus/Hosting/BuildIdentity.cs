@@ -23,6 +23,13 @@ public static class BuildIdentity
     public static string InstanceSuffix => IsDebug ? ".Debug" : "";
 
     /// <summary>
+    /// Everything this build keeps on disk lives under here (§10): settings, UI state, logs and WebView2's own profile,
+    /// so a Debug run never touches an installed Nexus's files and uninstalling removes all of it.
+    /// </summary>
+    public static string LocalFolder { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Auris", "Nexus" + InstanceSuffix);
+
+    /// <summary>
     /// A Debug build skips the "is AurisService running?" step by default: the Service it pairs with is started from
     /// the IDE and never registered with the SCM, so checking the installed one would test the wrong process.
     /// </summary>

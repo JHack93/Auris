@@ -86,7 +86,7 @@ public static class Program
         var devtoolsPortIndex = Array.FindIndex(args, a => a.Equals("--devtools-port", StringComparison.OrdinalIgnoreCase));
         if (devtoolsPortIndex >= 0 && devtoolsPortIndex + 1 < args.Length && int.TryParse(args[devtoolsPortIndex + 1], out var devtoolsPort))
         {
-            Environment.SetEnvironmentVariable("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", $"--remote-debugging-port={devtoolsPort}");
+            NexusWebView.AdditionalBrowserArguments = $"--remote-debugging-port={devtoolsPort}";
         }
 #endif
 

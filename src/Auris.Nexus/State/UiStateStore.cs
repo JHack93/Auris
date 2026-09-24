@@ -24,11 +24,7 @@ public sealed class UiStateStore(string filePath, ILogger<UiStateStore> logger)
     private SavedUiState _current = new();
 
     /// <summary><c>Nexus.Debug</c> for a Debug build (§3.6), beside that build's settings file.</summary>
-    public static string DefaultFilePath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Auris",
-        "Nexus" + BuildIdentity.InstanceSuffix,
-        "ui-state.json");
+    public static string DefaultFilePath { get; } = Path.Combine(BuildIdentity.LocalFolder, "ui-state.json");
 
     public string FilePath { get; } = filePath;
 
