@@ -176,10 +176,10 @@ public class PipeAndSettingsTests
         Assert.Equal(6, all.Count);
 
         var changeTimeout = Assert.Single(all, s => s.Key == "change-timeout-ms");
-        Assert.Equal(SettingCategory.Protocol, changeTimeout.Category);
+        Assert.Equal(SettingCategory.Developer, changeTimeout.Category);
 
         var console = Assert.Single(all, s => s.Key == "require-active-console-session");
-        Assert.Equal(SettingCategory.Security, console.Category);
+        Assert.Equal(SettingCategory.Developer, console.Category);
         Assert.Equal("true", console.Default);
 
         var fileSize = Assert.Single(all, s => s.Key == LoggingSettings.MaxFileSizeKey);

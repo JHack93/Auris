@@ -6,7 +6,7 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2. **Next: D3** (protocol/architectural values as dev tools); C1 waits for the user to confirm by eye on
+G1, H1, H2, C6/D1, D2, D3's category part. **Next: D3's survey decisions** (`hardcoded-values-survey.md`), then D4; C1 waits for the user to confirm by eye on
 their other PC. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
@@ -169,7 +169,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 - **Decided:** add `SettingCategory.General`, first in declaration order. Update root `CLAUDE.md` §5.2 and
   `LocalSettingsCatalog`. Closes the §13 "no Appearance category" item.
 
-### D3. Protocol/architectural values are dev tools — [ecosystem]
+### D3. Protocol/architectural values are dev tools — [ecosystem] — **category part done 2026-09-24**: `change-timeout-ms` and `require-active-console-session` now `Developer`; `Protocol`/`Security` removed from `SettingCategory`; root §5.2, Service §3.8.1, Nexus §7.2/§10 updated. **Survey done, awaiting the user's line-by-line decisions:** `docs/clipboard/hardcoded-values-survey.md`
 - **Rule (user, 2026-09-23):** every magic value affecting protocol or architectural behaviour is a Dev-Release
   tunable — never a user setting, and ideally not an unreachable constant.
 - **Decided now:** `change-timeout-ms` and `require-active-console-session` (already `#if AURIS_DEV_TOOLS` in

@@ -8,8 +8,8 @@
     shared enum rather than a free string each component might spell its own way.
 
     An empty group simply never renders, which is what makes §10's "a normal release shows exactly one Service
-    category" need no special-casing: Protocol and Security are absent from a normal Service's catalog, so their
-    sections never exist rather than appearing empty.
+    category" need no special-casing: a normal Service's catalog has nothing under Developer, so that section never
+    exists rather than appearing empty.
 *@
 
 @if (Group.Settings.Count > 0 || Footer is not null)

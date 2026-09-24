@@ -417,9 +417,11 @@ Everything below exists only when `AURIS_DEV_TOOLS` is defined, mirroring the id
   correlated or validated against Service's own settings; Service deliberately does none of that correlation, so
   Nexus shouldn't invent it either).
 - **A Dev-Release variant of the Settings page** (decided and mocked up 2026-09-22, §12) — not a section bolted
-  onto the normal page, a genuinely different build of it: the normal `Protocol`/`Security` categories a
-  Dev-Release Service exposes (§10), plus a **Developer Tools** category that is Nexus's own — nothing Service
-  returns is ever tagged with it. **Implemented 2026-09-22** as `SettingCategory.Developer` in `Auris.Contracts`
+  onto the normal page, a genuinely different build of it, with a **Developer Tools** category. **Changed
+  2026-09-24 (backlog D3):** that category is no longer Nexus-only. Service's developer settings with no user topic
+  (`change-timeout-ms`, `require-active-console-session`) are filed there too, and the `Protocol`/`Security`
+  categories they used to have are gone; a developer setting that does belong to a user topic stays there with the
+  DEV chip (the log file size under Logging, §10). **Implemented 2026-09-22** as `SettingCategory.Developer` in `Auris.Contracts`
   (root §5.2): declared in the shared enum like every other category, so the two components can never spell it two
   ways, and last in declaration order so it sorts to the bottom. Its first residents are Nexus's own
   connection-timing knobs (`Settings/DevConnectionSettings.cs`) — the reconnect cadence and timeouts of §4, which a
@@ -700,8 +702,8 @@ found inapplicable; carried forward as a watch item, §13.
 
 **A normal-release Settings page will show exactly one Service category.** With `change-timeout-ms` and
 `require-active-console-session` now Dev-Release-only settings (`src/Auris.Service/CLAUDE.md` §3.8.1, §18.1), a
-normal-release Service's `get-setting` returns only the four `Logging` settings — `Protocol` and `Security` never
-appear in a normal build, they only exist for a Dev-Release Service talking to a Dev-Release Nexus. The generic
+normal-release Service's `get-setting` returns only its user-facing `Logging` settings — its Developer-category
+settings only exist for a Dev-Release Service talking to a Dev-Release Nexus. The generic
 renderer (§5.4) doesn't need to special-case this — an empty category group simply never renders — but it means
 "the Settings page" in a normal install is, in practice, Logging settings plus whatever Nexus's own local settings
 contribute, and screen mockups/testing should reflect that rather than assuming a fuller multi-category page.

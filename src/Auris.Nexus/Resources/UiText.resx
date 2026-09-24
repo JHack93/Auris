@@ -456,12 +456,6 @@
   <data name="Settings_Category_Logging" xml:space="preserve">
     <value>Logging</value>
   </data>
-  <data name="Settings_Category_Protocol" xml:space="preserve">
-    <value>Protocol</value>
-  </data>
-  <data name="Settings_Category_Security" xml:space="preserve">
-    <value>Security</value>
-  </data>
   <data name="Settings_Category_Developer" xml:space="preserve">
     <value>Developer Tools</value>
   </data>

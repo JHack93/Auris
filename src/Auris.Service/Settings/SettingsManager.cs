@@ -155,7 +155,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
         new(
             "change-timeout-ms",
             "Sliding timeout of echo suppression during a Pod-driven drag or tap.",
-            SettingCategory.Protocol,
+            SettingCategory.Developer,
             SettingValueType.Number,
             s => s.ChangeTimeoutMs.ToString(CultureInfo.InvariantCulture),
             (s, v) => TryParseInRange(v, 100, 30_000, out var ms) ? s with { ChangeTimeoutMs = ms } : null,
@@ -170,7 +170,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
         new(
             "require-active-console-session",
             "Reject pipe clients that are not in the active console session.",
-            SettingCategory.Security,
+            SettingCategory.Developer,
             SettingValueType.Choice,
             s => s.RequireActiveConsoleSession ? "true" : "false",
             (s, v) => bool.TryParse(v, out var enabled) ? s with { RequireActiveConsoleSession = enabled } : null,

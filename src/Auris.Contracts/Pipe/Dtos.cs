@@ -131,14 +131,14 @@ public enum SettingCategory
     General,
 
     Logging,
-    Protocol,
-    Security,
 
     /// <summary>
-    /// A Dev-Release-only grouping (src/Auris.Nexus/CLAUDE.md §7.2). Declared here, like every other category, so
-    /// the two components can never spell it differently — but nothing obliges Service to return settings under it:
-    /// today it is Nexus's own, holding the knobs a developer diagnosing the pipe reaches for and a user never
-    /// should. Last in declaration order, so it sorts to the bottom of a settings screen that has one at all.
+    /// Developer settings that belong to no user topic — protocol and architectural values a developer tunes and a
+    /// user is never asked about (root CLAUDE.md §5.2). Either component may return settings under it: Service's
+    /// echo-suppression timeout and console-session check, Nexus's connection timings. A developer setting that does
+    /// belong to a user topic stays in that topic's category, flagged <see cref="SettingInfo.IsDeveloperTool"/>.
+    /// Last in declaration order, so it sorts to the bottom of a settings screen that has one at all.
+    /// Replaced the Protocol and Security categories (2026-09-24), each of which only ever held one developer setting.
     /// </summary>
     Developer,
 }
