@@ -57,7 +57,10 @@ VersionInfoProductTextVersion={#AppVersion}
 DefaultDirName={autopf}\Auris
 ; Always available; the maintenance page (Repair / Change / Uninstall) decides whether it is shown.
 DisableDirPage=no
-DisableProgramGroupPage=yes
+; Start menu folder, asked like the install folder; AllowNoIcons adds "Don't create a Start Menu folder".
+DefaultGroupName=Auris
+DisableProgramGroupPage=no
+AllowNoIcons=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
@@ -83,6 +86,8 @@ Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm
 ; (PrepareToInstall runs before this).
 Type: filesandordirs; Name: "{app}\Service"
 Type: filesandordirs; Name: "{app}\Nexus"
+; Up to 0.1.0-beta.2 the shortcut sat loose in the Start menu; it now lives in the Start menu folder.
+Type: files; Name: "{autoprograms}\Auris Nexus.lnk"
 
 [Files]
 Source: "provision.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion
@@ -105,7 +110,8 @@ Type: filesandordirs; Name: "{app}\Service"
 Type: filesandordirs; Name: "{app}\Nexus"
 
 [Icons]
-Name: "{autoprograms}\Auris Nexus"; Filename: "{app}\Nexus\Auris.Nexus.exe"
+Name: "{group}\Auris Nexus"; Filename: "{app}\Nexus\Auris.Nexus.exe"
+Name: "{group}\{cm:UninstallProgram,Auris}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Auris Nexus"; Filename: "{app}\Nexus\Auris.Nexus.exe"; Tasks: desktopicon
 
 [Run]
@@ -879,8 +885,8 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  { Repair / upgrade keeps the folder and the single/multi-user answer; Change is what shows them. }
-  Result := IsRepair and ((PageID = wpSelectDir) or (PageID = UserModePage.ID));
+  { Repair / upgrade keeps both folders and the single/multi-user answer; Change is what shows them. }
+  Result := IsRepair and ((PageID = wpSelectDir) or (PageID = wpSelectProgramGroup) or (PageID = UserModePage.ID));
 #if Light == "1"
   if PageID = AccessPage.ID then
   begin

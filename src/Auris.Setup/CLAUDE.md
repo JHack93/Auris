@@ -47,7 +47,7 @@ What Setup must do, collected from the component docs that already assume it (ea
 5. **SCM descriptor**: grant the interactive users `SERVICE_START`/`SERVICE_STOP` on `AurisService`, which Nexus's startup relies on (`src/Auris.Nexus/CLAUDE.md` §3.4).
 6. **Event Log source** `AurisService` (`src/Auris.Service/CLAUDE.md` §10.7, §11; Service disables that sink when the source is missing).
 7. **Single-user / multi-user question**, asked during the wizard; the answer is written as `require-active-console-session` into `%ProgramData%\Auris\settings.json` (`src/Auris.Service/CLAUDE.md` §10.2, backlog §15.6). On upgrade, the previous answer is the default.
-8. **Shortcuts** for Nexus (Start menu; desktop optional).
+8. **Shortcuts** for Nexus: a Start menu folder, asked on its own wizard page (default `Auris`, with "Don't create a Start Menu folder"), holding Nexus and the uninstaller; desktop optional. Repair keeps the previous folder. Added 2026-09-25; until then a single shortcut sat loose in the Start menu, and an upgrade deletes it.
 9. Start the service.
 
 **Upgrade** stops the service, replaces files, runs any major `state.json` migration (`src/Auris.Service/CLAUDE.md` §3.7 — mechanism still open, §10), restarts. **Uninstall** stops and deletes the service, removes the Event Log source, files and shortcuts, then **asks whether to delete saved data** (`%ProgramData%\Auris`, and Nexus's per-user `%LocalAppData%\Auris\Nexus` for the uninstalling user — `src/Auris.Nexus/CLAUDE.md` §10); default is keep.
