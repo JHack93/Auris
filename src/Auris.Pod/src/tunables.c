@@ -10,12 +10,13 @@
 // hiccup trips it, short enough that the next interaction after Service dies is visibly answered
 // rather than silently lost.
 // The grace is short because it is only ever waited out after the prompting frame was delivered,
-// where the answer was measured at ~1 ms. 250 ms is roughly two hundred times that — generous
-// against a host-side scheduling hiccup, and still fast enough that a user gets told something is
-// wrong within about half a second of a gesture rather than several seconds (§2.8).
+// where the answer was measured at ~1 ms. It was 250 ms until 2026-09-25, when one sound card
+// proved slower than the rest to report a change (visible even from Windows' own mixer), and the
+// Pod flashed "unanswered" briefly on it. 400 ms clears that card; both phases wait it out, so the
+// verdict lands about 0.8 s after a gesture — still well short of several seconds (§2.8).
 #define DEFAULT_RESYNC_TIMEOUT_MS 2000
 #define DEFAULT_SERVICE_STALL_TIMEOUT_MS 1000
-#define DEFAULT_RESYNC_GRACE_MS 250
+#define DEFAULT_RESYNC_GRACE_MS 400
 
 // Clamp bounds, not validation. A value from off-device that lands outside these says the sender
 // is confused; the Pod picks the nearest workable value and carries on, because the alternative

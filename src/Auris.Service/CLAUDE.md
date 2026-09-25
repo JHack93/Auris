@@ -955,7 +955,7 @@ The concrete shape of §18.2's per-Pod half. A Pod's timing values are the Pod's
 |---|---|---|
 | `resync-timeout-ms` | 2000 | How long the Pod waits for Service's resync when its own `ChangeEnd` never reached the host |
 | `service-stall-timeout-ms` | 1000 | How long a frame may sit in flight before the Pod concludes nobody is reading it |
-| `resync-grace-ms` | 250 | How long the Pod waits for something it has reason to expect immediately, after the prompting frame was delivered |
+| `resync-grace-ms` | 400 (250 until 2026-09-25) | How long the Pod waits for something it has reason to expect immediately, after the prompting frame was delivered |
 
 Range is 200–10000 ms, the same bounds the firmware clamps to. **Service rejects an out-of-range value rather than clamping it**: clamping silently hands a developer a different number than the one they typed, which §18.2 rules out; refusing tells them.
 

@@ -213,7 +213,9 @@ reached Service, in which case Service says nothing until its own `change-timeou
 That assumption is testable rather than something to budget for. A completed transfer means the
 host took the bytes — a host with no read pending gets no IN token, so the transfer never
 completes at all — and `auris_link_tx_pending()` exposes it. So each wait now waits for the queue
-to drain and *then* starts a short grace (`resync_grace_ms`, 250 ms):
+to drain and *then* starts a short grace (`resync_grace_ms`, 400 ms since 2026-09-25 — it was
+250 ms until one sound card proved slower than the rest to report a change and the Pod flashed
+`Unanswered` on it; the figures measured below are from the 250 ms build):
 
 | case | wait |
 |---|---|

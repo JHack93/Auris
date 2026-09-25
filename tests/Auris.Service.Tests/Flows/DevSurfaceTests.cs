@@ -104,7 +104,7 @@ public class DevSurfaceTests
 
         Assert.Equal("2000", Assert.Single(all, t => t.Key == "resync-timeout-ms").PodDefault);
         Assert.Equal("1000", Assert.Single(all, t => t.Key == "service-stall-timeout-ms").PodDefault);
-        Assert.Equal("250", Assert.Single(all, t => t.Key == "resync-grace-ms").PodDefault);
+        Assert.Equal("400", Assert.Single(all, t => t.Key == "resync-grace-ms").PodDefault);
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public class DevSurfaceTests
         await using var host = await AurisTestHost.StartAsync(h => h.Pods.PlugIn("POD-1"));
 
         await host.RunOkAsync("set-pod-tunable --serial POD-1 --key resync-timeout-ms --value 3500");
-        await host.RunOkAsync("set-pod-tunable --serial POD-1 --key resync-grace-ms --value 400");
+        await host.RunOkAsync("set-pod-tunable --serial POD-1 --key resync-grace-ms --value 600");
 
         var cleared = (PodTunableInfo)(await host.RunOkAsync("reset-pod-tunable --serial POD-1 --key resync-grace-ms")).Data!;
         Assert.Null(cleared.Value);

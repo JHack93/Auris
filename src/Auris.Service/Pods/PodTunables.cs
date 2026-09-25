@@ -65,7 +65,7 @@ public static class PodTunableCatalog
         new(
             "resync-grace-ms",
             "How long the Pod waits for something it has reason to expect immediately, after the prompting frame was delivered.",
-            250,
+            400,
             t => t.ResyncGraceMs,
             (t, v) => t with { ResyncGraceMs = v }),
     ];
