@@ -41,6 +41,7 @@ public class DebugBridgeFlowTests
 
         await pod.SendAsync(new Handshake { ProtocolVersion = ProtocolInfo.Version, FirmwareVersion = new FirmwareVersion(2, 0, 1) });
 
+        await pod.NextAsync<PodName>(); // §16.7: the name comes first
         Assert.Equal(StateSyncFlags.None, (await pod.NextAsync<StateSync>()).Flags);
         await host.Events.WaitForPodStatusAsync("VPOD-1", PodStatus.Orphaned);
         Assert.Equal("2.0.1", (await host.GetPodAsync("VPOD-1")).FirmwareVersion);
@@ -222,7 +223,7 @@ public class DebugBridgeFlowTests
         var output = new StringWriter();
         var repl = new VirtualPodRepl(connection, input, TextWriter.Synchronized(output)).RunAsync();
 
-        input.Type("Handshake 1 0.9.0");
+        input.Type($"Handshake {ProtocolInfo.Version} 0.9.0");
         await host.Events.WaitForPodStatusAsync("VPOD-REPL", PodStatus.Orphaned);
         await host.RunOkAsync("pair --serial VPOD-REPL --endpoint mic");
         await host.Events.WaitForPodStatusAsync("VPOD-REPL", PodStatus.Paired);
@@ -239,7 +240,7 @@ public class DebugBridgeFlowTests
 
         var log = output.ToString();
         Assert.Contains("<< HandshakeRequest", log);
-        Assert.Contains(">> Handshake ProtocolVersion=1 FirmwareVersion=0.9.0", log);
+        Assert.Contains($">> Handshake ProtocolVersion={ProtocolInfo.Version} FirmwareVersion=0.9.0", log);
         Assert.Contains(">> VolumeChanged Volume=2500", log);
         Assert.Contains("!! unknown command 'bogus'", log);
         Assert.Contains("sent 4 frame(s)", log);

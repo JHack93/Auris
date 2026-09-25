@@ -19,6 +19,7 @@ static void clear_audio_identity(pod_state_t *state)
 void pod_state_init(pod_state_t *state)
 {
     clear_audio_identity(state);
+    state->pod_name[0] = '\0';
     state->volume = 0;
     state->muted = 0;
     state->link_state = POD_LINK_WAITING_HANDSHAKE;
@@ -57,6 +58,7 @@ void pod_state_publish(const pod_state_t *state)
         .audio_identity_known = state->audio_identity_known,
     };
     memcpy(event.audio_alias, state->audio_alias, sizeof(event.audio_alias));
+    memcpy(event.pod_name, state->pod_name, sizeof(event.pod_name));
     // Latest wins, unconditionally — no queue, so no burst of StateSync messages can leave a
     // stale value behind (ipc/state_mailbox.h).
     pod_state_mailbox_publish(&event);
@@ -84,7 +86,17 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
     // to a speaker keep drawing a microphone until the new Service happened to mention it — the
     // pairing bug above, in a field the user can actually read.
     clear_audio_identity(state);
+    // The name too: it is what the previous Service had saved, and this one sends its own before
+    // anything else (§16.7). Until it does, the screen shows the default rather than a stale name.
+    state->pod_name[0] = '\0';
 
+    pod_state_publish(state);
+}
+
+void pod_state_apply_pod_name(pod_state_t *state, const uint8_t *name)
+{
+    memcpy(state->pod_name, name, AURIS_POD_NAME_LENGTH);
+    state->pod_name[AURIS_POD_NAME_LENGTH] = '\0'; // same reason as the alias below
     pod_state_publish(state);
 }
 

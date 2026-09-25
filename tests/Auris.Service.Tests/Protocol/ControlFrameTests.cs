@@ -15,6 +15,7 @@ public class ControlFrameTests
         { ControlMessageId.HandshakeRejected, 3 },
         { ControlMessageId.AudioName, 26 },
         { ControlMessageId.ServiceStopping, 1 },
+        { ControlMessageId.PodName, 25 },
         { ControlMessageId.Handshake, 6 },
         { ControlMessageId.VolumeChanged, 3 },
         { ControlMessageId.MuteToggled, 2 },
@@ -35,6 +36,7 @@ public class ControlFrameTests
             ControlMessageId.HandshakeRejected => ControlFrame.Encode(new HandshakeRejected()),
             ControlMessageId.AudioName => ControlFrame.Encode(new AudioName()),
             ControlMessageId.ServiceStopping => ControlFrame.Encode(new ServiceStopping()),
+            ControlMessageId.PodName => ControlFrame.Encode(new PodName()),
             ControlMessageId.Handshake => ControlFrame.Encode(new Handshake()),
             ControlMessageId.VolumeChanged => ControlFrame.Encode(new VolumeChanged()),
             ControlMessageId.MuteToggled => ControlFrame.Encode(new MuteToggled()),
@@ -56,6 +58,7 @@ public class ControlFrameTests
         Assert.Equal(SetMute.PayloadSize, Unsafe.SizeOf<SetMute>());
         Assert.Equal(HandshakeRejected.PayloadSize, Unsafe.SizeOf<HandshakeRejected>());
         Assert.Equal(AudioName.PayloadSize, Unsafe.SizeOf<AudioName>());
+        Assert.Equal(PodName.PayloadSize, Unsafe.SizeOf<PodName>());
         Assert.Equal(Handshake.PayloadSize, Unsafe.SizeOf<Handshake>());
         Assert.Equal(VolumeChanged.PayloadSize, Unsafe.SizeOf<VolumeChanged>());
         Assert.Equal(MuteToggled.PayloadSize, Unsafe.SizeOf<MuteToggled>());

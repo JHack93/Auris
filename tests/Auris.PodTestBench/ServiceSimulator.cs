@@ -44,6 +44,9 @@ internal sealed class ServiceSimulator(PodDevice device)
     private AudioNameFlow _flow = AudioNameFlow.Capture;
     private string _alias = "Bench Microphone";
 
+    // The Pod's own name (§16.7). Empty by default, so the Pod shows its built-in fallback.
+    private string _podName = "";
+
     // Rising-edge tracking for the AudioName triggers below. Starts clear because a Pod that has
     // not handshaked has been told nothing.
     private bool _identitySent;
@@ -257,6 +260,7 @@ internal sealed class ServiceSimulator(PodDevice device)
                 {
                     _identitySent = false;
                 }
+                SendPodName("first, as real Service sends it");
                 SendStateWithIdentity("post-handshake");
                 break;
 
@@ -351,6 +355,29 @@ internal sealed class ServiceSimulator(PodDevice device)
                 }
                 break;
         }
+    }
+
+    /// <summary>Changes the Pod's own name and tells it, as <c>set-name --serial</c> does (§16.7).</summary>
+    public void SetPodName(string name)
+    {
+        lock (_gate)
+        {
+            _podName = name;
+        }
+
+        SendPodName("renamed");
+    }
+
+    private void SendPodName(string why)
+    {
+        PodName name;
+        lock (_gate)
+        {
+            name = new PodName { Name = PodNameText.FromString(_podName) };
+        }
+
+        device.WriteFrame(ControlFrame.Encode(in name));
+        Console.WriteLine($"  -> PodName Name=\"{PodNameText.ToString(in name.Name)}\"  [{why}]");
     }
 
     private void SendAudioName(string why)

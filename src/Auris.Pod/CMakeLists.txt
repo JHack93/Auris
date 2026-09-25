@@ -54,6 +54,7 @@ add_executable(auris_pod
     src/ui/input_tunables.c
     src/ui/lv_port.c
     src/ui/main_screen.c
+    src/ui/text_wrap.c
     src/ui/auris_icons_128.c
     src/ui/auris_icons_32.c
 )

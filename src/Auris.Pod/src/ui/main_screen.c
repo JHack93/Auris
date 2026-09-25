@@ -10,6 +10,7 @@
 #include "pod_state.h" // pod_link_state_t — the snapshot carries it as a plain uint8_t
 #include "ui/auris_icons.h"
 #include "ui/input_tunables.h"
+#include "ui/text_wrap.h"
 
 // ---------------------------------------------------------------------------------------------
 // Geometry
@@ -138,20 +139,26 @@
 // to it to read as deliberate.
 #define LINK_MARGIN 18
 
-// The alias sits at exactly the height the link indicator vacated, so the two swapped places
-// rather than one of them moving into new territory.
-#define ALIAS_Y (ARC_INNER_R - 30) // 172 px below centre
+// The Pod's name sits at exactly the height the link indicator vacated, so the two swapped places
+// rather than one of them moving into new territory. This is the centre of its ONLY line, or of
+// its SECOND line when it wraps — see layout_name_label().
+#define NAME_Y (ARC_INNER_R - 30) // 172 px below centre
 
 // Width is bounded by the round panel and by the arc track, whichever bites first across the
 // label's own vertical span — §4.5's warning that an off-centre label must budget chord width, not
-// panel diameter. Montserrat 24's line height puts the box at roughly y 157..187:
+// panel diameter. Montserrat 24's line height puts one line at roughly y 157..187:
 //
 //   y=187 (bottom): panel chord half-width sqrt(233^2 - 187^2) = 139 — the binding constraint
 //   y=157 (top):    the painted track resumes at |x| > 157 (the gap spans |x| < y), chord 172
 //
-// 264 leaves ~7 px of slack against the tighter of the two. A longer alias ellipsizes rather than
-// wrapping: a second line would run straight into the link indicator below.
-#define ALIAS_W 264
+// 264 leaves ~7 px of slack against the tighter of the two. A wrapped first line sits one line
+// higher, at roughly y 130..157, where the track's inner edge is at |x| ~ 155 and the mute disc
+// (radius <= 120) is already below it — so the same width is safe there too. More than two lines
+// would reach the disc, so the wrap stops at two and ellipsizes after that.
+#define NAME_W 264
+
+// What the label shows while this Pod has no saved name (§16.7).
+#define DEFAULT_POD_NAME "Auris Pod"
 
 // The arc works in percent, not in the protocol's basis points.
 //
@@ -169,18 +176,23 @@ static lv_obj_t *s_disc;
 static lv_obj_t *s_icon;
 static lv_obj_t *s_touch;
 static lv_obj_t *s_link_ok;
-static lv_obj_t *s_alias_label;
+static lv_obj_t *s_name_label;
 
-// The endpoint this Pod is driving (§16.4), mirrored here so the glyph and the label can each be
-// updated only when it actually changes. The flow is what selects between the microphone and the
-// speaker glyph pairs — before this existed the screen simply assumed a microphone.
+// The Pod's own name (§16.7) as last laid out, so the label is re-wrapped only when it changes.
+// Empty means "show the default" — both before Service has spoken and when it says there is none.
+static char s_name[AURIS_POD_NAME_LENGTH + 1];
+
+// The endpoint this Pod is driving (§16.4), mirrored here so the glyph can be updated only when it
+// actually changes. The flow is what selects between the microphone and the speaker glyph pairs —
+// before this existed the screen simply assumed a microphone. Its alias is no longer drawn here:
+// the label under the arc shows the Pod's own name, and the endpoint's belongs to the settings
+// panel (§4.5).
 //
 // The default is a microphone and it is a fallback, not a belief: it is only ever on screen if
 // Service sets Paired without having named the endpoint first, which its own ordering forbids
 // (identity before state). Defaulting rather than withholding the controls is deliberate — a
 // missed AudioName then costs a wrong glyph for a moment instead of a Pod that can never be used.
 static uint8_t s_flow = AURIS_AUDIO_NAME_FLOW_CAPTURE;
-static char s_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
 
 static lv_obj_t *s_status;      // replaces the controls entirely; never shown alongside them
 static lv_obj_t *s_status_icon;
@@ -293,20 +305,33 @@ static void apply_mute_glyph(void)
     lv_obj_set_style_text_color(s_icon, s_muted ? COLOR_ACCENT : COLOR_ON_SURFACE, LV_PART_MAIN);
 }
 
-// Whatever Service last said this Pod is driving. Cheap to call every tick: both halves compare
-// before they write, so a re-publish caused by something else costs two comparisons and no
-// invalidation.
+// Lays the name label out for `name`, or for the default when it is empty. One line sits exactly
+// where the label always has; two lines grow it UPWARD, so the second line keeps that position and
+// the first moves into the space above it (§4.5). Only ever called on a change, since wrapping
+// measures the text several times.
+static void layout_name_label(const char *name)
+{
+    char wrapped[TEXT_WRAP_MAX_OUT];
+    const uint8_t lines = text_wrap_two_lines(name[0] != '\0' ? name : DEFAULT_POD_NAME,
+                                              &lv_font_montserrat_24, NAME_W, wrapped);
+    lv_label_set_text(s_name_label, wrapped);
+
+    const lv_coord_t line_h = lv_font_get_line_height(&lv_font_montserrat_24);
+    lv_obj_align(s_name_label, LV_ALIGN_CENTER, 0, (lv_coord_t)(NAME_Y - ((lines - 1) * line_h) / 2));
+}
+
+// Whatever Service last said this Pod is driving, and what it is called. Cheap to call every tick:
+// each half compares before it writes, so a re-publish caused by something else costs two
+// comparisons and no invalidation.
 //
 // The glyph is refreshed through apply_mute_glyph() rather than set here, so a flow arriving
 // mid-press still draws the state the disc is currently animating towards — the glyph swap is
 // instantaneous and independent of the container animation (§4.6).
 static void apply_audio_identity(const pod_render_state_event_t *s)
 {
-    // Until Service has named the endpoint there is nothing to show and nothing to choose from,
-    // so the default flow and an empty label stand in — see s_flow's declaration for why this is a
-    // fallback rather than a fifth view.
+    // Until Service has named the endpoint there is nothing to choose from, so the default flow
+    // stands in — see s_flow's declaration for why this is a fallback rather than a fifth view.
     const uint8_t flow = s->audio_identity_known ? s->audio_flow : AURIS_AUDIO_NAME_FLOW_CAPTURE;
-    const char *alias = s->audio_identity_known ? s->audio_alias : "";
 
     if (flow != s_flow)
     {
@@ -314,14 +339,14 @@ static void apply_audio_identity(const pod_render_state_event_t *s)
         apply_mute_glyph();
     }
 
-    if (strncmp(s_alias, alias, sizeof(s_alias)) != 0)
+    if (strncmp(s_name, s->pod_name, sizeof(s_name)) != 0)
     {
         // strncpy into a buffer one byte longer than the wire field, zero-filled by it — the
-        // terminator is already guaranteed by pod_state_apply_audio_name, and this keeps it so
-        // even if that ever stops being true.
-        strncpy(s_alias, alias, sizeof(s_alias) - 1);
-        s_alias[sizeof(s_alias) - 1] = '\0';
-        lv_label_set_text(s_alias_label, s_alias);
+        // terminator is already guaranteed by pod_state_apply_pod_name, and this keeps it so even
+        // if that ever stops being true.
+        strncpy(s_name, s->pod_name, sizeof(s_name) - 1);
+        s_name[sizeof(s_name) - 1] = '\0';
+        layout_name_label(s_name);
     }
 }
 
@@ -819,7 +844,7 @@ static void show_view(view_t view)
     const bool controls = (view == VIEW_CONTROLS);
     const bool spinner = (view == VIEW_UNANSWERED);
 
-    lv_obj_t *const control_parts[] = {s_arc, s_disc, s_touch, s_link_ok, s_alias_label};
+    lv_obj_t *const control_parts[] = {s_arc, s_disc, s_touch, s_link_ok, s_name_label};
     for (unsigned i = 0; i < sizeof(control_parts) / sizeof(control_parts[0]); i++)
     {
         if (controls)
@@ -941,21 +966,23 @@ void main_screen_show(void)
     lv_obj_add_flag(s_touch, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_ADV_HITTEST);
     lv_obj_add_event_cb(s_touch, touch_event_cb, LV_EVENT_ALL, NULL);
 
-    // What the Pod is driving, in the space the link indicator used to occupy. It is the one place
-    // on this screen that says anything in words, which is why it gets the widest part of the dead
-    // gap while the indicator goes to the rim.
+    // The Pod's own name (§16.7), in the space the link indicator used to occupy. It is the one
+    // place on this screen that says anything in words, which is why it gets the widest part of
+    // the dead gap while the indicator goes to the rim.
     //
     // Themed, not status-palette: this is part of the operational view and shares a screen with
     // the arc and the toggle, which is exactly the distinction §4.5 draws between the two palettes.
-    s_alias_label = lv_label_create(screen);
-    lv_obj_set_style_text_font(s_alias_label, &lv_font_montserrat_24, LV_PART_MAIN);
-    lv_obj_set_style_text_color(s_alias_label, COLOR_ON_SURFACE, LV_PART_MAIN);
-    lv_obj_set_style_text_align(s_alias_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
-    lv_obj_set_width(s_alias_label, ALIAS_W);
-    lv_label_set_long_mode(s_alias_label, LV_LABEL_LONG_DOT);
-    lv_label_set_text(s_alias_label, "");
-    lv_obj_align(s_alias_label, LV_ALIGN_CENTER, 0, ALIAS_Y);
-    lv_obj_clear_flag(s_alias_label, LV_OBJ_FLAG_CLICKABLE);
+    //
+    // WRAP rather than DOT: the line breaks are chosen by text_wrap and arrive as an explicit '\n',
+    // each line already measured to fit, so LVGL only has to honour them and size the height.
+    s_name_label = lv_label_create(screen);
+    lv_obj_set_style_text_font(s_name_label, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_color(s_name_label, COLOR_ON_SURFACE, LV_PART_MAIN);
+    lv_obj_set_style_text_align(s_name_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
+    lv_obj_set_width(s_name_label, NAME_W);
+    lv_label_set_long_mode(s_name_label, LV_LABEL_LONG_WRAP);
+    lv_obj_clear_flag(s_name_label, LV_OBJ_FLAG_CLICKABLE);
+    layout_name_label(s_name); // empty: the default, until Service names the Pod
 
     // Confirmation, not information: it is visible exactly when the controls are, because every
     // degradation replaces the whole screen. So it has no amber or red variant and never will —

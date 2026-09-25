@@ -284,12 +284,16 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         Report();
     }
 
-    private void SendAudioName(AudioIdentity identity) =>
+    private void SendAudioName(AudioIdentity identity)
+    {
+        // §22.2 finding 1: the frame used to leave no trace, so §20 could not show which name the Pod was given.
+        _tracer.Atomic(TraceOrigin.Pair, "audio-name", $"\"{identity.Alias}\" ({identity.Flow})");
         Pod.TrySend(new AudioName
         {
             Flow = identity.Flow == AudioFlow.Capture ? AudioNameFlow.Capture : AudioNameFlow.Render,
             Alias = AudioAlias.FromString(identity.Alias),
         });
+    }
 
     private void HandlePodInput(PodInput input)
     {

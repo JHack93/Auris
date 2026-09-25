@@ -21,6 +21,7 @@ public static class ControlFrameFormatter
             ControlMessageId.HandshakeRejected => Fields<HandshakeRejected>(frame, m => $"ExpectedProtocolVersion={m.ExpectedProtocolVersion}"),
             ControlMessageId.AudioName => Fields<AudioName>(frame, m => $"Flow={m.Flow} Alias=\"{AudioAlias.ToString(in m.Alias)}\""),
             ControlMessageId.ServiceStopping => Fields<ServiceStopping>(frame, _ => ""),
+            ControlMessageId.PodName => Fields<PodName>(frame, m => $"Name=\"{PodNameText.ToString(in m.Name)}\""),
             ControlMessageId.Handshake => Fields<Handshake>(frame, m => $"ProtocolVersion={m.ProtocolVersion} FirmwareVersion={m.FirmwareVersion}"),
             ControlMessageId.VolumeChanged => Fields<VolumeChanged>(frame, m => $"Volume={m.Volume}"),
             ControlMessageId.MuteToggled => Fields<MuteToggled>(frame, m => $"Muted={m.Muted}"),

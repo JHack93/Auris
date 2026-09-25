@@ -161,6 +161,9 @@ static bool s2p_payload_size(uint8_t id, uint16_t *out_size)
     case AURIS_MSG_SERVICE_STOPPING:
         *out_size = AURIS_MSG_SERVICE_STOPPING_PAYLOAD_SIZE;
         return true;
+    case AURIS_MSG_POD_NAME:
+        *out_size = AURIS_MSG_POD_NAME_PAYLOAD_SIZE;
+        return true;
     default:
         return false;
     }
@@ -325,6 +328,15 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
     case AURIS_MSG_SERVICE_STOPPING:
         pod_state_set_link(state, POD_LINK_WAITING_HANDSHAKE);
         break;
+
+    case AURIS_MSG_POD_NAME:
+    {
+        auris_pod_name_t msg;
+        memcpy(&msg, payload, sizeof(msg));
+        // Like AudioName: Service stating a fact, answered with nothing (§3.6's no-echo rule).
+        pod_state_apply_pod_name(state, msg.name);
+        break;
+    }
 
     default:
         break;

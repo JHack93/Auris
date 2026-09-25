@@ -14,7 +14,7 @@ namespace Auris.Contracts.Protocol;
 public static class ProtocolInfo
 {
     /// <summary>Control-channel protocol version carried by <see cref="Handshake"/> (root §5.6).</summary>
-    public const ushort Version = 1;
+    public const ushort Version = 2;
 
     /// <summary>
     /// Declared maximum control-channel frame size (src/Auris.Service/CLAUDE.md §16.1). Frames are never padded to it:
@@ -43,6 +43,7 @@ public enum ControlMessageId : byte
     HandshakeRejected = 0x05, // pinned (§16.2)
     AudioName = 0x06,
     ServiceStopping = 0x07,
+    PodName = 0x08,
 
     // Pod -> Service
     Handshake = 0x81, // pinned (§16.2)
@@ -109,6 +110,29 @@ public struct AudioAlias
     }
 }
 
+[InlineArray(24)]
+public struct PodNameText
+{
+    private byte _element0;
+
+    /// <summary>UTF-8, null-padded; truncated on a character boundary so no partial code point is ever sent.</summary>
+    public static PodNameText FromString(string value)
+    {
+        var result = default(PodNameText);
+        Span<byte> span = result;
+        var encoder = Encoding.UTF8.GetEncoder();
+        encoder.Convert(value, span, flush: true, out _, out _, out _);
+        return result;
+    }
+
+    public static string ToString(in PodNameText value)
+    {
+        ReadOnlySpan<byte> span = value;
+        var length = span.IndexOf((byte)0);
+        return Encoding.UTF8.GetString(length < 0 ? span : span[..length]);
+    }
+}
+
 // ---------------------------------------------------------------- Service -> Pod
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -166,6 +190,14 @@ public struct ServiceStopping : IControlMessage
 {
     public static ControlMessageId Id => ControlMessageId.ServiceStopping;
     public static int PayloadSize => 0;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public struct PodName : IControlMessage
+{
+    public static ControlMessageId Id => ControlMessageId.PodName;
+    public static int PayloadSize => 24;
+    public PodNameText Name;
 }
 
 // ---------------------------------------------------------------- Pod -> Service

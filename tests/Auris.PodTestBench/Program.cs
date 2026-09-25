@@ -201,6 +201,11 @@ while (true)
                 break;
             }
 
+            case "pod-name":
+                // Empty (no argument) is the unnamed Pod, which shows its own default (§16.7).
+                service.SetPodName(string.Join(' ', parts[1..]));
+                break;
+
             case "service-stopping":
                 Send(device, new ServiceStopping());
                 break;
@@ -229,6 +234,8 @@ static void PrintHelp()
           state-sync <0-10000> <on|off> [paired] [audio-available]
           audio-name <render|capture> <alias text>
                                           remembered, and resent on every AudioName trigger (§16.4)
+          pod-name [name text]            remembered, sent now and ahead of every post-handshake sync (§16.7);
+                                          no text = unnamed
           service-stopping
           help
           exit

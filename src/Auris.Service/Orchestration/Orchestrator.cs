@@ -201,6 +201,7 @@ public sealed class Orchestrator(
         pairing.NoteCommandToAll("reload-state", "rebuilt from state.json");
         foreach (var pod in registry.Pods)
         {
+            pairing.SendPodName(pod); // the reloaded file may name the Pod differently
             pairing.RefreshAvailability(pod);
         }
 
@@ -321,6 +322,7 @@ public sealed class Orchestrator(
 
         if (Phase == ServicePhase.Ready && wasLive != pod.IsLive)
         {
+            pairing.SendPodName(pod); // §16.7: first, so the Pod knows its name before anything it shows
             pairing.RefreshAvailability(pod);
         }
 
@@ -399,6 +401,7 @@ public sealed class Orchestrator(
         pairing.RebuildFromRegistry();
         foreach (var pod in registry.Pods)
         {
+            pairing.SendPodName(pod); // a Pod live before bootstrap could not be told a name that was not loaded yet
             pairing.RefreshAvailability(pod);
         }
 

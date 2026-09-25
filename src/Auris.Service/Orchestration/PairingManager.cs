@@ -84,6 +84,19 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         }
     }
 
+    /// <summary>
+    /// §16.7: tells a live Pod its own saved name, empty when it has none so the Pod shows its default. Called ahead of
+    /// <see cref="RefreshAvailability"/> wherever both apply: this is queued on the link directly, whereas the pair
+    /// sends AudioName and StateSync from its own mailbox afterwards, so the Pod learns its name first.
+    /// </summary>
+    public void SendPodName(PodEntry pod)
+    {
+        if (pod.IsLive)
+        {
+            pod.Link.TrySend(new PodName { Name = PodNameText.FromString(pod.Name ?? string.Empty) });
+        }
+    }
+
     public async ValueTask DisposeAllAsync()
     {
         foreach (var pod in registry.Pods)

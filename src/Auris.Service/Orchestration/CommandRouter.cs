@@ -384,6 +384,7 @@ public sealed class CommandRouter
 
             pod.Name = normalized;
             _registry.IsDirty = true;
+            _pairing.SendPodName(pod); // a live Pod shows the new name at once (§16.7)
             await _publisher.FlushAsync(ctx.CancellationToken);
             _publisher.PodChanged(pod);
             _publisher.PruneAndAnnounce();
@@ -430,6 +431,7 @@ public sealed class CommandRouter
         await _pairing.UnpairAsync(pod);
         _pairing.RefreshAvailability(pod);
         pod.Name = null;
+        _pairing.SendPodName(pod); // the Pod falls back to its default name (§16.7)
         pod.Tunables = null; // "every saved attribute" includes a per-Pod override (§19)
         _registry.IsDirty = true;
         await _publisher.FlushAsync(ctx.CancellationToken);

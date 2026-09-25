@@ -45,6 +45,9 @@ typedef struct
     uint8_t audio_flow; // AURIS_AUDIO_NAME_FLOW_*
     uint8_t audio_identity_known;
     char audio_alias[AURIS_AUDIO_ALIAS_LENGTH + 1]; // NUL forced on arrival; see ipc/events.h
+    // This Pod's own saved name, from PodName (§16.7). Empty until told, and empty when told
+    // there is none; see ipc/events.h.
+    char pod_name[AURIS_POD_NAME_LENGTH + 1];
 } pod_state_t;
 
 // True when user intent has a live counterpart to act on: the link is up, Service has told us
@@ -91,6 +94,10 @@ void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags);
 // confirms nothing about volume or mute, and bumping it would make a rename look like a
 // confirmation and overwrite a value the user is still holding provisionally (§2.8).
 void pod_state_apply_audio_name(pod_state_t *state, uint8_t flow, const uint8_t *alias);
+
+// Applies a PodName (src/Auris.Service/CLAUDE.md §16.7). `name` is the 24 raw wire bytes, same
+// encoding and same handling as AudioName's alias; it does not bump confirm_seq either.
+void pod_state_apply_pod_name(pod_state_t *state, const uint8_t *name);
 
 // Moves only the trust level (§2.8), leaving volume/mute untouched and NOT bumping confirm_seq —
 // so a consumer holding the user's provisional value keeps holding it. PENDING is set when a

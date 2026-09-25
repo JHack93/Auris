@@ -11,11 +11,11 @@
 #include <stdint.h>
 
 #define AURIS_POD_FIRMWARE_MAJOR 0
-#define AURIS_POD_FIRMWARE_MINOR 1
+#define AURIS_POD_FIRMWARE_MINOR 2
 #define AURIS_POD_FIRMWARE_PATCH 0
 
 // BCD: Major in the high byte, Minor in the low byte. 0.1 -> 0x0001 (verified in the linked
-// binary, not just intended).
+// binary, not just intended), 0.2 -> 0x0002.
 #define AURIS_POD_BCD_DEVICE                                                                       \
     ((uint16_t)(((AURIS_POD_FIRMWARE_MAJOR / 10) << 12) | ((AURIS_POD_FIRMWARE_MAJOR % 10) << 8) | \
                 ((AURIS_POD_FIRMWARE_MINOR / 10) << 4) | (AURIS_POD_FIRMWARE_MINOR % 10)))

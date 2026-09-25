@@ -9,7 +9,8 @@
 # (message table), §16.2 (Handshake/HandshakeRequest/HandshakeRejected pinning rule),
 # §16.3 (change brackets), §16.4 (AudioName).
 
-protocol_version: 1
+# 2 (2026-09-25): PodName added.
+protocol_version: 2
 
 # Declared max USB transfer size (src/Auris.Service/CLAUDE.md §16.1). Frames are never
 # padded to it — always exactly header_size + payload size.
@@ -23,6 +24,8 @@ constants:
   volume_full_scale: 10000
   # AudioName.Alias capacity in bytes (§16.4) — a display constraint, not a wire one.
   audio_alias_length: 24
+  # PodName.Name capacity in bytes (§16.7) — the same display constraint as the alias.
+  pod_name_length: 24
 
 # Reusable field types beyond the primitive u8/u16/u32.
 types:
@@ -38,6 +41,11 @@ types:
     # UTF-8, null-padded; truncated on a character boundary so no partial code point is
     # ever sent (enforced by the encoder, not by this schema).
     length: audio_alias_length
+
+  PodNameText:
+    kind: bytes
+    # Same encoding as AudioAlias. Empty (all nulls) means the Pod has no saved name.
+    length: pod_name_length
 
 enums:
   StateSyncFlags:
@@ -107,6 +115,14 @@ messages:
     name: ServiceStopping
     direction: S2P
     fields: []
+
+  # The Pod's own saved name (src/Auris.Service/CLAUDE.md §16.7). Sent when the Pod goes live,
+  # ahead of AudioName, and again on a rename. Empty lets the Pod show its own default.
+  - id: 0x08
+    name: PodName
+    direction: S2P
+    fields:
+      - { name: Name, type: PodNameText }
 
   # ---------------------------------------------------------------- Pod -> Service
   - id: 0x81

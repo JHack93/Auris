@@ -12,11 +12,12 @@
 extern "C" {
 #endif
 
-#define AURIS_PROTOCOL_VERSION 1u
+#define AURIS_PROTOCOL_VERSION 2u
 #define AURIS_FRAME_HEADER_SIZE 1u
 #define AURIS_FRAME_MAX_SIZE 64u
 #define AURIS_VOLUME_FULL_SCALE 10000u
 #define AURIS_AUDIO_ALIAS_LENGTH 24u
+#define AURIS_POD_NAME_LENGTH 24u
 
 typedef enum {
     // Service -> Pod
@@ -27,6 +28,7 @@ typedef enum {
     AURIS_MSG_HANDSHAKE_REJECTED = 0x05, /* pinned, §16.2 */
     AURIS_MSG_AUDIO_NAME = 0x06,
     AURIS_MSG_SERVICE_STOPPING = 0x07,
+    AURIS_MSG_POD_NAME = 0x08,
 
     // Pod -> Service
     AURIS_MSG_HANDSHAKE = 0x81, /* pinned, §16.2 */
@@ -85,6 +87,10 @@ typedef struct {
 } auris_service_stopping_t;
 
 typedef struct {
+    uint8_t name[24];
+} auris_pod_name_t;
+
+typedef struct {
     uint16_t protocol_version;
     auris_firmware_version_t firmware_version;
 } auris_handshake_t;
@@ -116,6 +122,7 @@ _Static_assert(sizeof(auris_set_volume_t) == 2, "auris_set_volume_t size mismatc
 _Static_assert(sizeof(auris_set_mute_t) == 1, "auris_set_mute_t size mismatch");
 _Static_assert(sizeof(auris_handshake_rejected_t) == 2, "auris_handshake_rejected_t size mismatch");
 _Static_assert(sizeof(auris_audio_name_t) == 25, "auris_audio_name_t size mismatch");
+_Static_assert(sizeof(auris_pod_name_t) == 24, "auris_pod_name_t size mismatch");
 _Static_assert(sizeof(auris_handshake_t) == 5, "auris_handshake_t size mismatch");
 _Static_assert(sizeof(auris_volume_changed_t) == 2, "auris_volume_changed_t size mismatch");
 _Static_assert(sizeof(auris_mute_toggled_t) == 1, "auris_mute_toggled_t size mismatch");
@@ -130,6 +137,7 @@ _Static_assert(sizeof(auris_mute_toggled_t) == 1, "auris_mute_toggled_t size mis
 #define AURIS_MSG_HANDSHAKE_REJECTED_PAYLOAD_SIZE 2u
 #define AURIS_MSG_AUDIO_NAME_PAYLOAD_SIZE 25u
 #define AURIS_MSG_SERVICE_STOPPING_PAYLOAD_SIZE 0u
+#define AURIS_MSG_POD_NAME_PAYLOAD_SIZE 24u
 #define AURIS_MSG_HANDSHAKE_PAYLOAD_SIZE 5u
 #define AURIS_MSG_VOLUME_CHANGED_PAYLOAD_SIZE 2u
 #define AURIS_MSG_MUTE_TOGGLED_PAYLOAD_SIZE 1u

@@ -418,7 +418,7 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
   | sync `UNANSWERED` | `lv_spinner`, no asset | neutral | Not responding |
   | not told yet, or not paired | `link_off` | neutral | Not paired |
   | paired, endpoint absent | `media_output_off` | amber | No audio device |
-  | controllable | arc, mute toggle, `LINK_OK`, the alias label | themed | — |
+  | controllable | arc, mute toggle, `LINK_OK`, the Pod name label | themed | — |
 
   **`WAITING_HANDSHAKE` and `SERVICE_UNAVAILABLE` deliberately share one view.** They are genuinely different inside the firmware — never introduced versus introduced and then gone quiet — and §4.9's screen exists to tell them apart. To the person holding the Pod they are one situation with one remedy: go and look at the PC.
 
@@ -439,6 +439,21 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
 - **The link indicator moved to the rim, and the alias took its place — 2026-09-20.** Both live in the arc's 90° dead gap, stacked. The alias gets the readable width (264 px, bounded by the panel chord at the label's *bottom* edge and by the painted track at its *top* — §4.5's chord-width warning applied to a real label for the first time) and ellipsizes rather than wrapping, since a second line would run into the indicator. `LINK_OK` goes to 18 px off the physical edge — judged on the panel, not derived: 10 px cleared the rim geometrically and still sat too close to it to read as deliberate. Every pixel there is real, because its glyph is 26×14 with a line height of 14, so the label box *is* the ink and nothing absorbs an overshoot. Consistent with §4.5's existing reasoning that something glanced at rather than read should be subordinate.
 
   Both sit inside the dead gap on purpose, where a press is refused outright rather than snapped to an arc end — the hazard `arc_jump_to_point` already names, now with two widgets in it.
+
+- **The label shows the Pod's own name, not the endpoint's — 2026-09-25.** It shows `PodName` (`src/Auris.Service/CLAUDE.md` §16.7), or **"Auris Pod"** when Service sends an empty name or has not sent one yet. The endpoint's alias is still received and kept in the mirror, but it is no longer drawn here; it belongs to the future settings panel. The glyph still follows the endpoint's flow.
+
+  **Two lines when needed, measured rather than counted.** At 264 px, Montserrat 24 fits about 17 characters, or 16 if most are wide, against the 24 bytes the wire allows. The user chose to keep the limit and wrap instead of shortening it. `src/ui/text_wrap.c` measures with the real font (`lv_txt_get_width`) and picks the first tier that fits:
+  1. one line;
+  2. a break at a separator (a space, which is dropped, or one of `- _ . / ,`, which stays on the first line);
+  3. a syllable break with a hyphen;
+  4. any break with a hyphen;
+  5. ellipsis on the second line, reached only if 24 of the widest glyphs cannot fit in two lines.
+
+  Within a tier, it picks the break whose two lines are closest in width, and it never breaks inside a UTF-8 character.
+
+  **The syllable rule is language-neutral, and that was a decision.** Real hyphenation needs a dictionary per language, and a name can be in any language. So the rule is: break before a single consonant between vowels (`mi-cro` style), before an inseparable cluster that follows a vowel (`bl br … tr`, anything plus `h`), or between two separable consonants (`uf-fi`). At least two letters must stay on each side, and a digit run is never split. Non-ASCII characters count as vowels, which is right for the accented letters that actually occur in Latin-script names. The results were checked on the host against Montserrat 24's real advance widths (for example `Scrivaniami-|crofonotest`, `Microfono|della scrivania`) before flashing. Nothing checks them on the device.
+
+  **Wrapping grows upward.** A single line sits where the label always has (`NAME_Y`). With two lines, the second keeps that position and the first moves one line height up, to roughly y 130–157. There the track's inner edge is at |x| ≈ 155 and the mute disc (radius ≤ 120) is below it, so the same 264 px width is safe. A third line would reach the disc, which is why the wrap stops at two.
 
 - **`LINK_OK` is confirmation, not information — decided 2026-09-20.** The green bottom indicator means paired *and* endpoint up *and* Service on, so it is visible exactly when the controls are, and any degradation is a fault state that replaces the whole screen. It therefore has no amber or red variant, ever: `auris_icons_32` is one glyph in one colour permanently. Its 32 px (≈2.5 mm) is deliberately subordinate — something always on screen should not compete with the control above it — and is glanced at rather than read.
 
@@ -485,8 +500,8 @@ One constraint that falls out and is not adjustable later: **the icon cannot shr
 - `LV_MEM_SIZE` is still the vendor's 48 KB, tuned for the vendor's demo UI rather than this widget tree (§6.4). Nothing has measured it.
 - ~~Icon technique~~ — decided 2026-09-20 (§4.6): icon fonts, Material Symbols Rounded, Auris-owned codepoints, container animation rather than a drawn slash.
 - Font weight and grade (`wght=400`, `GRAD=-25`, §4.6) — starting values, to be judged on the panel and regenerated. The only open item here that needs *hardware* rather than a decision.
-- Text font for the fault labels **and now the alias label** — LVGL's built-in Montserrat covers ASCII; a localised string table needs it regenerated with Latin-1 Supplement (§9's `language_id`). This became less hypothetical with the alias: that string is a *Windows device name*, not one of ours, so a non-ASCII endpoint name is an ordinary case rather than a localisation feature. Montserrat 24 renders what it lacks as nothing.
-- **Whether 24 characters actually fit the alias label.** At 264 px and Montserrat 24's advance widths that is roughly 20 lowercase characters before the ellipsis, against the 24 the wire allows (§16.4 caps it as a *display* constraint, so the two ought to agree). Judged on the panel, not on paper — the answer is a smaller font, a wider label, or a shorter cap, and nothing chooses between them yet.
+- Text font for the fault labels **and the name label** — LVGL's built-in Montserrat covers ASCII; a localised string table needs it regenerated with Latin-1 Supplement (§9's `language_id`). This became less hypothetical with the alias: that string is a *Windows device name*, not one of ours, so a non-ASCII endpoint name is an ordinary case rather than a localisation feature. Montserrat 24 renders what it lacks as nothing.
+- ~~**Whether 24 characters actually fit the alias label.**~~ — **answered 2026-09-25** by the user on the panel: about 17 fit, 16 if most are wide. The label now shows the Pod's name and wraps to two lines rather than shortening the limit (§4.5). Two things are still open: judging the wrapped layout on the panel, and the settings panel's own answer for the endpoint alias, which will reuse `text_wrap`.
 - **`volume_off`'s optical centring** (§4.6's `nudge_x`). `mic_off` needed +2 px because its box has to contain the slash and the two glyphs alternate in place; `volume_off` has the same construction and has never been on a panel. No value is invented for it — the manifest's own note says it is judged by eye against the glyph it alternates with.
 
 ### 4.9 The on-Pod debug screen — the display's first real consumer

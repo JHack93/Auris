@@ -65,7 +65,8 @@ public class PodSessionTests
         await using var host = await AurisTestHost.StartAsync(h => pod = h.Pods.PlugIn("POD-NEXT", autoHandshake: false));
         await pod.NextAsync<HandshakeRequest>();
 
-        pod.SendRaw([0x81, 0x02, 0x00, 3, 0, 0, 0xAA, 0xBB]); // protocol v2 with fields appended after the pinned prefix
+        const ushort next = ProtocolInfo.Version + 1;
+        pod.SendRaw([0x81, (byte)next, next >> 8, 3, 0, 0, 0xAA, 0xBB]); // the next version, fields appended after the pinned prefix
 
         Assert.Equal(ProtocolInfo.Version, (await pod.NextAsync<HandshakeRejected>()).ExpectedProtocolVersion);
         await host.Events.WaitForPodStatusAsync("POD-NEXT", PodStatus.Incompatible);
@@ -100,7 +101,7 @@ public class PodSessionTests
         await using var host = await AurisTestHost.StartAsync(h => pod = h.Pods.PlugIn("POD-1", autoHandshake: false));
         await pod.NextAsync<HandshakeRequest>();
 
-        pod.SendRaw([0x81, 0x01, 0x00, 0x01]); // v1, but two firmware bytes short
+        pod.SendRaw([0x81, (byte)ProtocolInfo.Version, ProtocolInfo.Version >> 8, 0x01]); // current version, two firmware bytes short
 
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Warning);
         Assert.False(pod.TryTakeStateSync(out _));
@@ -178,6 +179,7 @@ public class PodSessionTests
             h.Pods.PlugIn("GOOD");
         });
         await host.Events.WaitForPodStatusAsync("BAD", PodStatus.Orphaned);
+        await host.Events.WaitForPodStatusAsync("GOOD", PodStatus.Orphaned); // else the final check can race GOOD's handshake
 
         bad.SendRaw(frame);
 

@@ -93,6 +93,8 @@ static const char *msg_name(uint8_t id)
         return "NAME";
     case AURIS_MSG_SERVICE_STOPPING:
         return "STOPPING";
+    case AURIS_MSG_POD_NAME:
+        return "POD NAME";
     default:
         return "?";
     }

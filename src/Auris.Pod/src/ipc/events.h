@@ -62,6 +62,12 @@ typedef struct
     // bytes carries no terminator at all. Hence the extra byte, forced on arrival, so every
     // consumer can treat this as an ordinary C string.
     char audio_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
+    // This Pod's own saved name, from PodName (src/Auris.Service/CLAUDE.md §16.7). Same rules as
+    // the alias: not guarded by confirm_seq, reset on every session boundary, NUL forced on
+    // arrival. Empty means either "not told yet" or "told: no name" — the consumer shows its own
+    // default in both cases, so unlike the identity above no `_known` flag is needed to tell them
+    // apart.
+    char pod_name[AURIS_POD_NAME_LENGTH + 1];
 } pod_render_state_event_t;
 
 // Core 0 -> Core 1: everything the on-Pod debug screen needs that Core 0 owns and the state
