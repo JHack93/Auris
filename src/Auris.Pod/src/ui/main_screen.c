@@ -9,7 +9,11 @@
 #include "ipc/rings.h"
 #include "pod_state.h" // pod_link_state_t — the snapshot carries it as a plain uint8_t
 #include "ui/auris_icons.h"
+#include "ui/i18n.h"
 #include "ui/input_tunables.h"
+#include "ui/lv_port.h"
+#include "ui/palette.h"
+#include "ui/settings_panel.h"
 #include "ui/text_wrap.h"
 
 // ---------------------------------------------------------------------------------------------
@@ -111,20 +115,18 @@
 // larger out of 60, which is not worth an asymmetry in something the user asked to be symmetric.
 // The curve was doing the work all along, not the duration.
 
-// Provisional palette, as in smoke_screen.c: the real AURIS_COLOR_*/AURIS_STATUS_* tokens (§4.5)
-// arrive with the theme work.
-#define COLOR_ACCENT lv_color_hex(0xB03030)
-#define COLOR_ON_SURFACE lv_color_hex(0xC8C8C8)
-#define COLOR_SURFACE lv_color_hex(0x2A2A2A)
-#define COLOR_ARC_TRACK lv_color_hex(0x202020)
+// The palette is ui/palette.h, shared with the settings panel. Short names here only because this
+// file predates it and uses them everywhere.
+#define COLOR_ACCENT AURIS_COLOR_ACCENT
+#define COLOR_ON_SURFACE AURIS_COLOR_ON_SURFACE
+#define COLOR_SURFACE AURIS_COLOR_SURFACE
+#define COLOR_ARC_TRACK AURIS_COLOR_ARC_TRACK
 
-// The fixed status palette (§4.5). Deliberately NOT theme colours: these never share a screen with
-// the themed operational view, which is exactly what lets the accent be red without a fault also
-// meaning "the user muted something". Neutral for waiting, amber for recoverable, red for stuck.
-#define STATUS_NEUTRAL lv_color_hex(0xC8C8C8)
-#define STATUS_WARNING lv_color_hex(0xE0A030)
-#define STATUS_ERROR lv_color_hex(0xD03030)
-#define STATUS_OK lv_color_hex(0x30B050)
+// Neutral for waiting, amber for recoverable, red for stuck (§4.5).
+#define STATUS_NEUTRAL AURIS_STATUS_NEUTRAL
+#define STATUS_WARNING AURIS_STATUS_WARNING
+#define STATUS_ERROR AURIS_STATUS_ERROR
+#define STATUS_OK AURIS_STATUS_OK
 
 #define SPINNER_D 116 // ~1/4 of the panel diameter, per §4.5
 
@@ -230,9 +232,17 @@ static uint16_t s_volume_pct; // ditto
 // new and the widgets are never left showing defaults nobody chose.
 static uint32_t s_adopted_seq;
 
-// Press tracking for the mute area.
+// Press tracking for the mute area, and for the full-screen status view.
 static bool s_press_moved;
 static lv_point_t s_press_origin;
+
+// The press became a downward drag and now belongs to the settings panel (§5.2): it follows the
+// finger until release, and nothing on this screen reacts to that press any more.
+static bool s_pulling;
+static uint32_t s_press_time; // when the finger went down, for the pull's speed
+
+// The endpoint's alias as last handed to the settings panel, whose bottom shows it (§4.5).
+static char s_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
 
 // Whether the arc gesture in progress actually opened a bracket.
 //
@@ -246,6 +256,53 @@ static void emit(pod_intent_kind_t kind, uint16_t value)
 {
     pod_intent_event_t intent = {.kind = (uint8_t)kind, .value = value};
     (void)event_ring_push(&g_intent_ring, &intent);
+}
+
+// The settings pull, shared by the mute area and the status view — the two surfaces a finger can
+// start it from. The arc's annulus is deliberately not one of them: a drag there is the volume.
+//
+// Called on every move once the press has stopped being a tap. The first call decides: a drag
+// whose travel is mostly downward becomes the pull, anything else is left alone for the rest of the
+// press, so a sideways or upward slide never opens the panel halfway through.
+static void pull_track(const lv_point_t *p, bool first_move)
+{
+    const lv_coord_t dx = (lv_coord_t)(p->x - s_press_origin.x);
+    const lv_coord_t dy = (lv_coord_t)(p->y - s_press_origin.y);
+
+    if (first_move)
+    {
+        if (dy > 0 && dy >= (dx < 0 ? -dx : dx))
+        {
+            s_pulling = true;
+            settings_panel_pull_begin(dy, s_press_time);
+        }
+        return;
+    }
+    if (s_pulling)
+    {
+        settings_panel_pull_move(dy);
+    }
+}
+
+// Returns true if the press was a pull, which then consumes the release.
+static bool pull_release(void)
+{
+    if (!s_pulling)
+    {
+        return false;
+    }
+    // The release carries where the finger lifted (ft6146.c reports it), which after a slow frame
+    // can be well past the last move — and that last stretch is the flick.
+    lv_indev_t *indev = lv_indev_get_act();
+    if (indev != NULL)
+    {
+        lv_point_t p;
+        lv_indev_get_point(indev, &p);
+        pull_track(&p, false);
+    }
+    s_pulling = false;
+    settings_panel_pull_end();
+    return true;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -313,10 +370,10 @@ static void layout_name_label(const char *name)
 {
     char wrapped[TEXT_WRAP_MAX_OUT];
     const uint8_t lines = text_wrap_two_lines(name[0] != '\0' ? name : DEFAULT_POD_NAME,
-                                              &lv_font_montserrat_24, NAME_W, wrapped);
+                                              &auris_text_24, NAME_W, wrapped);
     lv_label_set_text(s_name_label, wrapped);
 
-    const lv_coord_t line_h = lv_font_get_line_height(&lv_font_montserrat_24);
+    const lv_coord_t line_h = lv_font_get_line_height(&auris_text_24);
     lv_obj_align(s_name_label, LV_ALIGN_CENTER, 0, (lv_coord_t)(NAME_Y - ((lines - 1) * line_h) / 2));
 }
 
@@ -545,6 +602,8 @@ static void touch_event_cb(lv_event_t *e)
 
     case LV_EVENT_PRESSED:
         s_press_moved = false;
+        s_pulling = false;
+        s_press_time = lv_port_input_time();
         if (indev != NULL)
         {
             lv_indev_get_point(indev, &s_press_origin);
@@ -558,21 +617,28 @@ static void touch_event_cb(lv_event_t *e)
         break;
 
     case LV_EVENT_PRESSING:
-        if (!s_press_moved && indev != NULL)
+        if (indev != NULL)
         {
             lv_point_t p;
             lv_indev_get_point(indev, &p);
+            if (s_press_moved)
+            {
+                pull_track(&p, false);
+                break;
+            }
             const int32_t dx = p.x - s_press_origin.x;
             const int32_t dy = p.y - s_press_origin.y;
             const int32_t limit = (int32_t)input_tunables()->move_cancel_px;
             if ((dx * dx + dy * dy) > (limit * limit))
             {
-                // From here the press belongs to whatever gesture the movement turns out to be.
-                // Nothing consumes that yet; the point is that it is no longer a mute tap.
+                // From here the press belongs to whatever gesture the movement turns out to be —
+                // the settings pull if it is heading down, nothing otherwise. Either way it is no
+                // longer a mute tap.
                 s_press_moved = true;
                 // The button lets go at the moment it stops being a button, not at release — the
                 // swipe carries on over a control that has already returned to where it was.
                 press_anim_finish(false);
+                pull_track(&p, true);
             }
         }
         break;
@@ -580,6 +646,7 @@ static void touch_event_cb(lv_event_t *e)
     case LV_EVENT_RELEASED:
         if (s_press_moved)
         {
+            (void)pull_release();
             break; // already given back on the drag
         }
         if (!s_controllable)
@@ -607,6 +674,7 @@ static void touch_event_cb(lv_event_t *e)
             s_press_moved = true;
             press_anim_finish(false);
         }
+        (void)pull_release();
         break;
 
     default:
@@ -808,35 +876,63 @@ static view_t decide_view(const pod_render_state_event_t *s)
     return VIEW_CONTROLS;
 }
 
-// Placeholder strings. They are compiled in, which §9.3 accepts — a new language is a firmware
-// release either way — but they are not localised yet and pod_settings' language_id has nothing
-// to select between.
-static void status_content(view_t view, const char **icon, const char **text, lv_color_t *color)
+// Compiled in, one table per language (ui/i18n.c), which §9.3 accepts — a new language is a
+// firmware release either way. `small` is the same state's 48 px glyph, for the settings panel's
+// bottom (§4.11).
+static void status_content(view_t view, const char **icon, const char **small, const char **text,
+                           lv_color_t *color)
 {
     switch (view)
     {
     case VIEW_NO_SERVICE:
         *icon = AURIS_ICON_NO_SERVICE;
-        *text = "No service";
+        *small = AURIS_ICON_SMALL_NO_SERVICE;
+        *text = tr(STR_NO_SERVICE);
         *color = STATUS_ERROR;
         break;
     case VIEW_BAD_FIRMWARE:
         *icon = AURIS_ICON_BAD_FIRMWARE;
-        *text = "Update firmware";
+        *small = AURIS_ICON_SMALL_BAD_FIRMWARE;
+        *text = tr(STR_UPDATE_FIRMWARE);
         *color = STATUS_ERROR;
         break;
     case VIEW_NO_ENDPOINT:
         *icon = AURIS_ICON_NO_ENDPOINT;
-        *text = "No audio device";
+        *small = AURIS_ICON_SMALL_NO_ENDPOINT;
+        *text = tr(STR_NO_AUDIO_DEVICE);
         *color = STATUS_WARNING;
+        break;
+    case VIEW_UNANSWERED:
+        // The main screen draws a spinner rather than an icon here; the panel needs a glyph.
+        *icon = NULL;
+        *small = AURIS_ICON_SMALL_UNANSWERED;
+        *text = tr(STR_NOT_RESPONDING);
+        *color = STATUS_NEUTRAL;
         break;
     case VIEW_NO_PAIRING:
     default:
         *icon = AURIS_ICON_NO_PAIRING;
-        *text = "Not paired";
+        *small = AURIS_ICON_SMALL_NO_PAIRING;
+        *text = tr(STR_NOT_PAIRED);
         *color = STATUS_NEUTRAL;
         break;
     }
+}
+
+// The panel's bottom: the endpoint's name when everything works, the state's icon otherwise.
+static void update_panel_status(void)
+{
+    if (s_view == VIEW_CONTROLS)
+    {
+        settings_panel_set_status(NULL, STATUS_NEUTRAL, s_alias);
+        return;
+    }
+    const char *icon = NULL;
+    const char *small = NULL;
+    const char *text = NULL;
+    lv_color_t color = STATUS_NEUTRAL;
+    status_content(s_view, &icon, &small, &text, &color);
+    settings_panel_set_status(small, color, s_alias);
 }
 
 static void show_view(view_t view)
@@ -872,7 +968,7 @@ static void show_view(view_t view)
         // and not a bug to re-investigate (§4.5).
         lv_obj_clear_flag(s_spinner, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(s_status_text, "Not responding");
+        lv_label_set_text(s_status_text, tr(STR_NOT_RESPONDING));
         lv_obj_set_style_text_color(s_status_text, STATUS_NEUTRAL, LV_PART_MAIN);
         return;
     }
@@ -881,9 +977,10 @@ static void show_view(view_t view)
     lv_obj_clear_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
 
     const char *icon = NULL;
+    const char *small = NULL;
     const char *text = NULL;
     lv_color_t color = STATUS_NEUTRAL;
-    status_content(view, &icon, &text, &color);
+    status_content(view, &icon, &small, &text, &color);
 
     lv_label_set_text(s_status_icon, icon);
     lv_obj_set_style_text_color(s_status_icon, color, LV_PART_MAIN);
@@ -894,11 +991,63 @@ static void show_view(view_t view)
 // §2.8: while Unanswered, a touch anywhere fires ONE ResyncRequest and never a bracket — there is
 // nothing to edit from. The target is the whole status container rather than the spinner, so the
 // user does not have to hit a 116 px circle to ask the question.
+//
+// It is also where the settings pull starts in every fault view: the panel is what lets the user
+// change the display or the language while the Pod has nothing to control. A pull is not a tap, so
+// it never also asks for a resync.
 static void status_event_cb(lv_event_t *e)
 {
-    if (lv_event_get_code(e) == LV_EVENT_CLICKED && s_view == VIEW_UNANSWERED)
+    lv_indev_t *indev = lv_indev_get_act();
+    lv_point_t p = {0, 0};
+    if (indev != NULL)
     {
-        emit(POD_INTENT_RESYNC_REQUEST, 0);
+        lv_indev_get_point(indev, &p);
+    }
+
+    switch (lv_event_get_code(e))
+    {
+    case LV_EVENT_PRESSED:
+        s_press_moved = false;
+        s_pulling = false;
+        s_press_time = lv_port_input_time();
+        s_press_origin = p;
+        break;
+
+    case LV_EVENT_PRESSING:
+        if (s_press_moved)
+        {
+            pull_track(&p, false);
+            break;
+        }
+        {
+            const int32_t dx = p.x - s_press_origin.x;
+            const int32_t dy = p.y - s_press_origin.y;
+            const int32_t limit = (int32_t)input_tunables()->move_cancel_px;
+            if ((dx * dx + dy * dy) > (limit * limit))
+            {
+                s_press_moved = true;
+                pull_track(&p, true);
+            }
+        }
+        break;
+
+    case LV_EVENT_RELEASED:
+        if (pull_release() || s_press_moved)
+        {
+            break;
+        }
+        if (s_view == VIEW_UNANSWERED)
+        {
+            emit(POD_INTENT_RESYNC_REQUEST, 0);
+        }
+        break;
+
+    case LV_EVENT_PRESS_LOST:
+        (void)pull_release();
+        break;
+
+    default:
+        break;
     }
 }
 
@@ -976,7 +1125,7 @@ void main_screen_show(void)
     // WRAP rather than DOT: the line breaks are chosen by text_wrap and arrive as an explicit '\n',
     // each line already measured to fit, so LVGL only has to honour them and size the height.
     s_name_label = lv_label_create(screen);
-    lv_obj_set_style_text_font(s_name_label, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_font(s_name_label, &auris_text_24, LV_PART_MAIN);
     lv_obj_set_style_text_color(s_name_label, COLOR_ON_SURFACE, LV_PART_MAIN);
     lv_obj_set_style_text_align(s_name_label, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN);
     lv_obj_set_width(s_name_label, NAME_W);
@@ -1007,7 +1156,7 @@ void main_screen_show(void)
     lv_obj_set_style_border_width(s_status, 0, LV_PART_MAIN);
     lv_obj_clear_flag(s_status, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_status, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(s_status, status_event_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_event_cb(s_status, status_event_cb, LV_EVENT_ALL, NULL);
 
     s_status_icon = lv_label_create(s_status);
     lv_obj_set_style_text_font(s_status_icon, &auris_icons_128, LV_PART_MAIN);
@@ -1024,7 +1173,7 @@ void main_screen_show(void)
     // 90 px below centre, where the chord is still ~450 px wide — §4.5's warning is about labels
     // pushed near the rim, where usable width collapses to 130-150 px.
     s_status_text = lv_label_create(s_status);
-    lv_obj_set_style_text_font(s_status_text, &lv_font_montserrat_24, LV_PART_MAIN);
+    lv_obj_set_style_text_font(s_status_text, &auris_text_24, LV_PART_MAIN);
     lv_obj_align(s_status_text, LV_ALIGN_CENTER, 0, 90);
     lv_obj_clear_flag(s_status_text, LV_OBJ_FLAG_CLICKABLE);
 
@@ -1034,6 +1183,37 @@ void main_screen_show(void)
     // on the controls would show a working-looking slider to a Pod on a phone charger.
     show_view(VIEW_NO_SERVICE);
     s_view = VIEW_NO_SERVICE;
+}
+
+void main_screen_set_covered(bool covered)
+{
+    static bool s_covered;
+    if (covered == s_covered)
+    {
+        return;
+    }
+    s_covered = covered;
+
+    // Opacity, not LV_OBJ_FLAG_HIDDEN: the hidden flags belong to show_view(), which decides which
+    // widgets a view has, and a second writer would fight it. At LV_OPA_TRANSP every draw call for
+    // these widgets returns before rasterising anything, which is the whole point — the arc alone
+    // was costing most of each slide frame. The objects stay live, so a press already on the mute
+    // area (the pull that is opening the panel) keeps receiving its events.
+    const lv_opa_t opa = covered ? LV_OPA_TRANSP : LV_OPA_COVER;
+    lv_obj_t *scr = lv_scr_act();
+    for (uint32_t i = 0; i < lv_obj_get_child_cnt(scr); i++)
+    {
+        lv_obj_set_style_opa(lv_obj_get_child(scr, (int32_t)i), opa, LV_PART_MAIN);
+    }
+}
+
+void main_screen_refresh_texts(void)
+{
+    // Only the fault views carry words; the controls show a name that is not ours to translate.
+    if (s_view != VIEW_CONTROLS)
+    {
+        show_view(s_view);
+    }
 }
 
 void main_screen_apply_state(const pod_render_state_event_t *snapshot)
@@ -1047,11 +1227,22 @@ void main_screen_apply_state(const pod_render_state_event_t *snapshot)
     apply_audio_identity(snapshot);
 
     const view_t view = decide_view(snapshot);
+    const bool alias_changed = strncmp(s_alias, snapshot->audio_alias, sizeof(s_alias)) != 0;
+    if (alias_changed)
+    {
+        strncpy(s_alias, snapshot->audio_alias, sizeof(s_alias) - 1);
+        s_alias[sizeof(s_alias) - 1] = '\0';
+    }
     if (view != s_view || !s_view_valid)
     {
         s_view = view;
         s_view_valid = true;
         show_view(view);
+        update_panel_status();
+    }
+    else if (alias_changed)
+    {
+        update_panel_status();
     }
 
     if (view != VIEW_CONTROLS)

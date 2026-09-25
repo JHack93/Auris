@@ -150,6 +150,12 @@ def main():
                 f'  /* U+{cp:04X} <- {icon["glyph"]} */'
             )
         lines.append("")
+    text_fonts = spec.get("text_fonts", [])
+    if text_fonts:
+        lines.append("/* Text fonts - Montserrat with Latin-1, see icons.json \"_text_comment\" */")
+        for font in text_fonts:
+            lines.append(f"LV_FONT_DECLARE({font['name']});")
+        lines.append("")
     lines += ["#endif /* AURIS_ICONS_H */", ""]
 
     out = pathlib.Path(args.out)
@@ -185,6 +191,16 @@ def main():
             f"--no-compress --lv-include lvgl.h "
             f"-o ../../src/Auris.Pod/src/ui/{font['name']}.c"
         )
+
+    if text_fonts:
+        print("\n# 2b. the text fonts, straight from the static Montserrat face:")
+        for font in text_fonts:
+            ranges = " ".join(f"--range {r}" for r in font["ranges"])
+            print(
+                f"lv_font_conv --font {font['source']} {ranges} --size {font['px']} "
+                f"--bpp {font['bpp']} --format lvgl --no-compress --lv-include lvgl.h "
+                f"-o ../../src/Auris.Pod/src/ui/{font['name']}.c"
+            )
 
     if any(i.get("nudge_x") for i in spec["icons"]):
         print("\n# 3. apply the optical nudges - step 2 overwrites them, so this comes after it:")

@@ -22,10 +22,8 @@
 // The accepted consequence: a power cut between changing a setting and closing the panel loses
 // that change. The alternative is writing during interaction, which is worse in every way.
 //
-// NOTE: nothing calls pod_settings_commit() yet, because the settings panel does not exist. That
-// is deliberate rather than an omission - the fields below are the agreed set from the design
-// discussion, and the record they live in is versioned precisely so the UI can arrive after the
-// storage does.
+// The settings panel (ui/settings_panel.c) asks for the commit when it closes, through
+// pod_settings_request_commit(); Core 0 performs it (main.c).
 #pragma once
 
 #include <stdbool.h>
@@ -38,10 +36,24 @@
 // different the moment the list is reordered, and these values are eventually going to be set
 // from off-device by a Nexus that may know a different firmware's catalogue. An id assigned once
 // and never reused survives that; an index does not.
+// Both brightness settings are plain 0..100 percentages of a USER scale, not of the panel (user's
+// spec, 2026-09-25). What the panel actually emits at 0% and at 100% is decided in one place,
+// ui/lv_port.c's accepted panel range: 0% there is still visibly lit, so no setting can produce a
+// black panel that hides the control to undo it, and 100% may sit below the panel's peak to spare
+// the OLED. The user scale maps linearly onto that range.
+#define POD_PERCENT_MAX 100
+
+// 0 disables dimming. The steps a UI offers are its own business; this is only the outer bound.
+#define POD_IDLE_TIMEOUT_MAX_S 3600
+
 typedef struct
 {
-    uint8_t brightness;         // 0..100
-    uint8_t dim_brightness;     // 0..100, applied after idle_dim_timeout_s
+    uint8_t brightness;         // 0..100 on the user scale
+    // 0..100, a percentage OF `brightness`, applied after idle_dim_timeout_s. 100 means dimming
+    // changes nothing, i.e. the feature is off. Example: brightness 70, idle 50 -> the idle level
+    // is 35 on the user scale. Its meaning changed on 2026-09-25 (it was an absolute level); the
+    // byte is reinterpreted rather than migrated, since every value it could hold is still valid.
+    uint8_t dim_brightness;
     uint16_t idle_dim_timeout_s; // 0 disables dimming
     uint8_t orientation;        // quarter-turns clockwise, 0..3
     uint8_t language_id;
@@ -88,3 +100,14 @@ bool pod_settings_dirty(void);
 // passed to conclude there is no host at all (a Pod on a charger never mounts, and must still be
 // able to persist).
 bool pod_settings_commit(void);
+
+// Core 1's side of the above: asks Core 0 to commit at its next wake, and wakes it. Safe to call
+// from anywhere, any number of times — requests coalesce into one commit.
+//
+// The accepted race: Core 0 copies the values while Core 1 could in principle be writing one. The
+// only caller is the panel closing, after which nothing on Core 1 changes a setting until the user
+// opens it again — seconds away from a commit that takes 54 ms.
+void pod_settings_request_commit(void);
+
+// Core 0: performs a pending request, if there is one. Cheap when there is not.
+void pod_settings_service_commit_request(void);

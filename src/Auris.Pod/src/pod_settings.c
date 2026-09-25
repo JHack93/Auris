@@ -1,25 +1,25 @@
 #include "pod_settings.h"
 
+#include "hardware/sync.h"
+
 #include "storage/settings_store.h"
 
 // Defaults, used until a stored record says otherwise. Chosen to make a brand-new Pod - or one
 // whose record failed its CRC - usable rather than merely correct: a visible screen, dimming that
 // is on but not aggressive, and the first entry of each catalogue.
 #define DEFAULT_BRIGHTNESS 80
-#define DEFAULT_DIM_BRIGHTNESS 20
+#define DEFAULT_DIM_PERCENT 50
 #define DEFAULT_IDLE_DIM_TIMEOUT_S 30
 
-// A brightness of zero is a black panel, which is indistinguishable from a dead device. The
-// clamp floor exists so a value arriving from off-device cannot leave the Pod looking broken with
-// no way to interact with it and fix that. Dimmed brightness has no such floor on purpose - going
-// fully dark after an idle timeout is a legitimate thing to want, and the screen comes back the
-// moment it is touched.
-#define MIN_BRIGHTNESS 5
-#define MAX_BRIGHTNESS 100
-#define MAX_IDLE_DIM_TIMEOUT_S 3600
+// No floor on either brightness: 0% is a valid choice on the user scale, because it is ui/lv_port.c's
+// accepted panel range, not this file, that keeps the panel lit (pod_settings.h).
 
 static pod_settings_values_t s_values;
 static bool s_dirty;
+
+// Written by Core 1, cleared by Core 0. A flag rather than a ring message: requests carry no data
+// and any number of them mean the same thing.
+static volatile bool s_commit_requested;
 
 static uint8_t clamp_u8(uint8_t value, uint8_t lo, uint8_t hi)
 {
@@ -34,7 +34,7 @@ void pod_settings_init(void)
 {
     s_values = (pod_settings_values_t){
         .brightness = DEFAULT_BRIGHTNESS,
-        .dim_brightness = DEFAULT_DIM_BRIGHTNESS,
+        .dim_brightness = DEFAULT_DIM_PERCENT,
         .idle_dim_timeout_s = DEFAULT_IDLE_DIM_TIMEOUT_S,
         .orientation = 0,
         .language_id = 0,
@@ -44,6 +44,17 @@ void pod_settings_init(void)
 
     // Overwrites the defaults only if a valid record exists; leaves them alone otherwise.
     (void)pod_settings_store_load(&s_values);
+
+    // A stored record predates today's ranges (or came from a build with other ones), so it is
+    // passed through the same clamps a live change would be. Anything this moves is simply
+    // written back at the next commit that has a real change to make.
+    s_values.brightness = clamp_u8(s_values.brightness, 0, POD_PERCENT_MAX);
+    s_values.dim_brightness = clamp_u8(s_values.dim_brightness, 0, POD_PERCENT_MAX);
+    if (s_values.idle_dim_timeout_s > POD_IDLE_TIMEOUT_MAX_S)
+    {
+        s_values.idle_dim_timeout_s = POD_IDLE_TIMEOUT_MAX_S;
+    }
+    s_values.orientation %= 4u;
     s_dirty = false;
 }
 
@@ -54,7 +65,7 @@ const pod_settings_values_t *pod_settings(void)
 
 uint8_t pod_settings_set_brightness(uint8_t value)
 {
-    const uint8_t adopted = clamp_u8(value, MIN_BRIGHTNESS, MAX_BRIGHTNESS);
+    const uint8_t adopted = clamp_u8(value, 0, POD_PERCENT_MAX);
     s_dirty |= (adopted != s_values.brightness);
     s_values.brightness = adopted;
     return adopted;
@@ -62,7 +73,7 @@ uint8_t pod_settings_set_brightness(uint8_t value)
 
 uint8_t pod_settings_set_dim_brightness(uint8_t value)
 {
-    const uint8_t adopted = clamp_u8(value, 0, MAX_BRIGHTNESS);
+    const uint8_t adopted = clamp_u8(value, 0, POD_PERCENT_MAX);
     s_dirty |= (adopted != s_values.dim_brightness);
     s_values.dim_brightness = adopted;
     return adopted;
@@ -70,7 +81,7 @@ uint8_t pod_settings_set_dim_brightness(uint8_t value)
 
 uint16_t pod_settings_set_idle_dim_timeout_s(uint16_t value)
 {
-    const uint16_t adopted = value > MAX_IDLE_DIM_TIMEOUT_S ? MAX_IDLE_DIM_TIMEOUT_S : value;
+    const uint16_t adopted = value > POD_IDLE_TIMEOUT_MAX_S ? POD_IDLE_TIMEOUT_MAX_S : value;
     s_dirty |= (adopted != s_values.idle_dim_timeout_s);
     s_values.idle_dim_timeout_s = adopted;
     return adopted;
@@ -122,4 +133,23 @@ bool pod_settings_commit(void)
     }
     s_dirty = false;
     return true;
+}
+
+void pod_settings_request_commit(void)
+{
+    s_commit_requested = true;
+    // Core 0 sleeps in __wfe(); without this the commit would wait for the watchdog nudge, up to
+    // 250 ms later. Harmless either way, but there is no reason to wait.
+    __sev();
+}
+
+void pod_settings_service_commit_request(void)
+{
+    if (!s_commit_requested)
+    {
+        return;
+    }
+    s_commit_requested = false;
+    // A failed commit leaves the values dirty (above), so the next panel close retries it.
+    (void)pod_settings_commit();
 }

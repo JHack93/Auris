@@ -158,16 +158,9 @@ void co5300_init(void (*beat)(void))
     write_cmd(CO5300_REG_PIXEL_FORMAT, (const uint8_t[]){0x05}, 1); // 16 bits per pixel
 }
 
-void co5300_set_brightness(uint8_t percent)
+void co5300_set_brightness_raw(uint8_t level)
 {
-    if (percent > 100)
-    {
-        percent = 100;
-    }
-
-    // Vendor's mapping: the panel's usable range starts at 0x25, not 0.
-    const uint8_t value = (uint8_t)(0x25 + (uint32_t)percent * (0xff - 0x25) / 100u);
-    write_cmd(CO5300_REG_BRIGHTNESS, &value, 1);
+    write_cmd(CO5300_REG_BRIGHTNESS, &level, 1);
 }
 
 void co5300_flush_begin(const co5300_area_t *area, const uint16_t *pixels)

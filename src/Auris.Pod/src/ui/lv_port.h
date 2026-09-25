@@ -19,5 +19,40 @@
 void lv_port_init(void (*beat)(void));
 
 // One LVGL service pass. Rasterizes and flushes only if something was invalidated (§4.2), so a
-// steady screen costs a walk of an empty list. Returns once the panel bus is idle again.
+// steady screen costs a walk of an empty list. Returns once the panel bus is idle again — which is
+// also where a brightness change is written to the panel, since the command shares the bus the
+// pixels use and must never be sent while a band is in flight.
 void lv_port_tick(void);
+
+#include <stdint.h>
+
+// Quarter turns clockwise, 0..3 (pod_settings.h's orientation). Rotation is done in software, in
+// flush_cb: the panel has no usable hardware rotation (the vendor BSP says so outright, and its
+// MADCTL write is 0x00 for that reason). Takes effect on the next frame, which it forces to be a
+// full repaint. Touch is rotated to match.
+void lv_port_set_orientation(uint8_t quarter_turns);
+
+// The backlight has three sources, highest priority first:
+//
+//   preview  a settings slider being dragged shows the level it is choosing (-1: none)
+//   idle     after pod_settings' idle timeout, brightness x dim percentage
+//   normal   pod_settings' brightness
+//
+// Levels are on the USER scale in basis points (0..10000, so 70% x 50% = 3500 keeps its precision),
+// and are mapped linearly onto the accepted panel range in lv_port.c only at the last step.
+//
+// Evaluated on every tick against LVGL's own inactivity clock, which any touch resets — so a touch
+// on a dimmed Pod both wakes it and does what it would have done anyway.
+void lv_port_backlight_preview(int32_t user_bp);
+
+// When the touch sample LVGL is processing right now was actually taken (lv_tick ms). Samples are
+// also taken during rendering and handed over later in a burst, so a gesture computing a speed
+// must use this rather than lv_tick_get() — see touch_sample_during_render in lv_port.c.
+uint32_t lv_port_input_time(void);
+
+// The idle level for a brightness and an idle percentage, both 0..100 — shared so the settings
+// page's preview shows exactly what idling will.
+static inline int32_t lv_port_idle_level_bp(uint8_t brightness, uint8_t dim_percent)
+{
+    return (int32_t)brightness * dim_percent;
+}

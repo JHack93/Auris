@@ -53,6 +53,18 @@ typedef struct
     // How long a contact may go without a fresh interrupt before the controller is asked directly.
     // A stuck-state guard, not polling: it can only run while a finger is already down.
     uint16_t contact_confirm_ms;
+
+    // The settings panel and its pages follow the finger, and on release either finish the
+    // movement or go back (ui/settings_panel.c). These three decide which, and how fast:
+    //
+    // How far along its travel a panel must have been dragged, in percent, for a release with no
+    // flick to finish the movement rather than undo it.
+    uint16_t slide_commit_pct;
+    // A release faster than this (px/s) in the direction of travel finishes the movement however
+    // little of it was dragged; faster than this the other way undoes it however much was.
+    uint16_t slide_fling_px_s;
+    // How fast a released panel travels the rest of the way.
+    uint16_t slide_settle_px_s;
 } input_tunables_t;
 
 const input_tunables_t *input_tunables(void);
@@ -63,3 +75,6 @@ uint16_t input_tunables_set_move_cancel_px(uint16_t value);
 uint16_t input_tunables_set_arc_gap_tolerance_deg(uint16_t value);
 uint16_t input_tunables_set_arc_change_rate(uint16_t value);
 uint16_t input_tunables_set_contact_confirm_ms(uint16_t value);
+uint16_t input_tunables_set_slide_commit_pct(uint16_t value);
+uint16_t input_tunables_set_slide_fling_px_s(uint16_t value);
+uint16_t input_tunables_set_slide_settle_px_s(uint16_t value);

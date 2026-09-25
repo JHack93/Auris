@@ -12,18 +12,35 @@
 /* auris_icons_128 - 128px, 4bpp */
 LV_FONT_DECLARE(auris_icons_128);
 
-#define AURIS_ICON_SPEAKER      "\xEE\xA4\x80"  /* U+E900 <- volume_up */
-#define AURIS_ICON_SPEAKER_OFF  "\xEE\xA4\x81"  /* U+E901 <- volume_off */
-#define AURIS_ICON_MIC          "\xEE\xA4\x82"  /* U+E902 <- mic */
-#define AURIS_ICON_MIC_OFF      "\xEE\xA4\x83"  /* U+E903 <- mic_off */
-#define AURIS_ICON_NO_PAIRING   "\xEE\xA4\x90"  /* U+E910 <- link_off */
-#define AURIS_ICON_NO_ENDPOINT  "\xEE\xA4\x91"  /* U+E911 <- media_output_off */
-#define AURIS_ICON_NO_SERVICE   "\xEE\xA4\x92"  /* U+E912 <- extension_off */
-#define AURIS_ICON_BAD_FIRMWARE "\xEE\xA4\x93"  /* U+E913 <- release_alert */
+#define AURIS_ICON_SPEAKER            "\xEE\xA4\x80"  /* U+E900 <- volume_up */
+#define AURIS_ICON_SPEAKER_OFF        "\xEE\xA4\x81"  /* U+E901 <- volume_off */
+#define AURIS_ICON_MIC                "\xEE\xA4\x82"  /* U+E902 <- mic */
+#define AURIS_ICON_MIC_OFF            "\xEE\xA4\x83"  /* U+E903 <- mic_off */
+#define AURIS_ICON_NO_PAIRING         "\xEE\xA4\x90"  /* U+E910 <- link_off */
+#define AURIS_ICON_NO_ENDPOINT        "\xEE\xA4\x91"  /* U+E911 <- media_output_off */
+#define AURIS_ICON_NO_SERVICE         "\xEE\xA4\x92"  /* U+E912 <- extension_off */
+#define AURIS_ICON_BAD_FIRMWARE       "\xEE\xA4\x93"  /* U+E913 <- release_alert */
+
+/* auris_icons_48 - 48px, 4bpp */
+LV_FONT_DECLARE(auris_icons_48);
+
+#define AURIS_ICON_DISPLAY            "\xEE\xA4\xB0"  /* U+E930 <- brightness_medium */
+#define AURIS_ICON_ROTATE             "\xEE\xA4\xB1"  /* U+E931 <- rotate_right */
+#define AURIS_ICON_LANGUAGE           "\xEE\xA4\xB2"  /* U+E932 <- language */
+#define AURIS_ICON_INFO               "\xEE\xA4\xB3"  /* U+E933 <- info */
+#define AURIS_ICON_SMALL_NO_PAIRING   "\xEE\xA4\xB8"  /* U+E938 <- link_off */
+#define AURIS_ICON_SMALL_NO_ENDPOINT  "\xEE\xA4\xB9"  /* U+E939 <- media_output_off */
+#define AURIS_ICON_SMALL_NO_SERVICE   "\xEE\xA4\xBA"  /* U+E93A <- extension_off */
+#define AURIS_ICON_SMALL_BAD_FIRMWARE "\xEE\xA4\xBB"  /* U+E93B <- release_alert */
+#define AURIS_ICON_SMALL_UNANSWERED   "\xEE\xA4\xBC"  /* U+E93C <- sync_problem */
 
 /* auris_icons_32 - 32px, 4bpp */
 LV_FONT_DECLARE(auris_icons_32);
 
-#define AURIS_ICON_LINK_OK      "\xEE\xA4\xA0"  /* U+E920 <- link */
+#define AURIS_ICON_LINK_OK            "\xEE\xA4\xA0"  /* U+E920 <- link */
+
+/* Text fonts - Montserrat with Latin-1, see icons.json "_text_comment" */
+LV_FONT_DECLARE(auris_text_24);
+LV_FONT_DECLARE(auris_text_18);
 
 #endif /* AURIS_ICONS_H */

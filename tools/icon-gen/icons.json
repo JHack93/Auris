@@ -18,8 +18,11 @@
 
   "fonts": [
     { "name": "auris_icons_128", "px": 128, "opsz": 48, "bpp": 4 },
+    { "name": "auris_icons_48",  "px": 48,  "opsz": 48, "bpp": 4 },
     { "name": "auris_icons_32",  "px": 32,  "opsz": 24, "bpp": 4 }
   ],
+
+  "_panel_comment": "0xE93x is the settings panel: its buttons, and the small status icon that stands in for the endpoint name at the panel's bottom when the Pod is not fully working. The fault glyphs appear here a second time on purpose - at 48 px they are a different bitmap from the 128 px ones, and a glyph cannot be scaled at runtime in LVGL v8.",
 
   "icons": [
     { "macro": "SPEAKER",       "codepoint": "0xE900", "glyph": "volume_up",        "font": "auris_icons_128", "role": "control" },
@@ -32,6 +35,23 @@
     { "macro": "NO_SERVICE",    "codepoint": "0xE912", "glyph": "extension_off",    "font": "auris_icons_128", "role": "fault", "severity": "error" },
     { "macro": "BAD_FIRMWARE",  "codepoint": "0xE913", "glyph": "release_alert",    "font": "auris_icons_128", "role": "fault", "severity": "error" },
 
-    { "macro": "LINK_OK",       "codepoint": "0xE920", "glyph": "link",             "font": "auris_icons_32",  "role": "status", "severity": "ok" }
+    { "macro": "LINK_OK",       "codepoint": "0xE920", "glyph": "link",             "font": "auris_icons_32",  "role": "status", "severity": "ok" },
+
+    { "macro": "DISPLAY",          "codepoint": "0xE930", "glyph": "brightness_medium", "font": "auris_icons_48", "role": "settings" },
+    { "macro": "ROTATE",           "codepoint": "0xE931", "glyph": "rotate_right",      "font": "auris_icons_48", "role": "settings" },
+    { "macro": "LANGUAGE",         "codepoint": "0xE932", "glyph": "language",          "font": "auris_icons_48", "role": "settings" },
+    { "macro": "INFO",             "codepoint": "0xE933", "glyph": "info",              "font": "auris_icons_48", "role": "settings" },
+    { "macro": "SMALL_NO_PAIRING",   "codepoint": "0xE938", "glyph": "link_off",         "font": "auris_icons_48", "role": "fault", "severity": "neutral" },
+    { "macro": "SMALL_NO_ENDPOINT",  "codepoint": "0xE939", "glyph": "media_output_off", "font": "auris_icons_48", "role": "fault", "severity": "warning" },
+    { "macro": "SMALL_NO_SERVICE",   "codepoint": "0xE93A", "glyph": "extension_off",    "font": "auris_icons_48", "role": "fault", "severity": "error" },
+    { "macro": "SMALL_BAD_FIRMWARE", "codepoint": "0xE93B", "glyph": "release_alert",    "font": "auris_icons_48", "role": "fault", "severity": "error" },
+    { "macro": "SMALL_UNANSWERED",   "codepoint": "0xE93C", "glyph": "sync_problem",     "font": "auris_icons_48", "role": "fault", "severity": "neutral" }
+  ],
+
+  "_text_comment": "Text fonts are Montserrat Medium (SIL OFL 1.1), the face LVGL's built-in fonts are made from - regenerated here only to add Latin-1 Supplement (U+00A0-U+00FF), which the built-ins lack and which Italian, and most Windows device names outside English, need. Source: scripts/built_in_font/Montserrat-Medium.ttf in the LVGL v8.4.0 repository.",
+
+  "text_fonts": [
+    { "name": "auris_text_24", "px": 24, "bpp": 4, "source": "Montserrat-Medium.ttf", "ranges": ["0x20-0x7E", "0xA0-0xFF", "0x2026"] },
+    { "name": "auris_text_18", "px": 18, "bpp": 4, "source": "Montserrat-Medium.ttf", "ranges": ["0x20-0x7E", "0xA0-0xFF", "0x2026"] }
   ]
 }

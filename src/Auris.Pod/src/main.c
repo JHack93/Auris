@@ -58,6 +58,9 @@ int main(void)
         __wfe();
         tud_task();
         control_link_poll(&g_pod_state);
+        // Here rather than on Core 1 because a commit parks Core 1, and a core cannot park itself
+        // (pod_settings.h). Requested only when the settings panel closes.
+        pod_settings_service_commit_request();
         pod_watchdog_pet_core0();
     }
 }

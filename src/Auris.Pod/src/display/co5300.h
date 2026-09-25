@@ -44,9 +44,11 @@ static inline int co5300_area_is_aligned(const co5300_area_t *a)
 // leaving the rule as a comment somebody has to remember.
 void co5300_init(void (*beat)(void));
 
-// 0..100. Synchronous — the vendor defers this behind a flag because it calls it during a flush;
-// nothing here does, so there is no flag to get out of step.
-void co5300_set_brightness(uint8_t percent);
+// The panel's own brightness register, 0..255, unmapped. What range of it the Pod actually uses is
+// decided above this layer (ui/lv_port.c) — this is only the hardware. Synchronous — the vendor
+// defers this behind a flag because it calls it during a flush; nothing here does, so there is no
+// flag to get out of step.
+void co5300_set_brightness_raw(uint8_t level);
 
 // Starts a pixel write into `area` and returns immediately. `pixels` must stay valid until
 // co5300_wait() returns, and holds one RGB565 value per pixel, row-major.

@@ -31,6 +31,16 @@ That writes the header and prints the `fonttools` and `lv_font_conv` invocations
 run next. The codepoints file is read rather than hardcoded because Material Symbols
 reassigned values from the legacy Material Icons set (`mic` is `e31d`, not `e029`).
 
+## Text fonts
+
+`icons.json`'s `text_fonts` block also describes `auris_text_24` and `auris_text_18`. They are
+Montserrat Medium with ASCII and Latin-1 Supplement added, for Italian and for non-English device
+names. The generator prints their `lv_font_conv` lines too. The source is
+`scripts/built_in_font/Montserrat-Medium.ttf` from the LVGL v8.4.0 repository (SIL OFL 1.1).
+
+One PowerShell trap: quote every `--range A=>B` argument. Unquoted, PowerShell reads the `>` as
+a redirection, and `lv_font_conv` fails with "invalid range value".
+
 ## Tuning weight and grade
 
 `GRAD=-25` compensates stroke bloom in light-on-dark rendering and `wght=400` is a

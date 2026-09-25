@@ -15,6 +15,12 @@
 #define DEFAULT_ARC_CHANGE_RATE 3600
 #define DEFAULT_CONTACT_CONFIRM_MS 100
 
+// The settings panel's slide. First judged on hardware 2026-09-25: 35% / 600 px/s needed too much
+// drag (though most of that was the speed being misread, settings_panel.c's VELOCITY_WINDOW_MS).
+#define DEFAULT_SLIDE_COMMIT_PCT 25
+#define DEFAULT_SLIDE_FLING_PX_S 300
+#define DEFAULT_SLIDE_SETTLE_PX_S 2000
+
 static input_tunables_t s_values = {
     .tick_ms = DEFAULT_TICK_MS,
     .read_period_ms = DEFAULT_READ_PERIOD_MS,
@@ -22,6 +28,9 @@ static input_tunables_t s_values = {
     .arc_gap_tolerance_deg = DEFAULT_ARC_GAP_TOLERANCE_DEG,
     .arc_change_rate = DEFAULT_ARC_CHANGE_RATE,
     .contact_confirm_ms = DEFAULT_CONTACT_CONFIRM_MS,
+    .slide_commit_pct = DEFAULT_SLIDE_COMMIT_PCT,
+    .slide_fling_px_s = DEFAULT_SLIDE_FLING_PX_S,
+    .slide_settle_px_s = DEFAULT_SLIDE_SETTLE_PX_S,
 };
 
 static uint16_t clamp(uint16_t value, uint16_t lo, uint16_t hi)
@@ -84,4 +93,25 @@ uint16_t input_tunables_set_contact_confirm_ms(uint16_t value)
 {
     s_values.contact_confirm_ms = clamp(value, 20, 2000);
     return s_values.contact_confirm_ms;
+}
+
+// Kept off both ends: at 0 any touch-and-release would finish the movement, at 100 nothing short
+// of a flick could.
+uint16_t input_tunables_set_slide_commit_pct(uint16_t value)
+{
+    s_values.slide_commit_pct = clamp(value, 5, 95);
+    return s_values.slide_commit_pct;
+}
+
+uint16_t input_tunables_set_slide_fling_px_s(uint16_t value)
+{
+    s_values.slide_fling_px_s = clamp(value, 100, 5000);
+    return s_values.slide_fling_px_s;
+}
+
+// The floor keeps a released panel from crawling for seconds.
+uint16_t input_tunables_set_slide_settle_px_s(uint16_t value)
+{
+    s_values.slide_settle_px_s = clamp(value, 300, 10000);
+    return s_values.slide_settle_px_s;
 }

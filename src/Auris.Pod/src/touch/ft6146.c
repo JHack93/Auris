@@ -132,6 +132,16 @@ static void read_report(void)
         }
         else
         {
+            // An ordinary release lifts somewhere too, and that point is the end of a flick. It
+            // used to be dropped here, so the release reported wherever the last read had found
+            // the finger — often a slow frame earlier — and a fast swipe read as having stopped
+            // (hardware, 2026-09-25). Taken only when the flag says this report IS the lift;
+            // otherwise the coordinates are not known to mean anything.
+            if (event == EVENT_LIFT_UP)
+            {
+                s_x = x;
+                s_y = y;
+            }
             s_reported_press = false;
         }
         return;

@@ -7,10 +7,13 @@
 #include "ipc/events.h"
 #include "ipc/rings.h"
 #include "ipc/state_mailbox.h"
+#include "pod_settings.h"
 #include "storage/flash_raw.h"
+#include "ui/i18n.h"
 #include "ui/input_tunables.h"
 #include "ui/lv_port.h"
 #include "ui/main_screen.h"
+#include "ui/settings_panel.h"
 #include "watchdog.h"
 
 // Core 1's loop, waiting for the UI that will live in it.
@@ -80,7 +83,11 @@ void core1_main_entry(void)
     // without one, including the boot itself. Bring-up blocks for ~440 ms of panel resets, so it is
     // handed the heartbeat directly — §3.4's rule applied where it bites (see display/co5300.h).
     lv_port_init(pod_watchdog_pet_core1);
+    // Before any screen draws a word. An unknown stored id falls back to English (ui/i18n.h).
+    i18n_set_language(pod_settings()->language_id);
     main_screen_show();
+    // After the main screen, so its disc lies above it on LVGL's top layer.
+    settings_panel_init();
 
     while (true)
     {

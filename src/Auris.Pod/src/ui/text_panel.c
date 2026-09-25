@@ -91,7 +91,7 @@ void text_panel_init(void (*beat)(void))
     co5300_clear_begin(&full);
     co5300_wait();
 
-    co5300_set_brightness(70);
+    co5300_set_brightness_raw(0xBA); // 70% under the vendor mapping this used to go through
 
     for (uint8_t row = 0; row < TEXT_PANEL_ROWS; row++)
     {

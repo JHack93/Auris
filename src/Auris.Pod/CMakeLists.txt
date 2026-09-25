@@ -54,9 +54,14 @@ add_executable(auris_pod
     src/ui/input_tunables.c
     src/ui/lv_port.c
     src/ui/main_screen.c
+    src/ui/settings_panel.c
+    src/ui/i18n.c
     src/ui/text_wrap.c
     src/ui/auris_icons_128.c
+    src/ui/auris_icons_48.c
     src/ui/auris_icons_32.c
+    src/ui/auris_text_24.c
+    src/ui/auris_text_18.c
 )
 
 # LVGL 8.4.0, vendored at lib/lvgl (CLAUDE.md §4.4 for the v8-over-v9 decision, lib/lvgl/README.auris.md
@@ -72,6 +77,13 @@ target_include_directories(lvgl SYSTEM PUBLIC
     ${CMAKE_CURRENT_LIST_DIR}
 )
 target_link_libraries(lvgl PUBLIC pico_stdlib)
+
+# LVGL's on-screen frame-rate and heap monitors, for measuring on hardware (lv_conf.h). A
+# diagnostic build only: the labels sit over the UI.
+option(POD_PERF_MONITOR "Show LVGL's performance and memory monitors" OFF)
+if (POD_PERF_MONITOR)
+    target_compile_definitions(lvgl PUBLIC POD_PERF_MONITOR)
+endif ()
 
 # The LVGL-free debug screen (src/ui/text_panel.c, src/ui/font6x7.c, src/ui/debug_screen.c) is
 # deliberately NOT built. It is kept in the tree as the fallback for diagnosing the display layer
