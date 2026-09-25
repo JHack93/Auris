@@ -21,6 +21,11 @@
 #define FT6146_ADDR 0x38
 #define FT6146_REG_DATA_START 0x02
 #define FT6146_REG_CHIP_ID 0xA0
+// G_CTRL, from the FT6x36 register family. Its default lets the controller drop into a slow-scan
+// "monitor" mode after a few idle seconds, where the first touch mostly just wakes it and a quick
+// tap is lost. The Pod is always bus-powered, so there is no battery to save: keep it active.
+#define FT6146_REG_CTRL 0x86
+#define FT6146_CTRL_KEEP_ACTIVE 0x00
 
 // One report is 11 bytes from 0x02: a point count, then six bytes per contact of which we use four.
 #define REPORT_LEN 11
@@ -197,6 +202,10 @@ void ft6146_init(void (*beat)(void))
     {
         (void)i2c_read_blocking(TOUCH_I2C, FT6146_ADDR, &id, 1, false);
     }
+
+    // Best effort: a NACK leaves the chip on its default, which still works, only worse after idle.
+    const uint8_t ctrl[2] = {FT6146_REG_CTRL, FT6146_CTRL_KEEP_ACTIVE};
+    (void)i2c_write_blocking(TOUCH_I2C, FT6146_ADDR, ctrl, 2, false);
 }
 
 bool ft6146_get_point(uint16_t *x, uint16_t *y)
