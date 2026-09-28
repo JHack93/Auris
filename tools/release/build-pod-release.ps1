@@ -43,6 +43,8 @@ $parts = foreach ($name in 'MAJOR', 'MINOR', 'PATCH') {
 $version = $parts -join '.'
 $label = if ($Dev) { "$version-dev-beta.$Beta" } else { "$version-beta.$Beta" }
 $devTools = if ($Dev) { 'ON' } else { 'OFF' }
+# Only a Dev-Release runs above the RP2350's rated 150 MHz (src/Auris.Pod/CLAUDE.md 7.2).
+$clockMhz = if ($Dev) { '220' } else { '150' }
 $tag = "pod-v$label"
 Write-Host "Auris Pod $version ($tag)" -ForegroundColor Cyan
 
@@ -68,7 +70,7 @@ $script = Join-Path $out 'build.cmd'
 @echo off
 call "$vcvars" x64 >nul || exit /b 1
 set PATH=$armBin;$picotool;%PATH%
-cmake -G Ninja -S "$podRoot" -B "$build" -DCMAKE_BUILD_TYPE=Release -DPOD_DEV_TOOLS=$devTools || exit /b 1
+cmake -G Ninja -S "$podRoot" -B "$build" -DCMAKE_BUILD_TYPE=Release -DPOD_DEV_TOOLS=$devTools -DPOD_SYS_CLK_MHZ=$clockMhz || exit /b 1
 cmake --build "$build" || exit /b 1
 "@, [Text.Encoding]::ASCII)
 Write-Host 'Building firmware (clean, Release)...'

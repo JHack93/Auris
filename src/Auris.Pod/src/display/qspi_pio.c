@@ -22,10 +22,16 @@ static uint8_t s_zero_byte;
 void auris_qspi_init(uint32_t sclk_pin, uint32_t d0_pin, uint32_t baudrate)
 {
     // Two PIO cycles per nibble (out + nop), so the state machine runs at twice the nibble rate.
-    float div = (float)clock_get_hz(clk_sys) / (float)baudrate / 2.0f;
-    if (div < 1.0f)
+    //
+    // A whole divider, rounded UP, so the bus never runs faster than `baudrate` and its clock
+    // stays even: a fractional divider makes the PIO stretch some cycles and not others, which is
+    // jitter on SCLK. At 150 MHz and 75 MHz this is exactly 1, as it always was; at 200 MHz the
+    // exact value 1.33 becomes 2, a 50 MHz bus — still hidden behind drawing (§4.1).
+    const uint32_t per_nibble = baudrate * 2u;
+    uint32_t div = (clock_get_hz(clk_sys) + per_nibble - 1u) / per_nibble;
+    if (div < 1u)
     {
-        div = 1.0f;
+        div = 1u;
     }
 
     s_sm = (uint)pio_claim_unused_sm(s_pio, true);
@@ -37,7 +43,7 @@ void auris_qspi_init(uint32_t sclk_pin, uint32_t d0_pin, uint32_t baudrate)
     // what keeps the state machine fed across DMA arbitration gaps.
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
     sm_config_set_sideset_pins(&c, sclk_pin);
-    sm_config_set_clkdiv(&c, div);
+    sm_config_set_clkdiv_int_frac(&c, (uint16_t)div, 0);
     sm_config_set_out_pins(&c, d0_pin, 4);
 
     // shift_right = false (shift LEFT, high nibble out first), autopull on, threshold 8 — the

@@ -267,7 +267,51 @@ thermometer (default emissivity). Die idle about 36 °C (5-minute peak 37.2); be
 peaks 38.4–38.5 °C across all scenarios. So about 13 °C die over ambient at idle, and the benchmark adds only
 about 2 °C — heat is dominated by the Pod simply being on (panel included), not by rendering.
 
-**Item 1b is the new reference** for every attempt below. Items 2–4 remain; rotation (~7.5 ms, a quarter of a
+**Item 1b is the new reference** for every attempt below.
+
+**Item 2 — 200 MHz, Dev builds only (2026-09-28), on top of item 1b.** PLL 1200 MHz / 6 / 1, core 1.15 V, display
+bus at 50 MHz (whole divider 2; the exact 1.33 would jitter SCLK), flash unchanged (set by the boot ROM). Idle die
+about 38 °C against 36 °C at 150 MHz.
+
+| Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate | Avg vs 1b | Draw vs 1b |
+|---|---|---|---|---|---|---|---|---|---|
+| Panel slide | 16.8 | 30.3 | 3.3 | 30.8 | 15.7 | 1.1 | 0.0 | −21% | −25% |
+| Panel slide 90 | 26.3 | 48.7 | 3.8 | 49.2 | 16.4 | 4.4 | 5.6 | −11% | −24% |
+| Page slide | 26.7 | 48.5 | 4.4 | 48.9 | 26.2 | 0.5 | 0.0 | −16% | −17% |
+| Arc sweep | 2.1 | 2.5 | 1.7 | 2.7 | 1.7 | 0.3 | 0.0 | −16% | −26% |
+| Full redraw | 24.6 | 24.6 | 24.5 | 24.6 | 22.8 | 1.8 | 0.0 | −20% | −25% |
+| Page over panel | 30.4 | 54.9 | 3.4 | 55.7 | 29.9 | 0.5 | 0.0 | −17% | −18% |
+
+- **Drawing scaled with the clock** (−25% expected from 150 → 200) on the panel slide, arc and full redraw.
+  The two page scenarios gained less (−17/−18%); unexplained, and they are the text-heavy ones — font data is
+  still read from flash, whose speed the boot ROM fixes, which would fit, but this is not measured.
+- **The slower display bus now shows.** At 50 MHz a full frame takes ~17 ms on the bus against ~23 ms of
+  drawing, so the overlap that hid it is nearly used up (full redraw bus 0.5 → 1.8 ms). At 90° it is worse:
+  bus 0.6 → 4.4 ms, because the rotated path sends many small chunks and, with the transpose itself now
+  faster, waits on each transfer. That ate half of the 90° gain (−11% overall against −24% drawing).
+  Repeatable across two runs. The rotated path only splits a band into chunks because its rotation buffers
+  are 4 KB; a rotated band is still one 28 × 466 window, so band-sized buffers would send it in one transfer
+  overlapped with drawing, as at 0° — item 3.
+- **Temperature, same conditions as the 150 MHz reference:** idle about 38 °C (+2), benchmark averages
+  38.7–39.0 °C (+1.2), peaks 39.4–39.7 °C (+1.1). Thermally a non-event: the rise under load is no larger than
+  at 150 MHz, and the whole offset looks like the voltage step rather than the clock. What remains before
+  trusting 200 MHz is stability over a long soak, not heat.
+
+**Item 2 at 220 MHz — evaluated, not a default (2026-09-28).** PLL 1320 MHz / 6 / 1, same 1.15 V, display bus
+55 MHz.
+
+| Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate | Avg vs 200 MHz |
+|---|---|---|---|---|---|---|---|---|
+| Panel slide | 15.2 | 27.5 | 3.0 | 28.0 | 14.3 | 1.0 | 0.0 | −10% |
+| Panel slide 90 | 24.0 | 44.3 | 3.5 | 44.9 | 14.9 | 4.0 | 5.1 | −9% |
+| Page slide | 24.3 | 44.1 | 4.0 | 44.6 | 23.9 | 0.5 | 0.0 | −9% |
+| Arc sweep | 1.9 | 2.3 | 1.5 | 2.4 | 1.6 | 0.3 | 0.0 | −10% |
+| Full redraw | 22.4 | 22.4 | 22.3 | 22.4 | 20.7 | 1.6 | 0.0 | −9% |
+| Page over panel | 27.7 | 50.0 | 3.1 | 50.6 | 27.2 | 0.5 | 0.0 | −9% |
+
+Exactly the clock ratio (220/200 = −9%) everywhere, bus included: the 90° wait only shrank with it (4.4 →
+4.0 ms), as expected from a ratio problem. Benchmark temperature peak 40.4 °C, +0.7 over 200 MHz at the same
+voltage. Items 2–4 remain; rotation (~7.5 ms, a quarter of a
 90° panel-slide frame) is now the largest single cost that is not drawing.
 
 Previous build, before the sixth scenario (two runs agreeing within ~0.5%; the second run's figures):

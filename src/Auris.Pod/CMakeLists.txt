@@ -49,6 +49,33 @@ if (NOT TARGET tinyusb_device)
     message(FATAL_ERROR "TinyUSB device support not available for this pico-sdk build â€” Auris Pod needs it (root CLAUDE.md Â§2/Â§5.3).")
 endif ()
 
+# Developer tools: the render benchmark and the chip-temperature readout today, the dev-tools panel
+# later (CLAUDE.md §4.9). On by default in Debug only; a Dev-Release is a Release with this turned
+# on (see the table at the top). The release script passes it explicitly either way, so a stale
+# cache can never decide it. Decided here, before any target, because the clock below follows it.
+if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(POD_DEV_TOOLS_DEFAULT ON)
+else ()
+    set(POD_DEV_TOOLS_DEFAULT OFF)
+endif ()
+option(POD_DEV_TOOLS "Include developer tools (render benchmark, temperature)" ${POD_DEV_TOOLS_DEFAULT})
+
+# System clock in MHz: 150, the RP2350's rated speed, or 220 — Debug and Dev-Release only (user,
+# 2026-09-28; 200 is also defined, measured first). The settings each value implies live in the
+# board header, which refuses any other value. Project-wide rather than per target, because the SDK's clock setup is compiled into more
+# than one target here (the lvgl library links pico_stdlib too), and every copy must agree.
+if (POD_DEV_TOOLS)
+    set(POD_SYS_CLK_MHZ_DEFAULT 220)
+else ()
+    set(POD_SYS_CLK_MHZ_DEFAULT 150)
+endif ()
+set(POD_SYS_CLK_MHZ ${POD_SYS_CLK_MHZ_DEFAULT} CACHE STRING "System clock in MHz: 150, or 220 (or 200) in dev builds")
+if (NOT POD_SYS_CLK_MHZ STREQUAL "150" AND NOT POD_DEV_TOOLS)
+    message(FATAL_ERROR "POD_SYS_CLK_MHZ=${POD_SYS_CLK_MHZ}: a normal release runs at 150 MHz")
+endif ()
+add_compile_definitions(POD_SYS_CLK_MHZ=${POD_SYS_CLK_MHZ})
+message(STATUS "Auris Pod system clock: ${POD_SYS_CLK_MHZ} MHz")
+
 add_executable(auris_pod
     src/main.c
     src/usb_descriptors.c
@@ -102,15 +129,7 @@ if (POD_PERF_MONITOR)
     target_compile_definitions(lvgl PUBLIC POD_PERF_MONITOR)
 endif ()
 
-# Developer tools: the render benchmark today, the dev-tools panel later (CLAUDE.md §4.9). On by
-# default in Debug only; a Dev-Release is a Release with this turned on (see the table at the top).
-# The release script passes it explicitly either way, so a stale cache can never decide it.
-if (CMAKE_BUILD_TYPE STREQUAL "Debug")
-    set(POD_DEV_TOOLS_DEFAULT ON)
-else ()
-    set(POD_DEV_TOOLS_DEFAULT OFF)
-endif ()
-option(POD_DEV_TOOLS "Include developer tools (render benchmark)" ${POD_DEV_TOOLS_DEFAULT})
+# The developer tools' sources (POD_DEV_TOOLS is decided above, before the targets).
 if (POD_DEV_TOOLS)
     target_sources(auris_pod PRIVATE src/ui/render_bench.c src/temp_monitor.c)
     # The chip's temperature sensor, sampled on Core 0 (temp_monitor.c). Nothing else uses the ADC.

@@ -818,11 +818,19 @@ Firmware is released on GitHub on its own, apart from the PC-side release (`src/
 
 Three builds, mirroring the PC side's (`src/Auris.Service/CLAUDE.md` §18.3):
 
-| Build | Optimisation | Developer tools | Where |
-|---|---|---|---|
-| **Debug** | `-O0` | in | `src/Auris.Pod/build/`, the default for an unconfigured folder |
-| **Dev-Release** | Release | in | `src/Auris.Pod/build-devrel/` locally; `build-pod-release.ps1 -Dev` when published |
-| **Release** | Release | **compiled out** | `build-pod-release.ps1`, in `artifacts/pod-release/` |
+| Build | Optimisation | Developer tools | Clock | Where |
+|---|---|---|---|---|
+| **Debug** | `-O0` | in | 220 MHz | `src/Auris.Pod/build/`, the default for an unconfigured folder |
+| **Dev-Release** | Release | in | 220 MHz | `src/Auris.Pod/build-devrel/` locally; `build-pod-release.ps1 -Dev` when published |
+| **Release** | Release | **compiled out** | 150 MHz | `build-pod-release.ps1`, in `artifacts/pod-release/` |
+
+- **Clock (2026-09-28)**: `POD_SYS_CLK_MHZ`, project-wide, with the PLL and voltage it implies in the board
+  header (`boards/waveshare_rp2350_touch_amoled_143.h`). **Only dev builds run above the RP2350's rated
+  150 MHz** (user's decision): 220 MHz at 1.15 V (200 MHz also defined); CMake refuses anything but 150 for a
+  normal release, and the release script passes it explicitly. The display bus divider is always a whole
+  number, rounded up, so the bus is 55 MHz at 220 (75 at 150). Measured: frames about 28% faster than at
+  150 MHz, benchmark peak +1.9 °C. Stability over long use is being watched; if it ever falters, 1.20 V is the
+  next regulator step. Detail: `docs/clipboard/pod-execution-optimization.md`, item 2.
 
 - **`POD_DEV_TOOLS`** is the one switch: on by default in Debug, off otherwise; the release script always passes
   it explicitly, so a stale cache never decides it. With it off, no developer code is linked (checked with
