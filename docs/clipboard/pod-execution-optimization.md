@@ -197,6 +197,44 @@ the numbers by less than ~15% cannot be told apart from relinking.** Item 1 (hot
 that sensitivity as well as the stalls, so it goes first; every later attempt is then measured against item 1's
 result, not against this table.
 
+**Item 1 — hot draw code in RAM, 2026-09-28, Dev-Release 0.2.0 at 150 MHz.** LVGL's blend, mask, rect, arc,
+letter, sw-core, area, mem, math and font-lookup files plus `lv_port.c` moved to SRAM through an override of
+pico-sdk's `default_text_excludes.incl` (`src/Auris.Pod/linker/`); 35.7 KB of RAM.
+
+| Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate | Avg vs baseline |
+|---|---|---|---|---|---|---|---|---|
+| Panel slide | 32.2 | 60.4 | —¹ | 60.7 | 31.8 | 0.4 | 0.0 | −35% |
+| Panel slide 90 | 41.0 | 76.5 | 6.0 | 76.9 | 32.6 | 0.7 | 7.8 | −31% |
+| Page slide | 45.8 | 84.0 | 6.4 | 84.8 | 45.4 | 0.4 | 0.0 | −48% |
+| Arc sweep | 3.3 | 4.2 | 2.7 | 4.5 | 3.1 | 0.2 | 0.0 | −59% |
+| Full redraw | 43.9 | 44.0 | 43.7 | 44.0 | 43.4 | 0.5 | 0.0 | −54% |
+| Page over panel | 54.0 | 98.6 | 5.0 | 99.7 | 53.6 | 0.4 | 0.0 | −40% |
+
+¹ Reported as 54.8, which cannot be a best frame above the average; a transcription slip, left out.
+
+Every scenario gained far more than the ~15% build-to-build swing, so the result is real. Rotation is unchanged
+(~8 ms): its transpose now runs from RAM too, so its cost is memory access pixel by pixel, not code fetch —
+item 3 stands. Whether the swing itself is gone is checked by a second build with identical code at different
+flash addresses (`-falign-functions=64`), below.
+
+**Item 1, stability check — the same code built with `-falign-functions=64`.** Not a candidate build; it exists
+only to move code to different addresses.
+
+| Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate | Avg vs item 1 |
+|---|---|---|---|---|---|---|---|---|
+| Panel slide | 27.8 | 51.9 | 4.8 | 52.1 | 27.4 | 0.4 | 0.0 | −14% |
+| Panel slide 90 | 36.6 | 67.9 | 5.7 | 68.2 | 28.1 | 0.7 | 7.8 | −11% |
+| Page slide | 40.5 | 74.0 | 6.3 | 74.5 | 40.1 | 0.4 | 0.0 | −12% |
+| Arc sweep | 3.1 | 3.8 | 2.6 | 4.1 | 2.9 | 0.2 | 0.0 | −6% |
+| Full redraw | 39.0 | 39.1 | 38.9 | 39.2 | 38.5 | 0.5 | 0.0 | −11% |
+| Page over panel | 47.0 | 85.5 | 5.1 | 86.6 | 46.6 | 0.4 | 0.0 | −13% |
+
+The build-to-build swing is **not** gone: identical code is 6–14% faster at other addresses. The check is also
+confounded, which is a flaw of the probe, not a finding: padding every function to 64 bytes moves the flash
+code AND realigns the code now in RAM, and alignment alone changes how fast a loop is fetched. So it cannot say
+how much of the 11% is the remaining flash code (LVGL's object, style and refresh logic are still XIP) and how
+much is alignment of the RAM code.
+
 Previous build, before the sixth scenario (two runs agreeing within ~0.5%; the second run's figures):
 
 | Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate |

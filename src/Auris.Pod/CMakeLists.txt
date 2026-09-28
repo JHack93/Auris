@@ -161,6 +161,10 @@ target_link_libraries(auris_pod PRIVATE
     lvgl
 )
 
+# The rendering hot path runs from SRAM rather than flash (linker/default_text_excludes.incl): one
+# overridden piece of the SDK's modular linker script, not a copy of the whole script.
+pico_add_linker_script_override_path(auris_pod ${CMAKE_CURRENT_LIST_DIR}/linker GLOB_FILES)
+
 pico_add_extra_outputs(auris_pod)
 
 # Keeps src/storage/flash_layout.h honest - see cmake/check_image_bounds.cmake for why the
