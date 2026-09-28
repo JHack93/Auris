@@ -235,6 +235,34 @@ code AND realigns the code now in RAM, and alignment alone changes how fast a lo
 how much of the 11% is the remaining flash code (LVGL's object, style and refresh logic are still XIP) and how
 much is alignment of the RAM code.
 
+**Item 1b — all of LVGL's code in SRAM (experiment), 2026-09-28, Dev-Release 0.2.0 at 150 MHz.** The linker
+override excludes the whole of `liblvgl.a` (plus `lv_port.c`) from flash: ~170 KB more code in RAM, ~164 KB of
+RAM left free. No LVGL code runs from flash while a frame is drawn.
+
+| Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate | vs item 1 | vs baseline |
+|---|---|---|---|---|---|---|---|---|---|
+| Panel slide | 21.3 | 39.9 | 3.5 | 40.3 | 20.8 | 0.5 | 0.0 | −34% | −57% |
+| Panel slide 90 | 29.6 | 55.2 | 4.2 | 55.8 | 21.5 | 0.6 | 7.5 | −28% | −50% |
+| Page slide | 31.9 | 58.7 | 5.2 | 59.3 | 31.5 | 0.4 | 0.0 | −30% | −64% |
+| Arc sweep | 2.5 | 3.1 | 2.1 | 3.3 | 2.3 | 0.2 | 0.0 | −24% | −69% |
+| Full redraw | 30.9 | 30.9 | 30.8 | 30.9 | 30.2 | 0.7 | 0.0 | −30% | −67% |
+| Page over panel | 36.8 | 67.4 | 4.0 | 68.4 | 36.5 | 0.4 | 0.0 | −32% | −59% |
+
+LVGL's per-frame logic (object tree walk, style lookup, refresh) was costing about as much from flash as the
+draw loops were: moving it gained another ~30% on every scenario.
+
+**Item 1b stability check — the same code at 64-byte function alignment.** Every average within 1.4% of the
+normal build (panel slide 21.6, at 90° 29.9, page slide 32.1, arc 2.5, full redraw 31.0, page over panel
+37.2), the aligned one marginally slower rather than faster. So:
+
+- **The build-to-build swing is gone.** With no LVGL code in flash, where code lands no longer matters; later
+  attempts can be judged against item 1b directly, and a difference beyond ~2% is real.
+- **The 6–14% the item 1 probe showed was flash layout, not alignment.** Function alignment buys nothing and
+  is not worth adopting.
+
+**Item 1b is the new reference** for every attempt below. Items 2–4 remain; rotation (~7.5 ms, a quarter of a
+90° panel-slide frame) is now the largest single cost that is not drawing.
+
 Previous build, before the sixth scenario (two runs agreeing within ~0.5%; the second run's figures):
 
 | Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate |

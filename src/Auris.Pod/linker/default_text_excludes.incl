@@ -4,22 +4,15 @@
  * copied to SRAM at boot and executed from there. The SDK uses this exact file for libgcc and libm; the
  * first two entries below are its own and must stay.
  *
- * Added: the rendering hot path, so drawing never stalls on an XIP cache miss and its speed stops
- * depending on where a build happens to place it in flash (docs/clipboard/pod-execution-optimization.md,
- * item 1; Pod CLAUDE.md §6.1). Whole LVGL files rather than functions, so the vendored LVGL stays
- * unmodified. Only .text moves: fonts and other .rodata stay in flash.
+ * Added: the rendering path, so drawing never stalls on an XIP cache miss and its speed stops depending
+ * on where a build happens to place it in flash (docs/clipboard/pod-execution-optimization.md, item 1;
+ * Pod CLAUDE.md §6.1). The whole of LVGL (~170 KB), not only its draw core: its per-frame logic (tree
+ * walk, style lookup, refresh) cost about as much from flash as the draw loops did, and with any of it
+ * left in flash the benchmark moved by up to 14% between builds of identical code (measured 2026-09-28).
+ * Only .text moves: fonts and other .rodata stay in flash.
  *
  * Keep in step with the SDK's version of this file on a pico-sdk upgrade (2.3.1 when written).
  */
 *(EXCLUDE_FILE(*libgcc.a: *libm.a:
-               *liblvgl.a:lv_draw_sw_blend.c.obj
-               *liblvgl.a:lv_draw_mask.c.obj
-               *liblvgl.a:lv_draw_sw_rect.c.obj
-               *liblvgl.a:lv_draw_sw_arc.c.obj
-               *liblvgl.a:lv_draw_sw_letter.c.obj
-               *liblvgl.a:lv_draw_sw.c.obj
-               *liblvgl.a:lv_area.c.obj
-               *liblvgl.a:lv_mem.c.obj
-               *liblvgl.a:lv_math.c.obj
-               *liblvgl.a:lv_font_fmt_txt.c.obj
+               *liblvgl.a:
                *lv_port.c.obj) .text*)
