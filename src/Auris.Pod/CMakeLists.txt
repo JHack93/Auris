@@ -112,7 +112,9 @@ else ()
 endif ()
 option(POD_DEV_TOOLS "Include developer tools (render benchmark)" ${POD_DEV_TOOLS_DEFAULT})
 if (POD_DEV_TOOLS)
-    target_sources(auris_pod PRIVATE src/ui/render_bench.c)
+    target_sources(auris_pod PRIVATE src/ui/render_bench.c src/temp_monitor.c)
+    # The chip's temperature sensor, sampled on Core 0 (temp_monitor.c). Nothing else uses the ADC.
+    target_link_libraries(auris_pod PRIVATE hardware_adc)
     # The build's name, printed on the benchmark summary so every result says what produced it.
     if (CMAKE_BUILD_TYPE STREQUAL "Debug")
         set(POD_BUILD_NAME "Debug")

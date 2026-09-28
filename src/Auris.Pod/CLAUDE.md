@@ -773,6 +773,14 @@ connected. Code: `src/ui/render_bench.c`; results and their history: `docs/clipb
 every result stays comparable. First finding: runs of one build agree within ~0.5%, but identical rendering code
 moves by up to ~15% between builds, from where it lands in flash (XIP cache).
 
+**Chip temperature (dev builds, 2026-09-28)** — `src/temp_monitor.c`. Core 0 owns the ADC: it starts it
+free-running on the on-die sensor at boot and takes one sample a second (an average of 32 conversions), keeping
+a 5-minute average (running sum) and peak (monotonic queue, constant work per sample on average) and the peak
+since boot, published to Core 1 through a seqlock mailbox. The Info page shows now / 5-minute average / 5-minute
+peak / since boot; the benchmark reads its own average of 8 conversions per frame, outside the timed part, from
+the result register, which either core may read without touching the ADC's configuration. The sensor is
+uncalibrated: expect a fixed per-unit offset of a few °C, so compare runs, not absolutes.
+
 Use the Cortex-M33's DWT cycle counter for actual hot-path measurement (buffer-size/band-height tuning in §4.2, any future fixed-point question in §6.5) rather than guessing from code inspection — the only way those tuning questions get answered with real numbers instead of vendor-precedent guesses. Logging without disrupting timing: UART or RTT, not `printf`-via-USB-CDC, since the real descriptor set (§2) has no CDC interface at all (unlike the throwaway debug bricks, which used `pico_stdio_usb` for exactly this reason and can't be a model for the real firmware's logging path).
 
 ## 7. Toolchain & Build Environment

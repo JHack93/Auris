@@ -26,6 +26,10 @@ typedef struct
     uint32_t bus_us;
     uint32_t rotate_us;
     uint32_t px;
+    // The chip's own temperature (temp_monitor.h), read after every measured frame, in tenths of a
+    // °C. Uncalibrated: the absolute value can be several degrees off, differences are reliable.
+    int16_t temp_avg_dc;
+    int16_t temp_peak_dc;
 } render_bench_result_t;
 
 void render_bench_start(void);

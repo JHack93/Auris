@@ -10,6 +10,7 @@
 #include "pod_state.h"
 #include "ui/lv_port.h"
 #include "ui/main_screen.h"
+#include "temp_monitor.h"
 #include "ui/settings_panel.h"
 
 // Each scenario is a setup, a frame function called with an increasing index until it says there
@@ -185,6 +186,8 @@ static uint16_t s_frames;
 static uint64_t s_sum_bus;
 static uint64_t s_sum_rotate;
 static uint64_t s_sum_px;
+static int32_t s_sum_temp_dc;
+static int16_t s_peak_temp_dc;
 
 static render_bench_result_t s_results[SCENARIO_COUNT];
 static uint8_t s_result_count;
@@ -215,6 +218,16 @@ static void record(const lv_port_frame_cost_t *c)
         s_sum_bus += c->bus_us;
         s_sum_rotate += c->rotate_us;
         s_sum_px += c->px;
+
+        // A fresh reading per frame, taken after the frame has been timed so it never counts
+        // against it. 8 conversions (~16 µs) keep a single reading's noise to a few tenths; the
+        // scenario's average then combines 30-99 of them.
+        const int16_t t = temp_monitor_read_dc(8);
+        s_sum_temp_dc += t;
+        if (s_frames == 1u || t > s_peak_temp_dc)
+        {
+            s_peak_temp_dc = t;
+        }
     }
 }
 
@@ -256,6 +269,8 @@ static void finish_scenario(void)
     r->bus_us = (uint32_t)(s_sum_bus / s_frames);
     r->rotate_us = (uint32_t)(s_sum_rotate / s_frames);
     r->px = (uint32_t)(s_sum_px / s_frames);
+    r->temp_avg_dc = (int16_t)(s_sum_temp_dc / (int32_t)s_frames);
+    r->temp_peak_dc = s_peak_temp_dc;
     const uint32_t other = r->bus_us + r->rotate_us;
     r->draw_us = r->avg_us > other ? r->avg_us - other : 0u;
 }
@@ -302,6 +317,8 @@ void render_bench_step(void)
         s_sum_bus = 0;
         s_sum_rotate = 0;
         s_sum_px = 0;
+        s_sum_temp_dc = 0;
+        s_peak_temp_dc = 0;
         s_k = 0;
         s->setup();
         settle();

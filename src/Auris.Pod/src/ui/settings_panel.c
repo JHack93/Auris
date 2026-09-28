@@ -17,6 +17,7 @@
 #include "ui/lv_port.h"
 #include "ui/main_screen.h"
 #include "ui/palette.h"
+#include "temp_monitor.h"
 #include "ui/render_bench.h"
 #include "ui/text_wrap.h"
 
@@ -776,6 +777,11 @@ static void info_row(lv_obj_t *col, str_id_t caption, const char *value)
     lv_obj_set_style_pad_bottom(v, 6, LV_PART_MAIN);
 }
 
+#ifdef POD_DEV_TOOLS
+static void info_temperature(lv_obj_t *col);   // with the benchmark pages, below
+static void page_scroll_if_tall(lv_obj_t *col); // ditto
+#endif
+
 static void page_build_info(void)
 {
     lv_obj_t *col = page_column(2);
@@ -794,6 +800,11 @@ static void page_build_info(void)
     info_row(col, STR_SERIAL, text);
 
     info_row(col, STR_HARDWARE, "RP2350 \xC2\xB7 CO5300");
+
+#ifdef POD_DEV_TOOLS
+    info_temperature(col);
+    page_scroll_if_tall(col);
+#endif
 }
 
 #ifdef POD_DEV_TOOLS
@@ -863,6 +874,14 @@ static const char *ms(char *out, size_t size, uint32_t us)
 #define BENCH_BUS_COLOR lv_color_hex(0xB080E0)
 #define BENCH_ROTATE_COLOR lv_color_hex(0x50D0C0)
 #define BENCH_CARD_COLOR lv_color_hex(0x262626)
+
+// Tenths as a signed decimal with one digit, into `out`.
+static const char *tenths(char *out, size_t size, int16_t v)
+{
+    const int32_t a = v < 0 ? -(int32_t)v : v;
+    lv_snprintf(out, size, "%s%ld.%ld", v < 0 ? "-" : "", (long)(a / 10), (long)(a % 10));
+    return out;
+}
 
 static lv_color_t frame_color(uint32_t us)
 {
@@ -976,6 +995,103 @@ static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
     bench_cell(split, CARD_INNER_W / 3, "Draw", ms(v, sizeof(v), r->draw_us), BENCH_DRAW_COLOR);
     bench_cell(split, CARD_INNER_W / 3, "Bus", ms(v, sizeof(v), r->bus_us), BENCH_BUS_COLOR);
     bench_cell(split, CARD_INNER_W / 3, "Rotate", ms(v, sizeof(v), r->rotate_us), BENCH_ROTATE_COLOR);
+
+    // Neutral: the sensor is uncalibrated, so no absolute band is honest. Compare runs instead.
+    bench_section(card, "Chip temperature, \xC2\xB0" "C");
+    lv_obj_t *temp = bench_row(card);
+    bench_cell(temp, CARD_INNER_W / 2, "Average", tenths(v, sizeof(v), r->temp_avg_dc), AURIS_COLOR_ON_SURFACE);
+    bench_cell(temp, CARD_INNER_W / 2, "Peak", tenths(v, sizeof(v), r->temp_peak_dc), AURIS_COLOR_ON_SURFACE);
+}
+
+// --- Chip temperature on the Info page (dev builds only) ----------------------------------------
+//
+// Core 0 samples and keeps the statistics (temp_monitor.h); this only reads the latest snapshot,
+// once a second, and only while the Info page exists.
+
+#define TEMP_REFRESH_MS 1000u
+
+enum
+{
+    TEMP_NOW = 0,
+    TEMP_AVG5,
+    TEMP_PEAK5,
+    TEMP_BOOT_PEAK,
+    TEMP_CELLS
+};
+
+static lv_obj_t *s_temp_value[TEMP_CELLS];
+static lv_timer_t *s_temp_timer;
+
+static void temp_refresh(lv_timer_t *timer)
+{
+    (void)timer;
+    temp_monitor_stats_t t;
+    temp_monitor_read(&t);
+    const int16_t v[TEMP_CELLS] = {t.now_dc, t.avg5_dc, t.peak5_dc, t.boot_peak_dc};
+    char text[12];
+    for (unsigned i = 0; i < TEMP_CELLS; i++)
+    {
+        lv_label_set_text(s_temp_value[i], t.valid ? tenths(text, sizeof(text), v[i]) : "-");
+    }
+}
+
+// The timer lives exactly as long as the section: deleting the page, by whichever path, deletes it.
+static void temp_section_deleted(lv_event_t *e)
+{
+    (void)e;
+    if (s_temp_timer != NULL)
+    {
+        lv_timer_del(s_temp_timer);
+        s_temp_timer = NULL;
+    }
+}
+
+static lv_obj_t *temp_cell(lv_obj_t *row, const char *caption)
+{
+    lv_obj_t *cell = bare_obj(row);
+    lv_obj_set_size(cell, CARD_INNER_W / 2, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(cell, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+    bench_text(cell, &auris_text_18, AURIS_COLOR_CAPTION, caption);
+    return bench_text(cell, &auris_text_24, AURIS_COLOR_ON_SURFACE, "-");
+}
+
+static void info_temperature(lv_obj_t *col)
+{
+    lv_obj_t *title = bench_text(col, &auris_text_18, BENCH_SECTION_COLOR, "Chip temperature, \xC2\xB0" "C");
+    lv_obj_set_style_pad_top(title, 12, LV_PART_MAIN);
+
+    lv_obj_t *row = bench_row(col);
+    s_temp_value[TEMP_NOW] = temp_cell(row, "Now");
+    s_temp_value[TEMP_AVG5] = temp_cell(row, "5 min avg");
+    s_temp_value[TEMP_PEAK5] = temp_cell(row, "5 min peak");
+    s_temp_value[TEMP_BOOT_PEAK] = temp_cell(row, "Since boot");
+    lv_obj_add_event_cb(row, temp_section_deleted, LV_EVENT_DELETE, NULL);
+
+    temp_refresh(NULL);
+    s_temp_timer = lv_timer_create(temp_refresh, TEMP_REFRESH_MS, NULL);
+}
+
+// A page_column page taller than the screen scrolls, through page_event_cb's vertical drag. Its
+// window is the middle 380 px of the disc, where the circle is still wide enough for the column.
+#define PAGE_VIEW_H 380
+
+static void page_scroll_if_tall(lv_obj_t *col)
+{
+    lv_obj_update_layout(col);
+    const lv_coord_t h = lv_obj_get_height(col);
+    if (h <= PAGE_VIEW_H)
+    {
+        return;
+    }
+    // Centred, a column of height h reaches h/2 either side of the middle; this offset puts its
+    // top at the window's top instead, and scrolling moves it up from there.
+    s_page_scroll_obj = col;
+    s_page_scroll = 0;
+    s_page_scroll_base_y = (lv_coord_t)(h / 2 - PAGE_VIEW_H / 2);
+    s_page_scroll_max = (lv_coord_t)(h - PAGE_VIEW_H);
+    lv_obj_set_y(col, s_page_scroll_base_y);
 }
 
 static void page_build_bench_result(void)

@@ -260,6 +260,13 @@ normal build (panel slide 21.6, at 90° 29.9, page slide 32.1, arc 2.5, full red
 - **The 6–14% the item 1 probe showed was flash layout, not alignment.** Function alignment buys nothing and
   is not worth adopting.
 
+**Temperature reference at 150 MHz (2026-09-28), for item 2.** The chip's own sensor (uncalibrated; a fixed
+per-unit offset of a few °C, so compare runs rather than trust absolutes), read as averages of 32 conversions
+(Info page) and 8 per frame (benchmark), Service connected. Room 23 °C; case/display surface 27.7 °C by IR
+thermometer (default emissivity). Die idle about 36 °C (5-minute peak 37.2); benchmark averages 37.5–37.8 °C,
+peaks 38.4–38.5 °C across all scenarios. So about 13 °C die over ambient at idle, and the benchmark adds only
+about 2 °C — heat is dominated by the Pod simply being on (panel included), not by rendering.
+
 **Item 1b is the new reference** for every attempt below. Items 2–4 remain; rotation (~7.5 ms, a quarter of a
 90° panel-slide frame) is now the largest single cost that is not drawing.
 

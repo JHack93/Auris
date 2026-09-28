@@ -13,6 +13,7 @@
 #include "ipc/rings.h"
 #include "pod_settings.h"
 #include "pod_state.h"
+#include "temp_monitor.h"
 #include "tunables.h"
 #include "watchdog.h"
 
@@ -50,6 +51,11 @@ int main(void)
     // So Core 1 has a first snapshot to read even before any Service traffic arrives.
     pod_state_publish(&g_pod_state);
 
+#ifdef POD_DEV_TOOLS
+    // From boot, so the boot peak and the 5-minute window cover the whole uptime.
+    temp_monitor_init();
+#endif
+
     // Genuinely interrupt-driven, not a copy-pasted tud_task()-in-a-tight-loop (Pod CLAUDE.md
     // Â§2.5): sleep until the USB IRQ, the intent ring's doorbell IRQ, or the watchdog nudge
     // alarm wakes this core, then service whatever's actually pending.
@@ -61,6 +67,9 @@ int main(void)
         // Here rather than on Core 1 because a commit parks Core 1, and a core cannot park itself
         // (pod_settings.h). Requested only when the settings panel closes.
         pod_settings_service_commit_request();
+#ifdef POD_DEV_TOOLS
+        temp_monitor_service();
+#endif
         pod_watchdog_pet_core0();
     }
 }
