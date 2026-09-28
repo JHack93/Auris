@@ -599,7 +599,7 @@ Built and hardware-confirmed 2026-09-20. `src/ui/lv_port.c` is the whole of it, 
 - **Solid disc, over black — changed on hardware 2026-09-25.** The first version faded in over the live main screen, and ran at 70–200 ms per frame (measured with the `POD_PERF_MONITOR` readout). The dominant cost was the screen underneath: LVGL never skips drawing the screen under a top-layer object, however opaque, so the full-circle arc was rasterised in every band of every frame. Several variants were measured on the panel (fade on or off, round or square edge, main screen drawn or not). The user chose no fade, round disc, and main screen not drawn while the panel is anywhere on screen (`main_screen_set_covered`, via opacity, since `show_view` owns the hidden flags).
 - **Pages appear instantly** (user); only the swipe that closes one animates.
 - **Touch is sampled during rendering too** (`lv_port.c`, touch queue). This covers every touch interaction, since `touch_read_cb` is the only input path. It only changes anything while a frame is being flushed: on an idle screen the queue is empty and the read is direct, exactly as before. LVGL otherwise reads input only between frames, which at slide frame times left a swipe with one or two samples. Samples are queued with their capture time, and the slide's speed is computed from those times (`lv_port_input_time`). The FT6146 driver now also records the lift point on every release; before, it kept the last read position, so a flick read as a finger that had stopped.
-- `LV_MEM_SIZE` is 72 KB provisionally. It was raised on a wrong premise: plain `opa` needs no layer in 8.4. Measured use with the panel built is 14% (about 10 KB), so it can come down once measured with a page open.
+- `LV_MEM_SIZE` is 72 KB provisionally. It was raised on a wrong premise: plain `opa` needs no layer in 8.4. Measured use with the panel built is 14% (about 10 KB); with the Info page open, the heaviest page, 29% (about 21 KB) and 2% fragmentation (2026-09-28, §6.6). It could come down by roughly 40 KB while keeping twice the peak; left at 72 KB while RAM is not short.
 
 **Release rule** (`slide_release`), shared by the panel and the pages:
 - A flick faster than `slide_fling_px_s` decides by its direction alone.
@@ -626,6 +626,7 @@ The panel then travels the rest of the way at `slide_settle_px_s`, a constant sp
 
 **Pages**
 - A page appears in place. A sideways swipe in either direction closes it, with the same follow-then-release behaviour as the panel. Closing returns to the panel.
+- **The panel is hidden while a page is open (user, 2026-09-28)**, the page-level version of the main screen being dropped under the panel. A page appears at once, so the panel's disappearing is never seen; a swiped page slides off over black, and the panel returns when the page is gone. The overlapping design was given up for frame rate: LVGL v8 skips nothing hidden behind another object on the top layer, so the panel and its buttons were drawn under every frame of a page's slide — the slowest case the render benchmark measured (§6.6). A full-disc snapshot, the other way out, needs 434–650 KB against ~117 KB of free RAM. The benchmark's "Page over panel" scenario still draws the overlap, so its figures stay comparable; no scenario measures a page over black.
 - Sliders don't bubble their events, so dragging one only adjusts it.
 - A page is deleted when it closes and rebuilt when it opens, so it always uses the current language and costs nothing while closed.
 
@@ -782,6 +783,16 @@ since boot, published to Core 1 through a seqlock mailbox. The Info page shows n
 peak / since boot; the benchmark reads its own average of 8 conversions per frame, outside the timed part, from
 the result register, which either core may read without touching the ADC's configuration. The sensor is
 uncalibrated: expect a fixed per-unit offset of a few °C, so compare runs, not absolutes.
+
+**Info page diagnostics (dev builds, 2026-09-28)** — four translated cards below the Info rows, read once a second
+and **only while the page is open**: *Processor* (CPU clock measured by the frequency counter, core voltage as
+the regulator's setting, uptime, last reset), *Clocks* (USB measured; flash = clk_sys over the divider the boot
+ROM left in the flash controller; display bus), *Memory* (LVGL heap use and fragmentation), *Chip temperature*
+(`temp_monitor`). Readings are `src/chip_info.c`. A measured clock more than 1% off its setting, and a reset by
+our own watchdog, show amber. The last-reset cause is captured first thing in `main()`: `watchdog_enable`
+writes the marker the SDK uses to tell our watchdog from the boot ROM's restarts (which also go through the
+watchdog, after every `.uf2` copy), so read later every run looked like a watchdog reset — found on hardware.
+First readings at 220 MHz: flash 73.3 MHz (the ROM's divider is 3), LVGL heap 29% with the Info page open.
 
 Use the Cortex-M33's DWT cycle counter for actual hot-path measurement (buffer-size/band-height tuning in §4.2, any future fixed-point question in §6.5) rather than guessing from code inspection — the only way those tuning questions get answered with real numbers instead of vendor-precedent guesses. Logging without disrupting timing: UART or RTT, not `printf`-via-USB-CDC, since the real descriptor set (§2) has no CDC interface at all (unlike the throwaway debug bricks, which used `pico_stdio_usb` for exactly this reason and can't be a model for the real firmware's logging path).
 

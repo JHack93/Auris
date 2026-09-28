@@ -17,6 +17,7 @@
 #include "ui/lv_port.h"
 #include "ui/main_screen.h"
 #include "ui/palette.h"
+#include "chip_info.h"
 #include "temp_monitor.h"
 #include "ui/render_bench.h"
 #include "ui/text_wrap.h"
@@ -388,6 +389,16 @@ static bool s_page_scrolling;
 
 static void page_build(page_t kind);
 
+// While a page is open, the panel it was opened from is hidden — not merely covered (user,
+// 2026-09-28). LVGL v8 skips nothing hidden behind another object on the top layer, so with the
+// panel left in place every frame of a page's slide drew the panel and its buttons, then painted
+// the page over them: the "page over panel" benchmark scenario, the slowest one. It is the same
+// trade the panel already makes with the main screen (main_screen_set_covered): a page appears at
+// once, so the panel's disappearing is never seen, and a page swiped away slides off over black;
+// the panel returns when the page is gone. Defined with the panel, below.
+static void panel_hide_under_page(void);
+static void panel_restore_after_page(void);
+
 static void page_settled(bool shown)
 {
     if (shown)
@@ -401,6 +412,7 @@ static void page_settled(bool shown)
     s_page = NULL;
     s_page_slide.obj = NULL;
     s_page_scroll_obj = NULL;
+    panel_restore_after_page();
 }
 
 // Asynchronous because it is triggered from a tap on an object it is about to delete: rebuilding
@@ -536,7 +548,9 @@ static void page_event_cb(lv_event_t *e)
     }
 }
 
-static void page_open(page_t kind)
+// `hide_panel` false only for the render benchmark's "page over panel" scenario, which keeps
+// measuring the overlap the application no longer draws.
+static void page_open_ex(page_t kind, bool hide_panel)
 {
     if (s_page != NULL)
     {
@@ -556,6 +570,15 @@ static void page_open(page_t kind)
     page_build(kind);
     // Appears at once — only the swipe that closes it animates (user, 2026-09-25).
     slide_apply(&s_page_slide, 0);
+    if (hide_panel)
+    {
+        panel_hide_under_page();
+    }
+}
+
+static void page_open(page_t kind)
+{
+    page_open_ex(kind, true);
 }
 
 static lv_obj_t *page_column(lv_coord_t gap)
@@ -778,7 +801,7 @@ static void info_row(lv_obj_t *col, str_id_t caption, const char *value)
 }
 
 #ifdef POD_DEV_TOOLS
-static void info_temperature(lv_obj_t *col);   // with the benchmark pages, below
+static void info_diagnostics(lv_obj_t *col);   // with the benchmark pages, below
 static void page_scroll_if_tall(lv_obj_t *col); // ditto
 #endif
 
@@ -802,7 +825,7 @@ static void page_build_info(void)
     info_row(col, STR_HARDWARE, "RP2350 \xC2\xB7 CO5300");
 
 #ifdef POD_DEV_TOOLS
-    info_temperature(col);
+    info_diagnostics(col);
     page_scroll_if_tall(col);
 #endif
 }
@@ -1003,79 +1026,245 @@ static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
     bench_cell(temp, CARD_INNER_W / 2, "Peak", tenths(v, sizeof(v), r->temp_peak_dc), AURIS_COLOR_ON_SURFACE);
 }
 
-// --- Chip temperature on the Info page (dev builds only) ----------------------------------------
+// --- Diagnostics on the Info page (dev builds only) -----------------------------------------------
 //
-// Core 0 samples and keeps the statistics (temp_monitor.h); this only reads the latest snapshot,
-// once a second, and only while the Info page exists.
+// Four cards — processor, clocks, memory, temperature — below the Info rows. Everything is read only
+// while the page exists, once a second: the chip's registers and counters (chip_info.h), LVGL's heap
+// monitor, and Core 0's temperature snapshot (temp_monitor.h). Nothing is sampled for this otherwise.
+//
+// One row per value, caption left and value right, at 18 px: two to a row, or a 24 px value, does
+// not fit the longer (Italian) captions inside the circle. Captions are translated like the rest of
+// the page, and numbers take the language's decimal separator.
 
-#define TEMP_REFRESH_MS 1000u
+#define DIAG_REFRESH_MS 1000u
+#define DIAG_CARD_W 280 // the page column's full width (PAGE_W)
+#define DIAG_INNER_W (DIAG_CARD_W - 2 * CARD_PAD)
+
+// A measured clock further than this from what was configured shows amber: worth a look during an
+// overclock soak (§7.2), meaningless otherwise.
+#define DIAG_CLOCK_TOLERANCE_PCT 1u
 
 enum
 {
-    TEMP_NOW = 0,
-    TEMP_AVG5,
-    TEMP_PEAK5,
-    TEMP_BOOT_PEAK,
-    TEMP_CELLS
+    DIAG_CPU = 0,
+    DIAG_VOLTAGE,
+    DIAG_UPTIME,
+    DIAG_RESET,
+    DIAG_USB,
+    DIAG_FLASH,
+    DIAG_BUS,
+    DIAG_HEAP,
+    DIAG_FRAG,
+    DIAG_TEMP_NOW,
+    DIAG_TEMP_AVG5,
+    DIAG_TEMP_PEAK5,
+    DIAG_TEMP_BOOT,
+    DIAG_COUNT
 };
 
-static lv_obj_t *s_temp_value[TEMP_CELLS];
-static lv_timer_t *s_temp_timer;
+static lv_obj_t *s_diag_value[DIAG_COUNT];
+static lv_timer_t *s_diag_timer;
 
-static void temp_refresh(lv_timer_t *timer)
+// `value` in units of 10^-decimals, with the language's separator: fixed(.., 2201, 1) is "220.1"
+// or "220,1".
+static const char *fixed(char *out, size_t size, int32_t value, unsigned decimals)
+{
+    int32_t scale = 1;
+    for (unsigned i = 0; i < decimals; i++)
+    {
+        scale *= 10;
+    }
+    const int32_t a = value < 0 ? -value : value;
+    if (decimals == 0u)
+    {
+        lv_snprintf(out, size, "%s%ld", value < 0 ? "-" : "", (long)a);
+    }
+    else
+    {
+        lv_snprintf(out, size, "%s%ld%s%0*ld", value < 0 ? "-" : "", (long)(a / scale), tr(STR_DECIMAL_SEPARATOR),
+                    (int)decimals, (long)(a % scale));
+    }
+    return out;
+}
+
+static void set_value(unsigned which, const char *text, lv_color_t color)
+{
+    lv_label_set_text(s_diag_value[which], text);
+    lv_obj_set_style_text_color(s_diag_value[which], color, LV_PART_MAIN);
+}
+
+// A measured clock in kHz, as MHz with one decimal, amber if it strays from the configured one.
+static void set_clock(unsigned which, uint32_t measured_khz, uint32_t expected_hz)
+{
+    char num[16];
+    char text[24];
+    lv_snprintf(text, sizeof(text), "%s MHz", fixed(num, sizeof(num), (int32_t)(measured_khz / 100u), 1));
+    const uint32_t expected_khz = expected_hz / 1000u;
+    const uint32_t diff = measured_khz > expected_khz ? measured_khz - expected_khz : expected_khz - measured_khz;
+    const bool off = diff * 100u > expected_khz * DIAG_CLOCK_TOLERANCE_PCT;
+    set_value(which, text, off ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
+}
+
+static void set_mhz(unsigned which, uint32_t hz)
+{
+    char num[16];
+    char text[24];
+    lv_snprintf(text, sizeof(text), "%s MHz", fixed(num, sizeof(num), (int32_t)(hz / 100000u), 1));
+    set_value(which, text, AURIS_COLOR_ON_SURFACE);
+}
+
+static void set_celsius(unsigned which, bool valid, int16_t dc)
+{
+    char num[16];
+    char text[24];
+    if (!valid)
+    {
+        set_value(which, "-", AURIS_COLOR_ON_SURFACE);
+        return;
+    }
+    lv_snprintf(text, sizeof(text), "%s \xC2\xB0" "C", fixed(num, sizeof(num), dc, 1));
+    set_value(which, text, AURIS_COLOR_ON_SURFACE);
+}
+
+static const str_id_t s_reset_text[] = {
+    [CHIP_RESET_POWER_ON] = STR_RESET_POWER_ON, [CHIP_RESET_BROWN_OUT] = STR_RESET_BROWN_OUT,
+    [CHIP_RESET_WATCHDOG] = STR_RESET_WATCHDOG, [CHIP_RESET_SOFTWARE] = STR_RESET_SOFTWARE,
+    [CHIP_RESET_PIN] = STR_RESET_PIN,           [CHIP_RESET_DEBUG] = STR_RESET_DEBUG,
+    [CHIP_RESET_GLITCH] = STR_RESET_GLITCH,     [CHIP_RESET_OTHER] = STR_RESET_OTHER,
+};
+
+static void diag_refresh(lv_timer_t *timer)
 {
     (void)timer;
+    char num[16];
+    char text[32];
+
+    chip_info_t chip;
+    chip_info_read(&chip);
+
+    set_clock(DIAG_CPU, chip.cpu_khz_measured, chip.cpu_hz_configured);
+    if (chip.core_mv != 0u)
+    {
+        lv_snprintf(text, sizeof(text), "%s V", fixed(num, sizeof(num), chip.core_mv / 10, 2));
+        set_value(DIAG_VOLTAGE, text, AURIS_COLOR_ON_SURFACE);
+    }
+    else
+    {
+        set_value(DIAG_VOLTAGE, "?", AURIS_STATUS_WARNING);
+    }
+
+    // hh:mm:ss, with days in front once it passes 24 hours.
+    const uint32_t s = (uint32_t)(chip.uptime_us / 1000000u);
+    const uint32_t days = s / 86400u;
+    if (days != 0u)
+    {
+        lv_snprintf(text, sizeof(text), "%lu%s %02lu:%02lu:%02lu", (unsigned long)days, tr(STR_DAY_SUFFIX),
+                    (unsigned long)((s / 3600u) % 24u), (unsigned long)((s / 60u) % 60u), (unsigned long)(s % 60u));
+    }
+    else
+    {
+        lv_snprintf(text, sizeof(text), "%02lu:%02lu:%02lu", (unsigned long)(s / 3600u),
+                    (unsigned long)((s / 60u) % 60u), (unsigned long)(s % 60u));
+    }
+    set_value(DIAG_UPTIME, text, AURIS_COLOR_ON_SURFACE);
+
+    // A timeout means a core stopped beating (§3.4), which is the one reason worth flagging.
+    set_value(DIAG_RESET, tr(s_reset_text[chip.last_reset]),
+              chip.last_reset == CHIP_RESET_WATCHDOG ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
+
+    set_clock(DIAG_USB, chip.usb_khz_measured, 48u * 1000u * 1000u);
+    set_mhz(DIAG_FLASH, chip.flash_hz);
+    set_mhz(DIAG_BUS, chip.display_bus_hz);
+
+    lv_mem_monitor_t mem;
+    lv_mem_monitor(&mem);
+    lv_snprintf(text, sizeof(text), "%u %%", (unsigned)mem.used_pct);
+    set_value(DIAG_HEAP, text, AURIS_COLOR_ON_SURFACE);
+    lv_snprintf(text, sizeof(text), "%u %%", (unsigned)mem.frag_pct);
+    set_value(DIAG_FRAG, text, AURIS_COLOR_ON_SURFACE);
+
     temp_monitor_stats_t t;
     temp_monitor_read(&t);
-    const int16_t v[TEMP_CELLS] = {t.now_dc, t.avg5_dc, t.peak5_dc, t.boot_peak_dc};
-    char text[12];
-    for (unsigned i = 0; i < TEMP_CELLS; i++)
-    {
-        lv_label_set_text(s_temp_value[i], t.valid ? tenths(text, sizeof(text), v[i]) : "-");
-    }
+    set_celsius(DIAG_TEMP_NOW, t.valid, t.now_dc);
+    set_celsius(DIAG_TEMP_AVG5, t.valid, t.avg5_dc);
+    set_celsius(DIAG_TEMP_PEAK5, t.valid, t.peak5_dc);
+    set_celsius(DIAG_TEMP_BOOT, t.valid, t.boot_peak_dc);
 }
 
 // The timer lives exactly as long as the section: deleting the page, by whichever path, deletes it.
-static void temp_section_deleted(lv_event_t *e)
+static void diag_section_deleted(lv_event_t *e)
 {
     (void)e;
-    if (s_temp_timer != NULL)
+    if (s_diag_timer != NULL)
     {
-        lv_timer_del(s_temp_timer);
-        s_temp_timer = NULL;
+        lv_timer_del(s_diag_timer);
+        s_diag_timer = NULL;
     }
 }
 
-static lv_obj_t *temp_cell(lv_obj_t *row, const char *caption)
+static lv_obj_t *diag_card(lv_obj_t *col, str_id_t title)
 {
-    lv_obj_t *cell = bare_obj(row);
-    lv_obj_set_size(cell, CARD_INNER_W / 2, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
-    lv_obj_add_flag(cell, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(cell, LV_OBJ_FLAG_CLICKABLE);
-    bench_text(cell, &auris_text_18, AURIS_COLOR_CAPTION, caption);
-    return bench_text(cell, &auris_text_24, AURIS_COLOR_ON_SURFACE, "-");
+    lv_obj_t *card = bench_card(col);
+    lv_obj_set_width(card, DIAG_CARD_W);
+    lv_obj_t *t = bench_text(card, &auris_text_18, BENCH_SECTION_COLOR, tr(title));
+    lv_obj_set_style_pad_bottom(t, 2, LV_PART_MAIN);
+    return card;
 }
 
-static void info_temperature(lv_obj_t *col)
+// One "caption ........ value" line; returns the value label.
+static lv_obj_t *diag_row(lv_obj_t *card, str_id_t caption)
 {
-    lv_obj_t *title = bench_text(col, &auris_text_18, BENCH_SECTION_COLOR, "Chip temperature, \xC2\xB0" "C");
-    lv_obj_set_style_pad_top(title, 12, LV_PART_MAIN);
+    lv_obj_t *row = bare_obj(card);
+    lv_obj_set_size(row, DIAG_INNER_W, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    bench_text(row, &auris_text_18, AURIS_COLOR_CAPTION, tr(caption));
+    return bench_text(row, &auris_text_18, AURIS_COLOR_ON_SURFACE, "-");
+}
 
-    lv_obj_t *row = bench_row(col);
-    s_temp_value[TEMP_NOW] = temp_cell(row, "Now");
-    s_temp_value[TEMP_AVG5] = temp_cell(row, "5 min avg");
-    s_temp_value[TEMP_PEAK5] = temp_cell(row, "5 min peak");
-    s_temp_value[TEMP_BOOT_PEAK] = temp_cell(row, "Since boot");
-    lv_obj_add_event_cb(row, temp_section_deleted, LV_EVENT_DELETE, NULL);
+static void info_diagnostics(lv_obj_t *page_col)
+{
+    // Its own column, for the spacing: the Info rows above sit 2 px apart, cards need more.
+    lv_obj_t *col = bare_obj(page_col);
+    lv_obj_set_size(col, DIAG_CARD_W, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(col, 10, LV_PART_MAIN);
+    lv_obj_set_style_pad_top(col, 14, LV_PART_MAIN);
+    lv_obj_add_flag(col, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(col, LV_OBJ_FLAG_CLICKABLE);
 
-    temp_refresh(NULL);
-    s_temp_timer = lv_timer_create(temp_refresh, TEMP_REFRESH_MS, NULL);
+    lv_obj_t *cpu = diag_card(col, STR_DIAG_PROCESSOR);
+    s_diag_value[DIAG_CPU] = diag_row(cpu, STR_CPU_CLOCK);
+    s_diag_value[DIAG_VOLTAGE] = diag_row(cpu, STR_CORE_VOLTAGE);
+    s_diag_value[DIAG_UPTIME] = diag_row(cpu, STR_UPTIME);
+    s_diag_value[DIAG_RESET] = diag_row(cpu, STR_LAST_RESET);
+
+    lv_obj_t *clocks = diag_card(col, STR_DIAG_CLOCKS);
+    s_diag_value[DIAG_USB] = diag_row(clocks, STR_USB_CLOCK);
+    s_diag_value[DIAG_FLASH] = diag_row(clocks, STR_FLASH_CLOCK);
+    s_diag_value[DIAG_BUS] = diag_row(clocks, STR_DISPLAY_BUS);
+
+    lv_obj_t *mem = diag_card(col, STR_DIAG_MEMORY);
+    s_diag_value[DIAG_HEAP] = diag_row(mem, STR_UI_HEAP);
+    s_diag_value[DIAG_FRAG] = diag_row(mem, STR_FRAGMENTATION);
+
+    lv_obj_t *temp = diag_card(col, STR_DIAG_TEMPERATURE);
+    s_diag_value[DIAG_TEMP_NOW] = diag_row(temp, STR_TEMP_NOW);
+    s_diag_value[DIAG_TEMP_BOOT] = diag_row(temp, STR_TEMP_BOOT_PEAK);
+    s_diag_value[DIAG_TEMP_AVG5] = diag_row(temp, STR_TEMP_AVG5);
+    s_diag_value[DIAG_TEMP_PEAK5] = diag_row(temp, STR_TEMP_PEAK5);
+    lv_obj_add_event_cb(temp, diag_section_deleted, LV_EVENT_DELETE, NULL);
+
+    diag_refresh(NULL);
+    s_diag_timer = lv_timer_create(diag_refresh, DIAG_REFRESH_MS, NULL);
 }
 
 // A page_column page taller than the screen scrolls, through page_event_cb's vertical drag. Its
 // window is the middle 380 px of the disc, where the circle is still wide enough for the column.
 #define PAGE_VIEW_H 380
+#define PAGE_SCROLL_EXTRA 60
 
 static void page_scroll_if_tall(lv_obj_t *col)
 {
@@ -1090,7 +1279,9 @@ static void page_scroll_if_tall(lv_obj_t *col)
     s_page_scroll_obj = col;
     s_page_scroll = 0;
     s_page_scroll_base_y = (lv_coord_t)(h / 2 - PAGE_VIEW_H / 2);
-    s_page_scroll_max = (lv_coord_t)(h - PAGE_VIEW_H);
+    // A little past the end, so the last card can be brought up towards the middle, where the circle
+    // is widest, rather than stopping at the window's bottom edge (user, 2026-09-28).
+    s_page_scroll_max = (lv_coord_t)(h - PAGE_VIEW_H + PAGE_SCROLL_EXTRA);
     lv_obj_set_y(col, s_page_scroll_base_y);
 }
 
@@ -1196,6 +1387,28 @@ typedef enum
 static void scroll_apply(void)
 {
     lv_obj_set_y(s_content, (lv_coord_t)(s_content_base_y + s_scroll));
+}
+
+// Set only when a page actually hid a visible panel, so a page opened with the panel already
+// closed (the benchmark's summary) never brings it back.
+static bool s_panel_hidden_by_page;
+
+static void panel_hide_under_page(void)
+{
+    if (!lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN))
+    {
+        lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+        s_panel_hidden_by_page = true;
+    }
+}
+
+static void panel_restore_after_page(void)
+{
+    if (s_panel_hidden_by_page)
+    {
+        s_panel_hidden_by_page = false;
+        lv_obj_clear_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 static void panel_settled(bool shown)
@@ -1505,6 +1718,7 @@ static void page_drop(void)
         s_page = NULL;
         s_page_slide.obj = NULL;
         s_page_scroll_obj = NULL;
+        panel_restore_after_page();
     }
 }
 
@@ -1534,9 +1748,11 @@ void settings_panel_bench_panel_hide(void)
     lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
 }
 
+// The panel is left in place under the page: the benchmark keeps measuring the overlap as it did
+// before pages started hiding the panel, so its results stay comparable.
 void settings_panel_bench_page_open(void)
 {
-    page_open(PAGE_INFO);
+    page_open_ex(PAGE_INFO, false);
 }
 
 void settings_panel_bench_page_at(lv_coord_t x)

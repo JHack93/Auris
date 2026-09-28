@@ -160,6 +160,10 @@ time per frame during the drag, so each attempt below reports a number.
    transpose into RAM, make it word-wise, or look for a DMA-based transpose.
 4. **Snapshot the panel.** Render the settings panel once into an image (`lv_snapshot`) and move that image
    during the drag, instead of redrawing its widgets every frame. Sized to the panel, not the full screen.
+   **Dropped 2026-09-28:** the panel is a full-screen disc, 434 KB as RGB565 and ~650 KB with the alpha its
+   round edge needs, against ~117 KB of free RAM. Replaced by a design change (user): a page hides the panel
+   while it is open, so a page's slide draws over black instead of over the panel (Pod CLAUDE.md §4.11).
+   Judged smoother on the panel; not in the frozen benchmark, whose "Page over panel" still draws the overlap.
 5. **LVGL 9.** Faster software renderer; costs a migration (Pod §4.4 keeps it cheap by the one-file rule).
    Most expensive of the five, last.
 
@@ -309,7 +313,8 @@ about 38 °C against 36 °C at 150 MHz.
 | Full redraw | 22.4 | 22.4 | 22.3 | 22.4 | 20.7 | 1.6 | 0.0 | −9% |
 | Page over panel | 27.7 | 50.0 | 3.1 | 50.6 | 27.2 | 0.5 | 0.0 | −9% |
 
-Exactly the clock ratio (220/200 = −9%) everywhere, bus included: the 90° wait only shrank with it (4.4 →
+Flash, read later on the Info page: the boot ROM's divider is 3, so 73.3 MHz at 220 (50 at 150), far inside the
+part's 133 MHz. Exactly the clock ratio (220/200 = −9%) everywhere, bus included: the 90° wait only shrank with it (4.4 →
 4.0 ms), as expected from a ratio problem. Benchmark temperature peak 40.4 °C, +0.7 over 200 MHz at the same
 voltage.
 

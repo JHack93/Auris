@@ -38,8 +38,9 @@
 //            applied by runtime_init_clocks before the PLL is switched over. Cheap margin, far
 //            below the 1.30 V the part allows without unlocking.
 //   flash    unchanged: the RP2350's boot ROM sets the flash interface and the SDK embeds no
-//            stage-2 setup to override it, so the flash runs at clk_sys / the ROM's divider —
-//            at most 100 MHz, inside the W25Q128JV's 133 MHz.
+//            stage-2 setup to override it, so the flash runs at clk_sys / the ROM's divider.
+//            Read on hardware (Info page): the divider is 3, so 73.3 MHz at 220 and 50 MHz at 150,
+//            well inside the W25Q128JV's 133 MHz.
 //   display  the PIO bus divider rounds up to a whole number (display/qspi_pio.c): 50 MHz.
 #if defined(POD_SYS_CLK_MHZ) && POD_SYS_CLK_MHZ == 200
 #define SYS_CLK_HZ (200u * 1000u * 1000u)

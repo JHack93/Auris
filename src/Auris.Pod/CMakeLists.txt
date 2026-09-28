@@ -131,7 +131,7 @@ endif ()
 
 # The developer tools' sources (POD_DEV_TOOLS is decided above, before the targets).
 if (POD_DEV_TOOLS)
-    target_sources(auris_pod PRIVATE src/ui/render_bench.c src/temp_monitor.c)
+    target_sources(auris_pod PRIVATE src/ui/render_bench.c src/temp_monitor.c src/chip_info.c)
     # The chip's temperature sensor, sampled on Core 0 (temp_monitor.c). Nothing else uses the ADC.
     target_link_libraries(auris_pod PRIVATE hardware_adc)
     # The build's name, printed on the benchmark summary so every result says what produced it.

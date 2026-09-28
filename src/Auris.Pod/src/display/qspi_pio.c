@@ -19,6 +19,13 @@ static dma_channel_config s_cfg_parked;       // one fixed byte, repeated
 // SRAM at full rate and never contends with XIP for the instruction the other core is running.
 static uint8_t s_zero_byte;
 
+static uint32_t s_bus_hz;
+
+uint32_t auris_qspi_bus_hz(void)
+{
+    return s_bus_hz;
+}
+
 void auris_qspi_init(uint32_t sclk_pin, uint32_t d0_pin, uint32_t baudrate)
 {
     // Two PIO cycles per nibble (out + nop), so the state machine runs at twice the nibble rate.
@@ -44,6 +51,7 @@ void auris_qspi_init(uint32_t sclk_pin, uint32_t d0_pin, uint32_t baudrate)
     sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
     sm_config_set_sideset_pins(&c, sclk_pin);
     sm_config_set_clkdiv_int_frac(&c, (uint16_t)div, 0);
+    s_bus_hz = clock_get_hz(clk_sys) / (div * 2u);
     sm_config_set_out_pins(&c, d0_pin, 4);
 
     // shift_right = false (shift LEFT, high nibble out first), autopull on, threshold 8 — the

@@ -17,6 +17,9 @@
 // `baudrate` is the target nibble rate; the divider is derived from clk_sys.
 void auris_qspi_init(uint32_t sclk_pin, uint32_t d0_pin, uint32_t baudrate);
 
+// The nibble rate actually in use: clk_sys over the whole divider auris_qspi_init chose. 0 before it.
+uint32_t auris_qspi_bus_hz(void);
+
 // Single-lane (D0 only, D1-D3 held low) write, used for every command and parameter byte. Each
 // source byte expands to four FIFO bytes, so this is deliberately reserved for the short control
 // writes and never used for pixels. Returns once every byte has been accepted by the FIFO; the

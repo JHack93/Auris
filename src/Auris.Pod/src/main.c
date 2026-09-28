@@ -8,6 +8,7 @@
 #include "pico/multicore.h"
 #include "tusb.h"
 
+#include "chip_info.h"
 #include "control_link.h"
 #include "core1/core1_main.h"
 #include "ipc/rings.h"
@@ -21,6 +22,10 @@ static pod_state_t g_pod_state;
 
 int main(void)
 {
+#ifdef POD_DEV_TOOLS
+    // First: the reset flags read differently once our own watchdog is running (chip_info.h).
+    chip_info_capture_reset();
+#endif
     pod_tunables_init();
 
     // Before Core 1 launches, because the display is Core 1's and brightness is decided here.
