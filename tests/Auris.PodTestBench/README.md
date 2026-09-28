@@ -1,20 +1,20 @@
 # Pod Test Bench
 
-Console che si presenta a un vero Auris Pod (WinUSB) come farebbe Auris Service, senza il servizio: l'immagine speculare di `tools/debug/Auris.VirtualPod` (quello simula un Pod per Service; questo simula Service per un Pod vero). Standalone, nessuna dipendenza da `Auris.Service` — solo `Auris.Contracts` (tipi di protocollo generati, `PodIdentityPolicy`) e WinUSB via CsWin32.
+A console that presents itself to a real Auris Pod (over WinUSB) the way Auris Service would, without the service. It is the mirror image of `tools/debug/Auris.VirtualPod`: that one simulates a Pod for Service, this one simulates Service for a real Pod. It is standalone and depends only on `Auris.Contracts` (the generated protocol types and `PodIdentityPolicy`) and on WinUSB via CsWin32, not on `Auris.Service`.
 
-Vive sotto `tests/` (non `tools/debug/`, riservato ai brick usa-e-getta eliminati una volta catturato il risultato): è un esempio permanente e riutilizzabile.
+It lives under `tests/` rather than `tools/debug/`, which is reserved for throwaway bricks that are deleted once a result is captured. This is a permanent, reusable example.
 
-Serve a validare l'architettura firmware (`src/Auris.Pod/`) end-to-end su hardware reale: enumerazione come **singolo nodo non composito con quattro endpoint** (`src/Auris.Pod/CLAUDE.md` §2.1/§2.3), handshake, e il generatore di interazioni simulate del firmware (`ChangeStart`/delta/`ChangeEnd`) senza che esista ancora una UI reale.
+It validates the firmware (`src/Auris.Pod/`) end to end on real hardware: enumeration as a **single non-composite node with four endpoints** (`src/Auris.Pod/CLAUDE.md` §2.1/§2.3), the handshake, and the Pod's duplex behaviour: bracketed intent from a real finger, `StateSync` handling, resync, and service-loss handling.
 
 ```
 dotnet run --project tests/Auris.PodTestBench
 ```
 
-All'avvio cerca il Pod tramite `PodIdentityPolicy.DeviceInterfaceGuid`, lo apre, **elenca i pipe** e invia subito `HandshakeRequest` (Service inizia sempre, `src/Auris.Service/CLAUDE.md` §16.2), poi stampa ogni frame Pod→Service in arrivo — incluse le sequenze simulate automatiche del firmware.
+On start it finds the Pod through `PodIdentityPolicy.DeviceInterfaceGuid`, opens it, **lists the pipes**, and immediately sends `HandshakeRequest` (Service always initiates, `src/Auris.Service/CLAUDE.md` §16.2). It then prints every incoming Pod→Service frame with a timestamp, including the brackets produced by touch.
 
-Il Pod espone quattro pipe su un solo handle WinUSB. Il bench seleziona la coppia **Interrupt** (Control) **per tipo di endpoint**, non per posizione: scegliere "l'ultimo IN / l'ultimo OUT visto" prenderebbe silenziosamente la coppia Bulk, cioè il canale sbagliato senza alcun errore. La coppia Bulk (canale Data) è enumerata ma non ha logica applicativa in v1, e il bench non la usa.
+The Pod exposes four pipes on one WinUSB handle. The bench picks the **Interrupt** (Control) pair **by endpoint type**, not by position. Taking "the last IN / last OUT seen" would silently choose the Bulk pair, the wrong channel, with no error. The Bulk pair (Data channel) is enumerated but has no application logic yet, and the bench does not use it. A pipe count other than four points straight at the descriptor set, before protocol traffic muddies the picture.
 
-Sessione reale (hardware, 2026-09-18):
+A typical session (the firmware version shown is illustrative):
 
 ```
 Opened Pod: VID 0x1209, PID 0x4155, serial 716F4DA814D79F65
@@ -25,27 +25,24 @@ Pipes (4):
   0x82  IN   Bulk       max 64  interval 0
 Control channel: OUT 0x01, IN 0x81
 Sending HandshakeRequest (Service always initiates, root CLAUDE.md §16.2)...
-  -> HandshakeRequest
-  <- Handshake: ProtocolVersion=1, FirmwareVersion=0.1.0
+  <- Handshake: ProtocolVersion=2, FirmwareVersion=0.4.0
+> pod-name Desk Pod
+> audio-name capture Desk mic
+> state-sync 3000 off paired audio-available
   <- ChangeStart
-  <- MuteToggled: Muted=1
+  <- VolumeChanged: Volume=3100
   <- ChangeEnd
-  <- ChangeStart
-  <- VolumeChanged: Volume=800
-  <- VolumeChanged: Volume=1600
-  <- VolumeChanged: Volume=2400
-  <- VolumeChanged: Volume=3200
-  <- VolumeChanged: Volume=4000
-  <- ChangeEnd
-> state-sync 3000 on paired audio-available
-  -> StateSync
 > exit
 ```
 
-Le due forme di bracket si alternano: quella discreta (`MuteToggled` singolo) e quella continua (cinque delta coalescenti). I delta partono da 800 e salgono di 800 perché il Pod muove dallo stato *confermato da Service*, che all'avvio è 0 finché non arriva il primo `StateSync` — non da un valore indovinato localmente (root `CLAUDE.md` §4.2/§5.1).
+Drag the arc or tap the mute button on the Pod to see the brackets arrive. `help` lists everything.
 
-Un numero di pipe diverso da quattro localizza subito il guasto nel descriptor set, prima che il traffico di protocollo confonda il quadro.
+## Commands
 
-`help` elenca il catalogo completo dei comandi Service→Pod inviabili a mano (`set-volume`, `set-mute`, `state-sync`, `audio-name`, `service-stopping`, `handshake-reject`, `handshake-request`).
+**Service → Pod**: `handshake-request`, `handshake-reject <version>`, `set-volume`, `set-mute` (the debug-injection pair), `state-sync <0-10000> <on|off> [paired] [audio-available]`, `audio-name <render|capture> <alias>`, `pod-name [name]` and `service-stopping`.
 
-`state-sync` e `audio-name` non inviano un frame grezzo: passano dal simulatore, che possiede il valore. Altrimenti il valore digitato tornerebbe indietro in silenzio al successivo resync o handshake, facendo sembrare rotto un firmware che non lo è. In particolare il simulatore possiede l'identità dell'endpoint (alias e `flow`) e invia `AudioName` **prima** dello `StateSync` che mostra i controlli, sugli stessi trigger di `AurisPair` (`src/Auris.Service/CLAUDE.md` §16.4): `Paired` che si alza — quindi anche dopo ogni handshake — `AudioAvailable` che si alza a Pod già accoppiato, e la rinomina. L'ordine è quello che permette al Pod di sapere *cosa* sta pilotando nel momento esatto in cui i controlli compaiono, e quindi di disegnare l'icona giusta (microfono o altoparlante) invece di indovinarla.
+`state-sync`, `audio-name` and `pod-name` do not send a raw frame. They go through the built-in Service simulator, which owns those values. Otherwise a hand-typed value would silently revert at the next resync or handshake and make a working firmware look broken. The simulator also sends `PodName` and `AudioName` **before** the `StateSync` that reveals the controls, on the same triggers as `AurisPair` (`src/Auris.Service/CLAUDE.md` §16.4, §16.7): `Paired` rising (so after every handshake), `AudioAvailable` rising while paired, and a rename. That order is what lets the Pod know what it is driving, and so draw the right icon and name, at the moment the controls appear.
+
+**Service behaviour generators** (for the duplex and load tests, `docs/clipboard/pod-duplex-test-plan.md`): `resync`, `answer-resync`, `resync-delay`, `diverge`, `mid-bracket-probe` and `external` (an unsolicited `StateSync` feed that stays quiet during brackets).
+
+**Invariant checking**: `stats`, `invariants <on|off>` and `invariants reset`. Structural rules are always on, and violations print as they happen. Known gap: the value-continuity rule still expects 800-unit steps from an interaction simulator the firmware no longer has, and an injected change carries an absolute target, so it reports false violations. Switch it off with `invariants off`.

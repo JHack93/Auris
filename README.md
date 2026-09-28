@@ -1,43 +1,71 @@
 # Auris
 
-Ecosistema software per **Auris Pod**, un dispositivo custom basato su Waveshare RP2350 Touch AMOLED 1.43" che permette di controllare mute e volume di una scheda audio Windows — in particolare dispositivi di input (microfoni) privi di comandi da tastiera dedicati — direttamente dal display del dispositivo, in sincronia in tempo reale con lo stato sul PC.
+A software ecosystem built around **Auris Pod**, a custom device based on the Waveshare RP2350 Touch AMOLED 1.43". It lets you mute/unmute and adjust the volume of a Windows audio device straight from the device's display, kept in real-time sync with the state on the PC. The emphasis is on **input devices (microphones)**, which usually have no dedicated hardware media keys.
 
-## Componenti
+## Components
 
-| Progetto | Descrizione | Stack |
+| Project | Description | Stack |
 |---|---|---|
-| [Auris Pod](src/Auris.Pod) | Firmware del dispositivo | Pico SDK (C/C++), TinyUSB, LVGL |
-| [Auris Service](src/Auris.Service) | Windows Service, orchestratore dell'ecosistema | C# / .NET 10 |
-| [Auris Nexus](src/Auris.Nexus) | App companion di gestione (stile Logitech G HUB) | C# / .NET 10, Photino.Blazor |
+| [Auris Pod](src/Auris.Pod) | Device firmware | Pico SDK (C/C++), TinyUSB, LVGL 8.4 |
+| [Auris Service](src/Auris.Service) | Windows Service, the orchestrator and the only owner of real state | C# / .NET 10 |
+| [Auris Nexus](src/Auris.Nexus) | Companion app for configuration and monitoring | C# / .NET 10, Blazor Hybrid on WPF |
+| [Auris.Contracts](src/Auris.Contracts) | Command/DTO and protocol types shared by Service and Nexus | C# / .NET 10 |
+| [Auris Setup](src/Auris.Setup) | Installer (full and light) for Service and Nexus | Inno Setup 6, PowerShell |
 
-Ogni componente ha responsabilità isolate:
+Each component has isolated responsibilities:
 
-- **Auris Pod** espone l'interfaccia rapida (area circolare per il mute, slider ad arco per il volume) e comunica col PC come dispositivo USB a classe vendor, riconosciuto in plug&play senza installazione di driver (Microsoft OS 2.0 Descriptors)
-- **Auris Service** è l'unico responsabile della logica: gestisce N Pod contemporaneamente, mantiene la mappatura Pod ↔ scheda audio, ascolta gli eventi audio di Windows e quelli USB dei Pod — tutto event-driven, senza polling — ed espone l'unica superficie di comandi (PowerShell/cmd) dell'intero ecosistema. Resta attivo indipendentemente da Nexus.
-- **Auris Nexus** è la GUI di configurazione e monitoraggio che il servizio, essendo headless, non possiede. Non serve per le operazioni rapide di volume/mute (quelle restano sul Pod o nell'OS).
+- **Auris Pod** is the on-device quick interface: a mute toggle in the middle, an arc slider for the volume around it, and a swipe-down settings panel (display, orientation, language, info). It talks to the PC as a vendor-class USB device that Windows recognises with no driver install (a single non-composite WinUSB interface, bound through Microsoft OS 2.0 descriptors).
+- **Auris Service** owns all the logic. It handles N Pods at once, keeps the Pod ↔ audio device mapping, and listens to Windows audio events and to the Pods' USB events. Everything is event-driven, with no polling. It exposes the ecosystem's only command surface, a single named pipe used by Nexus and, for manual use, by a raw PowerShell session. It keeps running whether or not Nexus is open.
+- **Auris Nexus** is the configuration and monitoring GUI the headless service does not have. It is launched on demand and is not tray-resident. It is not meant for quick volume/mute operations, which stay on the Pod or in Windows.
+- **Auris Setup** installs Service and Nexus, provisions `%ProgramData%\Auris` with its ACLs, the `NT SERVICE\AurisService` virtual account and the Event Log source, and bakes the install-time single-user/multi-user choice.
 
-## Struttura del repository
+## Release variants
+
+Every PC-side component builds in three configurations. **Release** is what a normal user gets. **Dev-Release** is a release build that also carries the developer surface (injection, per-Pod tunables, the trace terminal). **Debug** adds the debug bridge, which lets a Virtual Pod stand in for hardware. Dangerous or developer-only commands are absent from a normal release rather than blocked by an elevation check.
+
+The Pod firmware has the same three builds. Only the dev builds carry the developer tools and run above the rated 150 MHz clock.
+
+Betas are Dev-Release only.
+
+## Repository structure
 
 ```
 Auris/
+├── docs/
+│   └── clipboard/          scratch notes and design history
 ├── src/
-│   ├── Auris.Pod/          firmware RP2350
+│   ├── Auris.Pod/          RP2350 firmware (includes vendored LVGL)
 │   ├── Auris.Service/      Windows Service
-│   └── Auris.Nexus/        companion app
+│   ├── Auris.Nexus/        companion app
+│   ├── Auris.Contracts/    shared DTOs and generated protocol types
+│   └── Auris.Setup/        installer (Inno script + provisioning scripts)
+├── tests/                  .NET test projects, plus the Pod test bench
 └── tools/
-    └── debug/              mini-progetti di test/debug isolati
+    ├── debug/              isolated debug/test mini-projects (Virtual Pod, …)
+    ├── icon-gen/           generator for the Pod's icon and text fonts
+    ├── protocol-gen/       Pod ↔ Service protocol schema and code generator
+    └── release/            builds and publishes GitHub releases
 ```
 
-## Ordine di sviluppo
+`CLAUDE.md` at the root defines the architecture and the contracts between components. Each component has its own `CLAUDE.md` with the implementation detail.
 
-1. **Auris Service** — fondamenta dell'ecosistema
-2. **Auris Pod** — firmware del dispositivo
-3. **Auris Nexus** — companion app
+## Development order
 
-## Documentazione di riferimento
+1. **Auris Service**, the foundation the others integrate against
+2. **Auris Pod**, the device firmware
+3. **Auris Nexus**, the companion app
+4. **Auris Setup**, which packages the finished set
 
-Datasheet, schemi elettrici e il progetto demo ufficiale Waveshare sono mantenuti fuori da questo repository, in una cartella di documentazione esterna, e consultati come riferimento durante lo sviluppo del firmware.
+## Building
 
-## Stato
+- .NET side: `dotnet build Auris.slnx` (must stay at zero warnings) and `dotnet test Auris.slnx`. Pass `-c Release`, `-c Dev-Release` or `-c Debug`.
+- Firmware: see [src/Auris.Pod/README.md](src/Auris.Pod/README.md).
+- Releases: `tools/release/` (see `src/Auris.Setup/CLAUDE.md` §8 and `src/Auris.Pod/CLAUDE.md` §7.1).
 
-Progetto in fase iniziale — setup ambiente di sviluppo completato, architettura definita, sviluppo in corso.
+## Reference material
+
+Datasheets, schematics and the official Waveshare demo project are kept outside this repository and consulted as a reference during firmware work.
+
+## Status
+
+Beta. Service, Pod and Nexus are implemented and run together against real hardware, and the full installer has been verified through install, upgrade, repair and uninstall. Open items are tracked in each component's `CLAUDE.md`.
