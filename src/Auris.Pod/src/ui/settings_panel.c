@@ -31,20 +31,26 @@
 
 #define DISC_D CO5300_WIDTH
 
-// The buttons. 104 px is ~8 mm at 326 ppi, a comfortable finger target; two to a row with a 24 px
-// gap is 232 px, which fits the chord everywhere inside the viewport below.
+// The buttons. 104 px is ~8 mm at 326 ppi, a comfortable finger target. At most three to a row with
+// a 24 px gap, 360 px — see panel_layout for how rows are formed and how far each may go from centre.
 #define BUTTON_D 104
 #define BUTTON_GAP 24
-#define BUTTON_COLUMNS 2
-#define CONTENT_W (BUTTON_COLUMNS * BUTTON_D + (BUTTON_COLUMNS - 1) * BUTTON_GAP)
+#define BUTTON_PITCH (BUTTON_D + BUTTON_GAP)
+#define MAX_COLUMNS 3
 
-// The window the buttons scroll inside: from 170 px above centre to 120 px below it, where the
-// status at the bottom begins. The circle's chord is at least 318 px everywhere in that band, so a
-// button can never be cut by the panel's edge — only by the viewport's, which is a straight line.
-#define VIEW_TOP (-170)
-#define VIEW_BOTTOM 120
-#define VIEW_W CONTENT_W
-#define VIEW_H (VIEW_BOTTOM - VIEW_TOP)
+// How close a button may come to the panel's round edge. 30 px matches the rim gap of a bottom row
+// of three resting above a one-line status, so a list scrolled to its top ends as far from the edge
+// as it does at its bottom (user, 2026-09-28).
+#define RIM_MARGIN 30
+
+// The scrollbar: an arc along the right-hand rim, 30° either side of 3 o'clock, drawn only when the
+// list scrolls. Its thumb is as long as the share of the list on screen, never shorter than
+// SCROLLBAR_MIN_THUMB. Close to the rim and short enough to keep ~11 px clear of the right-hand
+// buttons wherever the scroll leaves them (found touching on hardware at 8 px / 35°, 2026-09-28).
+#define SCROLLBAR_INSET 3
+#define SCROLLBAR_W 6
+#define SCROLLBAR_HALF_SPAN 30
+#define SCROLLBAR_MIN_THUMB 12
 
 // The status at the bottom sits where the main screen's name label does, so the eye finds it in
 // the same place; see main_screen.c's NAME_Y and NAME_W for how those were derived.
@@ -77,6 +83,65 @@
 #define VELOCITY_SAMPLES 8
 #define VELOCITY_WINDOW_MS 150
 
+// Where something was when: the samples a release speed is computed from. Shared by the slides and
+// the momentum scrolling below.
+typedef struct
+{
+    lv_coord_t pos[VELOCITY_SAMPLES];
+    uint32_t t[VELOCITY_SAMPLES];
+    uint8_t samples;
+    uint8_t next;
+} velocity_t;
+
+static void velocity_reset(velocity_t *v)
+{
+    v->samples = 0;
+    v->next = 0;
+}
+
+static void velocity_sample(velocity_t *v, lv_coord_t pos, uint32_t t)
+{
+    v->pos[v->next] = pos;
+    v->t[v->next] = t;
+    v->next = (uint8_t)((v->next + 1u) % VELOCITY_SAMPLES);
+    if (v->samples < VELOCITY_SAMPLES)
+    {
+        v->samples++;
+    }
+}
+
+// Pixels per second, positive when the position was growing.
+static int32_t velocity_px_s(const velocity_t *v)
+{
+    if (v->samples < 2)
+    {
+        return 0;
+    }
+    const uint8_t newest = (uint8_t)((v->next + VELOCITY_SAMPLES - 1u) % VELOCITY_SAMPLES);
+    const uint32_t now = v->t[newest];
+
+    // The oldest sample still inside the window, but never fewer than two. A finger held still
+    // before lifting needs no special case: LVGL keeps reporting it while pressed, so the window
+    // fills with samples at one position and the speed comes out as zero on its own.
+    uint8_t oldest = (uint8_t)((newest + VELOCITY_SAMPLES - 1u) % VELOCITY_SAMPLES);
+    for (uint8_t i = 2; i < v->samples; i++)
+    {
+        const uint8_t k = (uint8_t)((newest + VELOCITY_SAMPLES - i) % VELOCITY_SAMPLES);
+        if (now - v->t[k] > VELOCITY_WINDOW_MS)
+        {
+            break;
+        }
+        oldest = k;
+    }
+
+    const uint32_t dt = now - v->t[oldest];
+    if (dt == 0u)
+    {
+        return 0;
+    }
+    return ((int32_t)v->pos[newest] - (int32_t)v->pos[oldest]) * 1000 / (int32_t)dt;
+}
+
 typedef struct slide slide_t;
 
 struct slide
@@ -89,11 +154,7 @@ struct slide
     // is measured from.
     bool from_shown;
     void (*settled)(bool shown);
-
-    lv_coord_t sample_pos[VELOCITY_SAMPLES];
-    uint32_t sample_t[VELOCITY_SAMPLES];
-    uint8_t samples;
-    uint8_t next;
+    velocity_t vel;
 };
 
 static lv_coord_t abs_coord(lv_coord_t v)
@@ -126,8 +187,7 @@ static void slide_anim_exec(void *var, int32_t value)
 
 static void slide_samples_reset(slide_t *s)
 {
-    s->samples = 0;
-    s->next = 0;
+    velocity_reset(&s->vel);
 }
 
 // Records a position without moving the disc and without clamping it to the travel — for where the
@@ -136,13 +196,7 @@ static void slide_samples_reset(slide_t *s)
 // gives it a speed (hardware, 2026-09-25: faster gestures failed ~90% of the time without it).
 static void slide_sample_raw(slide_t *s, lv_coord_t pos, uint32_t t)
 {
-    s->sample_pos[s->next] = pos;
-    s->sample_t[s->next] = t;
-    s->next = (uint8_t)((s->next + 1u) % VELOCITY_SAMPLES);
-    if (s->samples < VELOCITY_SAMPLES)
-    {
-        s->samples++;
-    }
+    velocity_sample(&s->vel, pos, t);
 }
 
 // When the press being handled went down. Not LVGL's pr_timestamp: that is when LVGL processed
@@ -168,36 +222,9 @@ static void slide_track(slide_t *s, lv_coord_t pos)
 // Pixels per second TOWARD being shown — positive means the finger was bringing the disc in.
 static int32_t slide_velocity_in(const slide_t *s)
 {
-    if (s->samples < 2)
-    {
-        return 0;
-    }
-    const uint8_t newest = (uint8_t)((s->next + VELOCITY_SAMPLES - 1u) % VELOCITY_SAMPLES);
-    const uint32_t now = s->sample_t[newest];
-
-    // The oldest sample still inside the window, but never fewer than two. A finger held still
-    // before lifting needs no special case: LVGL keeps reporting it while pressed, so the window
-    // fills with samples at one position and the speed comes out as zero on its own.
-    uint8_t oldest = (uint8_t)((newest + VELOCITY_SAMPLES - 1u) % VELOCITY_SAMPLES);
-    for (uint8_t i = 2; i < s->samples; i++)
-    {
-        const uint8_t k = (uint8_t)((newest + VELOCITY_SAMPLES - i) % VELOCITY_SAMPLES);
-        if (now - s->sample_t[k] > VELOCITY_WINDOW_MS)
-        {
-            break;
-        }
-        oldest = k;
-    }
-
-    const uint32_t dt = now - s->sample_t[oldest];
-    if (dt == 0u)
-    {
-        return 0;
-    }
-    const int32_t moved = (int32_t)s->sample_pos[newest] - (int32_t)s->sample_pos[oldest];
+    const int32_t v = velocity_px_s(&s->vel);
     // Toward shown is toward 0, i.e. against the sign of `hidden`.
-    const int32_t toward = s->hidden < 0 ? moved : -moved;
-    return toward * 1000 / (int32_t)dt;
+    return s->hidden < 0 ? v : -v;
 }
 
 static void slide_ready(lv_anim_t *a)
@@ -270,6 +297,153 @@ static void slide_release(slide_t *s)
         show = s->from_shown ? (shown_pct > 100 - commit) : (shown_pct >= commit);
     }
     slide_to(s, show);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The scrollbar: an arc along a disc's right-hand rim (SCROLLBAR_*), on the disc itself so it stays
+// put while the content moves. Display only: not clickable, so every touch still reaches the disc.
+// ---------------------------------------------------------------------------------------------
+
+// A disc clips its children to its square box, not its circle: content that scrolls past the edge
+// is hidden only by the round glass, which stops working the moment the disc slides — the corners
+// between circle and square come into view (hardware, 2026-09-28). This ring in the screen's
+// background colour (AURIS_COLOR_BACKGROUND, so it follows a theme), laid over the
+// content and moving with the disc, covers them: from the disc's edge out to past the square's
+// corners (√2 × 233 − 233 ≈ 97 px). Only on discs whose content scrolls; the rest never overflow.
+// Cheaper than LVGL's clip_corner, which masks every child's drawing with the circle.
+#define RING_MASK_W 100
+
+static lv_obj_t *bare_obj(lv_obj_t *parent); // with the shared pieces, below
+
+static lv_obj_t *ring_mask_create(lv_obj_t *disc)
+{
+    lv_obj_t *m = bare_obj(disc);
+    lv_obj_set_size(m, DISC_D + 2 * RING_MASK_W, DISC_D + 2 * RING_MASK_W);
+    lv_obj_center(m);
+    lv_obj_set_style_radius(m, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_border_width(m, RING_MASK_W, LV_PART_MAIN);
+    lv_obj_set_style_border_color(m, AURIS_COLOR_BACKGROUND, LV_PART_MAIN);
+    lv_obj_set_style_border_opa(m, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_clear_flag(m, LV_OBJ_FLAG_CLICKABLE);
+    return m;
+}
+
+static lv_obj_t *scrollbar_create(lv_obj_t *disc)
+{
+    lv_obj_t *bar = lv_arc_create(disc);
+    lv_obj_remove_style_all(bar);
+    lv_obj_clear_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(bar, DISC_D - 2 * SCROLLBAR_INSET, DISC_D - 2 * SCROLLBAR_INSET);
+    lv_obj_center(bar);
+    lv_arc_set_bg_angles(bar, 360 - SCROLLBAR_HALF_SPAN, SCROLLBAR_HALF_SPAN);
+    lv_obj_set_style_arc_width(bar, SCROLLBAR_W, LV_PART_MAIN);
+    lv_obj_set_style_arc_color(bar, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
+    lv_obj_set_style_arc_rounded(bar, true, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(bar, SCROLLBAR_W, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(bar, AURIS_COLOR_ON_SURFACE, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(bar, true, LV_PART_INDICATOR);
+    lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
+    return bar;
+}
+
+// `from_top` is how far the content has scrolled away from its top, 0..max; `content_h` its full
+// height. Hidden when there is nothing to scroll.
+static void scrollbar_update(lv_obj_t *bar, lv_coord_t from_top, lv_coord_t max, lv_coord_t content_h)
+{
+    if (max <= 0 || content_h <= 0)
+    {
+        lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    lv_obj_clear_flag(bar, LV_OBJ_FLAG_HIDDEN);
+
+    // LVGL's angles run clockwise from 3 o'clock, so the track's top end is at -HALF_SPAN. The
+    // thumb is as long as the share of the content on screen, never shorter than MIN_THUMB.
+    const int32_t span = 2 * SCROLLBAR_HALF_SPAN;
+    const int32_t shown = content_h > max ? content_h - max : 0;
+    int32_t thumb = span * shown / content_h;
+    thumb = thumb < SCROLLBAR_MIN_THUMB ? SCROLLBAR_MIN_THUMB : thumb;
+    const int32_t start = -SCROLLBAR_HALF_SPAN + (span - thumb) * from_top / max;
+    lv_arc_set_angles(bar, (uint16_t)((start + 360) % 360), (uint16_t)((start + thumb + 360) % 360));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Momentum scrolling: a list released while moving fast enough carries on, slowing at a constant
+// rate until it stops or reaches an end (user, 2026-09-28). Used by the panel's button list and by
+// tall pages; each owns its offset and range, and hands over a function that shows a new offset.
+// ---------------------------------------------------------------------------------------------
+
+typedef struct
+{
+    lv_coord_t *value;
+    const lv_coord_t *max;
+    void (*apply)(void);
+    velocity_t vel;
+    lv_coord_t start;
+    int32_t v; // px/s at release, positive toward max
+} kinetic_t;
+
+// `t` is milliseconds since release. Constant deceleration: d = v t - a t² / 2, with the anim's
+// duration set to the moment the speed reaches zero.
+static void kinetic_exec(void *var, int32_t t)
+{
+    kinetic_t *k = (kinetic_t *)var;
+    const int64_t a = input_tunables()->scroll_decel_px_s2;
+    const int64_t d = (int64_t)k->v * t / 1000 - (k->v < 0 ? -1 : 1) * a * t * t / 2000000;
+    int32_t p = (int32_t)(k->start + d);
+    p = p < 0 ? 0 : (p > *k->max ? *k->max : p);
+    if (p != *k->value)
+    {
+        *k->value = (lv_coord_t)p;
+        k->apply();
+    }
+}
+
+static void kinetic_stop(kinetic_t *k)
+{
+    lv_anim_del(k, kinetic_exec);
+}
+
+// A press stops a coasting list where it is, and starts measuring afresh.
+static void kinetic_press(kinetic_t *k)
+{
+    kinetic_stop(k);
+    velocity_reset(&k->vel);
+    velocity_sample(&k->vel, *k->value, press_time());
+}
+
+// After each scroll step, so the speed is the list's, not the finger's.
+static void kinetic_track(kinetic_t *k)
+{
+    velocity_sample(&k->vel, *k->value, lv_port_input_time());
+}
+
+static void kinetic_release(kinetic_t *k)
+{
+    kinetic_track(k);
+    const int32_t v = velocity_px_s(&k->vel);
+    const int32_t speed = v < 0 ? -v : v;
+    if (speed < (int32_t)input_tunables()->scroll_fling_min_px_s)
+    {
+        return;
+    }
+    // Already at the end it is heading for: nothing to coast into.
+    if ((v > 0 && *k->value >= *k->max) || (v < 0 && *k->value <= 0))
+    {
+        return;
+    }
+    k->start = *k->value;
+    k->v = v;
+
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, k);
+    lv_anim_set_exec_cb(&a, kinetic_exec);
+    const uint32_t ms = (uint32_t)speed * 1000u / input_tunables()->scroll_decel_px_s2;
+    lv_anim_set_values(&a, 0, (int32_t)ms);
+    lv_anim_set_time(&a, ms == 0u ? 1u : ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_linear);
+    lv_anim_start(&a);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -387,6 +561,37 @@ static lv_coord_t s_page_scroll_max;
 static lv_coord_t s_page_scroll_base_y;
 static bool s_page_scrolling;
 
+// The page's scrollbar, a child of the page disc: created only on a page that scrolls, so it goes
+// whenever the page's content does.
+static lv_obj_t *s_page_scrollbar;
+
+static void page_scroll_apply(void)
+{
+    if (s_page_scroll_obj == NULL)
+    {
+        return;
+    }
+    lv_obj_set_y(s_page_scroll_obj, (lv_coord_t)(s_page_scroll_base_y - s_page_scroll));
+    if (s_page_scrollbar != NULL)
+    {
+        scrollbar_update(s_page_scrollbar, s_page_scroll, s_page_scroll_max, lv_obj_get_height(s_page_scroll_obj));
+    }
+}
+
+// Called by a page once it has decided it scrolls and set its offset and range.
+static void page_scroll_enable(void)
+{
+    ring_mask_create(s_page);
+    s_page_scrollbar = scrollbar_create(s_page);
+    page_scroll_apply();
+}
+
+static kinetic_t s_page_kinetic = {
+    .value = &s_page_scroll,
+    .max = &s_page_scroll_max,
+    .apply = page_scroll_apply,
+};
+
 static void page_build(page_t kind);
 
 // While a page is open, the panel it was opened from is hidden — not merely covered (user,
@@ -396,8 +601,23 @@ static void page_build(page_t kind);
 // trade the panel already makes with the main screen (main_screen_set_covered): a page appears at
 // once, so the panel's disappearing is never seen, and a page swiped away slides off over black;
 // the panel returns when the page is gone. Defined with the panel, below.
-static void panel_hide_under_page(void);
+static bool panel_hide_under_page(void); // true if it hid a visible panel
 static void panel_restore_after_page(void);
+
+// A page opened with no panel under it — the benchmark summary — would slide over the live main
+// screen instead, and its ring mask (ring_mask_create) would show there as a band of background
+// colour around the disc. So it covers the main screen (main_screen_set_covered) and uncovers it
+// once fully gone (user, 2026-09-28).
+static bool s_page_covered_main;
+
+static void page_uncover_main(void)
+{
+    if (s_page_covered_main)
+    {
+        s_page_covered_main = false;
+        main_screen_set_covered(false);
+    }
+}
 
 static void page_settled(bool shown)
 {
@@ -408,10 +628,13 @@ static void page_settled(bool shown)
     // Gone: nothing of it is kept, so a page costs nothing while closed and is always built in the
     // current language.
     lv_port_backlight_preview(-1);
+    kinetic_stop(&s_page_kinetic);
     lv_obj_del_async(s_page);
     s_page = NULL;
     s_page_slide.obj = NULL;
     s_page_scroll_obj = NULL;
+    s_page_scrollbar = NULL;
+    page_uncover_main();
     panel_restore_after_page();
 }
 
@@ -425,8 +648,10 @@ static void page_rebuild_async(void *unused)
         return;
     }
     // Keeps the disc and its position; only the content is recreated.
+    kinetic_stop(&s_page_kinetic);
     lv_obj_clean(s_page);
     s_page_scroll_obj = NULL;
+    s_page_scrollbar = NULL;
     page_build(s_page_kind);
 }
 
@@ -462,6 +687,7 @@ static void page_event_cb(lv_event_t *e)
         track_press(&s_page_touch, e);
         s_page_swiping = false;
         s_page_scrolling = false;
+        kinetic_press(&s_page_kinetic);
         s_page_slide.from_shown = (s_page_slide.pos == 0);
         slide_samples_reset(&s_page_slide);
         slide_sample_raw(&s_page_slide, s_page_slide.pos, press_time());
@@ -480,8 +706,9 @@ static void page_event_cb(lv_event_t *e)
             if (v != s_page_scroll)
             {
                 s_page_scroll = v;
-                lv_obj_set_y(s_page_scroll_obj, (lv_coord_t)(s_page_scroll_base_y - s_page_scroll));
+                page_scroll_apply();
             }
+            kinetic_track(&s_page_kinetic);
             s_page_touch.last = p;
             break;
         }
@@ -514,7 +741,11 @@ static void page_event_cb(lv_event_t *e)
 
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
-        if (s_page_swiping)
+        if (s_page_scrolling)
+        {
+            kinetic_release(&s_page_kinetic);
+        }
+        else if (s_page_swiping)
         {
             // The lift point is a sample too — see settings_panel_pull_end's caller.
             slide_track(&s_page_slide, (lv_coord_t)(s_page_slide.pos + (p.x - s_page_touch.last.x)));
@@ -558,6 +789,7 @@ static void page_open_ex(page_t kind, bool hide_panel)
     }
     s_page_kind = kind;
     s_page_scroll_obj = NULL;
+    s_page_scrollbar = NULL;
     s_page = disc_create();
     lv_obj_add_event_cb(s_page, page_event_cb, LV_EVENT_ALL, NULL);
 
@@ -570,9 +802,11 @@ static void page_open_ex(page_t kind, bool hide_panel)
     page_build(kind);
     // Appears at once — only the swipe that closes it animates (user, 2026-09-25).
     slide_apply(&s_page_slide, 0);
-    if (hide_panel)
+    if (hide_panel && !panel_hide_under_page())
     {
-        panel_hide_under_page();
+        // No panel was showing, so the main screen is what this page would slide over.
+        s_page_covered_main = true;
+        main_screen_set_covered(true);
     }
 }
 
@@ -875,12 +1109,12 @@ static const char *ms(char *out, size_t size, uint32_t us)
 // The summary: a vertical list of cards, one for the run and one per scenario, scrolled by a
 // vertical drag and closed by a sideways one.
 //
-// Width is set by the circle, not by the screen: the list's window reaches ±190 px from centre,
-// where the chord is ~270 px, so 250 px cards stay whole except for their outer corners at the
-// very top and bottom of the window — and the content is padded so a card at rest never sits there.
+// The same width as the Info page's cards, PAGE_W (user, 2026-09-28). Nothing clips the list but
+// the circle; RESULT_VIEW_H is the band its ends rest in, ±190 px from centre, and the content is
+// padded so a card at rest never sits in the narrow part beyond it.
 #define RESULT_VIEW_H 380
-#define RESULT_VIEW_W 256
-#define CARD_W 250
+#define RESULT_VIEW_W PAGE_W
+#define CARD_W PAGE_W
 #define CARD_PAD 12
 #define CARD_INNER_W (CARD_W - 2 * CARD_PAD)
 
@@ -1282,18 +1516,14 @@ static void page_scroll_if_tall(lv_obj_t *col)
     // A little past the end, so the last card can be brought up towards the middle, where the circle
     // is widest, rather than stopping at the window's bottom edge (user, 2026-09-28).
     s_page_scroll_max = (lv_coord_t)(h - PAGE_VIEW_H + PAGE_SCROLL_EXTRA);
-    lv_obj_set_y(col, s_page_scroll_base_y);
+    page_scroll_enable();
 }
 
 static void page_build_bench_result(void)
 {
-    lv_obj_t *view = bare_obj(s_page);
-    lv_obj_set_size(view, RESULT_VIEW_W, RESULT_VIEW_H);
-    lv_obj_center(view);
-    lv_obj_add_flag(view, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(view, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t *list = bare_obj(view);
+    // Straight on the disc, with no clipping window: the round glass cuts whatever scrolls past the
+    // edge (user, 2026-09-28).
+    lv_obj_t *list = bare_obj(s_page);
     lv_obj_set_size(list, RESULT_VIEW_W, LV_SIZE_CONTENT);
     lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -1312,11 +1542,14 @@ static void page_build_bench_result(void)
 
     lv_obj_update_layout(list);
     const lv_coord_t h = lv_obj_get_height(list);
+    // Centred, then moved so its top rests where the old window's top was; scrolling brings its
+    // bottom up to where the window's bottom was.
+    lv_obj_center(list);
     s_page_scroll_obj = list;
     s_page_scroll = 0;
-    s_page_scroll_base_y = 0;
+    s_page_scroll_base_y = (lv_coord_t)(h / 2 - RESULT_VIEW_H / 2);
     s_page_scroll_max = h > RESULT_VIEW_H ? (lv_coord_t)(h - RESULT_VIEW_H) : 0;
-    lv_obj_set_y(list, 0);
+    page_scroll_enable();
 }
 #endif
 
@@ -1350,23 +1583,32 @@ static void page_build(page_t kind)
 
 static slide_t s_panel_slide;
 static lv_obj_t *s_panel;
-static lv_obj_t *s_viewport;
 static lv_obj_t *s_content;
 static lv_obj_t *s_status_icon;
 static lv_obj_t *s_status_label;
+static uint8_t s_status_lines = 1;
+static lv_obj_t *s_scrollbar;
+static lv_obj_t *s_ring_mask; // shown only while the list scrolls, see ring_mask_create
 
 static touch_track_t s_panel_touch;
 
 // Where the main screen's drag stood when it became a pull, so the panel starts under the finger.
 static lv_coord_t s_pull_origin;
 
-// The button list's scroll, measured UP from its bottom end: 0 shows the last buttons, which is
-// where the panel always opens (user's spec), and s_scroll_max shows the first ones. Scrolling is
-// done here rather than by LVGL because the same drag has to be split between the list and the
-// panel itself — see apply_panel_step.
+// The panel's scroll, measured UP from its bottom end: 0 shows the last buttons and the status in
+// its fixed place, which is where the panel always opens (user's spec), and s_scroll_max shows the
+// first ones. Scrolling is done here rather than by LVGL because the same drag has to be split
+// between the list and the panel itself — see apply_panel_step.
 static lv_coord_t s_scroll;
 static lv_coord_t s_scroll_max;
 static lv_coord_t s_content_base_y;
+
+static void scroll_apply(void);
+static kinetic_t s_panel_kinetic = {
+    .value = &s_scroll,
+    .max = &s_scroll_max,
+    .apply = scroll_apply,
+};
 
 // Cached so a republished state that changed nothing redraws nothing.
 static const char *s_shown_icon;
@@ -1384,22 +1626,147 @@ typedef enum
 #endif
 } button_t;
 
+// The buttons in display order. `icon` NULL: a developer tool with no glyph of its own.
+typedef struct
+{
+    const char *icon;
+    button_t which;
+} button_def_t;
+
+static const button_def_t s_buttons[] = {
+    {AURIS_ICON_DISPLAY, BUTTON_DISPLAY},
+    {AURIS_ICON_ROTATE, BUTTON_ROTATE},
+    {AURIS_ICON_LANGUAGE, BUTTON_LANGUAGE},
+    {AURIS_ICON_INFO, BUTTON_INFO},
+#ifdef POD_DEV_TOOLS
+    {NULL, BUTTON_BENCH},
+#endif
+};
+#define BUTTON_COUNT (sizeof(s_buttons) / sizeof(s_buttons[0]))
+
+// One flex row per line of buttons; at most one row per button.
+static lv_obj_t *s_rows[BUTTON_COUNT];
+static uint8_t s_row_count;
+static uint8_t s_buttons_per_row;
+static uint8_t s_top_row_buttons;
+
 static void scroll_apply(void)
 {
     lv_obj_set_y(s_content, (lv_coord_t)(s_content_base_y + s_scroll));
+
+    // s_scroll counts up from the list's bottom end; the scrollbar counts from its top.
+    scrollbar_update(s_scrollbar, (lv_coord_t)(s_scroll_max - s_scroll), s_scroll_max, lv_obj_get_height(s_content));
+}
+
+static int32_t isqrt(int32_t v)
+{
+    int32_t r = 0;
+    while ((r + 1) * (r + 1) <= v)
+    {
+        r++;
+    }
+    return r;
+}
+
+// How far from the panel's centre a row of `columns` buttons may sit, up or down, with every one
+// of its buttons whole inside the circle (less RIM_MARGIN): about 116 px for three, 160 for two,
+// 173 for one. The outermost button is the one that meets the rim first.
+static lv_coord_t row_reach(uint8_t columns)
+{
+    const int32_t x = (int32_t)(columns - 1u) * BUTTON_PITCH / 2;
+    const int32_t r = DISC_D / 2 - RIM_MARGIN - BUTTON_D / 2;
+    return (lv_coord_t)isqrt(r * r - x * x);
+}
+
+// Places the rows and the status inside the scrolling content, and works out how far it scrolls.
+// Everything is anchored at the bottom (user, 2026-09-28): with the scroll at its bottom end — where
+// the panel opens, and where a list that fits always stays — the status sits exactly where the main
+// screen's name does, a second line of it pushing the first up as there. The rows sit above it:
+// centred on the circle when they fit, stacked up from the status when they scroll (below).
+//
+// There is no clipping window: the content is a child of the disc, so the round glass itself cuts
+// whatever lies past the edge. A list scrolls only when its top row, at rest, would sit further up
+// than that row's reach (row_reach); scrolling to the other end brings it down exactly that far.
+//
+// Coordinates below are relative to the panel's centre, in the rest position.
+static void panel_layout(void)
+{
+    const bool icon = !lv_obj_has_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
+    lv_coord_t status_top;
+    lv_coord_t status_bottom;
+    if (icon)
+    {
+        const lv_coord_t h = lv_font_get_line_height(&auris_icons_48);
+        status_top = (lv_coord_t)(STATUS_Y - h / 2);
+        status_bottom = (lv_coord_t)(status_top + h);
+    }
+    else
+    {
+        // settings_panel_set_status's alignment, expressed as edges.
+        const lv_coord_t line_h = lv_font_get_line_height(&auris_text_24);
+        const lv_coord_t h = (lv_coord_t)(s_status_lines * line_h);
+        const lv_coord_t centre = (lv_coord_t)(STATUS_Y - ((s_status_lines - 1) * line_h) / 2);
+        status_top = (lv_coord_t)(centre - h / 2);
+        status_bottom = (lv_coord_t)(status_top + h);
+    }
+
+    // The lowest the bottom row may sit: one gap above the status. A list that scrolls rests there.
+    const lv_coord_t lowest_y = (lv_coord_t)(status_top - BUTTON_GAP - BUTTON_D / 2);
+    const lv_coord_t rise = (lv_coord_t)((s_row_count - 1) * BUTTON_PITCH);
+    const lv_coord_t reach = row_reach(s_top_row_buttons);
+
+    // A list that fits is instead centred on its full rows — every row but a shorter top one — so
+    // the widest part of the layout sits across the widest part of the circle (user, 2026-09-28):
+    // 2 + 3 puts the three on the centre line, 2 + 2 straddles it. Never lower than the status
+    // allows; if that leaves the top row past its reach, the list scrolls and rests at the bottom.
+    const uint8_t full_rows = (uint8_t)(s_top_row_buttons < s_buttons_per_row ? s_row_count - 1u : s_row_count);
+    lv_coord_t bottom_row_y = (lv_coord_t)((full_rows - 1) * BUTTON_PITCH / 2);
+    if (bottom_row_y > lowest_y || bottom_row_y - rise < -reach)
+    {
+        bottom_row_y = lowest_y;
+    }
+    const lv_coord_t top_row_y = (lv_coord_t)(bottom_row_y - rise);
+    const lv_coord_t content_top = (lv_coord_t)(top_row_y - BUTTON_D / 2);
+
+    lv_obj_set_height(s_content, (lv_coord_t)(status_bottom - content_top));
+    for (uint8_t i = 0; i < s_row_count; i++)
+    {
+        // s_rows is in display order, top first.
+        const lv_coord_t y = (lv_coord_t)(top_row_y + i * BUTTON_PITCH - BUTTON_D / 2);
+        lv_obj_align(s_rows[i], LV_ALIGN_TOP_MID, 0, (lv_coord_t)(y - content_top));
+    }
+    lv_obj_align(s_status_label, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(status_top - content_top));
+    lv_obj_align(s_status_icon, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(status_top - content_top));
+
+    s_scroll_max = top_row_y < -reach ? (lv_coord_t)(-reach - top_row_y) : 0;
+    if (s_scroll > s_scroll_max)
+    {
+        s_scroll = s_scroll_max;
+    }
+    s_content_base_y = (lv_coord_t)(DISC_D / 2 + content_top);
+    if (s_scroll_max > 0)
+    {
+        lv_obj_clear_flag(s_ring_mask, LV_OBJ_FLAG_HIDDEN);
+    }
+    else
+    {
+        lv_obj_add_flag(s_ring_mask, LV_OBJ_FLAG_HIDDEN);
+    }
+    scroll_apply();
 }
 
 // Set only when a page actually hid a visible panel, so a page opened with the panel already
 // closed (the benchmark's summary) never brings it back.
 static bool s_panel_hidden_by_page;
 
-static void panel_hide_under_page(void)
+static bool panel_hide_under_page(void)
 {
     if (!lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN))
     {
         lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
         s_panel_hidden_by_page = true;
     }
+    return s_panel_hidden_by_page;
 }
 
 static void panel_restore_after_page(void)
@@ -1418,6 +1785,7 @@ static void panel_settled(bool shown)
         return;
     }
     lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+    kinetic_stop(&s_panel_kinetic);
     // The user has demonstrably finished: this is the moment pod_settings.h's commit policy names.
     // A no-op on Core 0 when nothing changed.
     pod_settings_request_commit();
@@ -1493,10 +1861,11 @@ static void apply_panel_step(lv_coord_t step)
         pos = (lv_coord_t)(pos + step);
     }
 
-    if (pos != s_panel_slide.pos || s_panel_slide.samples > 0)
+    if (pos != s_panel_slide.pos || s_panel_slide.vel.samples > 0)
     {
         slide_track(&s_panel_slide, pos);
     }
+    kinetic_track(&s_panel_kinetic);
 }
 
 static void panel_event_cb(lv_event_t *e)
@@ -1516,6 +1885,7 @@ static void panel_event_cb(lv_event_t *e)
         // Grabbing it mid-slide stops it where it is, and the finger carries on from there.
         lv_anim_del(&s_panel_slide, slide_anim_exec);
         track_press(&s_panel_touch, e);
+        kinetic_press(&s_panel_kinetic);
         s_panel_slide.from_shown = (s_panel_slide.pos == 0);
         slide_samples_reset(&s_panel_slide);
         slide_sample_raw(&s_panel_slide, s_panel_slide.pos, press_time());
@@ -1540,6 +1910,12 @@ static void panel_event_cb(lv_event_t *e)
         {
             slide_release(&s_panel_slide);
         }
+        else if (s_panel_touch.moved)
+        {
+            // Fully open: the drag was the list's, which may coast. Toward its end it stops there,
+            // never carrying on into closing the panel.
+            kinetic_release(&s_panel_kinetic);
+        }
         else if (code == LV_EVENT_RELEASED && !s_panel_touch.moved && s_panel_touch.target != s_panel)
         {
             button_activate((button_t)(uintptr_t)lv_obj_get_user_data(s_panel_touch.target));
@@ -1551,9 +1927,9 @@ static void panel_event_cb(lv_event_t *e)
     }
 }
 
-static void panel_button(const char *icon, button_t which)
+static void panel_button(lv_obj_t *row, const char *icon, button_t which)
 {
-    lv_obj_t *b = bare_obj(s_content);
+    lv_obj_t *b = bare_obj(row);
     lv_obj_set_size(b, BUTTON_D, BUTTON_D);
     lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
@@ -1579,55 +1955,53 @@ void settings_panel_init(void)
     s_panel = disc_create();
     lv_obj_add_event_cb(s_panel, panel_event_cb, LV_EVENT_ALL, NULL);
 
-    // The window the buttons scroll in. It clips its children, which is all the scrolling needs.
-    s_viewport = bare_obj(s_panel);
-    lv_obj_set_size(s_viewport, VIEW_W, VIEW_H);
-    lv_obj_align(s_viewport, LV_ALIGN_CENTER, 0, (VIEW_TOP + VIEW_BOTTOM) / 2);
-    lv_obj_add_flag(s_viewport, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(s_viewport, LV_OBJ_FLAG_CLICKABLE);
-
-    s_content = bare_obj(s_viewport);
-    lv_obj_set_size(s_content, CONTENT_W, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(s_content, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_column(s_content, BUTTON_GAP, LV_PART_MAIN);
-    lv_obj_set_style_pad_row(s_content, BUTTON_GAP, LV_PART_MAIN);
+    // Everything that scrolls: the button rows and, last, the status. Full disc width, so rows and
+    // status centre on the panel; its height and position are panel_layout's.
+    s_content = bare_obj(s_panel);
+    lv_obj_set_width(s_content, DISC_D);
     lv_obj_add_flag(s_content, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_clear_flag(s_content, LV_OBJ_FLAG_CLICKABLE);
 
-    panel_button(AURIS_ICON_DISPLAY, BUTTON_DISPLAY);
-    panel_button(AURIS_ICON_ROTATE, BUTTON_ROTATE);
-    panel_button(AURIS_ICON_LANGUAGE, BUTTON_LANGUAGE);
-    panel_button(AURIS_ICON_INFO, BUTTON_INFO);
-#ifdef POD_DEV_TOOLS
-    panel_button(NULL, BUTTON_BENCH);
-#endif
+    // As few rows as three to a row allows, the buttons spread as evenly as they go: 4 is 2 + 2,
+    // 5 is 2 + 3, 7 is 1 + 3 + 3. What does not divide evenly makes the TOP row shorter, where the
+    // circle is narrowest (user, 2026-09-28).
+    const uint8_t n = (uint8_t)BUTTON_COUNT;
+    s_row_count = (uint8_t)((n + MAX_COLUMNS - 1u) / MAX_COLUMNS);
+    const uint8_t columns = (uint8_t)((n + s_row_count - 1u) / s_row_count);
+    s_buttons_per_row = columns;
+    s_top_row_buttons = (uint8_t)(n - (s_row_count - 1u) * columns);
 
-    // The list's extent is known only after layout. A list shorter than its window is centred in
-    // it and cannot scroll; a longer one is aligned to the window's bottom and scrolls up from
-    // there.
-    lv_obj_update_layout(s_content);
-    const lv_coord_t content_h = lv_obj_get_height(s_content);
-    if (content_h <= VIEW_H)
+    uint8_t next = 0;
+    for (uint8_t r = 0; r < s_row_count; r++)
     {
-        s_content_base_y = (lv_coord_t)((VIEW_H - content_h) / 2);
-        s_scroll_max = 0;
-    }
-    else
-    {
-        s_content_base_y = (lv_coord_t)(VIEW_H - content_h);
-        s_scroll_max = (lv_coord_t)(content_h - VIEW_H);
-    }
-    s_scroll = 0;
-    scroll_apply();
+        lv_obj_t *row = bare_obj(s_content);
+        lv_obj_set_size(row, LV_SIZE_CONTENT, BUTTON_D);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(row, BUTTON_GAP, LV_PART_MAIN);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+        s_rows[r] = row;
 
-    s_status_label = text_label(s_panel, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+        const uint8_t in_row = r == 0u ? s_top_row_buttons : columns;
+        for (uint8_t i = 0; i < in_row; i++, next++)
+        {
+            panel_button(row, s_buttons[next].icon, s_buttons[next].which);
+        }
+    }
+
+    s_status_label = text_label(s_content, &auris_text_24, AURIS_COLOR_ON_SURFACE);
     lv_obj_set_width(s_status_label, STATUS_W);
     lv_label_set_long_mode(s_status_label, LV_LABEL_LONG_WRAP);
     lv_label_set_text(s_status_label, "");
 
-    s_status_icon = text_label(s_panel, &auris_icons_48, AURIS_STATUS_NEUTRAL);
-    lv_obj_align(s_status_icon, LV_ALIGN_CENTER, 0, STATUS_Y);
+    s_status_icon = text_label(s_content, &auris_icons_48, AURIS_STATUS_NEUTRAL);
     lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
+
+    s_ring_mask = ring_mask_create(s_panel);
+    s_scrollbar = scrollbar_create(s_panel);
+
+    s_scroll = 0;
+    panel_layout();
 
     s_panel_slide = (slide_t){
         .obj = s_panel,
@@ -1645,6 +2019,7 @@ void settings_panel_pull_begin(lv_coord_t dy, uint32_t press_t)
     lv_obj_clear_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
 
     // Always opens at the end of its list (user's spec).
+    kinetic_stop(&s_panel_kinetic);
     s_scroll = 0;
     scroll_apply();
 
@@ -1686,6 +2061,7 @@ void settings_panel_set_status(const char *icon, lv_color_t color, const char *a
         lv_obj_set_style_text_color(s_status_icon, color, LV_PART_MAIN);
         lv_obj_clear_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_status_label, LV_OBJ_FLAG_HIDDEN);
+        panel_layout();
         return;
     }
 
@@ -1693,15 +2069,14 @@ void settings_panel_set_status(const char *icon, lv_color_t color, const char *a
     s_shown_alias[sizeof(s_shown_alias) - 1] = '\0';
 
     // Same layout rule as the main screen's name: one line where it always sits, two lines grow
-    // upward (§4.5).
+    // upward (§4.5) — and push the buttons up with them (panel_layout).
     char wrapped[TEXT_WRAP_MAX_OUT];
-    const uint8_t lines = text_wrap_two_lines(s_shown_alias, &auris_text_24, STATUS_W, wrapped);
+    s_status_lines = text_wrap_two_lines(s_shown_alias, &auris_text_24, STATUS_W, wrapped);
     lv_label_set_text(s_status_label, wrapped);
-    const lv_coord_t line_h = lv_font_get_line_height(&auris_text_24);
-    lv_obj_align(s_status_label, LV_ALIGN_CENTER, 0, (lv_coord_t)(STATUS_Y - ((lines - 1) * line_h) / 2));
 
     lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(s_status_label, LV_OBJ_FLAG_HIDDEN);
+    panel_layout();
 }
 
 #ifdef POD_DEV_TOOLS
@@ -1714,10 +2089,13 @@ static void page_drop(void)
     if (s_page != NULL)
     {
         lv_anim_del(&s_page_slide, slide_anim_exec);
+        kinetic_stop(&s_page_kinetic);
         lv_obj_del(s_page);
         s_page = NULL;
         s_page_slide.obj = NULL;
         s_page_scroll_obj = NULL;
+        s_page_scrollbar = NULL;
+        page_uncover_main();
         panel_restore_after_page();
     }
 }
@@ -1736,6 +2114,7 @@ void settings_panel_bench_panel_at(lv_coord_t pos)
 {
     lv_anim_del(&s_panel_slide, slide_anim_exec);
     lv_obj_clear_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+    kinetic_stop(&s_panel_kinetic);
     s_scroll = 0;
     scroll_apply();
     slide_apply(&s_panel_slide, pos);

@@ -11,6 +11,9 @@
 
 #include "lvgl.h"
 
+// The screen's own background, and anything that must blend into it (the settings discs' ring mask).
+// Black today: true black leaves the AMOLED's pixels off.
+#define AURIS_COLOR_BACKGROUND lv_color_hex(0x000000)
 #define AURIS_COLOR_ACCENT lv_color_hex(0xB03030)
 #define AURIS_COLOR_ON_SURFACE lv_color_hex(0xC8C8C8)
 #define AURIS_COLOR_SURFACE lv_color_hex(0x2A2A2A)

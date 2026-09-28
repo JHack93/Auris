@@ -65,6 +65,11 @@ typedef struct
     uint16_t slide_fling_px_s;
     // How fast a released panel travels the rest of the way.
     uint16_t slide_settle_px_s;
+
+    // Momentum scrolling (the panel's list, tall pages): a list released moving faster than this
+    // (px/s) carries on, slowing at scroll_decel_px_s2 until it stops or reaches an end.
+    uint16_t scroll_fling_min_px_s;
+    uint16_t scroll_decel_px_s2;
 } input_tunables_t;
 
 const input_tunables_t *input_tunables(void);
@@ -78,3 +83,5 @@ uint16_t input_tunables_set_contact_confirm_ms(uint16_t value);
 uint16_t input_tunables_set_slide_commit_pct(uint16_t value);
 uint16_t input_tunables_set_slide_fling_px_s(uint16_t value);
 uint16_t input_tunables_set_slide_settle_px_s(uint16_t value);
+uint16_t input_tunables_set_scroll_fling_min_px_s(uint16_t value);
+uint16_t input_tunables_set_scroll_decel_px_s2(uint16_t value);

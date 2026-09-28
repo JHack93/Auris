@@ -21,6 +21,11 @@
 #define DEFAULT_SLIDE_FLING_PX_S 300
 #define DEFAULT_SLIDE_SETTLE_PX_S 2000
 
+// Momentum scrolling (2026-09-28). Deceleration 2500 -> 1500 px/s² on hardware, the first stopped
+// too soon; at 1500 a 1500 px/s flick carries on for 1 s and 750 px.
+#define DEFAULT_SCROLL_FLING_MIN_PX_S 300
+#define DEFAULT_SCROLL_DECEL_PX_S2 1500
+
 static input_tunables_t s_values = {
     .tick_ms = DEFAULT_TICK_MS,
     .read_period_ms = DEFAULT_READ_PERIOD_MS,
@@ -31,6 +36,8 @@ static input_tunables_t s_values = {
     .slide_commit_pct = DEFAULT_SLIDE_COMMIT_PCT,
     .slide_fling_px_s = DEFAULT_SLIDE_FLING_PX_S,
     .slide_settle_px_s = DEFAULT_SLIDE_SETTLE_PX_S,
+    .scroll_fling_min_px_s = DEFAULT_SCROLL_FLING_MIN_PX_S,
+    .scroll_decel_px_s2 = DEFAULT_SCROLL_DECEL_PX_S2,
 };
 
 static uint16_t clamp(uint16_t value, uint16_t lo, uint16_t hi)
@@ -114,4 +121,18 @@ uint16_t input_tunables_set_slide_settle_px_s(uint16_t value)
 {
     s_values.slide_settle_px_s = clamp(value, 300, 10000);
     return s_values.slide_settle_px_s;
+}
+
+// The floor keeps a drifting finger from launching the list.
+uint16_t input_tunables_set_scroll_fling_min_px_s(uint16_t value)
+{
+    s_values.scroll_fling_min_px_s = clamp(value, 50, 5000);
+    return s_values.scroll_fling_min_px_s;
+}
+
+// The floor keeps a flick from coasting for many seconds.
+uint16_t input_tunables_set_scroll_decel_px_s2(uint16_t value)
+{
+    s_values.scroll_decel_px_s2 = clamp(value, 500, 20000);
+    return s_values.scroll_decel_px_s2;
 }
