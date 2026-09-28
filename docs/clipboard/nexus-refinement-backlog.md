@@ -16,6 +16,8 @@ CDP `Input.dispatchMouseEvent`/`dispatchKeyEvent` (real clicks, wheel, keys — 
 Pod with redirected stdin and write `Handshake 1 0.1.0` to it, so no human is needed. **No screen captures**: a
 PowerShell script compiling Win32 inline to copy the screen was blocked by the user's antivirus.
 
+**Added 2026-09-28:** §J, a second review after the Pod settings panel went on hardware — J1–J7, none started.
+
 Items marked **[test first]** are to be settled by a throwaway spike under `tools/debug/` before touching Nexus.
 Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `CLAUDE.md`, or Service).
 
@@ -345,6 +347,59 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   in the log and in the Pod's `StatusDetail` (so Nexus shows the Pod with a reason). Debug wording names the likely
   cause ("probably the installed Auris Service — stop it to debug with the physical Pod"); other builds neutral.
   No automatic retry; `re-enumerate` or replug picks it up. Check Service's current open-failure path first.
+
+---
+
+## J. Second review (2026-09-28)
+
+Found by the user after the Pod settings panel was tried on hardware. Recorded only — nothing decided beyond what is
+written, nothing implemented.
+
+### J1. Unnamed Pod shows its serial number
+- **Wrong:** a newly discovered Pod with no name is shown in Nexus by its USB serial.
+- **Decided:** show the product name "AurisPod" as the default instead.
+- **Check first:** that two or more Pods sharing a name collides with nothing — the name must never be an identifier or
+  lookup key (dictionaries, `state.json`, pipe commands, Nexus routes), and nothing may assume names are unique
+  (validation, duplicate warnings). The serial stays the identity.
+- **Open:** whether the serial still shows somewhere (tooltip, Identity section) so two unnamed Pods can be told apart.
+
+### J2. Flow labels: "Input" / "Output"
+- **Wrong:** capture vs render cards are labelled "Microphone" / "Output" (IT "Microfono" / "Uscita") — one specific,
+  one general.
+- **Decided:** generalise both: "Input" / "Output", IT "Ingresso" / "Uscita". Every place the label appears
+  (filters, chips, headers, detail pages), both `UiText.resx` and `UiText.it.resx`. Icons unchanged — text only.
+
+### J3. Pod disconnected from the dev tools is not found again by "search again"
+- **Wrong:** after disconnecting a Pod from the dev tools, the "search again" button does not bring it back; only a
+  physical replug does.
+- **To do:** establish whether that is intended — what the dev-tools disconnect does in Service (close the handle, or
+  also mark the serial ignored/rejected) and whether `re-enumerate` deliberately skips it. Intended → give the user a
+  clear way back and make the wording say what happens. Not intended → a `re-enumerate` bug for a device still
+  present. Likely the same root as H2's first follow-up (rescan after the holder lets go found nothing until a replug).
+
+### J4. Trace dock selector: make the selected option evident
+- **Wrong:** in the three-icon dock selector (`panel_bottom` / `panel_right` / `window_new`) the selected option is
+  hard to tell apart.
+- **Decided:** as the trace-type selector (Off / Semantic / Frame) does it — a darker background behind the selected
+  item and a more evident icon colour. Behind an icon-only item that background is a **circle**, not a pill: icon-only
+  elements share their X and Y size (same rule as the collapsed nav rail, B6). Share the selector styling between the
+  two rather than keeping two looks.
+
+### J5. App icon for the taskbar and the .exe
+- **Wrong:** Nexus has no icon of its own on the taskbar/window or on its executable.
+- **Decided:** needs the app logo first (its own design session). Then a multi-size `.ico` (16–256), set as
+  `ApplicationIcon` in the project and as the WPF windows' `Icon`; Auris Setup's shortcuts inherit it from the .exe.
+
+### J6. Info nav item
+- **Decided:** a new "Info" nav item, pinned to the **very bottom** of the nav rail (same circle/pill rules as the
+  other items), opening an About page with the app's general information, as many apps do.
+- **Open:** exact content — likely Nexus version, Service version when connected, build variant, copyright/licence and
+  third-party notices (Fluent icons, E6), repository link; maybe connected Pods' firmware. Keep to the copy rule (§9).
+
+### J7. "Match Windows" → "System"
+- **Wrong:** the theme option "Match Windows" / "Come Windows" is too long.
+- **Decided:** "System" / "Sistema". Same pattern in the **language dropdown**'s follow-Windows option. Note the
+  `Settings_ThemeMatchOs` key is already unused (header); the live ones are `SettingOption_*`.
 
 ---
 

@@ -588,7 +588,7 @@ Built and hardware-confirmed 2026-09-20. `src/ui/lv_port.c` is the whole of it, 
 
 **Cost:** 51 KB of draw buffers plus LVGL's 48 KB heap (`LV_MEM_SIZE`, the vendor's figure, still to be re-measured against the real widget tree per §6.4) — 106 KB of SRAM against 520 KB total, which is also 37 KB *less* than before, because `text_panel`'s band buffers left the build with it. Flash went from 29 KB to 326 KB, 7% of the 4 MB image budget; roughly 43 KB of that is the icon fonts (§4.6).
 
-### 4.11 The settings panel (built 2026-09-25, not yet on hardware)
+### 4.11 The settings panel (built 2026-09-25, tried on hardware by 2026-09-28)
 
 `src/ui/settings_panel.c`. It is specified by the user, and every point below is theirs unless marked otherwise.
 
@@ -635,7 +635,7 @@ The panel then travels the rest of the way at `slide_settle_px_s`, a constant sp
 - The dev-tools button (§4.9). It waits for the Dev/normal build split the user wants to make first.
 - Themes.
 
-### 4.12 Orientation, brightness and idle dimming (built 2026-09-25, not yet on hardware)
+### 4.12 Orientation, brightness and idle dimming (built 2026-09-25, tried on hardware by 2026-09-28)
 
 - **Rotation is done in software, in `flush_cb`.** The panel has no usable hardware rotation: the vendor BSP's `set_rotation` prints "not supported", and its MADCTL is 0x00. LVGL v8's `sw_rotate` can't be used here, for two reasons read from `lv_refr.c`:
   - its 90° path flushes chunk after chunk out of one temporary buffer, which our ready-immediately async flush would overwrite while the DMA is still reading it;
@@ -736,7 +736,7 @@ Brainstormed 2026-09-15, not yet measured on real UI/workload — this section i
 
 ### 6.1 Flash execution (XIP) placement
 
-RP2350 executes from external QSPI flash via XIP with a cache in front of it; a cache miss during execution stalls the CPU. The vendor BSP already marks its DMA-done ISR `__no_inline_not_in_flash_func` — a real, working precedent to extend, not a new technique. Candidates: both cores' ISRs (DMA-done, GPIO/touch IRQ, doorbell IRQ), the cross-core ring-buffer push/pop, `tud_task()`'s innermost dispatch if profiling shows it matters. Don't blanket-apply — SRAM is the scarcer resource here (§6.4), so only measured hot paths move, not whole subsystems (LVGL's own draw code should stay XIP; it's too large to be a realistic SRAM candidate).
+RP2350 executes from external QSPI flash via XIP with a cache in front of it; a cache miss during execution stalls the CPU. The vendor BSP already marks its DMA-done ISR `__no_inline_not_in_flash_func` — a real, working precedent to extend, not a new technique. Candidates: both cores' ISRs (DMA-done, GPIO/touch IRQ, doorbell IRQ), the cross-core ring-buffer push/pop, `tud_task()`'s innermost dispatch if profiling shows it matters. Don't blanket-apply — SRAM is the scarcer resource here (§6.4), so only measured hot paths move, not whole subsystems (LVGL's own draw code should stay XIP; it's too large to be a realistic SRAM candidate). **Being reconsidered, not decided (2026-09-28):** rendering is the measured bottleneck of the settings panel drag and SRAM use is under half, so moving only LVGL's blend/fill inner loops into SRAM is the first attempt in `docs/clipboard/pod-execution-optimization.md`'s rendering speed-up backlog.
 
 ### 6.2 Compiler/linker defaults
 

@@ -133,6 +133,38 @@ LVGL's asset budget (fonts, icons) has a known ceiling rather than being
 discovered at `.uf2` build time. Low priority relative to the SRAM/CPU
 questions above, listed for completeness.
 
+## Rendering speed-up backlog (2026-09-28)
+
+Parked for when there is time to try — nothing here is decided or implemented. Context: the settings panel
+drag (Pod `CLAUDE.md` §4.11) had to drop the main screen underneath and the fade to become usable, and still
+visibly drops frames. The frame rate tracked how much blending there was, not how much was sent, and the flush
+is already DMA'd and overlapped with rendering (two 28-line bands, ~5.8 ms per full frame on the bus) — so the
+limit is **CPU-side rasterization on Core 1**, not the display link. These are the attempts to make before
+considering new hardware (an ESP32-S3 port was discussed: same partial rendering in internal RAM, estimated
+rasterization 1.5–2.5× as fast, not a guaranteed steady frame rate; an ESP32-P4 is out — only large non-OLED
+round panels).
+
+Measure first, one variable at a time, with the DWT cycle counter / `POD_PERF_MONITOR`: render time vs flush
+time per frame during the drag, so each attempt below reports a number.
+
+1. **Hot draw code in RAM.** LVGL runs from flash (XIP); a cache miss in the blend/fill inner loops stalls the
+   CPU. Move only those loops (`__not_in_flash_func` / a linker section for LVGL's `lv_draw_sw_blend*` and
+   fills), not LVGL wholesale. This reverses the "LVGL stays XIP" line above, whose premise (SRAM is scarce)
+   no longer holds — RAM use is under half. Fonts and images stay in flash.
+2. **Raise the system clock.** 150 MHz is the rated figure; 200–250 MHz is commonly stable, possibly with a
+   small core-voltage bump through the SDK. Linear gain if CPU-bound. Check the PIO QSPI clock divider and the
+   flash (XIP) clock divider still land within spec after the change.
+3. **Software rotation cost.** In 90°/270° `flush_cb` transposes every band pixel by pixel on Core 1, and 180°
+   reverses it in place (`src/ui/lv_port.c`, Pod §4.12) — a full extra pass over every redrawn pixel that
+   does not overlap with rasterization. Measure the drag at orientation 0 vs 90° first; if it matters, move the
+   transpose into RAM, make it word-wise, or look for a DMA-based transpose.
+4. **Snapshot the panel.** Render the settings panel once into an image (`lv_snapshot`) and move that image
+   during the drag, instead of redrawing its widgets every frame. Sized to the panel, not the full screen.
+5. **LVGL 9.** Faster software renderer; costs a migration (Pod §4.4 keeps it cheap by the one-file rule).
+   Most expensive of the five, last.
+
+Items 1–3 are cheap and would carry over to an S3 port unchanged (1, 3) or in kind (2).
+
 ## Open questions to discuss
 
 - Concrete SRAM budget table once the widget tree and buffer sizes are
