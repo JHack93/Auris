@@ -23,8 +23,9 @@
 // Two buffers so a band rasterizes while the previous one is still being DMA'd out (§4.2). The
 // overlap is what flush_cb's wait-at-entry below exists to produce; with one buffer both would
 // serialize and the second buffer's 26 KB would be the only thing bought.
-static lv_color_t s_buf_a[BAND_PIXELS];
-static lv_color_t s_buf_b[BAND_PIXELS];
+// Word-aligned: the rotation reads them 32 bits at a time (transpose_band).
+static lv_color_t s_buf_a[BAND_PIXELS] __attribute__((aligned(4)));
+static lv_color_t s_buf_b[BAND_PIXELS] __attribute__((aligned(4)));
 
 static lv_disp_draw_buf_t s_draw_buf;
 static lv_disp_drv_t s_disp_drv;
@@ -40,14 +41,16 @@ static lv_indev_drv_t s_indev_drv;
 //     breaks the panel's 2-pixel addressing (§4.3) on every chunk after the first.
 //
 // So LVGL renders the logical, unrotated frame and flush_cb transposes each band itself, into two
-// small buffers of its own used alternately — one being filled while the other is on the bus.
+// band-sized buffers of its own used alternately — one being filled while the other is on the bus.
+//
+// Band-sized, not small chunks (2026-09-28, render benchmark item 3): a rotated band is still one
+// rectangle on the panel, so it goes out as one transfer that runs while LVGL draws the next band,
+// exactly as at 0°. The earlier 4 KB chunks could only hide each transfer behind the next chunk's
+// transpose, and at 200 MHz with a 50 MHz bus the transpose became the shorter of the two: ~4 ms of
+// every 90° frame was spent waiting on the bus. 2 x 26 KB of RAM buys that back.
 static uint8_t s_orientation;
 
-#define ROT_BUF_PIXELS 2048
-// A band is at most 466 tall once transposed, so this guarantees every chunk is at least 4 (even)
-// rows — at 0 rows flush_quarter would never advance.
-_Static_assert(ROT_BUF_PIXELS / CO5300_HEIGHT >= 2, "rotation buffer must hold two full columns");
-static lv_color_t s_rot_buf[2][ROT_BUF_PIXELS];
+static lv_color_t s_rot_buf[2][BAND_PIXELS] __attribute__((aligned(4)));
 
 // The accepted panel range, in percent of the panel's register (0..255): what 0% and 100% on the
 // user scale actually mean (pod_settings.h). The one place this is decided.
@@ -140,8 +143,9 @@ static void round_cb(lv_disp_drv_t *drv, lv_area_t *area)
 // buffer count ever drops to one, this function must wait at exit instead.
 // The rotated paths below keep §4.3's 2-pixel alignment by construction rather than by rounding:
 // the panel is 466 wide (even), so mirroring an even coordinate gives an odd one and vice versa,
-// and every chunk is an even number of rows. They also keep the overlap flush_cb exists for — a
-// chunk is transposed into one buffer while the previous one is still on the bus from the other.
+// and a rounded band is an even number of pixels each way. They also keep the overlap flush_cb
+// exists for — a band is transposed into one buffer while the previous one is still on the bus
+// from the other, and LVGL draws the next band while this one goes out.
 #define N ((lv_coord_t)CO5300_WIDTH)
 
 static void touch_sample_during_render(void); // with the touch queue, below
@@ -172,34 +176,27 @@ static void flush_window(lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t
     co5300_flush_begin(&window, (const uint16_t *)pixels);
 }
 
-// A quarter turn either way. The logical band is W x H; physically it is H wide and W tall, so it
-// goes out as chunks of whole physical rows, each one a logical column read top to bottom (q=1,
-// content turned clockwise) or bottom to top (q=3).
-static void flush_quarter(const lv_area_t *area, const lv_color_t *src, bool clockwise)
+// The transpose, 2 x 2 pixels at a time: two 32-bit reads (a pixel pair from each of two source
+// rows) become two 32-bit writes (a pixel pair in each of two destination rows), four pixels for
+// four memory accesses where the per-pixel loop needed eight (render benchmark item 3, step B).
+//
+// It needs w and h even and both buffers word-aligned. The rounder guarantees the first — every
+// flushed area is snapped to the panel's even/odd addressing (round_cb, §4.3) — and the buffer
+// declarations the second; anything else takes the per-pixel path, which is kept for exactly that.
+//
+// Checked on the host against the per-pixel loop, 2026-09-28: every even w 2..466 and h 2..28, both
+// quarter turns, random pixels, identical output and nothing written past the band.
+//
+// dst row r (a physical row) is source column r read bottom to top when clockwise, and source
+// column w-1-r read top to bottom when not. Little-endian: the low half of a word is the pixel at
+// the lower address.
+static void transpose_band(lv_color_t *dst, const lv_color_t *src, lv_coord_t w, lv_coord_t h, bool clockwise)
 {
-    const lv_coord_t w = lv_area_get_width(area);
-    const lv_coord_t h = lv_area_get_height(area);
-
-    lv_coord_t rows = (lv_coord_t)((ROT_BUF_PIXELS / h) & ~1);
-    if (rows > w)
+    if (((w | h) & 1) != 0 || (((uintptr_t)dst | (uintptr_t)src) & 3u) != 0u)
     {
-        rows = w;
-    }
-
-    // Static, not reset per call: the last chunk of the previous band may still be on the bus when
-    // LVGL hands over the next one, so the alternation has to carry across flushes.
-    static unsigned which;
-    for (lv_coord_t r0 = 0; r0 < w; r0 = (lv_coord_t)(r0 + rows))
-    {
-        const lv_coord_t k = (w - r0) < rows ? (w - r0) : rows;
-        lv_color_t *dst = s_rot_buf[which];
-
-        // Safe to overwrite: the transfer that last read this buffer was two chunks ago, and the
-        // one before this was only started after flush_window waited for it.
-        BENCH_T0();
-        for (lv_coord_t r = 0; r < k; r++)
+        for (lv_coord_t r = 0; r < w; r++)
         {
-            const lv_coord_t col = clockwise ? (lv_coord_t)(r0 + r) : (lv_coord_t)(w - 1 - (r0 + r));
+            const lv_coord_t col = clockwise ? r : (lv_coord_t)(w - 1 - r);
             lv_color_t *out = &dst[r * h];
             for (lv_coord_t j = 0; j < h; j++)
             {
@@ -207,20 +204,77 @@ static void flush_quarter(const lv_area_t *area, const lv_color_t *src, bool clo
                 out[j] = src[row * w + col];
             }
         }
-        BENCH_ADD(s_bench_rotate_us);
+        return;
+    }
 
+    const uint32_t *s = (const uint32_t *)src;
+    uint32_t *d = (uint32_t *)dst;
+    const int32_t w2 = w / 2; // source row stride, in words
+    const int32_t h2 = h / 2; // destination row stride, in words
+
+    for (int32_t r = 0; r < w; r += 2)
+    {
+        uint32_t *out0 = &d[(r * h) / 2];
+        uint32_t *out1 = out0 + h2;
         if (clockwise)
         {
-            // (x, y) -> (N-1-y, x)
-            flush_window(N - 1 - area->y2, area->x1 + r0, N - 1 - area->y1, area->x1 + r0 + k - 1, dst);
+            // Source rows h-1-j and h-2-j, columns r and r+1.
+            const uint32_t *a = &s[((h - 1) * w + r) / 2];
+            for (int32_t j = 0; j < h; j += 2)
+            {
+                const uint32_t lo = *a;        // row h-1-j: column r low, r+1 high
+                const uint32_t hi = *(a - w2); // row h-2-j
+                *out0++ = (lo & 0xFFFFu) | (hi << 16);
+                *out1++ = (lo >> 16) | (hi & 0xFFFF0000u);
+                a -= 2 * w2;
+            }
         }
         else
         {
-            // (x, y) -> (y, N-1-x)
-            flush_window(area->y1, N - 1 - area->x2 + r0, area->y2, N - 1 - area->x2 + r0 + k - 1, dst);
+            // Source rows j and j+1, columns w-2-r and w-1-r.
+            const uint32_t *a = &s[(w - 2 - r) / 2];
+            for (int32_t j = 0; j < h; j += 2)
+            {
+                const uint32_t c = *a;        // row j: column w-2-r low, w-1-r high
+                const uint32_t e = *(a + w2); // row j+1
+                *out0++ = (c >> 16) | (e & 0xFFFF0000u);
+                *out1++ = (c & 0xFFFFu) | (e << 16);
+                a += 2 * w2;
+            }
         }
-        which ^= 1u;
     }
+}
+
+// A quarter turn either way. The logical band is W x H; physically it is H wide and W tall — one
+// rectangle — so it is transposed whole and goes out as one transfer: each physical row is a
+// logical column, read top to bottom (q=1, content turned clockwise) or bottom to top (q=3).
+static void flush_quarter(const lv_area_t *area, const lv_color_t *src, bool clockwise)
+{
+    const lv_coord_t w = lv_area_get_width(area);
+    const lv_coord_t h = lv_area_get_height(area);
+
+    // Static, not reset per call: the previous band is still on the bus from the other buffer, so
+    // the alternation has to carry across flushes.
+    static unsigned which;
+    lv_color_t *dst = s_rot_buf[which];
+
+    // Safe to overwrite: the transfer that last read this buffer was two bands ago, and the one
+    // after it was only started once flush_window had waited for it.
+    BENCH_T0();
+    transpose_band(dst, src, w, h, clockwise);
+    BENCH_ADD(s_bench_rotate_us);
+
+    if (clockwise)
+    {
+        // (x, y) -> (N-1-y, x)
+        flush_window(N - 1 - area->y2, area->x1, N - 1 - area->y1, area->x2, dst);
+    }
+    else
+    {
+        // (x, y) -> (y, N-1-x)
+        flush_window(area->y1, N - 1 - area->x2, area->y2, N - 1 - area->x1, dst);
+    }
+    which ^= 1u;
 }
 
 static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *pixels)

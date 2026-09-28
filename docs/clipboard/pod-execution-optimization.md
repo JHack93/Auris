@@ -311,7 +311,34 @@ about 38 °C against 36 °C at 150 MHz.
 
 Exactly the clock ratio (220/200 = −9%) everywhere, bus included: the 90° wait only shrank with it (4.4 →
 4.0 ms), as expected from a ratio problem. Benchmark temperature peak 40.4 °C, +0.7 over 200 MHz at the same
-voltage. Items 2–4 remain; rotation (~7.5 ms, a quarter of a
+voltage.
+
+**Item 3, step A — one transfer per rotated band (220 MHz, 2026-09-28).** Band-sized rotation buffers
+(2 × 26 KB, +44 KB RAM, ~119 KB left free); the transpose itself unchanged.
+
+| Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate | Avg vs 220 MHz |
+|---|---|---|---|---|---|---|---|---|
+| Panel slide 90 | 20.0 | 36.4 | 3.6 | 37.0 | 14.2 | 0.7 | 5.1 | −17% |
+
+Bus wait 4.0 → 0.7 ms, now the same as at 0°: the transfer hides behind the next band's drawing again.
+
+**Item 3, step B — 2 × 2 block transpose (220 MHz, 2026-09-28).** Two 32-bit reads and two 32-bit writes per four
+pixels instead of eight 16-bit accesses; checked on the host against the per-pixel loop for every even band size
+and both quarter turns.
+
+| Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate | Avg vs step A |
+|---|---|---|---|---|---|---|---|---|
+| Panel slide 90 | 17.1 | 30.9 | 3.3 | 31.4 | 14.2 | 0.9 | 2.0 | −15% |
+
+Rotation 5.1 → 2.0 ms (−61%, better than the ~−45% the access count alone predicted). Bus wait rose slightly
+(0.7 → 0.9 ms): with a shorter transpose, a band reaches the bus sooner after the previous one. Panel slide at 90°
+is now 17.1 ms against 15.2 at 0°: rotation costs about 2 ms a frame, from about 9 before item 3.
+
+**Item 3, step C — the panel driver in RAM (220 MHz, 2026-09-28).** `co5300.c` and `qspi_pio.c` added to the linker
+override, 2 KB. **No measurable change on any scenario**: the flush path runs 10–17 times a frame, so it never
+left the XIP cache. Kept anyway (user's call) as cache relief rather than for a gain — it frees the cache for
+the code still in flash (TinyUSB, the protocol, the UI callbacks), which the benchmark cannot measure. Not an
+exception to §6.1's "only measured hot paths move" by accident: it is recorded here as unmeasured on purpose. Items 2–4 remain; rotation (~7.5 ms, a quarter of a
 90° panel-slide frame) is now the largest single cost that is not drawing.
 
 Previous build, before the sixth scenario (two runs agreeing within ~0.5%; the second run's figures):
