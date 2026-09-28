@@ -13,6 +13,7 @@
 #include "ui/input_tunables.h"
 #include "ui/lv_port.h"
 #include "ui/main_screen.h"
+#include "ui/render_bench.h"
 #include "ui/settings_panel.h"
 #include "watchdog.h"
 
@@ -92,6 +93,11 @@ void core1_main_entry(void)
     while (true)
     {
         pod_watchdog_pet_core1();
+#ifdef POD_DEV_TOOLS
+        // At most one measured frame per iteration, so a run never holds the loop longer than a
+        // frame (§3.4). A no-op unless a run was started from the settings panel.
+        render_bench_step();
+#endif
         lv_port_tick();
 
         // Latest-wins, read whole every tick: no queue to fall behind on, so no burst of StateSync

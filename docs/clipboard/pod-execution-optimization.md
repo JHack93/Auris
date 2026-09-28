@@ -165,6 +165,60 @@ time per frame during the drag, so each attempt below reports a number.
 
 Items 1–3 are cheap and would carry over to an S3 port unchanged (1, 3) or in kind (2).
 
+### Measurements
+
+Taken with the render benchmark (Settings panel → BENCH, Dev builds only; `src/ui/render_bench.c`). Every
+frame is forced, so these are the COST of a frame, not a frame rate. All in ms. Scenarios: panel slide (59
+frames, ~120k px each), the same at 90°, a page sliding sideways over the main screen (59, ~113k), the volume
+arc 0→100→0 (99, ~4k), the whole main screen redrawn (30, ~217k). "Page slide" slides over the main screen, which never happens in
+use (a page always opens from the panel), so a sixth scenario, "Page over panel", was appended after the baseline
+to measure the real case; the original is kept unchanged for comparability. Record each attempt as a new block, one
+change at a time, on a Dev-Release.
+
+**Baseline — 2026-09-28, Dev-Release 0.2.0 at 150 MHz, Service connected, no change applied.** The test is
+frozen from this run on: the six scenarios below and the summary layout change only on the user's explicit
+request.
+
+| Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate |
+|---|---|---|---|---|---|---|---|
+| Panel slide | 49.7 | 95.8 | 6.4 | 96.5 | 49.3 | 0.3 | 0.0 |
+| Panel slide 90 | 59.2 | 113.1 | 7.8 | 114.0 | 50.4 | 0.6 | 8.2 |
+| Page slide | 87.5 | 157.4 | 14.0 | 158.3 | 87.2 | 0.3 | 0.0 |
+| Arc sweep | 8.1 | 10.0 | 6.5 | 10.9 | 8.0 | 0.1 | 0.0 |
+| Full redraw | 94.7 | 94.9 | 94.4 | 95.1 | 94.3 | 0.5 | 0.0 |
+| Page over panel | 90.6 | 154.3 | 10.6 | 155.7 | 90.3 | 0.3 | 0.0 |
+
+**The same scenarios move by up to ~15% between builds whose rendering code did not change.** The five
+original scenarios were identical in the previous build (the one below), which differed only in benchmark and
+summary-page code that does not run while frames are timed — yet the full redraw went 110.7 → 94.7 ms and the
+panel slide 47.0 → 49.7. Within one build, runs agree to ~0.5%. So the variation is how the code lands in flash
+(XIP cache hits and misses in LVGL's draw loops), not measurement noise. Consequence: **an attempt that moves
+the numbers by less than ~15% cannot be told apart from relinking.** Item 1 (hot draw loops in RAM) removes
+that sensitivity as well as the stalls, so it goes first; every later attempt is then measured against item 1's
+result, not against this table.
+
+Previous build, before the sixth scenario (two runs agreeing within ~0.5%; the second run's figures):
+
+| Scenario | Avg | 95th | Best | Worst | Draw | Bus | Rotate |
+|---|---|---|---|---|---|---|---|
+| Panel slide | 47.0 | 90.6 | 5.9 | 91.2 | 46.6 | 0.4 | 0.0 |
+| Panel slide 90 | 56.6 | 108.0 | 7.4 | 109.0 | 47.7 | 0.6 | 8.2 |
+| Page slide | 96.6 | 171.9 | 19.5 | 172.6 | 96.2 | 0.4 | 0.0 |
+| Arc sweep | 9.3 | 11.5 | 7.1 | 12.9 | 9.2 | 0.1 | 0.0 |
+| Full redraw | 110.7 | 110.9 | 110.3 | 111.0 | 110.2 | 0.5 | 0.0 |
+
+What it says:
+
+- **The bus is never the limit** (≤0.6 ms a frame): it is all drawing on Core 1, confirming the premise above.
+- **Rotation at 90° costs ~8 ms a frame** on top of drawing — item 3, now with a number.
+- **The page slide is the worst case** and the likely cheapest win: the main screen is still drawn under a
+  page every frame, which the panel's vertical slide already avoids (`main_screen_set_covered`).
+- **Drawing runs at ~0.5 µs per pixel** on a full redraw (110 ms / 217k px).
+- An earlier build of the same benchmark, before the summary page was redesigned, appeared up to ~60% faster.
+  Only the summary page's code changed between the two, and it does not run during measurement, so the
+  difference is either how the code landed in flash (XIP cache behaviour — item 1's territory) or the earlier
+  numbers being read off a clipped photo. Unconfirmed; this baseline is the reference from here on.
+
 ## Open questions to discuss
 
 - Concrete SRAM budget table once the widget tree and buffer sizes are

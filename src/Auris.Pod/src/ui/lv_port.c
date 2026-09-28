@@ -1,6 +1,7 @@
 #include "ui/lv_port.h"
 
 #include "lvgl.h"
+#include "pico/time.h"
 
 #include "display/co5300.h"
 #include "pod_settings.h"
@@ -145,11 +146,26 @@ static void round_cb(lv_disp_drv_t *drv, lv_area_t *area)
 
 static void touch_sample_during_render(void); // with the touch queue, below
 
+// The render benchmark's counters (lv_port_bench_frame). They exist in dev builds only; elsewhere
+// the macros vanish, so the normal flush path carries no trace of them.
+#ifdef POD_DEV_TOOLS
+static uint32_t s_bench_bus_us;
+static uint32_t s_bench_rotate_us;
+static uint32_t s_bench_px;
+#define BENCH_T0() const uint32_t bench_t0 = time_us_32()
+#define BENCH_ADD(acc) ((acc) += time_us_32() - bench_t0)
+#else
+#define BENCH_T0() ((void)0)
+#define BENCH_ADD(acc) ((void)0)
+#endif
+
 static void flush_window(lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t y2, const lv_color_t *pixels)
 {
     const co5300_area_t window = {.x1 = (uint16_t)x1, .y1 = (uint16_t)y1, .x2 = (uint16_t)x2, .y2 = (uint16_t)y2};
 
+    BENCH_T0();
     co5300_wait();
+    BENCH_ADD(s_bench_bus_us);
     // Byte order is LVGL's job, not ours: LV_COLOR_16_SWAP=1 in lv_conf.h means lv_color_t already
     // holds RGB565 with the bytes in the order the panel reads them (§4.9). Nothing is reordered
     // here, and nothing below here reorders either — co5300_flush_begin says so explicitly.
@@ -180,6 +196,7 @@ static void flush_quarter(const lv_area_t *area, const lv_color_t *src, bool clo
 
         // Safe to overwrite: the transfer that last read this buffer was two chunks ago, and the
         // one before this was only started after flush_window waited for it.
+        BENCH_T0();
         for (lv_coord_t r = 0; r < k; r++)
         {
             const lv_coord_t col = clockwise ? (lv_coord_t)(r0 + r) : (lv_coord_t)(w - 1 - (r0 + r));
@@ -190,6 +207,7 @@ static void flush_quarter(const lv_area_t *area, const lv_color_t *src, bool clo
                 out[j] = src[row * w + col];
             }
         }
+        BENCH_ADD(s_bench_rotate_us);
 
         if (clockwise)
         {
@@ -212,6 +230,9 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *pixe
         s_beat();
     }
     touch_sample_during_render();
+#ifdef POD_DEV_TOOLS
+    s_bench_px += (uint32_t)lv_area_get_width(area) * (uint32_t)lv_area_get_height(area);
+#endif
 
     switch (s_orientation)
     {
@@ -224,12 +245,14 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *pixe
         // (x, y) -> (N-1-x, N-1-y): the band turned upside down is the same pixels in reverse
         // order, so it is reversed in place. LVGL has finished drawing into it by now.
         const uint32_t count = (uint32_t)lv_area_get_width(area) * (uint32_t)lv_area_get_height(area);
+        BENCH_T0();
         for (uint32_t i = 0, j = count - 1u; i < j; i++, j--)
         {
             const lv_color_t t = pixels[i];
             pixels[i] = pixels[j];
             pixels[j] = t;
         }
+        BENCH_ADD(s_bench_rotate_us);
         flush_window(N - 1 - area->x2, N - 1 - area->y2, N - 1 - area->x1, N - 1 - area->y1, pixels);
         break;
     }
@@ -526,3 +549,25 @@ void lv_port_set_orientation(uint8_t quarter_turns)
     lv_obj_invalidate(lv_scr_act());
     lv_obj_invalidate(lv_layer_top());
 }
+
+#ifdef POD_DEV_TOOLS
+void lv_port_bench_frame(lv_port_frame_cost_t *out)
+{
+    s_bench_bus_us = 0;
+    s_bench_rotate_us = 0;
+    s_bench_px = 0;
+
+    const uint32_t t0 = time_us_32();
+    lv_refr_now(NULL);
+    // The last band is still on the bus when LVGL returns (flush_cb does not wait at exit), and a
+    // frame is not on the panel until it has gone out, so that wait belongs to this frame.
+    const uint32_t tail = time_us_32();
+    co5300_wait();
+    s_bench_bus_us += time_us_32() - tail;
+
+    out->total_us = time_us_32() - t0;
+    out->bus_us = s_bench_bus_us;
+    out->rotate_us = s_bench_rotate_us;
+    out->px = s_bench_px;
+}
+#endif

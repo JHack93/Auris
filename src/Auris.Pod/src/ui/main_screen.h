@@ -22,3 +22,12 @@ void main_screen_refresh_texts(void);
 // While the settings panel is anywhere on screen, the main screen is not drawn at all (see the
 // slide note in ui/settings_panel.c). Cheap to call repeatedly; only a change does anything.
 void main_screen_set_covered(bool covered);
+
+#ifdef POD_DEV_TOOLS
+// The render benchmark (ui/render_bench.h) needs the same screen on every run, whatever the link
+// is doing. While held, the controls are shown with a fixed value and mute off, and the mailbox is
+// ignored; on release the next snapshot is adopted as if it were the first, so the screen returns
+// to the real state. Nothing here emits intent.
+void main_screen_bench_hold(bool hold);
+void main_screen_bench_set_volume(uint16_t pct);
+#endif

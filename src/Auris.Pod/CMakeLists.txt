@@ -15,6 +15,23 @@ endif ()
 
 cmake_minimum_required(VERSION 3.13)
 
+# Three builds, mirroring the PC side's (src/Auris.Service/CLAUDE.md §18.3):
+#
+#   Debug        unoptimised (-O0), developer tools ON    - a developer's local build, the default here
+#   Dev-Release  optimised,         developer tools ON    - tools/release/build-pod-release.ps1 -Dev
+#   Release      optimised,         developer tools OFF   - tools/release/build-pod-release.ps1
+#
+# pico-sdk defaults an unspecified build type to Release, which silently made every local build an
+# optimised one; the default is set to Debug here, before the SDK gets the chance. Release is always
+# asked for explicitly, by the release script.
+if (NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Debug CACHE STRING "Debug, or Release (the release script's choice)" FORCE)
+endif ()
+# pico-sdk's Debug is -Og. Debug here means unoptimised.
+# A normal variable rather than a cache entry, so it wins over whatever an older build folder cached
+# (the SDK's option() honours it, CMP0077).
+set(PICO_DEOPTIMIZED_DEBUG ON)
+
 include(pico_sdk_import.cmake)
 
 project(auris_pod C CXX ASM)
@@ -83,6 +100,26 @@ target_link_libraries(lvgl PUBLIC pico_stdlib)
 option(POD_PERF_MONITOR "Show LVGL's performance and memory monitors" OFF)
 if (POD_PERF_MONITOR)
     target_compile_definitions(lvgl PUBLIC POD_PERF_MONITOR)
+endif ()
+
+# Developer tools: the render benchmark today, the dev-tools panel later (CLAUDE.md §4.9). On by
+# default in Debug only; a Dev-Release is a Release with this turned on (see the table at the top).
+# The release script passes it explicitly either way, so a stale cache can never decide it.
+if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(POD_DEV_TOOLS_DEFAULT ON)
+else ()
+    set(POD_DEV_TOOLS_DEFAULT OFF)
+endif ()
+option(POD_DEV_TOOLS "Include developer tools (render benchmark)" ${POD_DEV_TOOLS_DEFAULT})
+if (POD_DEV_TOOLS)
+    target_sources(auris_pod PRIVATE src/ui/render_bench.c)
+    # The build's name, printed on the benchmark summary so every result says what produced it.
+    if (CMAKE_BUILD_TYPE STREQUAL "Debug")
+        set(POD_BUILD_NAME "Debug")
+    else ()
+        set(POD_BUILD_NAME "Dev-Release")
+    endif ()
+    target_compile_definitions(auris_pod PRIVATE POD_DEV_TOOLS POD_BUILD_TYPE="${POD_BUILD_NAME}")
 endif ()
 
 # The LVGL-free debug screen (src/ui/text_panel.c, src/ui/font6x7.c, src/ui/debug_screen.c) is

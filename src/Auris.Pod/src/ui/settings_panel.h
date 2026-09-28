@@ -28,3 +28,16 @@ void settings_panel_pull_end(void);
 // otherwise the small icon of whatever is wrong, in its status colour. Cheap to call repeatedly;
 // it only redraws on a change.
 void settings_panel_set_status(const char *icon, lv_color_t color, const char *alias);
+
+#ifdef POD_DEV_TOOLS
+// Driven by the render benchmark (ui/render_bench.h), which moves the panel and a page itself
+// instead of through a finger. None of these commits settings or emits anything.
+void settings_panel_bench_panel_at(lv_coord_t pos); // vertical offset, 0 fully open
+void settings_panel_bench_panel_hide(void);
+void settings_panel_bench_page_open(void);
+void settings_panel_bench_page_at(lv_coord_t x); // horizontal offset, 0 fully shown
+void settings_panel_bench_page_close(void);
+
+// The summary page, opened over the main screen once a run ends. A side swipe closes it.
+void settings_panel_bench_show_results(void);
+#endif

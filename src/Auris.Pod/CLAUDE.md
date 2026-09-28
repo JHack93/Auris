@@ -631,8 +631,12 @@ The panel then travels the rest of the way at `slide_settle_px_s`, a constant sp
 
 **Persistence.** Settings apply from RAM immediately. When the panel settles hidden it calls `pod_settings_request_commit()`: a flag plus `__sev()`, serviced by Core 0's loop (§9.3's commit policy, now implemented).
 
+**Developer tools** (Debug and Dev-Release builds only, §7.2): a **BENCH** button after the user buttons
+opens the render benchmark (§6.6). It is labelled in the monospace font rather than with a glyph, since no icon
+was generated for it.
+
 **Not built yet**
-- The dev-tools button (§4.9). It waits for the Dev/normal build split the user wants to make first.
+- The dev-tools panel (§4.9). The Dev/normal build split it was waiting for exists now (§7.2).
 - Themes.
 
 ### 4.12 Orientation, brightness and idle dimming (built 2026-09-25, tried on hardware by 2026-09-28)
@@ -758,6 +762,17 @@ Cortex-M33 has a real hardware single-precision FPU — LVGL's `float`-based eas
 
 ### 6.6 Profiling approach
 
+**The render benchmark (built 2026-09-28)** is the measuring stick for rendering work: Settings panel → BENCH →
+Start, in Debug and Dev-Release builds only (§7.2). It holds the main screen in a fixed state, ignores touch,
+and forces every frame of six scripted scenarios (panel slide, the same at 90°, page slide over the main screen,
+arc sweep, full redraw, page over the open panel), timing each with `time_us_32` and splitting it into drawing,
+bus wait and rotation from counters in `lv_port.c`. The summary page shows per scenario the frame count, pixels
+per frame, average/95th/best/worst frame time and the split, plus build, clock and whether Service was
+connected. Code: `src/ui/render_bench.c`; results and their history: `docs/clipboard/pod-execution-optimization.md`,
+"Measurements". **The test is frozen** — scenarios and layout change only on the user's explicit request, so
+every result stays comparable. First finding: runs of one build agree within ~0.5%, but identical rendering code
+moves by up to ~15% between builds, from where it lands in flash (XIP cache).
+
 Use the Cortex-M33's DWT cycle counter for actual hot-path measurement (buffer-size/band-height tuning in §4.2, any future fixed-point question in §6.5) rather than guessing from code inspection — the only way those tuning questions get answered with real numbers instead of vendor-precedent guesses. Logging without disrupting timing: UART or RTT, not `printf`-via-USB-CDC, since the real descriptor set (§2) has no CDC interface at all (unlike the throwaway debug bricks, which used `pico_stdio_usb` for exactly this reason and can't be a model for the real firmware's logging path).
 
 ## 7. Toolchain & Build Environment
@@ -787,7 +802,31 @@ Firmware is released on GitHub on its own, apart from the PC-side release (`src/
 
 - **Version**: `src/pod_version.h` is the one source, and it stays a plain `Major.Minor.Patch` — it is what the Pod reports in its `Handshake`, whose three bytes carry no pre-release marker (`src/Auris.Service/CLAUDE.md` §16.2). "beta.N" exists **only on GitHub**, to tell successive builds of one version apart.
 - **Release**: tag `pod-v<version>-beta.<N>` (the prefix keeps it apart from the app's `v<version>` tags), pre-release, with `Auris.Pod-<version>-beta.<N>.uf2` and `SHA256SUMS.txt`. Flashed by BOOTSEL drag-and-drop, as in development.
+- **Dev-Release**: `-Dev` builds the same with the developer tools compiled in (§7.2), tagged
+  `pod-v<version>-dev-beta.<N>`.
 - **Build**: `tools/release/build-pod-release.ps1 -Beta <N>` — a clean Release build in `artifacts/pod-release/<label>/` (the developer's `build/` is never used), with the §7 toolchain setup and its log kept beside the image. `-Publish` creates the release from pushed, clean `HEAD`; `-Replace` rebuilds an existing one in place. Refuses a tag that already exists. Outward-facing, so run only on the user's go-ahead, after the built image has been flashed and checked.
+
+### 7.2 Build Variants (added 2026-09-28)
+
+Three builds, mirroring the PC side's (`src/Auris.Service/CLAUDE.md` §18.3):
+
+| Build | Optimisation | Developer tools | Where |
+|---|---|---|---|
+| **Debug** | `-O0` | in | `src/Auris.Pod/build/`, the default for an unconfigured folder |
+| **Dev-Release** | Release | in | `src/Auris.Pod/build-devrel/` locally; `build-pod-release.ps1 -Dev` when published |
+| **Release** | Release | **compiled out** | `build-pod-release.ps1`, in `artifacts/pod-release/` |
+
+- **`POD_DEV_TOOLS`** is the one switch: on by default in Debug, off otherwise; the release script always passes
+  it explicitly, so a stale cache never decides it. With it off, no developer code is linked (checked with
+  `nm`). Today it carries the render benchmark (§6.6); the dev-tools panel (§4.9) belongs behind it too.
+- **Debug is `-O0`, not pico-sdk's `-Og`, and pico-sdk's Release default is overridden** — an unconfigured
+  folder used to come out as Release silently. `-O0` pays off only with a debugger, and there is no SWD probe
+  yet (§7), so **hardware tests and benchmarks run on the Dev-Release** until one exists (user, 2026-09-28).
+  Debug is kept building for then; `-Og` or per-file `-O0` are the fallbacks if `-O0` proves too slow for some
+  timing.
+- **No debug channel over USB**, considered and declined the same day: a separate interface would make the
+  device composite in Debug only (§2.1), and logging on the Bulk pair bends §2.3's exclusivity. RTT through a
+  probe is the intended path when there is one (§6.6).
 
 ## 8. Cross-Cutting Open Product Decisions
 

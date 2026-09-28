@@ -1216,8 +1216,40 @@ void main_screen_refresh_texts(void)
     }
 }
 
+#ifdef POD_DEV_TOOLS
+static bool s_bench_hold;
+
+void main_screen_bench_hold(bool hold)
+{
+    s_bench_hold = hold;
+    if (hold)
+    {
+        s_controllable = false; // no gesture can open a bracket while the screen is not the truth
+        show_view(VIEW_CONTROLS);
+        s_muted = false;
+        apply_mute_appearance();
+        return;
+    }
+    // Both 0/false are values the mailbox never carries as "already adopted", so the next tick
+    // redecides the view and re-adopts volume and mute from the current confirmation.
+    s_view_valid = false;
+    s_adopted_seq = 0;
+}
+
+void main_screen_bench_set_volume(uint16_t pct)
+{
+    lv_arc_set_value(s_arc, (int16_t)pct);
+}
+#endif
+
 void main_screen_apply_state(const pod_render_state_event_t *snapshot)
 {
+#ifdef POD_DEV_TOOLS
+    if (s_bench_hold)
+    {
+        return;
+    }
+#endif
     s_controllable = snapshot->controllable != 0u;
 
     // Before the view is decided, and before the early return below: Service sends the identity

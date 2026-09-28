@@ -56,3 +56,25 @@ static inline int32_t lv_port_idle_level_bp(uint8_t brightness, uint8_t dim_perc
 {
     return (int32_t)brightness * dim_percent;
 }
+
+#ifdef POD_DEV_TOOLS
+// What one frame cost, for the render benchmark (ui/render_bench.h). Dev builds only.
+//
+//   total_us  the whole frame: rasterization, every band's flush, and the wait for the last one
+//   bus_us    time spent waiting for the panel bus to finish the previous transfer — time the
+//             rasterizer was NOT hidden behind the DMA
+//   rotate_us time spent transposing or reversing bands for a non-zero orientation (§4.12)
+//   px        pixels handed to flush_cb, after rounding
+//
+// Rasterization is what is left: total - bus - rotate.
+typedef struct
+{
+    uint32_t total_us;
+    uint32_t bus_us;
+    uint32_t rotate_us;
+    uint32_t px;
+} lv_port_frame_cost_t;
+
+// Renders everything currently invalidated, now, and measures it. Returns with the bus idle.
+void lv_port_bench_frame(lv_port_frame_cost_t *out);
+#endif

@@ -3,6 +3,9 @@
 #include <string.h>
 
 #include "pico/unique_id.h"
+#ifdef POD_DEV_TOOLS
+#include "hardware/clocks.h" // the benchmark summary reports the system clock
+#endif
 
 #include "auris_protocol.h" // AURIS_PROTOCOL_VERSION, AURIS_AUDIO_ALIAS_LENGTH
 #include "display/co5300.h"
@@ -14,6 +17,7 @@
 #include "ui/lv_port.h"
 #include "ui/main_screen.h"
 #include "ui/palette.h"
+#include "ui/render_bench.h"
 #include "ui/text_wrap.h"
 
 // ---------------------------------------------------------------------------------------------
@@ -355,13 +359,31 @@ typedef enum
     PAGE_DISPLAY = 0,
     PAGE_LANGUAGE,
     PAGE_INFO,
+#ifdef POD_DEV_TOOLS
+    PAGE_BENCH_CONFIRM,
+    PAGE_BENCH_RESULT,
+#endif
 } page_t;
+
+#ifdef POD_DEV_TOOLS
+static void bench_start_async(void *unused); // with the panel, below
+#endif
 
 static slide_t s_page_slide;
 static lv_obj_t *s_page;
 static page_t s_page_kind;
 static touch_track_t s_page_touch;
 static bool s_page_swiping;
+
+// A page whose content is taller than the screen scrolls it vertically; a sideways drag still
+// closes it. Done here rather than by LVGL for the panel's reason (apply_panel_step): one press has
+// to be told apart as scroll or close, which LVGL's own scrolling cannot hand over. NULL on pages
+// that fit. The offset is how far the content has moved up, 0..s_page_scroll_max.
+static lv_obj_t *s_page_scroll_obj;
+static lv_coord_t s_page_scroll;
+static lv_coord_t s_page_scroll_max;
+static lv_coord_t s_page_scroll_base_y;
+static bool s_page_scrolling;
 
 static void page_build(page_t kind);
 
@@ -377,6 +399,7 @@ static void page_settled(bool shown)
     lv_obj_del_async(s_page);
     s_page = NULL;
     s_page_slide.obj = NULL;
+    s_page_scroll_obj = NULL;
 }
 
 // Asynchronous because it is triggered from a tap on an object it is about to delete: rebuilding
@@ -390,6 +413,7 @@ static void page_rebuild_async(void *unused)
     }
     // Keeps the disc and its position; only the content is recreated.
     lv_obj_clean(s_page);
+    s_page_scroll_obj = NULL;
     page_build(s_page_kind);
 }
 
@@ -424,6 +448,7 @@ static void page_event_cb(lv_event_t *e)
         lv_anim_del(&s_page_slide, slide_anim_exec);
         track_press(&s_page_touch, e);
         s_page_swiping = false;
+        s_page_scrolling = false;
         s_page_slide.from_shown = (s_page_slide.pos == 0);
         slide_samples_reset(&s_page_slide);
         slide_sample_raw(&s_page_slide, s_page_slide.pos, press_time());
@@ -434,13 +459,33 @@ static void page_event_cb(lv_event_t *e)
         {
             break;
         }
+        if (s_page_scrolling)
+        {
+            // Finger up moves the content up, clamped to its extent.
+            lv_coord_t v = (lv_coord_t)(s_page_scroll - (p.y - s_page_touch.last.y));
+            v = v < 0 ? 0 : (v > s_page_scroll_max ? s_page_scroll_max : v);
+            if (v != s_page_scroll)
+            {
+                s_page_scroll = v;
+                lv_obj_set_y(s_page_scroll_obj, (lv_coord_t)(s_page_scroll_base_y - s_page_scroll));
+            }
+            s_page_touch.last = p;
+            break;
+        }
         if (!s_page_swiping)
         {
             const lv_coord_t dx = (lv_coord_t)(p.x - s_page_touch.origin.x);
             const lv_coord_t dy = (lv_coord_t)(p.y - s_page_touch.origin.y);
             if (abs_coord(dx) < abs_coord(dy) && s_page_slide.pos == 0)
             {
-                break; // a vertical drag is not a way to close a page
+                // A vertical drag never closes a page; on a page taller than the screen it scrolls,
+                // for the rest of this press.
+                if (s_page_scroll_obj != NULL && s_page_scroll_max > 0)
+                {
+                    s_page_scrolling = true;
+                    s_page_touch.last = p;
+                }
+                break;
             }
             s_page_swiping = true;
             // The direction it leaves in is the direction it was first pushed, unless it is
@@ -466,12 +511,22 @@ static void page_event_cb(lv_event_t *e)
         {
             slide_to(&s_page_slide, true); // grabbed mid-slide and let go without moving
         }
-        else if (code == LV_EVENT_RELEASED && !s_page_touch.moved && s_page_touch.target != s_page &&
-                 s_page_kind == PAGE_LANGUAGE)
+        else if (code == LV_EVENT_RELEASED && !s_page_touch.moved && s_page_touch.target != s_page)
         {
             // The only bubbling targets on any page are the language entries, each carrying its
-            // stable id.
-            language_select((uint8_t)(uintptr_t)lv_obj_get_user_data(s_page_touch.target));
+            // stable id, and the benchmark's start button.
+            if (s_page_kind == PAGE_LANGUAGE)
+            {
+                language_select((uint8_t)(uintptr_t)lv_obj_get_user_data(s_page_touch.target));
+            }
+#ifdef POD_DEV_TOOLS
+            else if (s_page_kind == PAGE_BENCH_CONFIRM)
+            {
+                // Asynchronous for page_rebuild_async's reason: it deletes the page this event is
+                // still being dispatched on.
+                lv_async_call(bench_start_async, NULL);
+            }
+#endif
         }
         break;
 
@@ -487,6 +542,7 @@ static void page_open(page_t kind)
         return;
     }
     s_page_kind = kind;
+    s_page_scroll_obj = NULL;
     s_page = disc_create();
     lv_obj_add_event_cb(s_page, page_event_cb, LV_EVENT_ALL, NULL);
 
@@ -740,6 +796,223 @@ static void page_build_info(void)
     info_row(col, STR_HARDWARE, "RP2350 \xC2\xB7 CO5300");
 }
 
+#ifdef POD_DEV_TOOLS
+// --- Render benchmark pages (dev builds only) --------------------------------------------------
+//
+// English only and in the monospace font: these are developer tools, and the summary is read off
+// the panel into notes, where aligned columns matter more than looks.
+
+static void page_build_bench_confirm(void)
+{
+    lv_obj_t *col = page_column(16);
+
+    lv_obj_t *t = text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+    lv_label_set_text(t, "Render benchmark");
+
+    lv_obj_t *c = text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
+    lv_obj_set_width(c, 240);
+    lv_label_set_long_mode(c, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(c, "Runs from the main screen.\nTouch is ignored until it ends.");
+
+    lv_obj_t *start = bare_obj(col);
+    lv_obj_set_size(start, 200, 60);
+    lv_obj_set_style_radius(start, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(start, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(start, AURIS_COLOR_PANEL_BUTTON_PRESSED, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(start, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_border_color(start, AURIS_COLOR_ACCENT, LV_PART_MAIN);
+    lv_obj_set_style_border_width(start, 3, LV_PART_MAIN);
+    // Bubbling, like a language entry: the tap is recognised in page_event_cb, by distance.
+    lv_obj_add_flag(start, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
+
+    lv_obj_t *label = text_label(start, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+    lv_label_set_text(label, "Start");
+    lv_obj_center(label);
+}
+
+// Microseconds as milliseconds with one decimal, into `out`.
+static const char *ms(char *out, size_t size, uint32_t us)
+{
+    const uint32_t tenths = (us + 50u) / 100u;
+    lv_snprintf(out, size, "%lu.%lu", (unsigned long)(tenths / 10u), (unsigned long)(tenths % 10u));
+    return out;
+}
+
+// The summary: a vertical list of cards, one for the run and one per scenario, scrolled by a
+// vertical drag and closed by a sideways one.
+//
+// Width is set by the circle, not by the screen: the list's window reaches ±190 px from centre,
+// where the chord is ~270 px, so 250 px cards stay whole except for their outer corners at the
+// very top and bottom of the window — and the content is padded so a card at rest never sits there.
+#define RESULT_VIEW_H 380
+#define RESULT_VIEW_W 256
+#define CARD_W 250
+#define CARD_PAD 12
+#define CARD_INNER_W (CARD_W - 2 * CARD_PAD)
+
+// Frame-time bands, in µs: one frame of the panel's 60 Hz is good, two (30 fps) is acceptable,
+// more is visibly slow. Frame times only — the split has no target of its own.
+#define FRAME_GOOD_US 16700u
+#define FRAME_OK_US 33300u
+
+// Titles and captions are neutral; each value on a card has its own colour, so the eye can follow
+// one quantity down the list. Frame times instead take the band colour.
+#define BENCH_TITLE_COLOR lv_color_hex(0xFFFFFF)
+#define BENCH_SECTION_COLOR lv_color_hex(0x7FA7D9)
+#define BENCH_DRAW_COLOR lv_color_hex(0x5A9CF0)
+#define BENCH_BUS_COLOR lv_color_hex(0xB080E0)
+#define BENCH_ROTATE_COLOR lv_color_hex(0x50D0C0)
+#define BENCH_CARD_COLOR lv_color_hex(0x262626)
+
+static lv_color_t frame_color(uint32_t us)
+{
+    return us <= FRAME_GOOD_US ? AURIS_STATUS_OK : (us <= FRAME_OK_US ? AURIS_STATUS_WARNING : AURIS_STATUS_ERROR);
+}
+
+static lv_obj_t *bench_card(lv_obj_t *parent)
+{
+    lv_obj_t *card = bare_obj(parent);
+    lv_obj_set_size(card, CARD_W, LV_SIZE_CONTENT);
+    lv_obj_set_style_radius(card, 18, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(card, BENCH_CARD_COLOR, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_pad_all(card, CARD_PAD, LV_PART_MAIN);
+    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(card, 4, LV_PART_MAIN);
+    // The drag has to reach page_event_cb whatever it starts on.
+    lv_obj_add_flag(card, LV_OBJ_FLAG_EVENT_BUBBLE);
+    return card;
+}
+
+static lv_obj_t *bench_text(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, const char *text)
+{
+    lv_obj_t *l = lv_label_create(parent);
+    lv_obj_set_style_text_font(l, font, LV_PART_MAIN);
+    lv_obj_set_style_text_color(l, color, LV_PART_MAIN);
+    lv_label_set_text(l, text);
+    lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
+    return l;
+}
+
+// A row of equal cells, wrapping onto a second line when there are more than `per_row`.
+static lv_obj_t *bench_row(lv_obj_t *card)
+{
+    lv_obj_t *row = bare_obj(card);
+    lv_obj_set_size(row, CARD_INNER_W, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_style_pad_row(row, 6, LV_PART_MAIN);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    return row;
+}
+
+// One value under its own caption: "p95" small and grey above "79.1" large and coloured.
+static void bench_cell(lv_obj_t *row, lv_coord_t w, const char *caption, const char *value, lv_color_t color)
+{
+    lv_obj_t *cell = bare_obj(row);
+    lv_obj_set_size(cell, w, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_flag(cell, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(cell, LV_OBJ_FLAG_CLICKABLE);
+    bench_text(cell, &auris_text_18, AURIS_COLOR_CAPTION, caption);
+    bench_text(cell, &auris_text_24, color, value);
+}
+
+static void bench_section(lv_obj_t *card, const char *title)
+{
+    lv_obj_t *l = bench_text(card, &auris_text_18, BENCH_SECTION_COLOR, title);
+    lv_obj_set_style_pad_top(l, 6, LV_PART_MAIN);
+}
+
+static void bench_run_card(lv_obj_t *list)
+{
+    lv_obj_t *card = bench_card(list);
+    bench_text(card, &auris_text_24, BENCH_TITLE_COLOR, "Render benchmark");
+
+    char version[16];
+    char clock[16];
+    lv_snprintf(version, sizeof(version), "%u.%u.%u", (unsigned)AURIS_POD_FIRMWARE_MAJOR,
+                (unsigned)AURIS_POD_FIRMWARE_MINOR, (unsigned)AURIS_POD_FIRMWARE_PATCH);
+    lv_snprintf(clock, sizeof(clock), "%lu MHz", (unsigned long)(clock_get_hz(clk_sys) / 1000000u));
+
+    lv_obj_t *row = bench_row(card);
+    bench_cell(row, CARD_INNER_W / 2, "Build", POD_BUILD_TYPE, AURIS_COLOR_ON_SURFACE);
+    bench_cell(row, CARD_INNER_W / 2, "Firmware", version, AURIS_COLOR_ON_SURFACE);
+    bench_cell(row, CARD_INNER_W / 2, "CPU clock", clock, AURIS_COLOR_ON_SURFACE);
+    // Amber when it changed mid-run: that run's numbers mixed two conditions.
+    const render_bench_service_t service = render_bench_service();
+    bench_cell(row, CARD_INNER_W / 2, "Service",
+               service == RENDER_BENCH_SERVICE_YES ? "Connected"
+               : service == RENDER_BENCH_SERVICE_NO ? "Not connected"
+                                                    : "Changed",
+               service == RENDER_BENCH_SERVICE_CHANGED ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
+
+    bench_section(card, "Frame time colours");
+    bench_text(card, &auris_text_18, AURIS_STATUS_OK, "up to 16.7 ms (60 fps)");
+    bench_text(card, &auris_text_18, AURIS_STATUS_WARNING, "up to 33.3 ms (30 fps)");
+    bench_text(card, &auris_text_18, AURIS_STATUS_ERROR, "slower than 30 fps");
+}
+
+static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
+{
+    lv_obj_t *card = bench_card(list);
+    bench_text(card, &auris_text_24, BENCH_TITLE_COLOR, r->name);
+
+    char text[32];
+    lv_snprintf(text, sizeof(text), "%u frames, %luk px each", (unsigned)r->frames,
+                (unsigned long)((r->px + 500u) / 1000u));
+    bench_text(card, &auris_text_18, AURIS_COLOR_CAPTION, text);
+
+    char v[12];
+    bench_section(card, "Frame time, ms");
+    lv_obj_t *frame = bench_row(card);
+    bench_cell(frame, CARD_INNER_W / 2, "Average", ms(v, sizeof(v), r->avg_us), frame_color(r->avg_us));
+    bench_cell(frame, CARD_INNER_W / 2, "95th pct", ms(v, sizeof(v), r->p95_us), frame_color(r->p95_us));
+    bench_cell(frame, CARD_INNER_W / 2, "Best", ms(v, sizeof(v), r->min_us), frame_color(r->min_us));
+    bench_cell(frame, CARD_INNER_W / 2, "Worst", ms(v, sizeof(v), r->max_us), frame_color(r->max_us));
+
+    bench_section(card, "Split, ms per frame");
+    lv_obj_t *split = bench_row(card);
+    bench_cell(split, CARD_INNER_W / 3, "Draw", ms(v, sizeof(v), r->draw_us), BENCH_DRAW_COLOR);
+    bench_cell(split, CARD_INNER_W / 3, "Bus", ms(v, sizeof(v), r->bus_us), BENCH_BUS_COLOR);
+    bench_cell(split, CARD_INNER_W / 3, "Rotate", ms(v, sizeof(v), r->rotate_us), BENCH_ROTATE_COLOR);
+}
+
+static void page_build_bench_result(void)
+{
+    lv_obj_t *view = bare_obj(s_page);
+    lv_obj_set_size(view, RESULT_VIEW_W, RESULT_VIEW_H);
+    lv_obj_center(view);
+    lv_obj_add_flag(view, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(view, LV_OBJ_FLAG_CLICKABLE);
+
+    lv_obj_t *list = bare_obj(view);
+    lv_obj_set_size(list, RESULT_VIEW_W, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(list, 12, LV_PART_MAIN);
+    // Keeps the first card clear of the window's top edge, where the circle is narrowest, and lets
+    // the last one scroll just as far up.
+    lv_obj_set_style_pad_ver(list, 40, LV_PART_MAIN);
+    lv_obj_add_flag(list, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(list, LV_OBJ_FLAG_CLICKABLE);
+
+    bench_run_card(list);
+    for (uint8_t i = 0; i < render_bench_result_count(); i++)
+    {
+        bench_scenario_card(list, render_bench_result(i));
+    }
+
+    lv_obj_update_layout(list);
+    const lv_coord_t h = lv_obj_get_height(list);
+    s_page_scroll_obj = list;
+    s_page_scroll = 0;
+    s_page_scroll_base_y = 0;
+    s_page_scroll_max = h > RESULT_VIEW_H ? (lv_coord_t)(h - RESULT_VIEW_H) : 0;
+    lv_obj_set_y(list, 0);
+}
+#endif
+
 static void page_build(page_t kind)
 {
     switch (kind)
@@ -753,6 +1026,14 @@ static void page_build(page_t kind)
     case PAGE_INFO:
         page_build_info();
         break;
+#ifdef POD_DEV_TOOLS
+    case PAGE_BENCH_CONFIRM:
+        page_build_bench_confirm();
+        break;
+    case PAGE_BENCH_RESULT:
+        page_build_bench_result();
+        break;
+#endif
     }
 }
 
@@ -791,6 +1072,9 @@ typedef enum
     BUTTON_ROTATE,
     BUTTON_LANGUAGE,
     BUTTON_INFO,
+#ifdef POD_DEV_TOOLS
+    BUTTON_BENCH,
+#endif
 } button_t;
 
 static void scroll_apply(void)
@@ -832,6 +1116,11 @@ static void button_activate(button_t which)
     case BUTTON_INFO:
         page_open(PAGE_INFO);
         break;
+#ifdef POD_DEV_TOOLS
+    case BUTTON_BENCH:
+        page_open(PAGE_BENCH_CONFIRM);
+        break;
+#endif
     }
 }
 
@@ -946,8 +1235,9 @@ static void panel_button(const char *icon, button_t which)
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_set_user_data(b, (void *)(uintptr_t)which);
 
-    lv_obj_t *glyph = text_label(b, &auris_icons_48, AURIS_COLOR_ON_SURFACE);
-    lv_label_set_text(glyph, icon);
+    // `icon` NULL: a developer tool with no glyph of its own, labelled in the monospace font.
+    lv_obj_t *glyph = text_label(b, icon != NULL ? &auris_icons_48 : &lv_font_unscii_16, AURIS_COLOR_ON_SURFACE);
+    lv_label_set_text(glyph, icon != NULL ? icon : "BENCH");
     lv_obj_center(glyph);
 }
 
@@ -979,6 +1269,9 @@ void settings_panel_init(void)
     panel_button(AURIS_ICON_ROTATE, BUTTON_ROTATE);
     panel_button(AURIS_ICON_LANGUAGE, BUTTON_LANGUAGE);
     panel_button(AURIS_ICON_INFO, BUTTON_INFO);
+#ifdef POD_DEV_TOOLS
+    panel_button(NULL, BUTTON_BENCH);
+#endif
 
     // The list's extent is known only after layout. A list shorter than its window is centred in
     // it and cannot scroll; a longer one is aligned to the window's bottom and scrolls up from
@@ -1081,3 +1374,72 @@ void settings_panel_set_status(const char *icon, lv_color_t color, const char *a
     lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
     lv_obj_clear_flag(s_status_label, LV_OBJ_FLAG_HIDDEN);
 }
+
+#ifdef POD_DEV_TOOLS
+// ---------------------------------------------------------------------------------------------
+// Render benchmark hooks
+// ---------------------------------------------------------------------------------------------
+
+static void page_drop(void)
+{
+    if (s_page != NULL)
+    {
+        lv_anim_del(&s_page_slide, slide_anim_exec);
+        lv_obj_del(s_page);
+        s_page = NULL;
+        s_page_slide.obj = NULL;
+        s_page_scroll_obj = NULL;
+    }
+}
+
+// Confirming starts every run from the same place: the page and the panel go away at once, and
+// the benchmark takes over the bare main screen (user's spec).
+static void bench_start_async(void *unused)
+{
+    (void)unused;
+    page_drop();
+    settings_panel_bench_panel_hide();
+    render_bench_start();
+}
+
+void settings_panel_bench_panel_at(lv_coord_t pos)
+{
+    lv_anim_del(&s_panel_slide, slide_anim_exec);
+    lv_obj_clear_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+    s_scroll = 0;
+    scroll_apply();
+    slide_apply(&s_panel_slide, pos);
+}
+
+void settings_panel_bench_panel_hide(void)
+{
+    lv_anim_del(&s_panel_slide, slide_anim_exec);
+    slide_apply(&s_panel_slide, s_panel_slide.hidden);
+    lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+}
+
+void settings_panel_bench_page_open(void)
+{
+    page_open(PAGE_INFO);
+}
+
+void settings_panel_bench_page_at(lv_coord_t x)
+{
+    if (s_page != NULL)
+    {
+        slide_apply(&s_page_slide, x);
+    }
+}
+
+void settings_panel_bench_page_close(void)
+{
+    page_drop();
+}
+
+// Opened with the panel hidden, so closing it lands on the main screen rather than the panel.
+void settings_panel_bench_show_results(void)
+{
+    page_drop();
+    page_open(PAGE_BENCH_RESULT);
+}
+#endif

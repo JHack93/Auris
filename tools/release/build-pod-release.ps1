@@ -12,10 +12,15 @@
 
     Always a clean Release build in its own folder: a developer's src/Auris.Pod/build is never used or touched.
     -Publish and -Replace are outward-facing: run only on the user's explicit go-ahead.
+
+    -Dev builds the Dev-Release: the same optimised build with the developer tools compiled in (POD_DEV_TOOLS, the
+    render benchmark). Its tag and file name carry "-dev" (pod-v<version>-dev-beta.<N>). Without -Dev the tools are
+    compiled out explicitly, whatever the CMake default.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateRange(1, 999)][int]$Beta,
+    [switch]$Dev,
     [switch]$Publish,
     [switch]$Replace
 )
@@ -36,7 +41,8 @@ $parts = foreach ($name in 'MAJOR', 'MINOR', 'PATCH') {
     $Matches[1]
 }
 $version = $parts -join '.'
-$label = "$version-beta.$Beta"
+$label = if ($Dev) { "$version-dev-beta.$Beta" } else { "$version-beta.$Beta" }
+$devTools = if ($Dev) { 'ON' } else { 'OFF' }
 $tag = "pod-v$label"
 Write-Host "Auris Pod $version ($tag)" -ForegroundColor Cyan
 
@@ -62,7 +68,7 @@ $script = Join-Path $out 'build.cmd'
 @echo off
 call "$vcvars" x64 >nul || exit /b 1
 set PATH=$armBin;$picotool;%PATH%
-cmake -G Ninja -S "$podRoot" -B "$build" -DCMAKE_BUILD_TYPE=Release || exit /b 1
+cmake -G Ninja -S "$podRoot" -B "$build" -DCMAKE_BUILD_TYPE=Release -DPOD_DEV_TOOLS=$devTools || exit /b 1
 cmake --build "$build" || exit /b 1
 "@, [Text.Encoding]::ASCII)
 Write-Host 'Building firmware (clean, Release)...'
@@ -111,5 +117,5 @@ if ($Replace) {
 }
 
 & gh release create $tag --repo $repo --target $head --prerelease --title "Auris Pod $label" `
-    --notes "Beta firmware for Auris Pod (reports version $version). Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive." $uf2 $sums
+    --notes "Beta firmware for Auris Pod (reports version $version)$(if ($Dev) { ', Dev-Release: developer tools included' }). Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive." $uf2 $sums
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
