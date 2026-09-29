@@ -1,6 +1,7 @@
 using Auris.Contracts.Pipe;
 using Auris.Service.Settings;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting.WindowsServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32;
 using Serilog;
@@ -24,10 +25,17 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
 
     /// <summary>
     /// Whether the Event Log sink is actually active (§21). <c>event-log-verbosity</c> is readable and settable either
-    /// way, but has no effect at all while the source is unregistered — so a client showing that setting without this
-    /// would be showing a control that does nothing. Read live: Auris Setup may register the source between runs.
+    /// way, but has no effect at all while the sink is off — so a client showing that setting without this would be
+    /// showing a control that does nothing. Read live: Auris Setup may register the source between runs.
     /// </summary>
-    public static bool EventLogSourceRegistered => IsEventLogSourceRegistered(EventLogSourceName);
+    public static bool EventLogSourceRegistered => WritesEventLog && IsEventLogSourceRegistered(EventLogSourceName);
+
+    /// <summary>
+    /// Only a real Windows service writes to the Event Log. The source is the installed service's name, so a
+    /// Service run from a console — a Development one beside an installed release (§7 step 0) — would otherwise
+    /// write entries indistinguishable from the installed one's in Event Viewer. Its file log is its own already.
+    /// </summary>
+    private static bool WritesEventLog => WindowsServiceHelpers.IsWindowsService();
 
     private int _retentionDays;
     private int _maxFileSizeMb;
@@ -62,7 +70,7 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
                 retainedFileTimeLimit: TimeSpan.FromDays(retentionDays),
                 shared: true);
 
-        var eventLogRegistered = IsEventLogSourceRegistered(EventLogSourceName);
+        var eventLogRegistered = WritesEventLog && IsEventLogSourceRegistered(EventLogSourceName);
         if (eventLogRegistered)
         {
             configuration = configuration.WriteTo.EventLog(
@@ -72,7 +80,11 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
         }
 
         var built = configuration.CreateLogger();
-        if (!eventLogRegistered)
+        if (!WritesEventLog)
+        {
+            built.Information("Not running as a Windows service — Event Log sink disabled for this run, so entries never mix with an installed Auris Service's");
+        }
+        else if (!eventLogRegistered)
         {
             built.Information("Windows Event Log source {Source} is not registered — Event Log sink disabled for this run (registered by Auris Setup at install time)", EventLogSourceName);
         }
