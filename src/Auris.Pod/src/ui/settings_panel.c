@@ -19,6 +19,7 @@
 #include "ui/palette.h"
 #include "chip_info.h"
 #include "temp_monitor.h"
+#include "touch/ft6146.h" // the Touch page (TEMPORARY, first-tap-lost investigation)
 #include "ui/render_bench.h"
 #include "ui/text_wrap.h"
 
@@ -538,11 +539,13 @@ typedef enum
 #ifdef POD_DEV_TOOLS
     PAGE_BENCH_CONFIRM,
     PAGE_BENCH_RESULT,
+    PAGE_TOUCH, // TEMPORARY: first-tap-lost investigation
 #endif
 } page_t;
 
 #ifdef POD_DEV_TOOLS
 static void bench_start_async(void *unused); // with the panel, below
+static void touch_action(uintptr_t action);  // with the Touch page, below
 #endif
 
 static slide_t s_page_slide;
@@ -769,6 +772,10 @@ static void page_event_cb(lv_event_t *e)
                 // Asynchronous for page_rebuild_async's reason: it deletes the page this event is
                 // still being dispatched on.
                 lv_async_call(bench_start_async, NULL);
+            }
+            else if (s_page_kind == PAGE_TOUCH)
+            {
+                touch_action((uintptr_t)lv_obj_get_user_data(s_page_touch.target));
             }
 #endif
         }
@@ -1519,6 +1526,342 @@ static void page_scroll_if_tall(lv_obj_t *col)
     page_scroll_enable();
 }
 
+// --- Touch page (dev builds only) -----------------------------------------------------------------
+//
+// TEMPORARY, for the first-tap-lost investigation (docs/clipboard/pod-first-tap-lost.md); goes with
+// the branch it lives on. English only, like the benchmark. Counters and a live read-back of the
+// controller's registers, refreshed once a second while the page is open; the wake record, which
+// keeps what the first interrupts after a long silence looked like; and three controls.
+
+enum
+{
+    TOUCH_IRQ = 0,
+    TOUCH_READS,
+    TOUCH_EMPTY,
+    TOUCH_RECOVERED,
+    TOUCH_LATENCY,
+    TOUCH_NACK_READS,
+    TOUCH_WAKE_HEAD,
+    TOUCH_ISR_WAKE,
+    TOUCH_PROBE_TICKS,
+    TOUCH_PROBE_EPISODES,
+    TOUCH_PROBE_LENGTH,
+    TOUCH_PROBE_GAP,
+    TOUCH_VALUE_COUNT
+};
+
+enum
+{
+    TOUCH_ACTION_NONE = 0,
+    TOUCH_ACTION_KEEP_ACTIVE,
+    TOUCH_ACTION_RESET,
+    TOUCH_ACTION_CLEAR,
+    TOUCH_ACTION_PROBE,
+    TOUCH_ACTION_FAST_MONITOR,
+};
+
+// The probe's period. LVGL's loop runs every 2 ms (§5.4), so this is what the timer actually gets.
+#define TOUCH_PROBE_MS 5u
+
+static const char *const s_touch_reg_names[FT6146_DIAG_REG_COUNT] = {
+    "86 G_CTRL", "87 Monitor after", "88 Active rate", "89 Monitor rate", "A4 INT mode", "A5 Power", "A0 Chip ID",
+};
+
+static lv_obj_t *s_touch_value[TOUCH_VALUE_COUNT];
+static lv_obj_t *s_touch_reg_live[FT6146_DIAG_REG_COUNT];
+static lv_obj_t *s_touch_reg_wake[FT6146_DIAG_REG_COUNT];
+static lv_obj_t *s_touch_wake_event[FT6146_WAKE_EVENTS];
+static lv_obj_t *s_touch_status;
+static lv_obj_t *s_touch_probe_label;
+static lv_timer_t *s_touch_timer;
+static lv_timer_t *s_probe_timer;
+
+static void probe_timer_cb(lv_timer_t *timer)
+{
+    (void)timer;
+    ft6146_probe_tick();
+}
+
+static void probe_stop(void)
+{
+    if (s_probe_timer != NULL)
+    {
+        lv_timer_del(s_probe_timer);
+        s_probe_timer = NULL;
+    }
+}
+
+static lv_obj_t *touch_row(lv_obj_t *card, const char *caption)
+{
+    lv_obj_t *row = bare_obj(card);
+    lv_obj_set_size(row, DIAG_INNER_W, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    bench_text(row, &auris_text_18, AURIS_COLOR_CAPTION, caption);
+    return bench_text(row, &auris_text_18, AURIS_COLOR_ON_SURFACE, "-");
+}
+
+static void touch_card_title(lv_obj_t *card, const char *title)
+{
+    lv_obj_t *t = bench_text(card, &auris_text_18, BENCH_SECTION_COLOR, title);
+    lv_obj_set_style_pad_bottom(t, 2, LV_PART_MAIN);
+}
+
+static void touch_refresh(lv_timer_t *timer)
+{
+    (void)timer;
+    char text[40];
+
+    ft6146_stats_t st;
+    ft6146_get_stats(&st);
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)st.irq_count);
+    lv_label_set_text(s_touch_value[TOUCH_IRQ], text);
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)st.reads);
+    lv_label_set_text(s_touch_value[TOUCH_READS], text);
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)st.empty_reads);
+    lv_label_set_text(s_touch_value[TOUCH_EMPTY], text);
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)st.recovered);
+    lv_label_set_text(s_touch_value[TOUCH_RECOVERED], text);
+    lv_snprintf(text, sizeof(text), "%lu ms", (unsigned long)st.max_latency_ms);
+    lv_label_set_text(s_touch_value[TOUCH_LATENCY], text);
+    const uint32_t nack_reads = ft6146_diag_nack_reads();
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)nack_reads);
+    lv_label_set_text(s_touch_value[TOUCH_NACK_READS], text);
+    lv_obj_set_style_text_color(s_touch_value[TOUCH_NACK_READS],
+                                nack_reads != 0u ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE, LV_PART_MAIN);
+
+    ft6146_probe_t pr;
+    ft6146_get_probe(&pr);
+    lv_snprintf(text, sizeof(text), "%lu / %lu", (unsigned long)pr.nack_ticks, (unsigned long)pr.ticks);
+    lv_label_set_text(s_touch_value[TOUCH_PROBE_TICKS], text);
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)pr.episodes);
+    lv_label_set_text(s_touch_value[TOUCH_PROBE_EPISODES], text);
+    if (pr.episodes != 0u)
+    {
+        lv_snprintf(text, sizeof(text), "%lu (%lu-%lu) ms", (unsigned long)pr.last_ms, (unsigned long)pr.min_ms,
+                    (unsigned long)pr.max_ms);
+    }
+    else
+    {
+        lv_snprintf(text, sizeof(text), "-");
+    }
+    lv_label_set_text(s_touch_value[TOUCH_PROBE_LENGTH], text);
+    if (pr.max_gap_ms != 0u)
+    {
+        lv_snprintf(text, sizeof(text), "%lu (%lu-%lu) ms", (unsigned long)pr.last_gap_ms,
+                    (unsigned long)pr.min_gap_ms, (unsigned long)pr.max_gap_ms);
+    }
+    else
+    {
+        lv_snprintf(text, sizeof(text), "-");
+    }
+    lv_label_set_text(s_touch_value[TOUCH_PROBE_GAP], text);
+
+    uint8_t regs[FT6146_DIAG_REG_COUNT];
+    const bool ok = ft6146_read_regs(regs);
+    for (unsigned i = 0; i < FT6146_DIAG_REG_COUNT; i++)
+    {
+        lv_snprintf(text, sizeof(text), "0x%02X", (unsigned)regs[i]);
+        lv_label_set_text(s_touch_reg_live[i], ok ? text : "NACK");
+        // G_CTRL anything but 0 is the controller having left the state boot put it in.
+        lv_obj_set_style_text_color(s_touch_reg_live[i],
+                                    (!ok || (i == 0u && regs[i] != 0u)) ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE,
+                                    LV_PART_MAIN);
+    }
+
+    ft6146_wake_t w;
+    ft6146_get_wake(&w);
+    if (!w.valid)
+    {
+        lv_label_set_text(s_touch_value[TOUCH_WAKE_HEAD], "none yet");
+    }
+    else
+    {
+        lv_snprintf(text, sizeof(text), "%lu s idle, %lu s ago", (unsigned long)(w.idle_ms / 1000u),
+                    (unsigned long)(w.age_ms / 1000u));
+        lv_label_set_text(s_touch_value[TOUCH_WAKE_HEAD], text);
+    }
+
+    ft6146_isr_wake_t iw;
+    ft6146_get_isr_wake(&iw);
+    if (iw.valid)
+    {
+        lv_snprintf(text, sizeof(text), "%lu s idle, %lu s ago, %lu edges", (unsigned long)(iw.idle_ms / 1000u),
+                    (unsigned long)(iw.age_ms / 1000u), (unsigned long)iw.edges);
+        lv_label_set_text(s_touch_value[TOUCH_ISR_WAKE], text);
+    }
+    else
+    {
+        lv_label_set_text(s_touch_value[TOUCH_ISR_WAKE], "none yet");
+    }
+    for (unsigned i = 0; i < FT6146_DIAG_REG_COUNT; i++)
+    {
+        if (w.valid && w.regs_ok)
+        {
+            lv_snprintf(text, sizeof(text), "0x%02X", (unsigned)w.regs[i]);
+        }
+        lv_label_set_text(s_touch_reg_wake[i], (w.valid && w.regs_ok) ? text : (w.valid ? "NACK" : "-"));
+        lv_obj_set_style_text_color(s_touch_reg_wake[i],
+                                    (w.valid && (!w.regs_ok || (i == 0u && w.regs[i] != 0u))) ? AURIS_STATUS_WARNING
+                                                                                              : AURIS_COLOR_ON_SURFACE,
+                                    LV_PART_MAIN);
+    }
+    for (unsigned i = 0; i < FT6146_WAKE_EVENTS; i++)
+    {
+        if (i < w.count)
+        {
+            const ft6146_wake_event_t *ev = &w.events[i];
+            if (ev->td == 0xFFu)
+            {
+                lv_snprintf(text, sizeof(text), "+%lu ms  NACK  x%u", (unsigned long)ev->at_ms, (unsigned)ev->edges);
+            }
+            else
+            {
+                lv_snprintf(text, sizeof(text), "+%lu td%u ev%u %u,%u%s", (unsigned long)ev->at_ms, (unsigned)ev->td,
+                            (unsigned)ev->event, (unsigned)ev->x, (unsigned)ev->y, ev->edges > 1u ? " x2+" : "");
+            }
+            lv_label_set_text(s_touch_wake_event[i], text);
+            // The first report showing no contact is hypothesis 3 in the act.
+            lv_obj_set_style_text_color(s_touch_wake_event[i],
+                                        ev->td == 1u ? AURIS_COLOR_ON_SURFACE : AURIS_STATUS_WARNING, LV_PART_MAIN);
+        }
+        else
+        {
+            lv_label_set_text(s_touch_wake_event[i], "-");
+            lv_obj_set_style_text_color(s_touch_wake_event[i], AURIS_COLOR_CAPTION, LV_PART_MAIN);
+        }
+    }
+}
+
+static void touch_section_deleted(lv_event_t *e)
+{
+    (void)e;
+    if (s_touch_timer != NULL)
+    {
+        lv_timer_del(s_touch_timer);
+        s_touch_timer = NULL;
+    }
+    probe_stop(); // the probe never outlives the page
+}
+
+static lv_obj_t *touch_button(lv_obj_t *col, const char *label, uintptr_t action)
+{
+    lv_obj_t *b = bare_obj(col);
+    lv_obj_set_size(b, 220, 56);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON_PRESSED, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+    // Bubbling, like a language entry: the tap is recognised in page_event_cb, by distance.
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_user_data(b, (void *)action);
+    lv_obj_t *l = text_label(b, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+    lv_label_set_text(l, label);
+    lv_obj_center(l);
+    return l;
+}
+
+static void touch_action(uintptr_t action)
+{
+    switch (action)
+    {
+    case TOUCH_ACTION_PROBE:
+        if (s_probe_timer != NULL)
+        {
+            probe_stop();
+            lv_label_set_text(s_touch_probe_label, "Probe: off");
+            lv_label_set_text(s_touch_status, "Probe stopped, results kept");
+        }
+        else
+        {
+            ft6146_probe_reset();
+            s_probe_timer = lv_timer_create(probe_timer_cb, TOUCH_PROBE_MS, NULL);
+            lv_label_set_text(s_touch_probe_label, "Probe: ON");
+            lv_label_set_text(s_touch_status, "Probing every 5 ms");
+        }
+        break;
+    case TOUCH_ACTION_FAST_MONITOR:
+        lv_label_set_text(s_touch_status, ft6146_diag_fast_monitor() ? "89 = 0x08, 87 = 0xFF written" : "Write NACKed");
+        break;
+    case TOUCH_ACTION_KEEP_ACTIVE:
+        lv_label_set_text(s_touch_status, ft6146_diag_keep_active() ? "G_CTRL = 0 written" : "Write NACKed");
+        break;
+    case TOUCH_ACTION_RESET:
+        ft6146_diag_reset_controller();
+        lv_label_set_text(s_touch_status, "Controller reset, on its defaults");
+        break;
+    case TOUCH_ACTION_CLEAR:
+        ft6146_diag_clear();
+        lv_label_set_text(s_touch_status, "Counters and wake record cleared");
+        break;
+    default:
+        return;
+    }
+    touch_refresh(NULL);
+}
+
+static void page_build_touch(void)
+{
+    lv_obj_t *col = page_column(10);
+    bench_text(col, &auris_text_24, BENCH_TITLE_COLOR, "Touch");
+
+    lv_obj_t *counters = bench_card(col);
+    lv_obj_set_width(counters, DIAG_CARD_W);
+    touch_card_title(counters, "Counters");
+    s_touch_value[TOUCH_IRQ] = touch_row(counters, "Interrupts");
+    s_touch_value[TOUCH_READS] = touch_row(counters, "Reads");
+    s_touch_value[TOUCH_EMPTY] = touch_row(counters, "Empty reads");
+    s_touch_value[TOUCH_RECOVERED] = touch_row(counters, "Recovered");
+    s_touch_value[TOUCH_LATENCY] = touch_row(counters, "Max latency");
+    s_touch_value[TOUCH_NACK_READS] = touch_row(counters, "NACKed reads");
+
+    lv_obj_t *probe = bench_card(col);
+    lv_obj_set_width(probe, DIAG_CARD_W);
+    touch_card_title(probe, "NACK probe");
+    s_touch_value[TOUCH_PROBE_TICKS] = touch_row(probe, "NACK / reads");
+    s_touch_value[TOUCH_PROBE_EPISODES] = touch_row(probe, "Episodes");
+    s_touch_value[TOUCH_PROBE_LENGTH] = touch_row(probe, "Length");
+    s_touch_value[TOUCH_PROBE_GAP] = touch_row(probe, "Every");
+    s_touch_probe_label = touch_button(col, s_probe_timer != NULL ? "Probe: ON" : "Probe: off", TOUCH_ACTION_PROBE);
+
+    lv_obj_t *wake = bench_card(col);
+    lv_obj_set_width(wake, DIAG_CARD_W);
+    touch_card_title(wake, "After the last long idle");
+    bench_text(wake, &auris_text_18, AURIS_COLOR_CAPTION, "Edge (ISR):");
+    s_touch_value[TOUCH_ISR_WAKE] = bench_text(wake, &auris_text_18, AURIS_COLOR_ON_SURFACE, "-");
+    bench_text(wake, &auris_text_18, AURIS_COLOR_CAPTION, "Reads:");
+    s_touch_value[TOUCH_WAKE_HEAD] = bench_text(wake, &auris_text_18, AURIS_COLOR_ON_SURFACE, "-");
+    for (unsigned i = 0; i < FT6146_WAKE_EVENTS; i++)
+    {
+        s_touch_wake_event[i] = bench_text(wake, &auris_text_18, AURIS_COLOR_CAPTION, "-");
+    }
+    for (unsigned i = 0; i < FT6146_DIAG_REG_COUNT; i++)
+    {
+        s_touch_reg_wake[i] = touch_row(wake, s_touch_reg_names[i]);
+    }
+
+    lv_obj_t *live = bench_card(col);
+    lv_obj_set_width(live, DIAG_CARD_W);
+    touch_card_title(live, "Registers now");
+    for (unsigned i = 0; i < FT6146_DIAG_REG_COUNT; i++)
+    {
+        s_touch_reg_live[i] = touch_row(live, s_touch_reg_names[i]);
+    }
+
+    touch_button(col, "Fast monitor", TOUCH_ACTION_FAST_MONITOR);
+    touch_button(col, "Keep active", TOUCH_ACTION_KEEP_ACTIVE);
+    touch_button(col, "Reset chip", TOUCH_ACTION_RESET);
+    touch_button(col, "Clear", TOUCH_ACTION_CLEAR);
+    s_touch_status = bench_text(col, &auris_text_18, AURIS_COLOR_CAPTION, "");
+    lv_obj_add_event_cb(live, touch_section_deleted, LV_EVENT_DELETE, NULL);
+
+    touch_refresh(NULL);
+    s_touch_timer = lv_timer_create(touch_refresh, DIAG_REFRESH_MS, NULL);
+    page_scroll_if_tall(col);
+}
+
 static void page_build_bench_result(void)
 {
     // Straight on the disc, with no clipping window: the round glass cuts whatever scrolls past the
@@ -1573,6 +1916,9 @@ static void page_build(page_t kind)
     case PAGE_BENCH_RESULT:
         page_build_bench_result();
         break;
+    case PAGE_TOUCH:
+        page_build_touch();
+        break;
 #endif
     }
 }
@@ -1623,23 +1969,27 @@ typedef enum
     BUTTON_INFO,
 #ifdef POD_DEV_TOOLS
     BUTTON_BENCH,
+    BUTTON_TOUCH, // TEMPORARY: first-tap-lost investigation
 #endif
 } button_t;
 
-// The buttons in display order. `icon` NULL: a developer tool with no glyph of its own.
+// The buttons in display order. `icon` NULL: a developer tool with no glyph of its own, labelled
+// with `label` instead.
 typedef struct
 {
     const char *icon;
     button_t which;
+    const char *label;
 } button_def_t;
 
 static const button_def_t s_buttons[] = {
-    {AURIS_ICON_DISPLAY, BUTTON_DISPLAY},
-    {AURIS_ICON_ROTATE, BUTTON_ROTATE},
-    {AURIS_ICON_LANGUAGE, BUTTON_LANGUAGE},
-    {AURIS_ICON_INFO, BUTTON_INFO},
+    {AURIS_ICON_DISPLAY, BUTTON_DISPLAY, NULL},
+    {AURIS_ICON_ROTATE, BUTTON_ROTATE, NULL},
+    {AURIS_ICON_LANGUAGE, BUTTON_LANGUAGE, NULL},
+    {AURIS_ICON_INFO, BUTTON_INFO, NULL},
 #ifdef POD_DEV_TOOLS
-    {NULL, BUTTON_BENCH},
+    {NULL, BUTTON_BENCH, "BENCH"},
+    {NULL, BUTTON_TOUCH, "TOUCH"},
 #endif
 };
 #define BUTTON_COUNT (sizeof(s_buttons) / sizeof(s_buttons[0]))
@@ -1817,6 +2167,9 @@ static void button_activate(button_t which)
     case BUTTON_BENCH:
         page_open(PAGE_BENCH_CONFIRM);
         break;
+    case BUTTON_TOUCH:
+        page_open(PAGE_TOUCH);
+        break;
 #endif
     }
 }
@@ -1927,8 +2280,10 @@ static void panel_event_cb(lv_event_t *e)
     }
 }
 
-static void panel_button(lv_obj_t *row, const char *icon, button_t which)
+static void panel_button(lv_obj_t *row, const button_def_t *def)
 {
+    const char *icon = def->icon;
+    const button_t which = def->which;
     lv_obj_t *b = bare_obj(row);
     lv_obj_set_size(b, BUTTON_D, BUTTON_D);
     lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, LV_PART_MAIN);
@@ -1942,7 +2297,7 @@ static void panel_button(lv_obj_t *row, const char *icon, button_t which)
 
     // `icon` NULL: a developer tool with no glyph of its own, labelled in the monospace font.
     lv_obj_t *glyph = text_label(b, icon != NULL ? &auris_icons_48 : &lv_font_unscii_16, AURIS_COLOR_ON_SURFACE);
-    lv_label_set_text(glyph, icon != NULL ? icon : "BENCH");
+    lv_label_set_text(glyph, icon != NULL ? icon : def->label);
     lv_obj_center(glyph);
 }
 
@@ -1985,7 +2340,7 @@ void settings_panel_init(void)
         const uint8_t in_row = r == 0u ? s_top_row_buttons : columns;
         for (uint8_t i = 0; i < in_row; i++, next++)
         {
-            panel_button(row, s_buttons[next].icon, s_buttons[next].which);
+            panel_button(row, &s_buttons[next]);
         }
     }
 
