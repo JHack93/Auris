@@ -107,7 +107,7 @@
             <div class="setting-label">@T["Dev_ForceResync"]</div>
             <div class="setting-desc">@T["Dev_ForceResyncHelp"]</div>
         </div>
-        <button class="btn" @onclick="ForceResyncAsync" disabled="@_busy">@T["Dev_ForceResync"]</button>
+        <button class="btn" @onclick="ForceResyncAsync" disabled="@_busy">@T["Dev_ForceResyncAction"]</button>
     </div>
 
     <div class="setting-row action-row divided">
@@ -115,7 +115,7 @@
             <div class="setting-label">@T["Dev_DropPod"]</div>
             <div class="setting-desc">@T["Dev_DropPodHelp"]</div>
         </div>
-        <button class="btn warn" @onclick="() => _confirmDrop = true" disabled="@_busy">@T["Dev_DropPod"]</button>
+        <button class="btn warn" @onclick="() => _confirmDrop = true" disabled="@_busy">@T["Dev_DropPodAction"]</button>
     </div>
 </div>
 
@@ -133,7 +133,7 @@
 <ConfirmDialog Visible="_confirmDrop"
                Title="@T["Dev_DropPodConfirm", Display.PodName(Pod)]"
                Body="@T["Dev_DropPodConfirmBody"]"
-               ConfirmLabel="@T["Dev_DropPod"]"
+               ConfirmLabel="@T["Dev_DropPodAction"]"
                Destructive="true"
                OnConfirmed="DropPodAsync"
                OnCancelled="() => _confirmDrop = false" />

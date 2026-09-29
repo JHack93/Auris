@@ -34,7 +34,7 @@ public partial class StatusPill
     protected override void OnParametersSet()
     {
         _look = Pod is { } pod ? StatusPresentation.For(pod.Status)
-            : Audio is { } audio ? StatusPresentation.For(audio.Status)
+            : Audio is { } audio ? StatusPresentation.For(audio)
             : StatusPresentation.For(PodStatus.Orphaned);
 
         _label = LabelOverride ?? T[_look.LabelKey];

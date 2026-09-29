@@ -30,8 +30,7 @@
                 <div class="row-sub">@T[card.Present ? "PodDetail_CardPresent" : "PodDetail_CardAbsent"]</div>
             </div>
         </div>
-        <a class="btn" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")">
-            @T["PodDetail_ViewCard"]
+        <a class="btn icon-only" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")" title="@T["PodDetail_ViewCard"]" aria-label="@T["PodDetail_ViewCard"]">
             <Icon Name="IconName.Link" Size="16" />
         </a>
     }

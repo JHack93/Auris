@@ -23,7 +23,7 @@ public static class UiLanguage
     /// <summary>The neutral resources' language — always installed, and the fallback for anything unsupported.</summary>
     public static CultureInfo Fallback { get; } = CultureInfo.GetCultureInfo("en");
 
-    /// <summary>Windows' display language, as it was before <see cref="ApplyAtStartup"/> replaced it — what "Match Windows" follows.</summary>
+    /// <summary>Windows' display language, as it was before <see cref="ApplyAtStartup"/> replaced it — what "System" follows.</summary>
     public static CultureInfo Windows { get; private set; } = CultureInfo.CurrentUICulture;
 
     /// <summary>English first, then every usable pack under <paramref name="languagesDirectory"/>, by name.</summary>

@@ -44,8 +44,8 @@ public partial class SoundCardsPage
 
     private string RowSub(AudioInfo card)
     {
-        var kind = T[card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"].Value;
-        return card.Present ? kind : $"{kind} · {T["Pairing_NotPluggedIn"].Value}";
+        // The flow only: whether it is plugged in is the pill's to say (backlog J12).
+        return T[card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"].Value;
     }
 
     private void Open(AudioInfo card) => Nav.NavigateTo($"/cards/{Uri.EscapeDataString(card.Id)}");

@@ -39,11 +39,25 @@ public partial class SettingRow
     {
         get
         {
-            var key = "Setting_" + Setting.Key.Replace('.', '_').Replace('-', '_');
-            var localized = T[key];
+            var localized = T["Setting_" + ResourceSuffix];
             return localized.ResourceNotFound ? Humanize(Setting.Key) : localized.Value;
         }
     }
+
+    /// <summary>
+    /// A setting's description: a localized <c>SettingDesc_*</c> string when the resources carry one, otherwise the
+    /// catalog's own English text. Only the user settings have one (§9); developer settings stay in English.
+    /// </summary>
+    private string Description
+    {
+        get
+        {
+            var localized = T["SettingDesc_" + ResourceSuffix];
+            return localized.ResourceNotFound ? Setting.Description : localized.Value;
+        }
+    }
+
+    private string ResourceSuffix => Setting.Key.Replace('.', '_').Replace('-', '_');
 
     private ControlKind Kind => Setting.Type.ToLowerInvariant() switch
     {

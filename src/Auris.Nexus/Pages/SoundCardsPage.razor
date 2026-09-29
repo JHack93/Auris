@@ -25,9 +25,9 @@
             <input type="search" placeholder="@T["Cards_Search"]" @bind="_filter" @bind:event="oninput"
                    aria-label="@T["Cards_Search"]" />
         </div>
-        <button class="btn" @onclick="RescanAsync" disabled="@_rescanning">
+        <button class="btn icon-only" @onclick="RescanAsync" disabled="@_rescanning"
+                title="@T["Common_Rescan"]" aria-label="@T["Common_Rescan"]">
             <Icon Name="IconName.Rescan" Size="16" Class="@(_rescanning ? "spinner" : null)" />
-            @T["Common_Rescan"]
         </button>
     </div>
     <p class="page-sub">@T["Cards_Sub"]</p>
@@ -45,12 +45,12 @@
         <div class="stack">
             @foreach (var card in Filtered())
             {
-                var look = StatusPresentation.For(card.Status);
+                var look = StatusPresentation.For(card);
                 var absent = !card.Present;
                 var owner = card.PairedSerials.FirstOrDefault() is { } serial ? State.FindPod(serial) : null;
 
                 <button class="card-row @(absent ? "faded" : null)" @onclick="() => Open(card)">
-                    <span class="row-icon @(card.Status == AudioStatus.Active ? "tone-success" : null)">
+                    <span class="row-icon @(look.Tone == "tone-success" ? "tone-success" : null)">
                         <Icon Name="@(card.Flow == AudioFlow.Capture ? IconName.Microphone : IconName.Speaker)" Size="15" />
                     </span>
                     <span class="one-line">

@@ -23,13 +23,16 @@ public static class StatusPresentation
         _ => new StatusLook(IconName.StatusIdle, "tone-neutral", "PodStatus_Orphaned"),
     };
 
-    public static StatusLook For(AudioStatus status) => status switch
-    {
-        AudioStatus.Active => new StatusLook(IconName.StatusOk, "tone-success", "AudioStatus_Active"),
-        AudioStatus.Idle => new StatusLook(IconName.StatusIdle, "tone-neutral", "AudioStatus_Idle"),
-        AudioStatus.Disconnected => new StatusLook(IconName.Offline, "tone-faint", "AudioStatus_Disconnected"),
-        _ => new StatusLook(IconName.StatusIdle, "tone-neutral", "AudioStatus_Idle"),
-    };
+    /// <summary>
+    /// A card's status as the user thinks of it — plugged in or not, paired or not (backlog J12) — built from
+    /// <see cref="AudioInfo.Present"/> and <see cref="AudioInfo.PairedSerials"/>. Service's own
+    /// <see cref="AudioStatus"/> (Idle/Active: whether it is driving the card right now) is internal and never shown.
+    /// A disconnected card says only that: where it matters, its pairing is shown by the row itself.
+    /// </summary>
+    public static StatusLook For(AudioInfo card) =>
+        !card.Present ? new StatusLook(IconName.Offline, "tone-faint", "AudioStatus_Disconnected")
+        : card.PairedSerials.Count > 0 ? new StatusLook(IconName.StatusOk, "tone-success", "AudioStatus_Paired")
+        : new StatusLook(IconName.StatusIdle, "tone-neutral", "AudioStatus_Connected");
 
     /// <summary>
     /// §5.1: the tooltip is <see cref="PodInfo.StatusDetail"/> when Service supplied one — the actual reason behind

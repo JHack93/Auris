@@ -40,7 +40,6 @@
                 <span class="radio @(_selected is null ? "on" : null)"></span>
                 <span class="grow">
                     <span class="item-title">@T["Pairing_None"]</span>
-                    <span class="row-sub">@T["Pairing_NoneHelp"]</span>
                 </span>
             </label>
 
@@ -60,12 +59,12 @@
                         <span class="item-title @(absent ? "text-muted" : null)" title="@Display.AudioName(card)">
                             @Display.AudioName(card)
                         </span>
-                        <span class="row-sub" title="@RowSub(card, isCurrent)">@RowSub(card, isCurrent)</span>
+                        <span class="row-sub">@FlowLabel(card)</span>
                     </span>
 
                     @if (stealsFrom is not null)
                     {
-                        <span class="chip tone-warning">@T["Pairing_InUse", Display.PodName(stealsFrom)]</span>
+                        <span class="chip tone-warning" title="@T["Pairing_InUse", Display.PodName(stealsFrom)]">@Display.PodName(stealsFrom)</span>
                     }
                     else
                     {
@@ -76,7 +75,7 @@
                        page's View Pod button, so navigation works in both directions (§6). A link inside a label
                        follows the link and never selects the row; a selection not yet saved is simply left behind. *@
                     <a class="icon-link" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")"
-                       aria-label="@T["Pairing_ViewCard"]" title="@T["Pairing_ViewCard"]"
+                       aria-label="@T["PodDetail_ViewCard"]" title="@T["PodDetail_ViewCard"]"
                        @onclick:stopPropagation="true">
                         <Icon Name="IconName.Link" Size="13" />
                     </a>

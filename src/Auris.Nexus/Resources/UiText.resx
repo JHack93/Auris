@@ -112,7 +112,7 @@
     <value>Plug an Auris Pod into this PC and it appears here. If one is plugged in and nothing happened, try a rescan.</value>
   </data>
   <data name="Dashboard_PairCard" xml:space="preserve">
-    <value>Pair a card</value>
+    <value>Pair</value>
   </data>
   <data name="Dashboard_NoCard" xml:space="preserve">
     <value>no card</value>
@@ -181,10 +181,10 @@
     <value>seen {0}×</value>
   </data>
   <data name="PodStatus_Handshaking" xml:space="preserve">
-    <value>Handshaking</value>
+    <value>Connecting</value>
   </data>
   <data name="PodStatus_Orphaned" xml:space="preserve">
-    <value>Orphaned</value>
+    <value>Not paired</value>
   </data>
   <data name="PodStatus_Incompatible" xml:space="preserve">
     <value>Incompatible</value>
@@ -204,17 +204,17 @@
   <data name="PodStatus_Connected" xml:space="preserve">
     <value>Connected</value>
   </data>
-  <data name="AudioStatus_Idle" xml:space="preserve">
-    <value>Idle</value>
-  </data>
-  <data name="AudioStatus_Active" xml:space="preserve">
-    <value>Active</value>
-  </data>
   <data name="AudioStatus_Disconnected" xml:space="preserve">
     <value>Disconnected</value>
   </data>
+  <data name="AudioStatus_Connected" xml:space="preserve">
+    <value>Connected</value>
+  </data>
+  <data name="AudioStatus_Paired" xml:space="preserve">
+    <value>Paired</value>
+  </data>
   <data name="AudioFlow_Capture" xml:space="preserve">
-    <value>Microphone</value>
+    <value>Input</value>
   </data>
   <data name="AudioFlow_Render" xml:space="preserve">
     <value>Output</value>
@@ -265,7 +265,7 @@
     <value>Name</value>
   </data>
   <data name="PodDetail_NameHelp" xml:space="preserve">
-    <value>Shown in Nexus to tell your Pods apart. Leave blank to clear it.</value>
+    <value>Shown in Nexus and on the Pod. Leave blank to use “Auris Pod”.</value>
   </data>
   <data name="PodDetail_ForgetTitle" xml:space="preserve">
     <value>Forget this Pod</value>
@@ -274,7 +274,7 @@
     <value>Removes its name, pairing and history. It won&apos;t reappear unless reconnected.</value>
   </data>
   <data name="PodDetail_ForgetAction" xml:space="preserve">
-    <value>Forget Pod</value>
+    <value>Forget</value>
   </data>
   <data name="PodDetail_ForgetConfirm" xml:space="preserve">
     <value>Forget {0}?</value>
@@ -300,26 +300,11 @@
   <data name="Pairing_None" xml:space="preserve">
     <value>No card</value>
   </data>
-  <data name="Pairing_NoneHelp" xml:space="preserve">
-    <value>Leave this Pod unpaired.</value>
-  </data>
-  <data name="Pairing_CurrentlyPaired" xml:space="preserve">
-    <value>currently paired to this Pod</value>
-  </data>
-  <data name="Pairing_Unassigned" xml:space="preserve">
-    <value>unassigned</value>
-  </data>
-  <data name="Pairing_NotPluggedIn" xml:space="preserve">
-    <value>not currently plugged in</value>
-  </data>
   <data name="Pairing_InUse" xml:space="preserve">
     <value>In use — {0}</value>
   </data>
   <data name="Pairing_StealWarning" xml:space="preserve">
     <value>Selecting this card will unpair it from &quot;{0}&quot; first.</value>
-  </data>
-  <data name="Pairing_ViewCard" xml:space="preserve">
-    <value>View card details</value>
   </data>
   <data name="Pairing_Empty" xml:space="preserve">
     <value>No audio devices are known yet</value>
@@ -387,9 +372,6 @@
   <data name="CardDetail_PairHelp" xml:space="preserve">
     <value>Pick which Pod controls this card. Re-pairing takes it away from wherever it&apos;s currently assigned.</value>
   </data>
-  <data name="CardDetail_ThisPod" xml:space="preserve">
-    <value>This Pod</value>
-  </data>
   <data name="CardDetail_PairedElsewhere" xml:space="preserve">
     <value>Paired elsewhere — {0}</value>
   </data>
@@ -428,9 +410,6 @@
   </data>
   <data name="CardDetail_NotPaired" xml:space="preserve">
     <value>Not paired with any Pod</value>
-  </data>
-  <data name="CardDetail_UnpairHelp" xml:space="preserve">
-    <value>Leave this card without a Pod.</value>
   </data>
   <data name="CardDetail_Unpair" xml:space="preserve">
     <value>Unpair</value>
@@ -477,14 +456,26 @@
   <data name="Setting_log_verbosity" xml:space="preserve">
     <value>Log detail</value>
   </data>
+  <data name="SettingDesc_log_verbosity" xml:space="preserve">
+    <value>How much detail is written to the log files.</value>
+  </data>
   <data name="Setting_log_retention_days" xml:space="preserve">
     <value>Keep logs for (days)</value>
+  </data>
+  <data name="SettingDesc_log_retention_days" xml:space="preserve">
+    <value>Log files older than this many days are deleted.</value>
   </data>
   <data name="Setting_nexus_log_verbosity" xml:space="preserve">
     <value>Log detail</value>
   </data>
+  <data name="SettingDesc_nexus_log_verbosity" xml:space="preserve">
+    <value>How much detail is written to the log files.</value>
+  </data>
   <data name="Setting_nexus_log_retention_days" xml:space="preserve">
     <value>Keep logs for (days)</value>
+  </data>
+  <data name="SettingDesc_nexus_log_retention_days" xml:space="preserve">
+    <value>Log files older than this many days are deleted.</value>
   </data>
   <data name="Setting_nexus_log_max_file_size_mb" xml:space="preserve">
     <value>Maximum log file size (MB)</value>
@@ -504,8 +495,14 @@
   <data name="Setting_nexus_theme" xml:space="preserve">
     <value>Theme</value>
   </data>
+  <data name="SettingDesc_nexus_theme" xml:space="preserve">
+    <value>Light, dark, or follow the Windows setting.</value>
+  </data>
   <data name="Setting_nexus_language" xml:space="preserve">
     <value>Language</value>
+  </data>
+  <data name="SettingDesc_nexus_language" xml:space="preserve">
+    <value>The language Auris Nexus is shown in.</value>
   </data>
   <data name="Setting_nexus_dev_connect_timeout_ms" xml:space="preserve">
     <value>Connect timeout (ms)</value>
@@ -523,10 +520,10 @@
     <value>Reconnect attempts before showing disconnected</value>
   </data>
   <data name="SettingOption_match_os" xml:space="preserve">
-    <value>Match Windows</value>
+    <value>System</value>
   </data>
   <data name="SettingOption_auto" xml:space="preserve">
-    <value>Match Windows</value>
+    <value>System</value>
   </data>
   <data name="SettingOption_light" xml:space="preserve">
     <value>Light</value>
@@ -562,7 +559,7 @@
     <value>Restart to apply?</value>
   </data>
   <data name="Restart_Now" xml:space="preserve">
-    <value>Restart now</value>
+    <value>Restart</value>
   </data>
   <data name="Restart_Later" xml:space="preserve">
     <value>Later</value>
@@ -589,19 +586,10 @@
     <value>Loading settings…</value>
   </data>
   <data name="Settings_NormalBuildNote" xml:space="preserve">
-    <value>Only the settings this build carries are shown. A Dev-Release adds Protocol, Security and Developer Tools.</value>
+    <value>Only the settings this build carries are shown. A Dev-Release adds developer settings.</value>
   </data>
   <data name="Settings_DevBuildNote" xml:space="preserve">
-    <value>This page is a Dev-Release build. A normal release has no Developer Tools category at all — not a hidden one.</value>
-  </data>
-  <data name="Settings_ThemeMatchOs" xml:space="preserve">
-    <value>Match OS</value>
-  </data>
-  <data name="Settings_ThemeLight" xml:space="preserve">
-    <value>Light</value>
-  </data>
-  <data name="Settings_ThemeDark" xml:space="preserve">
-    <value>Dark</value>
+    <value>This is a Dev-Release build. Settings marked DEV are not in a normal release at all — not even hidden.</value>
   </data>
   <data name="Dev_Badge" xml:space="preserve">
     <value>DEV</value>
@@ -637,7 +625,7 @@
     <value>Not yet delivered to a Pod — the Bulk channel that carries overrides isn&apos;t built yet.</value>
   </data>
   <data name="Dev_SaveOverrides" xml:space="preserve">
-    <value>Save overrides</value>
+    <value>Save</value>
   </data>
   <data name="Dev_DebugWarning" xml:space="preserve">
     <value>Dev-Release only. Overrides below are saved per Pod on this PC and never compared against Service&apos;s own settings — get the combination right yourself.</value>
@@ -645,11 +633,17 @@
   <data name="Dev_ForceResync" xml:space="preserve">
     <value>Force resync</value>
   </data>
+  <data name="Dev_ForceResyncAction" xml:space="preserve">
+    <value>Resync</value>
+  </data>
   <data name="Dev_ForceResyncHelp" xml:space="preserve">
     <value>Pushes a full StateSync to this Pod, whatever it currently believes.</value>
   </data>
   <data name="Dev_DropPod" xml:space="preserve">
     <value>Drop Pod link</value>
+  </data>
+  <data name="Dev_DropPodAction" xml:space="preserve">
+    <value>Disconnect</value>
   </data>
   <data name="Dev_DropPodHelp" xml:space="preserve">
     <value>Tears down this Pod&apos;s USB link as though it had been unplugged. It reconnects on its own if it&apos;s still there.</value>
@@ -667,7 +661,7 @@
     <value>Forces a state.json write even when nothing is dirty</value>
   </data>
   <data name="Dev_SaveNowAction" xml:space="preserve">
-    <value>Save Now</value>
+    <value>Save</value>
   </data>
   <data name="Dev_ReloadState" xml:space="preserve">
     <value>Reload state</value>
@@ -676,7 +670,7 @@
     <value>Re-reads state.json — every runtime pair is destroyed and rebuilt</value>
   </data>
   <data name="Dev_ReloadStateAction" xml:space="preserve">
-    <value>Reload State</value>
+    <value>Reload</value>
   </data>
   <data name="Dev_ReloadStateConfirm" xml:space="preserve">
     <value>Reload state.json?</value>
@@ -715,7 +709,7 @@
     <value>Own window</value>
   </data>
   <data name="Trace_Close" xml:space="preserve">
-    <value>Close the trace panel</value>
+    <value>Close</value>
   </data>
   <data name="Trace_Clear" xml:space="preserve">
     <value>Clear</value>
@@ -806,9 +800,6 @@
   </data>
   <data name="Error_RegionFailed" xml:space="preserve">
     <value>Something went wrong showing this part of Nexus.</value>
-  </data>
-  <data name="Error_TryAgain" xml:space="preserve">
-    <value>Try again</value>
   </data>
   <data name="Error_Dismiss" xml:space="preserve">
     <value>Dismiss</value>

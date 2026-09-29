@@ -10,12 +10,16 @@ namespace Auris.Nexus.Components;
 /// </summary>
 public static class Display
 {
+    /// <summary>The name an unnamed Pod goes by — the same default its own screen shows (Service §16.7).</summary>
+    public const string DefaultPodName = "Auris Pod";
+
     /// <summary>
-    /// A Pod's name, falling back to its serial. Service treats a blank name as cleared (the rename field says
-    /// so), so whitespace is checked rather than null alone.
+    /// A Pod's name, falling back to <see cref="DefaultPodName"/> (backlog J1). Service treats a blank name as
+    /// cleared (the rename field says so), so whitespace is checked rather than null alone. Several Pods may share a
+    /// name: it is only ever displayed, never used to find a Pod — the serial is the identity.
     /// </summary>
     public static string PodName(PodInfo pod) =>
-        string.IsNullOrWhiteSpace(pod.Name) ? pod.Serial : pod.Name;
+        string.IsNullOrWhiteSpace(pod.Name) ? DefaultPodName : pod.Name;
 
     /// <summary>
     /// A card's name: the one saved in Auris if there is one, otherwise Windows' own composed name. The narrower

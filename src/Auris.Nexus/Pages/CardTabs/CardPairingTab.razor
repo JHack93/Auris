@@ -28,7 +28,6 @@
             <span class="radio @(_selected is null ? "on" : null)"></span>
             <span class="grow">
                 <span class="item-title">@T["CardDetail_Unpair"]</span>
-                <span class="row-sub">@T["CardDetail_UnpairHelp"]</span>
             </span>
         </label>
 
@@ -43,17 +42,14 @@
                 <span class="radio @(chosen ? "on" : null)"></span>
                 <span class="one-line">
                     <span class="item-title" title="@Display.PodName(pod)">@Display.PodName(pod)</span>
-                    <span class="row-sub" title="@PodSub(pod, isCurrent)">@PodSub(pod, isCurrent)</span>
                 </span>
 
-                @if (isCurrent)
+                @* Every row shows its own Pod's status; one paired to another card names that card instead, in the
+                   warning colour (backlog J11/J12). Which row is this card's Pod is the radio's and highlight's to say. *@
+                @if (theirCard is not null)
                 {
-                    <span class="chip tone-success">@T["CardDetail_ThisPod"]</span>
-                }
-                else if (theirCard is not null)
-                {
-                    <span class="chip tone-warning">
-                        @T["CardDetail_PairedElsewhere", Display.AudioName(theirCard)]
+                    <span class="chip tone-warning" title="@T["CardDetail_PairedElsewhere", Display.AudioName(theirCard)]">
+                        @Display.AudioName(theirCard)
                     </span>
                 }
                 else

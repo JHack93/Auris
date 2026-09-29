@@ -56,17 +56,9 @@ public partial class PairingTab
 
     private string? OwnerOf(AudioInfo card) => card.PairedSerials.FirstOrDefault();
 
-    private string RowSub(AudioInfo card, bool isCurrent)
-    {
-        var kind = T[card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"].Value;
-
-        var note = isCurrent ? T["Pairing_CurrentlyPaired"].Value
-            : !card.Present ? T["Pairing_NotPluggedIn"].Value
-            : card.PairedSerials.Count == 0 ? T["Pairing_Unassigned"].Value
-            : null;
-
-        return note is null ? kind : $"{kind} · {note}";
-    }
+    // The flow only: presence and pairing are the pill's and the radio's to say (backlog J12).
+    private string FlowLabel(AudioInfo card) =>
+        T[card.Flow == AudioFlow.Capture ? "AudioFlow_Capture" : "AudioFlow_Render"].Value;
 
     private void Select(string? audioId)
     {

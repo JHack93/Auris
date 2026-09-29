@@ -13,7 +13,7 @@ public static class SettingOptionLabels
     private static readonly Dictionary<string, Func<string, string?>> BySetting = new(StringComparer.OrdinalIgnoreCase)
     {
         [LocalSettingsCatalog.LanguageKey] = option => option.Equals(UiLanguage.MatchWindows, StringComparison.OrdinalIgnoreCase)
-            ? null // "Match Windows" is ordinary UI text, translated like any other.
+            ? null // "System" is ordinary UI text, translated like any other.
             : UiLanguage.InstalledHere().FirstOrDefault(c => c.Name.Equals(option, StringComparison.OrdinalIgnoreCase)) is { } culture
                 ? UiLanguage.Name(culture)
                 : null,

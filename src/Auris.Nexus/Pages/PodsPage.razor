@@ -29,9 +29,9 @@
             <input type="search" placeholder="@T["Pods_Search"]" @bind="_filter" @bind:event="oninput"
                    aria-label="@T["Pods_Search"]" />
         </div>
-        <button class="btn" @onclick="RescanAsync" disabled="@_rescanning">
+        <button class="btn icon-only" @onclick="RescanAsync" disabled="@_rescanning"
+                title="@T["Common_Rescan"]" aria-label="@T["Common_Rescan"]">
             <Icon Name="IconName.Rescan" Size="16" Class="@(_rescanning ? "spinner" : null)" />
-            @T["Common_Rescan"]
         </button>
     </div>
     <p class="page-sub">@(_all.Count == 1 ? T["Pods_KnownOne"] : T["Pods_KnownCount", _all.Count])</p>

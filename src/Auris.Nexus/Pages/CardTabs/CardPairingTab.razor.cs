@@ -44,20 +44,6 @@ public partial class CardPairingTab
 
     private bool IsCurrent(PodInfo pod) => Owner is { } owner && owner.Equals(pod.Serial, StringComparison.OrdinalIgnoreCase);
 
-    private string PodSub(PodInfo pod, bool isCurrent)
-    {
-        // Only the current pairing can be incompatible here; say why rather than just "connected".
-        if (pod.Status == PodStatus.Incompatible)
-        {
-            return pod.StatusDetail ?? T["PodStatus_Incompatible"].Value;
-        }
-
-        var presence = StatusPresentation.IsAbsent(pod.Status)
-            ? T["PodStatus_Disconnected"].Value
-            : T["PodStatus_Connected"].Value;
-
-        return isCurrent ? $"{presence} · {T["Pairing_CurrentlyPaired"].Value}" : presence;
-    }
 
     private void Select(string? serial)
     {

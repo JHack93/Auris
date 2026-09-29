@@ -16,6 +16,8 @@ CDP `Input.dispatchMouseEvent`/`dispatchKeyEvent` (real clicks, wheel, keys — 
 Pod with redirected stdin and write `Handshake 1 0.1.0` to it, so no human is needed. **No screen captures**: a
 PowerShell script compiling Win32 inline to copy the screen was blocked by the user's antivirus.
 
+**2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends (string contract 2; Italian pack not yet published). Open: J3–J6, J8–J10.
+
 **Added 2026-09-28:** §J, a second review after the Pod settings panel went on hardware — J1–J7, none started.
 
 Items marked **[test first]** are to be settled by a throwaway spike under `tools/debug/` before touching Nexus.
@@ -317,7 +319,10 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
   mechanics). Diagnostics go to dev-build UI with dev styling, or nowhere. The texts that break it are fixed by
   their own items (B3, B7, E5).
 
-### G2. Terse controls pass — deferred by the user (2026-09-24)
+### ~~G2. Terse controls pass~~ — done 2026-09-29 (string contract 2)
+- **Done:** rescan and the View Pod / View card links are icon-only (`.btn.icon-only`, a circle); the other controls
+  got the shortest verb; `Error_TryAgain` merged into `Common_Retry`, `Pairing_ViewCard` into `PodDetail_ViewCard`;
+  the Dev drop/resync buttons got their own `*Action` keys. Italian now says accoppia/accoppiato throughout.
 - **Rule** (written 2026-09-24, `src/Auris.Nexus/CLAUDE.md` §9): controls get the shortest verb, or an icon alone with
   the word as tooltip. The pairing button is already "Apply"/"Applica".
 - **Deferred:** a pass over every other control ("Associa una scheda", "Vedi Pod", "Ripeti ricerca", …), proposing a
@@ -355,7 +360,7 @@ Items marked **[ecosystem]** change something shared (`Auris.Contracts`, root `C
 Found by the user after the Pod settings panel was tried on hardware. Recorded only — nothing decided beyond what is
 written, nothing implemented.
 
-### J1. Unnamed Pod shows its serial number
+### ~~J1. Unnamed Pod shows its serial number~~ — done 2026-09-29: `Display.PodName` falls back to "Auris Pod" (the Pod's own default); no name-as-key found in Service or Nexus; the serial stays in the Pod page's Identity section
 - **Wrong:** a newly discovered Pod with no name is shown in Nexus by its USB serial.
 - **Decided:** show the product name "AurisPod" as the default instead.
 - **Check first:** that two or more Pods sharing a name collides with nothing — the name must never be an identifier or
@@ -363,7 +368,7 @@ written, nothing implemented.
   (validation, duplicate warnings). The serial stays the identity.
 - **Open:** whether the serial still shows somewhere (tooltip, Identity section) so two unnamed Pods can be told apart.
 
-### J2. Flow labels: "Input" / "Output"
+### ~~J2. Flow labels: "Input" / "Output"~~ — done 2026-09-29
 - **Wrong:** capture vs render cards are labelled "Microphone" / "Output" (IT "Microfono" / "Uscita") — one specific,
   one general.
 - **Decided:** generalise both: "Input" / "Output", IT "Ingresso" / "Uscita". Every place the label appears
@@ -396,10 +401,54 @@ written, nothing implemented.
 - **Open:** exact content — likely Nexus version, Service version when connected, build variant, copyright/licence and
   third-party notices (Fluent icons, E6), repository link; maybe connected Pods' firmware. Keep to the copy rule (§9).
 
-### J7. "Match Windows" → "System"
+### ~~J7. "Match Windows" → "System"~~ — done 2026-09-29
 - **Wrong:** the theme option "Match Windows" / "Come Windows" is too long.
 - **Decided:** "System" / "Sistema". Same pattern in the **language dropdown**'s follow-Windows option. Note the
   `Settings_ThemeMatchOs` key is already unused (header); the live ones are `SettingOption_*`.
+
+### J8. Icon-only circle button: glyph off-centre (found 2026-09-29, after G2)
+- **Wrong:** in the new `.btn.icon-only` circle (View Pod / View card, `IconName.Link` at 16px), the arrow glyph does
+  not sit visually centred in the circle.
+- **To do:** check whether the cause is the glyph's own box (Fluent path offset or viewBox padding), the button's
+  line-height/`gap`, or the 1px border, and centre it; then check the Rescan circle the same way. Not changed yet.
+
+### J9. Radio button dot off-centre (found 2026-09-29)
+- **Wrong:** the selected radio button's inner dot does not sit centred in its ring (seen on the pairing lists).
+- **To do:** likely the same kind of cause as J8 (sub-pixel sizes from rem, border counted in the box); fix both
+  together and check at the scales in use. Not changed yet.
+
+### J10. Pill content sits below the mid line (found 2026-09-29)
+- **Wrong:** in every pill (status pills, chips such as "Accoppiato altrove · <card>"), the text and icons sit
+  slightly below the vertical centre.
+- **To do:** one shared fix, not per pill — likely the font's ascent/descent metrics under `line-height`, or
+  asymmetric padding. Review with J8/J9 as one vertical-alignment pass. Not changed yet.
+
+### ~~J11. "Paired elsewhere" pill: name only~~ — done 2026-09-29
+- **Wrong:** the pill on a pairing-list row whose card or Pod is already paired to something else reads
+  "Paired elsewhere · <name>" (`CardDetail_PairedElsewhere` and its Pod-side counterpart, if any) — too long.
+- **Decided:** the pill shows only the other Pod's or card's name; its warning colour alone says it is paired to
+  something other than this device. Keep the full sentence as the tooltip/aria-label so it stays accessible.
+  Changes a key's meaning → string contract bump (fold into the same bump if done before publishing contract 2).
+  Not changed yet.
+
+### ~~J12. Pairing-list pills and row subtitles~~ — done 2026-09-29 (contract 2). Card pill now derived from presence + pairing (Connected / Paired / Disconnected), Idle/Active never shown; Orphaned → Not paired, Handshaking → Connecting; subtitles are the flow only, none on Pod rows; renamed cards already persist (Service §6.1)
+Seen on Sound Card Detail → Pairing (Italian UI); the same review applies to Pod → Pairing.
+- **Wrong — mixed meanings:** the currently paired row's pill says "Questo Pod" (`CardDetail_ThisPod`) — a
+  "this is the selected one" marker, and wrongly worded on a card page (the row already names the Pod) — while every
+  other row's pill shows that device's **status** (Inattiva, Orfano, …).
+- **Decided:** the pill on a row **always** shows the status of the device in that row, including the paired row.
+  Which row is the current pairing is already said by the selected radio and the row highlight. ("This Sound Card"
+  was considered and rejected: wrong idea, and too long anyway.)
+- **Wrong — jargon:** "Orfano" (`PodStatus_Orphaned`) is technical slang.
+  **Decided:** a user-friendly word, e.g. "Not paired" / "Disaccoppiato" — final wording in the overhaul below.
+- **Wrong — long subtitles:** the text after the status/flow in the row subtitle is too long, e.g.
+  "Connesso · attualmente accoppiata a questo Pod", "Ingresso · attualmente accoppiata a questo Pod"
+  (`Pairing_CurrentlyPaired`), "attualmente non collegata" (`Pairing_NotPluggedIn`), and others.
+- **To do — overhaul pass:** list every status word and pairing-list subtitle fragment (Pod statuses, card
+  statuses, pairing hints, both languages) and propose shorter, non-technical wording for the user to choose, like
+  G2. Fold in J11 (name-only "paired elsewhere" pill). Also found: `Pairing_StealWarning` / `CardDetail_StealWarning`
+  still say "dissociata/dissociato" — missed by G2's accoppia rename; fix to "disaccoppiata/disaccoppiato" here.
+  Key meanings change → same string contract bump as G2 if done before contract 2 is published. Not changed yet.
 
 ---
 

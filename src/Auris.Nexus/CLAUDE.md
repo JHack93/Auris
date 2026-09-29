@@ -328,10 +328,9 @@ was the actual instruction, not a gap to fill speculatively now.
 
 ### 5.5 Sound Cards
 
-The full audio-endpoint registry, from `list-audio` — present (`Idle`/`Active`) and persisted-but-absent
-(`Disconnected`) alike, the same three states §6 already describes for the Pairing-tab picker
-(`AudioStatus`, `src/Auris.Service/CLAUDE.md` §6.3). One row per endpoint: name, Capture/Render distinguished by
-icon (`AudioIdentity.Flow`), and — when paired — a small link chip naming the owning Pod, straight to that Pod's
+The full audio-endpoint registry, from `list-audio` — present and persisted-but-absent alike, the same set §6
+describes for the Pairing-tab picker (`src/Auris.Service/CLAUDE.md` §6.3). One row per endpoint: name, the flow
+(Input/Output) as icon and as the only subtitle, the status pill (§9), and — when paired — a small link chip naming the owning Pod, straight to that Pod's
 detail page (§6). Opening a row navigates to Sound Card Detail (§5.6). Same relationship to `re-enumerate --audio`
 and diagnostics as Pods (§5.2) — available when useful, not a mandated dedicated control (§5.1).
 
@@ -356,13 +355,17 @@ page, completing the round trip: Pod → Pairing tab → this page → View Pod 
 
 ## 6. Pairing UX
 
-The card picker on a Pod's **Pairing** tab (§5.3) lists **every** known audio entity from `list-audio` — present
-(`Idle`/`Active`) and persisted-but-absent (`Disconnected`) alike (`AudioStatus`,
-`src/Auris.Service/CLAUDE.md` §6.3) — no setup wizard, no precondition. Pairing to a currently-disconnected card is
+The card picker on a Pod's **Pairing** tab (§5.3) lists **every** known audio entity from `list-audio` — present and
+persisted-but-absent alike (`src/Auris.Service/CLAUDE.md` §6.3) — no setup wizard, no precondition. Pairing to a currently-disconnected card is
 architecturally fine as-is: the association just gets written to `state.json` and the pair sits `Suspended`
 (`src/Auris.Service/CLAUDE.md` §6.6) until the card reappears.
 
-An already-claimed card is **never disabled** — it's flagged "in use" (and by whom), and selecting it shows an
+**Row shape, both pairing lists (2026-09-29, backlog J11/J12).** Which row is the current pairing is said by the
+radio and the row highlight only. Every row's pill is that row's own device status (§9); a device paired to
+something else instead shows the other device's **name** in a warning pill, the full sentence as its tooltip. The
+subtitle is the flow alone on card rows and absent on Pod rows — never a repeat of what the pill says.
+
+An already-claimed card is **never disabled** — it's flagged by its owner's name, and selecting it shows an
 inline warning that doing so will unpair it from its current Pod first. `AudioInfo.PairedSerials` already reports
 ownership directly (no need to cross-reference `list-pods`' `PairedAudioId` the way an earlier draft of this
 conversation assumed). Since Service's `pair` command only documents replacing *this* Pod's own previous
@@ -732,7 +735,7 @@ resx drifts from the current list — an addition is appended to it, a removal n
 meaning cannot be detected, so it is a review rule. tools/release reads the value from that file with a regex; keep
 it a plain literal.
 
-**Language choice (built 2026-09-24, backlog D5).** `nexus.language` is a dropdown: "Match Windows" (`auto`) first,
+**Language choice (built 2026-09-24, backlog D5).** `nexus.language` is a dropdown: "System" (`auto`) first,
 then every **installed** language, each named in itself ("English", "Italiano"). Installed means a usable language
 pack on disk, as above, plus English (`Settings/UiLanguage.cs`) — so a pack that Auris Setup drops in appears on its
 own (`src/Auris.Setup/CLAUDE.md` §10). `auto` follows Windows' display language up its parents (it-IT → it) to the first
@@ -755,8 +758,14 @@ day a pack is added.
 and is reviewed and corrected by the user, which is what makes it hand-authored in the sense above. `UiTextTests`
 fails the build when a repo pack lacks a neutral key, carries one the neutral file does not have, or does not fit the
 current contract. Changing a pack's text means bumping its `version` before publishing it (§10 of the Setup doc). **Still English in every language:** setting
-*descriptions*, which are `SettingInfo.Description` — Service's travel the pipe, Nexus's are in its catalog — and have
-no resource key yet (§13).
+*descriptions*, which are `SettingInfo.Description` — Service's travel the pipe, Nexus's are in its catalog. A
+`SettingDesc_<key>` resource overrides one when present (built 2026-09-29, §13); only the user settings have one.
+
+**Status words are the user's, not Service's (2026-09-29, backlog J12).** A card's pill is built by
+`StatusPresentation.For(AudioInfo)` from presence and pairing — Connected, Paired, Disconnected — and Service's
+`AudioStatus` Idle/Active (whether it is driving the card right now) is never shown. A Pod with no card is "Not
+paired", never "Orphaned". An unnamed Pod is "Auris Pod" (`Display.DefaultPodName`), the Pod's own default; names
+may repeat and are never an identity.
 
 **Controls say as little as they can (user, 2026-09-24), everywhere.** A control's label is the shortest word that
 names the action, because the context already says what it acts on: the pairing button is "Apply", not "Save
@@ -917,10 +926,10 @@ reader can see what was decided by building rather than by discussing:
   there supersede statements in this document (§3.5, §5.1, §5.6, §6, §7.2, §7.3, §8.1, §8.3, §8.8); this document
   is updated item by item as each one is built, not in advance.
 
-- **Setting descriptions are not localized** (found building D5, 2026-09-24). A setting's label and options are
-  resource strings; its description is `SettingInfo.Description`, English text from the catalog — Service's over the
-  pipe, Nexus's in code. Likely shape: a `SettingDesc_<key>` resource preferred when present, the catalog text the
-  fallback, mirroring how labels already work (§9). Undecided; not in the backlog yet.
+- ~~**Setting descriptions are not localized**~~ — **built 2026-09-29**: `SettingRow` prefers a `SettingDesc_<key>`
+  resource and falls back to the catalog's English text, as labels do (§9). Only the user settings carry one (theme,
+  language, log detail, log retention — both owners' keys of a mirrored pair); developer settings stay English, by
+  the user's choice.
 
 - ~~**BLOCKING — the app does not paint**~~ — **fixed 2026-09-22; the first diagnosis was wrong.** It was blamed
   on Photino.Blazor's `http://localhost/` interception no longer working under WebView2 153.0.4234.48. The real

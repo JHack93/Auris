@@ -400,6 +400,9 @@ h1, h2, h3 { font-weight: 700; }
 
 .btn:hover { background: var(--surface-2); }
 
+/* An icon-only button is a circle: icon-only elements share their X and Y size (backlog B6/J4). */
+.btn.icon-only { padding: .4375rem; }
+
 .btn:disabled, .btn.disabled {
     opacity: .45;
     cursor: default;

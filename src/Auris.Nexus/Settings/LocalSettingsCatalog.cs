@@ -57,7 +57,7 @@ public static class LocalSettingsCatalog
             Category: NexusCategory,
             Owner: SettingOwner.Nexus,
             Type: "select",
-            // "Match Windows", then every language actually installed (§9) — each named in itself by
+            // "System", then every language actually installed (§9) — each named in itself by
             // SettingOptionLabels, so a language pack added later appears here on its own.
             AllowedValues: [UiLanguage.MatchWindows, .. UiLanguage.InstalledHere().Select(c => c.Name)],
             Min: null,

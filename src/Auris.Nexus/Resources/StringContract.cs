@@ -13,5 +13,5 @@ namespace Auris.Nexus.Resources;
 /// </remarks>
 public static class StringContract
 {
-    public const int Current = 1;
+    public const int Current = 2;
 }
