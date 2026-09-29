@@ -825,4 +825,58 @@
   <data name="CardDetail_GoPair" xml:space="preserve">
     <value>Pair</value>
   </data>
+  <data name="Nav_Info" xml:space="preserve">
+    <value>Info</value>
+  </data>
+  <data name="Info_Tagline" xml:space="preserve">
+    <value>Mute and set the volume of any sound card from your Auris Pod.</value>
+  </data>
+  <data name="Info_Versions" xml:space="preserve">
+    <value>Versions</value>
+  </data>
+  <data name="Info_Build" xml:space="preserve">
+    <value>Build</value>
+  </data>
+  <data name="Info_Service" xml:space="preserve">
+    <value>Auris Service</value>
+  </data>
+  <data name="Info_Protocol" xml:space="preserve">
+    <value>Protocol</value>
+  </data>
+  <data name="Info_NotConnected" xml:space="preserve">
+    <value>Not connected</value>
+  </data>
+  <data name="Info_CopyInfo" xml:space="preserve">
+    <value>Copy info</value>
+  </data>
+  <data name="Info_Copied" xml:space="preserve">
+    <value>Copied</value>
+  </data>
+  <data name="Info_OpenLogs" xml:space="preserve">
+    <value>Open logs</value>
+  </data>
+  <data name="Info_Links" xml:space="preserve">
+    <value>Links</value>
+  </data>
+  <data name="Info_Changelog" xml:space="preserve">
+    <value>What&apos;s new in this version</value>
+  </data>
+  <data name="Info_PodChangelog" xml:space="preserve">
+    <value>What&apos;s new in the Pod firmware</value>
+  </data>
+  <data name="Info_Source" xml:space="preserve">
+    <value>Source code</value>
+  </data>
+  <data name="Info_ReportIssue" xml:space="preserve">
+    <value>Report a problem</value>
+  </data>
+  <data name="Info_ThirdParty" xml:space="preserve">
+    <value>Third-party components</value>
+  </data>
+  <data name="Info_ThirdPartyHelp" xml:space="preserve">
+    <value>Auris uses these components under their own licences.</value>
+  </data>
+  <data name="Info_License" xml:space="preserve">
+    <value>Licensed under {0}</value>
+  </data>
 </root>

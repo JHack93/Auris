@@ -76,12 +76,14 @@ The device flow's wait is a bounded poll (GitHub's interval, until the code expi
 
 A local script under `tools/release/` (PowerShell), run by hand:
 
-1. Read the version from `Directory.Build.props`; refuse if the tag already exists.
+1. Read the version from `Directory.Build.props`; refuse if the tag already exists, or if `CHANGELOG.md` has no section for it.
 2. `dotnet publish` Service and Nexus with `-c Dev-Release`, framework-dependent.
 3. Zip them, compute SHA-256s, write `SHA256SUMS.txt`.
 4. Compile both installers with `ISCC`, passing version and hashes.
 5. **Signing** — one optional step, disabled for now (§9).
 6. `gh release create <tag> --prerelease` with all assets — **only after explicit confirmation from the user**, as with commits: publishing is outward-facing.
+
+**Release notes come from the changelogs (2026-09-29).** The PC software and the Pod firmware are versioned apart, so each has its own: `CHANGELOG.md` at the repo root for Service, Nexus and Setup, and `src/Auris.Pod/CHANGELOG.md` for the firmware (src/Auris.Pod/CLAUDE.md §7.1). Both follow Keep a Changelog, written for users — what changed that a user would notice, not how. Each release script takes its version's section (`tools/release/changelog.ps1`) as the notes, with the fixed install line after it, and refuses to build without one, so an entry is written before a release rather than after. The notes go to `gh` through a file (`--notes-file`): Windows PowerShell 5.1 mangles double quotes inside a native command's arguments (root §7). `-Replace` rewrites the notes along with the assets. Auris Nexus's Info page links to this version's release (src/Auris.Nexus/CLAUDE.md §5.8).
 
 `-Replace` instead rebuilds a release that **already exists**, in place: every asset re-uploaded over the old one, the tag force-moved to the commit they were built from. Same release page and URL. Added 2026-09-22 when the first release shipped a broken light installer and the user wanted that release fixed rather than a new version.
 
@@ -123,6 +125,7 @@ English is built into Auris Nexus and mandatory. Every other language is a data 
 | `tools/release/build-release.ps1` | §8; output in `artifacts/release/<version>/` (git-ignored) |
 | `tools/release/publish-languages.ps1` | Builds and publishes language packs to the `languages` release (§10.1); output in `artifacts/languages/` |
 | `tools/release/string-contract.ps1` | Reads Nexus's string contract for the two release scripts |
+| `tools/release/changelog.ps1` | One version's changelog section, as release notes, for both release scripts (§8) |
 
 Choices made while building, not discussed beforehand:
 - Publish is `-r win-x64 --self-contained false`: the RID drops every other platform's native files (zips: Service 1.4 MB, Nexus 1.7 MB; full installer 34 MB, almost all of it the .NET runtime; light installer 2 MB), still framework-dependent.

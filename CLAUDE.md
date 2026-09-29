@@ -104,6 +104,7 @@ Restating and sharpening §4.2 for the startup case: when Auris Service starts, 
 ```
 Auris/
 ├── CLAUDE.md                      (this file)
+├── CHANGELOG.md                   (the PC software's user-facing changelog; the firmware's is src/Auris.Pod/CHANGELOG.md)
 ├── docs/
 │   └── claude-md-context.md       (background/history — not a substitute for this file)
 ├── Auris.slnx                     (.NET solution; Directory.Build.props / Directory.Packages.props alongside)

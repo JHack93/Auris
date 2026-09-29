@@ -1,0 +1,101 @@
+@page "/info"
+@inherits NexusComponentBase
+@inject NexusState State
+@using Auris.Nexus.Hosting
+@using Auris.Nexus.Resources
+@using Auris.Nexus.State
+
+@*
+    §5.8. What an open-source desktop app is expected to say about itself: what it is, which version is running and
+    what it talks to, what changed, where the code is and where to report a problem, and whose work it ships.
+    Links are ordinary external anchors; the WebView hands them to the default browser.
+*@
+
+<div class="page-content narrow">
+    <div class="info-head">
+        <span class="info-logo"><Icon Name="IconName.AppLogo" Size="40" /></span>
+        <div>
+            <h1>@T["App_Name"]</h1>
+            <p class="page-sub">@T["Info_Tagline"]</p>
+        </div>
+    </div>
+
+    <div class="card mt-lg">
+        <div class="card-head"><h2>@T["Info_Versions"]</h2></div>
+        <div>
+            <div class="kv-row">
+                <div class="kv-label">@T["App_Name"]</div>
+                <div class="kv-value mono">@ProductInfo.Version</div>
+            </div>
+            <div class="kv-row">
+                <div class="kv-label">@T["Info_Build"]</div>
+                <div class="kv-value">@ProductInfo.BuildVariant</div>
+            </div>
+            <div class="kv-row">
+                <div class="kv-label">@T["Info_Service"]</div>
+                <div class="kv-value @(ServiceVersion is null ? "text-muted" : "mono")">@(ServiceVersion ?? T["Info_NotConnected"])</div>
+            </div>
+            @if (ProtocolVersion is { } protocol)
+            {
+                <div class="kv-row">
+                    <div class="kv-label">@T["Info_Protocol"]</div>
+                    <div class="kv-value mono">@protocol</div>
+                </div>
+            }
+        </div>
+        <div class="info-actions">
+            <button class="btn" @onclick="CopyInfo">
+                <Icon Name="@(_copied ? IconName.Saved : IconName.Copy)" Size="16" />
+                @(_copied ? T["Info_Copied"] : T["Info_CopyInfo"])
+            </button>
+            <button class="btn" @onclick="OpenLogs">
+                <Icon Name="IconName.OpenFolder" Size="16" />
+                @T["Info_OpenLogs"]
+            </button>
+        </div>
+    </div>
+
+    <div class="card mt-lg flush">
+        <div class="card-head info-card-head"><h2>@T["Info_Links"]</h2></div>
+        @foreach (var link in Links)
+        {
+            <a class="info-link" href="@link.Url" target="_blank" rel="noopener">
+                <span class="grow">@T[link.LabelKey]</span>
+                <Icon Name="IconName.OpenExternal" Size="15" />
+            </a>
+        }
+    </div>
+
+    <div class="card mt-lg">
+        <div class="card-head">
+            <h2>@T["Info_ThirdParty"]</h2>
+            <p>@T["Info_ThirdPartyHelp"]</p>
+        </div>
+        <div>
+            @foreach (var notice in ThirdPartyNotices.All)
+            {
+                var open = _openNotice == notice;
+                <button class="info-notice @(open ? "open" : null)" aria-expanded="@(open ? "true" : "false")"
+                        @onclick="() => Toggle(notice)">
+                    <span class="grow">
+                        <span class="item-title">@notice.Name</span>
+                        <span class="row-sub">@notice.Holder · @notice.License</span>
+                    </span>
+                    <Icon Name="@(open ? IconName.ChevronUp : IconName.ChevronDown)" Size="15" />
+                </button>
+                @if (open)
+                {
+                    <pre class="info-notice-text">@_noticeText</pre>
+                }
+            }
+        </div>
+    </div>
+
+    <p class="info-legal">
+        @ProductInfo.Copyright
+        @if (ProductInfo.License is { } license)
+        {
+            <br />@T["Info_License", license]
+        }
+    </p>
+</div>

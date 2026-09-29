@@ -830,6 +830,9 @@ Firmware is released on GitHub on its own, apart from the PC-side release (`src/
 - **Release**: tag `pod-v<version>-beta.<N>` (the prefix keeps it apart from the app's `v<version>` tags), pre-release, with `Auris.Pod-<version>-beta.<N>.uf2` and `SHA256SUMS.txt`. Flashed by BOOTSEL drag-and-drop, as in development.
 - **Dev-Release**: `-Dev` builds the same with the developer tools compiled in (§7.2), tagged
   `pod-v<version>-dev-beta.<N>`.
+- **Changelog (2026-09-29)**: `CHANGELOG.md` beside this file, one section per firmware version, naming the GitHub
+  release that ships it; written for users. The release script takes the version's section as the release notes and
+  refuses to build without one (`src/Auris.Setup/CLAUDE.md` §8).
 - **Build**: `tools/release/build-pod-release.ps1 -Beta <N>` — a clean Release build in `artifacts/pod-release/<label>/` (the developer's `build/` is never used), with the §7 toolchain setup and its log kept beside the image. `-Publish` creates the release from pushed, clean `HEAD`; `-Replace` rebuilds an existing one in place. Refuses a tag that already exists. Outward-facing, so run only on the user's go-ahead, after the built image has been flashed and checked.
 
 ### 7.2 Build Variants (added 2026-09-28)

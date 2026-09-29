@@ -16,7 +16,7 @@
         @foreach (var item in Items)
         {
             var active = IsActive(item.Href);
-            <a class="nav-item @(active ? "active" : null)" href="@item.Href" title="@T[item.LabelKey]"
+            <a class="nav-item @(active ? "active" : null) @(item.PinnedBottom ? "pinned-bottom" : null)" href="@item.Href" title="@T[item.LabelKey]"
                aria-current="@(active ? "page" : null)">
                 <Icon Name="@item.Icon" Size="19" />
                 <span class="label">@T[item.LabelKey]</span>

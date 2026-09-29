@@ -255,7 +255,8 @@ owns the pipe connection for Nexus's entire lifetime once past startup (§3.3):
 
 ## 5. Navigation and Screens
 
-Top-level nav: **Dashboard**, **Pods**, **Sound Cards**, **Settings** — icon-only rail, collapsed at rest,
+Top-level nav: **Dashboard**, **Pods**, **Sound Cards**, **Settings**, and **Info** pinned apart at the very bottom
+(§5.8, 2026-09-29) — icon-only rail, collapsed at rest,
 expanding to show labels on hover (§8.5, §12). **Grew from 3 to 4 items 2026-09-22**, when Sound Cards (§5.5) was
 added as its own top-level screen rather than folded into Pods or a Pod-detail sub-view — audio endpoints are a
 distinct entity with their own lifecycle (`AudioStatus`, `src/Auris.Service/CLAUDE.md` §6.3) and their own
@@ -352,6 +353,26 @@ currently-paired one shows selected, an already-paired-elsewhere Pod carries the
 and the same shared pairing client method (§6) is what a "Save pairing" here calls — no second pairing
 implementation. When the card is currently paired, a **View Pod** shortcut goes straight to that Pod's detail
 page, completing the round trip: Pod → Pairing tab → this page → View Pod → back.
+
+### 5.8 Info
+
+**Built 2026-09-29 (backlog J6)**, as an open-source desktop app is expected to have one (`Pages/InfoPage.razor`,
+`/info`). Auris goes open source at v1.0.0.
+
+- **Versions**: Nexus's version and build variant; Auris Service's version and protocol version while connected,
+  "Not connected" otherwise. **Copy info** puts those, the Windows and .NET versions and the UI language on the
+  clipboard, in English, for a bug report; **Open logs** opens Nexus's log folder (§10).
+- **Links**, opened in the default browser (an ordinary external anchor; BlazorWebView hands it to Windows): this
+  version's GitHub release, whose notes are its `CHANGELOG.md` section (`src/Auris.Setup/CLAUDE.md` §8); the Pod
+  firmware's own changelog, which the Firmware tab (§11) links to as well; the source; and Issues. The repository is
+  private until then, so the links work only for someone with access.
+- **Third-party components**: what the PC software ships and under which licence, each text embedded from
+  `Resources/Notices/` and shown on click (`Resources/ThirdPartyNotices.cs`). Build- or test-only packages are not
+  listed. A package that ships gets a row when it is added.
+- **Legal**: "© 2026 Giuseppe Gasparro and contributors", and the licence of Auris itself — **not chosen yet**, so
+  `ProductInfo.License` is null, no row is shown, and the repository has no `LICENSE` file.
+
+Every fact the page states is in `Hosting/ProductInfo.cs`, so the page and Copy info cannot disagree.
 
 ## 6. Pairing UX
 
@@ -645,8 +666,9 @@ notice in `FLUENT-ICONS-LICENSE.txt` beside it) — no package at runtime, no CD
   arc, open at the bottom), two Pods (for the nav rail and empty states: the detailed one top-left, a smaller outline
   behind it at 45°), and the handshaking spinner (Fluent's spinner is a component, not an icon). The app logo is the
   old one, unchanged until it gets a design session of its own.
-- **Links to another page** (View card / View Pod / Go to pairing, row arrows) use `chevron_circle_right`: a link, not
-  a direction. The trace terminal's position is one three-way selector (bottom / right / own window, §7.3).
+- **Links to another page** (Go to pairing, row arrows) use `chevron_circle_right`: a link, not a direction. The
+  icon-only View card / View Pod buttons use the bare chevron instead (2026-09-29, §8.10): their own ring is the
+  circle. A link that leaves Nexus (§5.8) uses `open`. The trace terminal's position is one three-way selector (bottom / right / own window, §7.3).
 
 ### 8.9 Content Width and Scrollbars
 

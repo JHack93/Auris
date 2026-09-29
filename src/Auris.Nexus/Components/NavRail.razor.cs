@@ -24,6 +24,9 @@ public partial class NavRail
         new("/pods", IconName.Pods, "Nav_Pods"),
         new("/cards", IconName.SoundCards, "Nav_SoundCards"),
         new("/settings", IconName.Settings, "Nav_Settings"),
+
+        // §5.8: pinned to the very bottom of the rail, apart from the destinations above it.
+        new("/info", IconName.Info, "Nav_Info", PinnedBottom: true),
     ];
 
     protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
@@ -41,5 +44,5 @@ public partial class NavRail
         return path.StartsWith(href, StringComparison.OrdinalIgnoreCase);
     }
 
-    private readonly record struct NavItem(string Href, IconName Icon, string LabelKey);
+    private readonly record struct NavItem(string Href, IconName Icon, string LabelKey, bool PinnedBottom = false);
 }

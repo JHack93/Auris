@@ -48,6 +48,17 @@ $clockMhz = if ($Dev) { '220' } else { '150' }
 $tag = "pod-v$label"
 Write-Host "Auris Pod $version ($tag)" -ForegroundColor Cyan
 
+# The release notes are this version's section of the firmware's own changelog (it is versioned apart from the PC
+# software), checked before anything is built. The fixed line after it says how to install.
+. (Join-Path $PSScriptRoot 'changelog.ps1')
+$notes = (Get-ChangelogSection (Join-Path $podRoot 'CHANGELOG.md') $version) + "`n`n---`n" +
+    "Beta firmware for Auris Pod (reports version $version)$(if ($Dev) { ', Dev-Release: developer tools included' }). " +
+    'Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive.'
+# Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
+# (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
+$notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"
+[IO.File]::WriteAllText($notesFile, $notes, [Text.UTF8Encoding]::new($false))
+
 if ($Publish -and $Replace) { throw '-Publish and -Replace are exclusive' }
 $ErrorActionPreference = 'Continue'
 & gh release view $tag --repo $repo *> $null
@@ -114,10 +125,12 @@ if ($Replace) {
     if ($LASTEXITCODE -ne 0) { throw "git tag -f $tag failed" }
     & git -C $repoRoot push -f origin "refs/tags/$tag"
     if ($LASTEXITCODE -ne 0) { throw "force-push of tag $tag failed" }
-    Write-Host "Replaced the assets of $tag; tag moved to $head" -ForegroundColor Green
+    & gh release edit $tag --repo $repo --notes-file $notesFile
+    if ($LASTEXITCODE -ne 0) { throw 'gh release edit failed' }
+    Write-Host "Replaced the assets of $tag and its notes; tag moved to $head" -ForegroundColor Green
     return
 }
 
 & gh release create $tag --repo $repo --target $head --prerelease --title "Auris Pod $label" `
-    --notes "Beta firmware for Auris Pod (reports version $version)$(if ($Dev) { ', Dev-Release: developer tools included' }). Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive." $uf2 $sums
+    --notes-file $notesFile $uf2 $sums
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

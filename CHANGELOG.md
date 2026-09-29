@@ -1,0 +1,78 @@
+# Changelog — Auris for Windows
+
+What changed in each release of the Auris PC software: **Auris Service**, **Auris Nexus** and **Auris Setup**, which
+always ship together under one version. The Auris Pod firmware has its own versions and its own changelog:
+[src/Auris.Pod/CHANGELOG.md](src/Auris.Pod/CHANGELOG.md).
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Every beta so far is a Dev-Release, which also includes developer tools.
+
+## [Unreleased]
+
+### Added
+- An **Info** page, at the bottom of the side bar: versions, what's new, where to report a problem, and the licences
+  of the components Auris uses. One button copies it all for a bug report.
+- Setting descriptions are now translated too.
+
+### Changed
+- Shorter, clearer wording everywhere. Sound cards are labelled **Input** and **Output**; the option that follows
+  Windows is called **System**; a Pod without a card is **Not paired**.
+- Sound cards now simply show whether they are **Connected**, **Paired** or **Disconnected**.
+- A Pod you haven't named is called **Auris Pod**, as on its own screen.
+- Pairing lists are easier to read: each row shows the state of its own device, and one already paired elsewhere shows
+  only the name of what it's paired with.
+- Buttons are shorter, and some are now just an icon, with the word shown when you hover over it.
+- Italian: "accoppia" is now used everywhere for pairing.
+
+### Fixed
+- Text and icons inside buttons, badges and radio buttons are properly centred.
+- In the developer tools, the selected position of the trace panel is now easy to see.
+- In the developer tools, a Pod you disconnect comes back when you press Rescan, without unplugging it.
+
+## [0.2.0-beta.1] — 2026-09-25
+
+**Needs Auris Pod firmware 0.2.0 or later.** A Pod on older firmware shows as incompatible until it is updated.
+
+### Added
+- Your Pod's name now appears on the Pod's own screen.
+- The installer asks which Start menu folder to use.
+
+### Fixed
+- No more brief "not responding" warning on the Pod with sound cards that are slow to report a change.
+
+## [0.1.0-beta.2] — 2026-09-25
+
+### Added
+- Auris Nexus is available in **Italian**, and the language can be changed from Settings without restarting. The
+  installer lets you choose which languages to install.
+- A sound card now has its own page, with a **General** and a **Pairing** tab, and you can move between a Pod and its
+  card with one click from either side.
+- The whole card on the Dashboard opens its Pod.
+- Auris Nexus remembers its window size and position.
+- Auris Nexus keeps its own log file. Log settings now apply to Auris Service and Auris Nexus together.
+
+### Changed
+- A new look: new icons, a calmer neutral colour scheme, and a slightly larger interface.
+- Auris Nexus now uses Windows' own window frame, so it snaps, resizes and rounds its corners like any other app.
+- A muted input card shows a muted microphone instead of a muted speaker.
+
+### Fixed
+- A thin see-through band at the top of the window is gone.
+- Long names are cut short with "…" instead of breaking the layout.
+
+## [0.1.0-beta.1] — 2026-09-22
+
+The first beta.
+
+### Added
+- **Auris Service** runs in the background and lets an Auris Pod mute, unmute and set the volume of the sound card
+  it's paired with — microphones included, which usually have no keys of their own.
+- **Auris Nexus**: see your Pods and sound cards, pair a Pod with a card, rename them, and change settings. Light and
+  dark themes.
+- **Auris Setup**: a full installer, and a small one that downloads the latest release.
+- The Pod works as soon as it's plugged in: no driver to install.
+
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.2.0-beta.1...HEAD
+[0.2.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.2.0-beta.1
+[0.1.0-beta.2]: https://github.com/JHack93/Auris/releases/tag/v0.1.0-beta.2
+[0.1.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.1.0-beta.1

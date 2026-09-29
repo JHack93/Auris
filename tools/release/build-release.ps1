@@ -33,6 +33,16 @@ $numericVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
 $tag = "v$version"
 Write-Host "Auris $version ($tag)" -ForegroundColor Cyan
 
+# The release notes are this version's CHANGELOG.md section, checked before anything is built so a release can never
+# go out without one. The fixed line after it is what every release has to say about installing.
+. (Join-Path $PSScriptRoot 'changelog.ps1')
+$notes = (Get-ChangelogSection (Join-Path $repoRoot 'CHANGELOG.md') $version) + "`n`n---`n" +
+    'Beta Dev-Release of Auris Service and Auris Nexus. Installers are unsigned: expect a SmartScreen warning.'
+# Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
+# (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
+$notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"
+[IO.File]::WriteAllText($notesFile, $notes, [Text.UTF8Encoding]::new($false))
+
 # "release not found" arrives on stderr, which PS 5.1 turns into a terminating error under Stop.
 $ErrorActionPreference = 'Continue'
 & gh release view $tag --repo $repo *> $null
@@ -170,10 +180,12 @@ if ($Replace) {
     if ($LASTEXITCODE -ne 0) { throw "git tag -f $tag failed" }
     & git -C $repoRoot push -f origin "refs/tags/$tag"
     if ($LASTEXITCODE -ne 0) { throw "force-push of tag $tag failed" }
-    Write-Host "Replaced every asset of $tag; tag moved to $head" -ForegroundColor Green
+    & gh release edit $tag --repo $repo --notes-file $notesFile
+    if ($LASTEXITCODE -ne 0) { throw 'gh release edit failed' }
+    Write-Host "Replaced every asset of $tag and its notes; tag moved to $head" -ForegroundColor Green
     return
 }
 
 & gh release create $tag --repo $repo --target $head --prerelease --title "Auris $version (Dev)" `
-    --notes "Beta Dev-Release of Auris Service and Auris Nexus. Installers are unsigned: expect a SmartScreen warning." @files
+    --notes-file $notesFile @files
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

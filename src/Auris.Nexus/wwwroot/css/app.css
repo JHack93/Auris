@@ -215,6 +215,8 @@ h1, h2, h3 { font-weight: 700; }
 }
 
 .nav-rail:hover .nav-item { width: 10.25rem; }
+/* The one item kept apart from the destinations: pushed to the bottom of the rail's column (§5.8). */
+.nav-item.pinned-bottom { margin-top: auto; }
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
 .nav-item svg { flex-shrink: 0; }
 

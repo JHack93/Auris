@@ -1,0 +1,49 @@
+.info-head { display: flex; align-items: center; gap: 1rem; }
+.info-head h1 { margin: 0; }
+.info-head .page-sub { margin: .125rem 0 0; }
+.info-logo { display: inline-flex; color: var(--primary); }
+
+.info-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+/* The Links card has no padding of its own (.card.flush), so its rows reach the card's edges and read as one list. */
+.info-card-head { padding: 1.125rem 1.25rem .5rem; }
+
+.info-link, .info-notice {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    color: var(--text);
+    background: none;
+    border: none;
+    border-top: 1px solid var(--border);
+    text-decoration: none;
+    cursor: pointer;
+    transition: background var(--dur-instant) var(--ease-standard);
+}
+
+.info-link { padding: .75rem 1.25rem; font-size: .8125rem; font-weight: 600; }
+.info-link:last-child { border-radius: 0 0 var(--radius-card) var(--radius-card); }
+.info-link:hover, .info-notice:hover { background: var(--surface-2); }
+.info-link ::deep svg, .info-notice ::deep svg { color: var(--text-muted); flex-shrink: 0; }
+
+.info-notice { padding: .625rem .5rem; border-radius: var(--radius-pill); border-top-color: transparent; }
+.info-notice .grow { display: flex; flex-direction: column; gap: .125rem; }
+
+.info-notice-text {
+    margin: .25rem 0 .75rem;
+    padding: .875rem 1rem;
+    max-height: 16rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    font-family: var(--mono, 'Cascadia Code', Consolas, monospace);
+    font-size: .6875rem;
+    line-height: 1.5;
+    color: var(--text-muted);
+    background: var(--surface-2);
+    border-radius: var(--radius-card);
+}
+
+.info-legal { margin: 1.25rem 0 0; font-size: .71875rem; color: var(--text-faint); line-height: 1.6; }

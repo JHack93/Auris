@@ -81,6 +81,10 @@
   <ItemGroup>
     <None Include="Languages\**\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- §5.8: the third-party licence texts the Info page shows, embedded so nothing is fetched to read them. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Notices\*.txt" LogicalName="Auris.Nexus.Notices.%(Filename)%(Extension)" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Auris.Nexus.Tests" />
   </ItemGroup>

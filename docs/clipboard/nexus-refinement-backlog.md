@@ -16,7 +16,7 @@ CDP `Input.dispatchMouseEvent`/`dispatchKeyEvent` (real clicks, wheel, keys — 
 Pod with redirected stdin and write `Handshake 1 0.1.0` to it, so no human is needed. **No screen captures**: a
 PowerShell script compiling Win32 inline to copy the screen was blocked by the user's antivirus.
 
-**2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends (string contract 2; Italian pack not yet published). Open: J5, J6.
+**2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends (string contract 2; Italian pack not yet published). Open: J5.
 
 **Added 2026-09-28:** §J, a second review after the Pod settings panel went on hardware — J1–J7, none started.
 
@@ -395,7 +395,7 @@ written, nothing implemented.
 - **Decided:** needs the app logo first (its own design session). Then a multi-size `.ico` (16–256), set as
   `ApplicationIcon` in the project and as the WPF windows' `Icon`; Auris Setup's shortcuts inherit it from the .exe.
 
-### J6. Info nav item
+### ~~J6. Info nav item~~ — done 2026-09-29: `src/Auris.Nexus/CLAUDE.md` §5.8; changelogs for the PC software and the firmware, used as release notes
 - **Decided:** a new "Info" nav item, pinned to the **very bottom** of the nav rail (same circle/pill rules as the
   other items), opening an About page with the app's general information, as many apps do.
 - **Open:** exact content — likely Nexus version, Service version when connected, build variant, copyright/licence and

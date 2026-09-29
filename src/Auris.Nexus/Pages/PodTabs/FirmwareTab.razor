@@ -1,4 +1,5 @@
 @inherits NexusComponentBase
+@using Auris.Nexus.Hosting
 
 @*
     §11. A placeholder, and deliberately nothing more: the flow itself is undesigned and waits on Auris Pod
@@ -12,4 +13,9 @@
     <div class="empty-icon"><Icon Name="IconName.Firmware" Size="28" /></div>
     <h2>@T["Firmware_ComingSoon"]</h2>
     <p>@T["Firmware_ComingSoonBody"]</p>
+    @* The firmware's own changelog (§5.8): versioned apart from the PC software, so it has its own. *@
+    <a class="btn mt-lg" href="@ProductInfo.PodChangelog" target="_blank" rel="noopener">
+        @T["Info_PodChangelog"]
+        <Icon Name="IconName.OpenExternal" Size="15" />
+    </a>
 </div>

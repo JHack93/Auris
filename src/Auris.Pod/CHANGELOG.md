@@ -1,0 +1,58 @@
+# Changelog — Auris Pod firmware
+
+What changed in each release of the Auris Pod firmware. It is versioned on its own, separately from the Auris PC
+software, which has its own changelog: [CHANGELOG.md](../../CHANGELOG.md).
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/). Each version names the GitHub release that ships it: "beta" marks a
+pre-release, and "dev" a Dev-Release build, which also includes developer tools.
+
+To install a release, hold the BOOTSEL button while plugging the Pod in, then copy the `.uf2` file onto the drive
+that appears.
+
+## [Unreleased]
+
+## [0.4.0] — 2026-09-28 · release `pod-v0.4.0-dev-beta.1`
+
+### Changed
+- Settings lists scroll smoothly and keep gliding after you let go, fit the round screen, and show where you are with
+  a small arc along the edge.
+
+## [0.3.0] — 2026-09-28 · release `pod-v0.3.0-dev-beta.1`
+
+### Changed
+- The screen draws faster and more smoothly, also when the display is rotated.
+- Opening a settings page no longer shows the panel behind it while it slides.
+
+### Added
+- Developer builds show more about the Pod's hardware in Info: chip temperature, clocks and memory.
+
+## [0.2.0] — 2026-09-25 · release `pod-v0.2.0-beta.1`
+
+**Needs Auris 0.2.0 or later.** With an older Auris, the Pod shows that an update is needed.
+
+### Added
+- A **settings panel** on the Pod itself: screen brightness, dimming when idle, rotation, language (English or
+  Italian), and an Info page with the firmware version and serial number.
+- The Pod shows its own name, as set in Auris Nexus.
+
+### Fixed
+- A quick tap after the Pod has been idle for a few seconds is no longer lost.
+- No more brief "not responding" warning with sound cards that are slow to report a change.
+
+## [0.1.0] — 2026-09-25 · release `pod-v0.1.0-beta.1`
+
+The first firmware beta.
+
+### Added
+- Tap the centre to mute or unmute, drag around the ring to set the volume.
+- Shows the name of the sound card it controls, with a microphone or speaker icon.
+- Tells you what's wrong when it can't work: Auris not running, not paired, no audio device, or a firmware update
+  needed.
+- Works as soon as it's plugged in: no driver to install.
+
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.4.0-dev-beta.1...HEAD
+[0.4.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.4.0-dev-beta.1
+[0.3.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.3.0-dev-beta.1
+[0.2.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.2.0-beta.1
+[0.1.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.1.0-beta.1

@@ -49,6 +49,12 @@ public enum IconName
     OpenDetail,
     Firmware,
 
+    // The Info page.
+    Info,
+    Copy,
+    OpenFolder,
+    OpenExternal,
+
     // Plain chevrons, kept in every direction for whatever needs one next.
     ChevronLeft,
     ChevronRight,
