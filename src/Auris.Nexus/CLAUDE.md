@@ -130,8 +130,8 @@ permission, which a standard user does not have by default. **Decided**: `AurisS
 step 2 above is a recovery path, not the normal flow — and **Auris Setup**, at install time, grants the
 interactive user/group `SERVICE_START`/`SERVICE_STOP` rights on the service's own SCM security descriptor, so
 `ServiceController.Start()` works from Nexus without elevation. Setup does this as of 2026-09-22
-(`src/Auris.Setup/CLAUDE.md` §5 step 5); the grant is confirmed on the descriptor, Nexus using it to start a stopped
-service is not yet exercised.
+(`src/Auris.Setup/CLAUDE.md` §5 step 5); the grant is confirmed on the descriptor, and **Nexus using it is verified
+(2026-09-30)**: on the user's installed 0.3.0-beta.1, with the service stopped, opening Nexus started it again at once.
 
 ### 3.5 Window Chrome
 
@@ -1034,8 +1034,8 @@ reader can see what was decided by building rather than by discussing:
   logging settings.
 - Firmware update flow in full (§11) → `docs/clipboard/nexus-firmware-update.md`.
 - Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — **built
-  2026-09-22** and confirmed on the service's descriptor (`src/Auris.Setup/CLAUDE.md` §5 step 5, §11). Not yet
-  exercised end to end: Nexus actually starting a *stopped* service unelevated.
+  2026-09-22** and confirmed on the service's descriptor (`src/Auris.Setup/CLAUDE.md` §5 step 5, §11). Exercised
+  end to end 2026-09-30 (§3.4): an installed Nexus started the stopped service, unelevated.
 - ~~**`SettingCategory` has no "Appearance", and the mockup's Settings page shows one**~~ — **closed 2026-09-24**
   (backlog D2): `SettingCategory.General`, first in declaration order, now holds theme and language (root §5.2). The
   original entry, for the record: (§5.4, §10, root §5.2). Theme

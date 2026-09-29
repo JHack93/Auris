@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.3.0-beta.2"></a>
+
+## [0.3.0-beta.2] — 2026-09-30
+
 ### Added
 - Auris has its own logo: on the app, its window, the taskbar, its shortcuts and the installer.
 
@@ -92,7 +96,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.3.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.3.0-beta.2...HEAD
+[0.3.0-beta.2]: https://github.com/JHack93/Auris/releases/tag/v0.3.0-beta.2
 [0.3.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.3.0-beta.1
 [0.2.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.2.0-beta.1
 [0.1.0-beta.2]: https://github.com/JHack93/Auris/releases/tag/v0.1.0-beta.2

@@ -162,4 +162,6 @@ A **downgrade is warned about, not blocked** (Yes/No, default No) — during bet
 
 **Light installer verified on the published release (2026-09-22)**, as a fresh install after the user uninstalled: anonymous access 404 (private repo), the `gh` CLI's token 200 so the access page was skipped, both zips downloaded and matched the compiled-in SHA-256, extracted, provisioned (new folder under `<ProgramFiles>` locked down), service running.
 
-**Not yet verified**: the light installer's browser sign-in (device flow approval and token exchange) and pasted-token fallback — both need `gh` logged out; uninstall *with* deleting data; Nexus starting a stopped service unelevated.
+**Verified since, by the user**: Nexus starting a stopped service unelevated (2026-09-30, installed 0.3.0-beta.1); uninstall *with* deleting data, reported from an earlier test — the saved Pod was gone after a fresh reinstall.
+
+**Not yet verified**: the light installer's browser sign-in (device flow approval and token exchange) and pasted-token fallback — both need `gh` logged out.
