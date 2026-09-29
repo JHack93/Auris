@@ -690,10 +690,10 @@ h1, h2, h3 { font-weight: 700; }
 /* The dot is painted in the ring's own box, not as a separate child: a child of its own was laid out at a fractional
    position while the 2px border snapped to whole pixels, and the dot sat visibly off-centre (backlog J9). A radial
    gradient is concentric by construction, and transparent around the dot so any row background shows through. Its
-   stops are the dot's radius (.25rem, a .5rem dot), with half a pixel of antialiasing. */
+   stops are the dot's radius (.25rem, a .5rem dot), with half a pixel (.03125rem) of antialiasing. */
 .radio.on {
     border-color: var(--primary);
-    background: radial-gradient(circle, var(--primary) calc(.25rem - .5px), transparent .25rem);
+    background: radial-gradient(circle, var(--primary) .21875rem, transparent .25rem);
 }
 
 /* ---------------------------------------------------------------- list rows */
