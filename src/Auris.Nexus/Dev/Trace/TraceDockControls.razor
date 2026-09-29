@@ -5,13 +5,14 @@
 @*
     Where the terminal is: one three-way choice — docked at the bottom, docked on the right, or in a window of its
     own — with exactly one of them lit. It used to be a bottom/right picker plus a separate Undock/Dock button, which
-    let the picker look chosen while the terminal was in its own window.
+    let the picker look chosen while the terminal was in its own window. Drawn as the trace-level picker is (.seg),
+    icons for words, so the chosen one reads the same way in both (backlog J4).
 *@
 <span class="dock-controls">
-    <span class="pos-seg">
+    <span class="seg">
         @foreach (var option in Options)
         {
-            <button class="icon-link pos-btn @(Position == option.Dock ? "active" : null)"
+            <button class="seg-btn seg-icon @(Position == option.Dock ? "active" : null)"
                     aria-label="@T[option.LabelKey]" title="@T[option.LabelKey]"
                     aria-pressed="@(Position == option.Dock ? "true" : "false")"
                     @onclick="() => Ui.TraceDock = option.Dock">

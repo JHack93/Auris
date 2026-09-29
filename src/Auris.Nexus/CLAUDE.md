@@ -668,6 +668,12 @@ Binding rules for every component in this project, on top of root §10. **Added 
 2026-09-24** (backlog A2 — a pixel-identical conversion, checked by screenshotting every route in both themes before
 and after and diffing them).
 
+- **Centring is measured, not assumed (2026-09-29, backlog J8–J10).** A labelled control lifts its text by `--lift`
+  (Segoe UI reads about a pixel low when centred by its box) and moves its element children back down, so icons stay
+  centred; an icon-only button is a whole number of rem (2rem) on its own layer (`will-change: transform`), and never
+  holds a circled glyph — two concentric rings show any half-pixel, so the button's ring is the only circle; a radio's dot is painted in the ring's own box. A new control that shows text or a glyph in a
+  shape uses the same means, and any change to them is re-checked over CDP (`getBoundingClientRect` against the
+  font's cap height), not by eye alone.
 - **Three files per component**: `.razor` holds markup and simple bindings only; `.razor.cs` is the partial class
   with all logic (handlers, state, lifecycle); `.razor.css`, when there is anything component-specific to say
   (§8.1's split), holds the component's scoped styles. **No `@code` block, no inline `style=` and no `<style>` block

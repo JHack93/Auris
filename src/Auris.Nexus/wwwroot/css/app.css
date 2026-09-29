@@ -316,12 +316,20 @@ h1, h2, h3 { font-weight: 700; }
 
 /* ---------------------------------------------------------------- pills, chips, badges (§8.5) */
 
+/* Optical centring (backlog J10). Segoe UI's line box has more room above the letters than below, so a label centred
+   by its box reads about a pixel low. Each labelled control moves its text up by --lift (less padding on top, the same
+   amount more below: the height is unchanged) and moves its element children — icons, dots, avatars — back down by
+   the same amount, so they stay centred. Measured over CDP at the 19px root; the smaller type needs the larger lift
+   because text snaps to whole pixels. */
+.pill > *, .chip > *, .btn > *, .seg-btn > *, .link-chip > * { translate: 0 var(--lift); }
+
 .pill {
     display: inline-flex;
     align-items: center;
     gap: .375rem;
     border-radius: var(--radius-pill);
-    padding: .25rem .6875rem;
+    --lift: .04em;
+    padding: calc(.25rem - var(--lift)) .6875rem calc(.25rem + var(--lift));
     font-size: .75rem;
     font-weight: 600;
     white-space: nowrap;
@@ -334,7 +342,8 @@ h1, h2, h3 { font-weight: 700; }
 .chip {
     font-size: .65625rem;
     font-weight: 700;
-    padding: .1875rem .625rem;
+    --lift: .08em;
+    padding: calc(.1875rem - var(--lift)) .625rem calc(.1875rem + var(--lift));
     border-radius: var(--radius-pill);
     background: var(--surface-2);
     color: var(--text-muted);
@@ -385,7 +394,8 @@ h1, h2, h3 { font-weight: 700; }
     border: 1px solid var(--border);
     background: transparent;
     color: var(--text);
-    padding: .4375rem .875rem;
+    --lift: .04em;
+    padding: calc(.4375rem - var(--lift)) .875rem calc(.4375rem + var(--lift));
     font-size: .78125rem;
     font-weight: 600;
     font-family: inherit;
@@ -400,8 +410,19 @@ h1, h2, h3 { font-weight: 700; }
 
 .btn:hover { background: var(--surface-2); }
 
-/* An icon-only button is a circle: icon-only elements share their X and Y size (backlog B6/J4). */
-.btn.icon-only { padding: .4375rem; }
+/* An icon-only button is a circle: icon-only elements share their X and Y size (backlog B6/J4). Sized in whole rem so
+   it is a whole number of pixels at the 19px root (2rem = 38px): sized by padding it came to 37.625px, the far edges
+   fell between pixels, the ring antialiased wider there, and a circled glyph looked off-centre (backlog J8). The
+   16px glyph (19px) then sits the same 9.5px from every edge. Its own layer snaps the whole circle to the pixel grid
+   as one piece, as .status-badge. It has no text to lift. */
+.btn.icon-only {
+    --lift: 0em;
+    width: 2rem;
+    height: 2rem;
+    padding: 0;
+    justify-content: center;
+    will-change: transform;
+}
 
 .btn:disabled, .btn.disabled {
     opacity: .45;
@@ -578,7 +599,8 @@ h1, h2, h3 { font-weight: 700; }
 .seg-btn {
     border: none;
     background: transparent;
-    padding: .375rem .8125rem;
+    --lift: .08em;
+    padding: calc(.375rem - var(--lift)) .8125rem calc(.375rem + var(--lift));
     border-radius: var(--radius-pill);
     font-size: .71875rem;
     font-weight: 700;
@@ -591,14 +613,16 @@ h1, h2, h3 { font-weight: 700; }
 
 .seg-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
 
-/* Icon variant for the trace dock selector: the same pill as .seg, with icons for words. */
-.pos-seg {
+/* Icon variant of a segment (the trace dock selector): a circle, as tall as a worded segment, so icon-only choices
+   share their X and Y size (backlog B6/J4) and the chosen one is lit exactly as a worded one is. */
+.seg-btn.seg-icon {
+    --lift: 0em;
     display: inline-flex;
-    background: var(--surface-2);
-    border-radius: var(--radius-pill);
-    padding: .125rem;
-    gap: .125rem;
-    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 1.6875rem;
+    height: 1.6875rem;
+    padding: 0;
 }
 
 .toggle {
@@ -659,10 +683,18 @@ h1, h2, h3 { font-weight: 700; }
     align-items: center;
     justify-content: center;
     transition: border-color var(--dur-instant) var(--ease-standard);
+    /* Its own layer, so the ring snaps to the pixel grid as one piece (backlog J9, as .status-badge). */
+    will-change: transform;
 }
 
-.radio.on { border-color: var(--primary); }
-.radio.on::after { content: ''; width: .5rem; height: .5rem; border-radius: 50%; background: var(--primary); }
+/* The dot is painted in the ring's own box, not as a separate child: a child of its own was laid out at a fractional
+   position while the 2px border snapped to whole pixels, and the dot sat visibly off-centre (backlog J9). A radial
+   gradient is concentric by construction, and transparent around the dot so any row background shows through. Its
+   stops are the dot's radius (.25rem, a .5rem dot), with half a pixel of antialiasing. */
+.radio.on {
+    border-color: var(--primary);
+    background: radial-gradient(circle, var(--primary) calc(.25rem - .5px), transparent .25rem);
+}
 
 /* ---------------------------------------------------------------- list rows */
 
@@ -760,7 +792,8 @@ span.row-title + span.row-sub { margin-left: .5rem; }
     font-weight: 700;
     color: var(--primary);
     text-decoration: none;
-    padding: .1875rem .5625rem .1875rem .1875rem;
+    --lift: .08em;
+    padding: calc(.1875rem - var(--lift)) .5625rem calc(.1875rem + var(--lift)) .1875rem;
     border-radius: var(--radius-pill);
     border: none;
     background: transparent;

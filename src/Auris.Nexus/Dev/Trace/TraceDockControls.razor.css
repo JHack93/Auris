@@ -1,2 +1,1 @@
 .dock-controls { display: inline-flex; align-items: center; gap: .375rem; }
-.pos-btn { width: 1.875rem; height: 1.375rem; border-radius: var(--radius-pill); }

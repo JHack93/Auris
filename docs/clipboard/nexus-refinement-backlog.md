@@ -16,7 +16,7 @@ CDP `Input.dispatchMouseEvent`/`dispatchKeyEvent` (real clicks, wheel, keys — 
 Pod with redirected stdin and write `Handshake 1 0.1.0` to it, so no human is needed. **No screen captures**: a
 PowerShell script compiling Win32 inline to copy the screen was blocked by the user's antivirus.
 
-**2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends (string contract 2; Italian pack not yet published). Open: J3–J6, J8–J10.
+**2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends (string contract 2; Italian pack not yet published). Open: J3, J5, J6.
 
 **Added 2026-09-28:** §J, a second review after the Pod settings panel went on hardware — J1–J7, none started.
 
@@ -382,7 +382,7 @@ written, nothing implemented.
   clear way back and make the wording say what happens. Not intended → a `re-enumerate` bug for a device still
   present. Likely the same root as H2's first follow-up (rescan after the holder lets go found nothing until a replug).
 
-### J4. Trace dock selector: make the selected option evident
+### ~~J4. Trace dock selector: make the selected option evident~~ — done 2026-09-29: the dock icons are `.seg-btn.seg-icon` circles in the same `.seg` as the level picker; the old active style was `--surface-2` on a `--surface-2` track, i.e. invisible
 - **Wrong:** in the three-icon dock selector (`panel_bottom` / `panel_right` / `window_new`) the selected option is
   hard to tell apart.
 - **Decided:** as the trace-type selector (Off / Semantic / Frame) does it — a darker background behind the selected
@@ -406,18 +406,18 @@ written, nothing implemented.
 - **Decided:** "System" / "Sistema". Same pattern in the **language dropdown**'s follow-Windows option. Note the
   `Settings_ThemeMatchOs` key is already unused (header); the live ones are `SettingOption_*`.
 
-### J8. Icon-only circle button: glyph off-centre (found 2026-09-29, after G2)
+### ~~J8. Icon-only circle button: glyph off-centre~~ — done 2026-09-29: geometry was exact but the button was 37.625px, so its far edges fell between pixels; a whole 2rem (38px) and its own layer, but a circled glyph inside a ring still read off-centre at any half-pixel, one way or the other — the icon-only View buttons now use the bare chevron (`IconName.OpenDetail`), so the button's ring is the only circle
 - **Wrong:** in the new `.btn.icon-only` circle (View Pod / View card, `IconName.Link` at 16px), the arrow glyph does
   not sit visually centred in the circle.
 - **To do:** check whether the cause is the glyph's own box (Fluent path offset or viewBox padding), the button's
   line-height/`gap`, or the 1px border, and centre it; then check the Rescan circle the same way. Not changed yet.
 
-### J9. Radio button dot off-centre (found 2026-09-29)
+### ~~J9. Radio button dot off-centre~~ — done 2026-09-29: dot painted in the ring's box as a radial gradient, ring on its own layer; checked by eye only (no box to measure)
 - **Wrong:** the selected radio button's inner dot does not sit centred in its ring (seen on the pairing lists).
 - **To do:** likely the same kind of cause as J8 (sub-pixel sizes from rem, border counted in the box); fix both
   together and check at the scales in use. Not changed yet.
 
-### J10. Pill content sits below the mid line (found 2026-09-29)
+### ~~J10. Pill content sits below the mid line~~ — done 2026-09-29: `--lift` per control (.04em pills/buttons, .08em chips/segments/link chips), children moved back down; every control within 0.1px over CDP, heights unchanged
 - **Wrong:** in every pill (status pills, chips such as "Accoppiato altrove · <card>"), the text and icons sit
   slightly below the vertical centre.
 - **To do:** one shared fix, not per pill — likely the font's ascent/descent metrics under `line-height`, or
