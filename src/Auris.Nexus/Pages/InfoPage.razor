@@ -23,18 +23,35 @@
     <div class="card mt-lg">
         <div class="card-head"><h2>@T["Info_Versions"]</h2></div>
         <div>
-            <div class="kv-row">
-                <div class="kv-label">@T["App_Name"]</div>
-                <div class="kv-value mono">@ProductInfo.Version</div>
-            </div>
-            <div class="kv-row">
-                <div class="kv-label">@T["Info_Build"]</div>
-                <div class="kv-value">@ProductInfo.BuildVariant</div>
-            </div>
-            <div class="kv-row">
-                <div class="kv-label">@T["Info_Service"]</div>
-                <div class="kv-value @(ServiceVersion is null ? "text-muted" : "mono")">@(ServiceVersion ?? T["Info_NotConnected"])</div>
-            </div>
+            @if (ServiceMatches)
+            {
+                <div class="kv-row">
+                    <div class="kv-label">@T["Info_Version"]</div>
+                    <div class="kv-value mono">@ProductInfo.Version</div>
+                </div>
+                <div class="kv-row">
+                    <div class="kv-label">@T["Info_Build"]</div>
+                    <div class="kv-value">@ProductInfo.BuildVariant</div>
+                </div>
+            }
+            else
+            {
+                <div class="kv-row">
+                    <div class="kv-label">@T["App_Name"]</div>
+                    <div class="kv-value"><span class="mono">@ProductInfo.Version</span> · @ProductInfo.BuildVariant</div>
+                </div>
+                <div class="kv-row">
+                    <div class="kv-label">@T["Info_Service"]</div>
+                    @if (ServiceVersion is null)
+                    {
+                        <div class="kv-value text-muted">@T["Info_NotConnected"]</div>
+                    }
+                    else
+                    {
+                        <div class="kv-value"><span class="mono">@ServiceVersion</span>@(ServiceBuild is { } build ? $" · {build}" : null)</div>
+                    }
+                </div>
+            }
             @if (ProtocolVersion is { } protocol)
             {
                 <div class="kv-row">
@@ -75,18 +92,20 @@
             @foreach (var notice in ThirdPartyNotices.All)
             {
                 var open = _openNotice == notice;
-                <button class="info-notice @(open ? "open" : null)" aria-expanded="@(open ? "true" : "false")"
-                        @onclick="() => Toggle(notice)">
-                    <span class="grow">
-                        <span class="item-title">@notice.Name</span>
-                        <span class="row-sub">@notice.Holder · @notice.License</span>
-                    </span>
-                    <Icon Name="@(open ? IconName.ChevronUp : IconName.ChevronDown)" Size="15" />
-                </button>
-                @if (open)
-                {
-                    <pre class="info-notice-text">@_noticeText</pre>
-                }
+                <div class="info-notice @(open ? "open" : null)">
+                    <button class="info-notice-head" aria-expanded="@(open ? "true" : "false")"
+                            @onclick="() => Toggle(notice)">
+                        <span class="grow">
+                            <span class="item-title">@notice.Name</span>
+                            <span class="row-sub">@notice.Holder · @notice.License</span>
+                        </span>
+                        <Icon Name="@(open ? IconName.ChevronUp : IconName.ChevronDown)" Size="15" />
+                    </button>
+                    @if (open)
+                    {
+                        <pre class="info-notice-text">@_noticeText</pre>
+                    }
+                </div>
             }
         </div>
     </div>

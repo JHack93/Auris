@@ -359,11 +359,14 @@ page, completing the round trip: Pod → Pairing tab → this page → View Pod 
 **Built 2026-09-29 (backlog J6)**, as an open-source desktop app is expected to have one (`Pages/InfoPage.razor`,
 `/info`). Auris goes open source at v1.0.0.
 
-- **Versions**: Nexus's version and build variant; Auris Service's version and protocol version while connected,
-  "Not connected" otherwise. **Copy info** puts those, the Windows and .NET versions and the UI language on the
+- **Versions**: Nexus and Service ship together, so when both version and build variant match (Service's build from
+  `describe-environment`) the page shows one Version row and one Build row. Otherwise — they differ, or Service is
+  not connected — it shows one row each, `version · build`, with "Not connected" for Service (user, 2026-09-29).
+  The protocol version follows while connected. **Copy info** puts those, the Windows and .NET versions and the UI language on the
   clipboard, in English, for a bug report; **Open logs** opens Nexus's log folder (§10).
-- **Links**, opened in the default browser (an ordinary external anchor; BlazorWebView hands it to Windows): this
-  version's GitHub release, whose notes are its `CHANGELOG.md` section (`src/Auris.Setup/CLAUDE.md` §8); the Pod
+- **Links**, opened in the default browser (an ordinary external anchor; BlazorWebView hands it to Windows): `CHANGELOG.md` opened at this version's section, through the explicit
+  `#v<version>` anchor the release script requires (`src/Auris.Setup/CLAUDE.md` §8) — an unreleased version has
+  none, so the file opens at the top, where `[Unreleased]` is (user, 2026-09-29); the Pod
   firmware's own changelog, which the Firmware tab (§11) links to as well; the source; and Issues. The repository is
   private until then, so the links work only for someone with access.
 - **Third-party components**: what the PC software ships and under which licence, each text embedded from

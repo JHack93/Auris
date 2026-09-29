@@ -5,10 +5,10 @@
 
 .info-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
-/* The Links card has no padding of its own (.card.flush), so its rows reach the card's edges and read as one list. */
-.info-card-head { padding: 1.125rem 1.25rem .5rem; }
+/* The card's own padding already places the title, as in every other card; only the gap to the rows is added. */
+.info-card-head { padding-bottom: .5rem; }
 
-.info-link, .info-notice {
+.info-link, .info-notice-head {
     display: flex;
     align-items: center;
     gap: .75rem;
@@ -26,15 +26,35 @@
 
 .info-link { padding: .75rem 1.25rem; font-size: .8125rem; font-weight: 600; }
 .info-link:last-child { border-radius: 0 0 var(--radius-card) var(--radius-card); }
-.info-link:hover, .info-notice:hover { background: var(--surface-2); }
-.info-link ::deep svg, .info-notice ::deep svg { color: var(--text-muted); flex-shrink: 0; }
+.info-link:hover { background: var(--surface-2); }
+.info-link ::deep svg, .info-notice-head ::deep svg { color: var(--text-muted); flex-shrink: 0; }
 
-.info-notice { padding: .625rem .5rem; border-radius: var(--radius-pill); border-top-color: transparent; }
-.info-notice .grow { display: flex; flex-direction: column; gap: .125rem; }
+/*
+   A notice is one surface: a pill while closed, a card with the same corner radius once open. The radius is half the
+   closed height, so the side padding puts the chevron's centre on the corner's centre, level with the Links icons, and
+   the text clear of the curve. Inside, each level is indented a little further than the one above it: title, then
+   subtitle, then the licence text, which is the only part that scrolls.
+*/
+.info-notice {
+    --notice-height: 3rem;
+    --notice-pad: 1.25rem;
+    border-radius: calc(var(--notice-height) / 2);
+    transition: background var(--dur-instant) var(--ease-standard);
+}
+.info-notice:hover, .info-notice.open { background: var(--surface-2); }
+
+.info-notice-head {
+    min-height: var(--notice-height);
+    padding: .5rem var(--notice-pad);
+    border-top: none;
+    border-radius: inherit;
+}
+.info-notice-head .grow { display: flex; flex-direction: column; gap: .125rem; }
+.info-notice-head .row-sub { padding-left: .25rem; }
 
 .info-notice-text {
-    margin: .25rem 0 .75rem;
-    padding: .875rem 1rem;
+    margin: 0 var(--notice-pad) 0 calc(var(--notice-pad) + .75rem);
+    padding: .25rem 0 1.25rem;
     max-height: 16rem;
     overflow: auto;
     white-space: pre-wrap;
@@ -42,8 +62,6 @@
     font-size: .6875rem;
     line-height: 1.5;
     color: var(--text-muted);
-    background: var(--surface-2);
-    border-radius: var(--radius-card);
 }
 
 .info-legal { margin: 1.25rem 0 0; font-size: .71875rem; color: var(--text-faint); line-height: 1.6; }

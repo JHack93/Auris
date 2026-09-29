@@ -30,8 +30,13 @@ public static class ProductInfo
     /// </summary>
     public static string Version { get; } = ReadVersion();
 
-    /// <summary>This version's GitHub release, whose notes are its CHANGELOG.md section (tools/release).</summary>
-    public static string Changelog => $"{Repository}/releases/tag/v{Version}";
+    /// <summary>
+    /// CHANGELOG.md on main, opened at this version's section through the explicit anchor above each heading, which
+    /// tools/release requires before publishing. An unreleased version has no anchor, and GitHub then opens the file at
+    /// the top, where its [Unreleased] section is. The file rather than the release page, which does not exist for an
+    /// unpublished build and shows one version only.
+    /// </summary>
+    public static string Changelog => $"{Repository}/blob/main/CHANGELOG.md#v{Version}";
 
     /// <summary>The three builds of src/Auris.Service/CLAUDE.md §18.3, named as a user would see them.</summary>
     public static string BuildVariant =>

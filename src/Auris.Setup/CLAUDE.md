@@ -76,7 +76,7 @@ The device flow's wait is a bounded poll (GitHub's interval, until the code expi
 
 A local script under `tools/release/` (PowerShell), run by hand:
 
-1. Read the version from `Directory.Build.props`; refuse if the tag already exists, or if `CHANGELOG.md` has no section for it.
+1. Read the version from `Directory.Build.props`; refuse if the tag already exists, or if `CHANGELOG.md` has no section for it or that section lacks its `<a id="v<version>"></a>` anchor (a line of its own, then a blank line, above the heading), which Auris Nexus's Info page links to (`src/Auris.Nexus/CLAUDE.md` §5.8).
 2. `dotnet publish` Service and Nexus with `-c Dev-Release`, framework-dependent.
 3. Zip them, compute SHA-256s, write `SHA256SUMS.txt`.
 4. Compile both installers with `ISCC`, passing version and hashes.

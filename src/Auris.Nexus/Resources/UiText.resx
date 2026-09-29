@@ -834,6 +834,9 @@
   <data name="Info_Versions" xml:space="preserve">
     <value>Versions</value>
   </data>
+  <data name="Info_Version" xml:space="preserve">
+    <value>Version</value>
+  </data>
   <data name="Info_Build" xml:space="preserve">
     <value>Build</value>
   </data>

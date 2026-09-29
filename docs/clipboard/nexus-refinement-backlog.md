@@ -395,7 +395,7 @@ written, nothing implemented.
 - **Decided:** needs the app logo first (its own design session). Then a multi-size `.ico` (16–256), set as
   `ApplicationIcon` in the project and as the WPF windows' `Icon`; Auris Setup's shortcuts inherit it from the .exe.
 
-### ~~J6. Info nav item~~ — done 2026-09-29: `src/Auris.Nexus/CLAUDE.md` §5.8; changelogs for the PC software and the firmware, used as release notes
+### ~~J6. Info nav item~~ — done 2026-09-29: `src/Auris.Nexus/CLAUDE.md` §5.8; changelogs for the PC software and the firmware, used as release notes. Refined the same day after a first look: one Version + Build pair when Nexus and Service match, one `version · build` row each otherwise; the changelog link opens `CHANGELOG.md#v<version>` (anchors required by the release script); licence notices are one pill-to-card surface each
 - **Decided:** a new "Info" nav item, pinned to the **very bottom** of the nav rail (same circle/pill rules as the
   other items), opening an About page with the app's general information, as many apps do.
 - **Open:** exact content — likely Nexus version, Service version when connected, build variant, copyright/licence and

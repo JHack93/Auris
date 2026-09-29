@@ -29,6 +29,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - In the developer tools, the selected position of the trace panel is now easy to see.
 - In the developer tools, a Pod you disconnect comes back when you press Rescan, without unplugging it.
 
+<a id="v0.2.0-beta.1"></a>
+
 ## [0.2.0-beta.1] — 2026-09-25
 
 **Needs Auris Pod firmware 0.2.0 or later.** A Pod on older firmware shows as incompatible until it is updated.
@@ -39,6 +41,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 - No more brief "not responding" warning on the Pod with sound cards that are slow to report a change.
+
+<a id="v0.1.0-beta.2"></a>
 
 ## [0.1.0-beta.2] — 2026-09-25
 
@@ -59,6 +63,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 - A thin see-through band at the top of the window is gone.
 - Long names are cut short with "…" instead of breaking the layout.
+
+<a id="v0.1.0-beta.1"></a>
 
 ## [0.1.0-beta.1] — 2026-09-22
 
