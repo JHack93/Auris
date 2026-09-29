@@ -646,13 +646,13 @@
     <value>Disconnect</value>
   </data>
   <data name="Dev_DropPodHelp" xml:space="preserve">
-    <value>Tears down this Pod&apos;s USB link as though it had been unplugged. It reconnects on its own if it&apos;s still there.</value>
+    <value>Closes this Pod&apos;s USB link as though it had been unplugged. It stays disconnected until you rescan.</value>
   </data>
   <data name="Dev_DropPodConfirm" xml:space="preserve">
     <value>Drop the link to {0}?</value>
   </data>
   <data name="Dev_DropPodConfirmBody" xml:space="preserve">
-    <value>The Pod goes away and comes back as a fresh connection, handshake included. Nothing saved about it is touched.</value>
+    <value>The Pod disconnects and stays disconnected until you rescan, which brings it back as a fresh connection. Nothing saved about it is touched.</value>
   </data>
   <data name="Dev_SaveNow" xml:space="preserve">
     <value>Save now</value>

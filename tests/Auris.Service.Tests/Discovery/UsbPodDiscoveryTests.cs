@@ -228,6 +228,33 @@ public class UsbPodDiscoveryTests
         await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
     }
 
+#if AURIS_DEV_TOOLS
+    /// <summary>
+    /// §21 / backlog J3: <c>drop-pod</c> closes the transport of a Pod that never left. The source used to keep the path
+    /// attached to that closed transport, so re-enumerate skipped it and only a physical replug brought the Pod back.
+    /// </summary>
+    [Fact]
+    public async Task DroppedPod_IsOpenedAgainByReEnumerate_AsAFreshSession()
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+        usb.Connect(@"\?\usb#pod1", "USB-POD-1");
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
+        await host.RunOkAsync("set-name --serial USB-POD-1 --name Desk"); // §6.1: otherwise the orphan is pruned, not disconnected
+
+        await host.RunOkAsync("drop-pod --serial USB-POD-1");
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Disconnected);
+
+        var mark = host.Events.Mark();
+        var reopened = usb.Renew(@"\?\usb#pod1"); // still plugged in: the next open gets a live session
+        await host.RunOkAsync("re-enumerate --pods");
+
+        await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned, mark);
+        Assert.Equal(2, usb.OpenCount(@"\?\usb#pod1"));
+        Assert.Equal(ControlMessageId.HandshakeRequest, reopened.ReceivedIds[0]);
+    }
+#endif
+
     [Fact]
     public async Task ADeviceThatOpensAfterAllIsNoLongerListedAsRejected()
     {
@@ -369,6 +396,14 @@ public class UsbPodDiscoveryTests
         }
 
         public int OpenCount(string path) => _opens.GetValueOrDefault(path);
+
+        /// <summary>The device stays plugged in but its old session is dead: the next open gets a new one, returned here.</summary>
+        public SimulatedPodDevice Renew(string path)
+        {
+            var device = _devices[path];
+            device.Renew();
+            return device.Pod;
+        }
 
         public TimeSpan? HandshakeTimeoutFor(string path) => _devices[path].HandshakeTimeout;
 

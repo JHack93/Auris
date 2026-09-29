@@ -165,9 +165,9 @@ public sealed class Orchestrator(
 
 #if AURIS_DEV_TOOLS
     /// <summary>
-    /// §21: the detach a departure would have caused, without unplugging anything. Deliberately one-way for a real USB
-    /// Pod — the device interface is still present, so nothing re-reports it and the Pod stays gone until it is
-    /// physically replugged. That is the same shape as Windows' own "safely remove", and is the point of the command.
+    /// §21: the detach a departure would have caused, without unplugging anything. One-way on its own — nothing
+    /// reconnects the Pod by itself, the same shape as Windows' own "safely remove" — but a real USB Pod is still
+    /// present, so a <c>re-enumerate</c> opens it again as a fresh session; no physical replug is needed.
     /// </summary>
     private async ValueTask OnPodDropRequestedAsync(PodDropRequested message)
     {
@@ -181,7 +181,7 @@ public sealed class Orchestrator(
         pairing.NoteCommand(message.Serial, "drop-pod", "the Pod's session is being detached");
         await DetachAsync(pod);
         message.Reply.TrySetResult(CommandResult.Ok(
-            message: $"Dropped Pod {message.Serial}. Its transport is closed; a real USB Pod needs a physical replug to come back."));
+            message: $"Dropped Pod {message.Serial}. Its transport is closed; re-enumerate to bring it back."));
     }
 
     /// <summary>

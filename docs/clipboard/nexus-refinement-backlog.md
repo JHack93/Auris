@@ -16,7 +16,7 @@ CDP `Input.dispatchMouseEvent`/`dispatchKeyEvent` (real clicks, wheel, keys — 
 Pod with redirected stdin and write `Handshake 1 0.1.0` to it, so no human is needed. **No screen captures**: a
 PowerShell script compiling Win32 inline to copy the screen was blocked by the user's antivirus.
 
-**2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends (string contract 2; Italian pack not yet published). Open: J3, J5, J6.
+**2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends (string contract 2; Italian pack not yet published). Open: J5, J6.
 
 **Added 2026-09-28:** §J, a second review after the Pod settings panel went on hardware — J1–J7, none started.
 
@@ -374,7 +374,7 @@ written, nothing implemented.
 - **Decided:** generalise both: "Input" / "Output", IT "Ingresso" / "Uscita". Every place the label appears
   (filters, chips, headers, detail pages), both `UiText.resx` and `UiText.it.resx`. Icons unchanged — text only.
 
-### J3. Pod disconnected from the dev tools is not found again by "search again"
+### ~~J3. Pod disconnected from the dev tools is not found again by "search again"~~ — done 2026-09-29: not intended — USB discovery kept the dropped path attached to its closed transport, so re-enumerate skipped it. Discovery now forgets a path when its transport is disposed (`UsbPodDiscovery.ReleasingTransport`); a drop still never reconnects by itself (user: that is the point), Rescan brings it back. Nexus texts say so; regression test `DroppedPod_IsOpenedAgainByReEnumerate_AsAFreshSession`
 - **Wrong:** after disconnecting a Pod from the dev tools, the "search again" button does not bring it back; only a
   physical replug does.
 - **To do:** establish whether that is intended — what the dev-tools disconnect does in Service (close the handle, or

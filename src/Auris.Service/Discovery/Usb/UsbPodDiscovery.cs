@@ -90,7 +90,7 @@ public sealed class UsbPodDiscovery(
 
         // "Enumeration reported" means processed, not merely queued (§7 step 3 reconciles right after).
         var enumerated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _events.Writer.TryWrite(new UsbEvent(UsbEventKind.Marker, "", enumerated));
+        _events.Writer.TryWrite(new UsbEvent(UsbEventKind.Marker, "", enumerated, null));
         await enumerated.Task.WaitAsync(cancellationToken);
     }
 
@@ -109,7 +109,7 @@ public sealed class UsbPodDiscovery(
         }
 
         var enumerated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _events.Writer.TryWrite(new UsbEvent(UsbEventKind.Marker, "", enumerated));
+        _events.Writer.TryWrite(new UsbEvent(UsbEventKind.Marker, "", enumerated, null));
         await enumerated.Task.WaitAsync(cancellationToken);
     }
 
@@ -121,7 +121,8 @@ public sealed class UsbPodDiscovery(
         _sink = null;
     }
 
-    private void Post(UsbEventKind kind, string path) => _events.Writer.TryWrite(new UsbEvent(kind, path, null));
+    private void Post(UsbEventKind kind, string path, IPodTransport? transport = null) =>
+        _events.Writer.TryWrite(new UsbEvent(kind, path, null, transport));
 
     private async Task ProcessAsync()
     {
@@ -136,6 +137,9 @@ public sealed class UsbPodDiscovery(
                         break;
                     case UsbEventKind.Removed:
                         OnRemoved(e.Path);
+                        break;
+                    case UsbEventKind.Released:
+                        OnReleased(e.Path, e.Transport!);
                         break;
                     case UsbEventKind.Marker:
                         e.Marker!.TrySetResult();
@@ -191,7 +195,8 @@ public sealed class UsbPodDiscovery(
         IPodTransport transport;
         try
         {
-            transport = device.CreateTransport(options.Value.Pod.HandshakeTimeout, lifecycle => OnLifecycle(path, lifecycle));
+            var inner = device.CreateTransport(options.Value.Pod.HandshakeTimeout, lifecycle => OnLifecycle(path, lifecycle));
+            transport = new ReleasingTransport(inner, released => Post(UsbEventKind.Released, path, released));
         }
         catch (Exception ex)
         {
@@ -213,6 +218,22 @@ public sealed class UsbPodDiscovery(
         {
             logger.LogInformation("USB Pod {Serial} removed", pod.Serial);
             _sink?.OnPodDeparted(pod.Serial, pod.Transport);
+        }
+    }
+
+    /// <summary>
+    /// The service closed a transport this source handed out — <c>drop-pod</c> (§21), or the detach that follows any
+    /// departure. The path is forgotten so a later re-enumerate opens it again: without this it stayed "attached" to a
+    /// closed transport, re-enumerate skipped it, and only a physical replug brought the Pod back. Nothing is reported
+    /// to the sink, which already let the Pod go. Matched by transport, so a stale release cannot drop a newer session
+    /// on the same path; after an ordinary removal the path is no longer attached and this is a no-op.
+    /// </summary>
+    private void OnReleased(string path, IPodTransport transport)
+    {
+        if (_attached.TryGetValue(path, out var pod) && ReferenceEquals(pod.Transport, transport))
+        {
+            _attached.Remove(path);
+            logger.LogInformation("USB Pod {Serial} released; a re-enumerate will open it again", pod.Serial);
         }
     }
 
@@ -247,8 +268,37 @@ public sealed class UsbPodDiscovery(
     {
         Arrived,
         Removed,
+        Released,
         Marker,
     }
 
-    private readonly record struct UsbEvent(UsbEventKind Kind, string Path, TaskCompletionSource? Marker);
+    private readonly record struct UsbEvent(UsbEventKind Kind, string Path, TaskCompletionSource? Marker, IPodTransport? Transport);
+
+    /// <summary>
+    /// The transport handed to the sink: the device's own, plus a report back to this source once it is disposed, so
+    /// the source learns the service let go of a device that never left (<see cref="OnReleased"/>).
+    /// </summary>
+    private sealed class ReleasingTransport(IPodTransport inner, Action<IPodTransport> onReleased) : IPodTransport
+    {
+        private int _disposed;
+
+        public TimeSpan HandshakeTimeout => inner.HandshakeTimeout;
+
+        public ValueTask<int> ReadFrameAsync(Memory<byte> buffer, CancellationToken cancellationToken) =>
+            inner.ReadFrameAsync(buffer, cancellationToken);
+
+        public ValueTask WriteFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken) =>
+            inner.WriteFrameAsync(frame, cancellationToken);
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            await inner.DisposeAsync();
+            onReleased(this);
+        }
+    }
 }
