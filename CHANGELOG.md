@@ -6,8 +6,14 @@ always ship together under one version. The Auris Pod firmware has its own versi
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). Every beta so far is a Dev-Release, which also includes developer tools.
+From 0.3.0-beta.1 on, a version may also list **Known issues**: bugs found in it and not fixed yet — not features
+still to come.
 
 ## [Unreleased]
+
+<a id="v0.3.0-beta.1"></a>
+
+## [0.3.0-beta.1] — 2026-09-29
 
 ### Added
 - An **Info** page, at the bottom of the side bar: versions, what's new, where to report a problem, and the licences

@@ -5,12 +5,17 @@ software, which has its own changelog: [CHANGELOG.md](../../CHANGELOG.md).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). Each version names the GitHub release that ships it: "beta" marks a
-pre-release, and "dev" a Dev-Release build, which also includes developer tools.
+pre-release, and "dev" a Dev-Release build, which also includes developer tools. From the release after 0.4.0 on,
+a version may also list **Known issues**: bugs found in it and not fixed yet — not features still to come.
 
 To install a release, hold the BOOTSEL button while plugging the Pod in, then copy the `.uf2` file onto the drive
 that appears.
 
 ## [Unreleased]
+
+### Known issues
+- After a long time untouched, the first tap may do nothing; the next one works.
+- A Pod disabled in Windows' Device Manager keeps showing its controls until it is touched.
 
 ## [0.4.0] — 2026-09-28 · release `pod-v0.4.0-dev-beta.1`
 
