@@ -374,7 +374,7 @@ written, nothing implemented.
 - **Decided:** generalise both: "Input" / "Output", IT "Ingresso" / "Uscita". Every place the label appears
   (filters, chips, headers, detail pages), both `UiText.resx` and `UiText.it.resx`. Icons unchanged — text only.
 
-### ~~J3. Pod disconnected from the dev tools is not found again by "search again"~~ — done 2026-09-29: not intended — USB discovery kept the dropped path attached to its closed transport, so re-enumerate skipped it. Discovery now forgets a path when its transport is disposed (`UsbPodDiscovery.ReleasingTransport`); a drop still never reconnects by itself (user: that is the point), Rescan brings it back. Nexus texts say so; regression test `DroppedPod_IsOpenedAgainByReEnumerate_AsAFreshSession`
+### ~~J3. Pod disconnected from the dev tools is not found again by "search again"~~ — done 2026-09-29: not intended — USB discovery kept the dropped path attached to its closed transport, so re-enumerate skipped it. Discovery now forgets a path when its transport is disposed (`UsbPodDiscovery.ReleasingTransport`); a drop still never reconnects by itself (user: that is the point), Rescan brings it back. Nexus texts say so; regression test `DroppedPod_IsOpenedAgainByReEnumerate_AsAFreshSession`; confirmed by the user on a real Pod with a Debug build, 2026-09-29
 - **Wrong:** after disconnecting a Pod from the dev tools, the "search again" button does not bring it back; only a
   physical replug does.
 - **To do:** establish whether that is intended — what the dev-tools disconnect does in Service (close the handle, or
