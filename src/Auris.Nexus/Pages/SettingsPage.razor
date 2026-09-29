@@ -48,7 +48,11 @@
             </div>
         }
 
-        <p class="hint">@(DevToolsBuild ? T["Settings_DevBuildNote"] : T["Settings_NormalBuildNote"])</p>
+        @* A normal release shows what it has and says nothing about a build the user cannot get (§9's copy rule). *@
+        @if (DevToolsBuild)
+        {
+            <p class="hint">@T["Settings_DevBuildNote"]</p>
+        }
     }
 </div>
 

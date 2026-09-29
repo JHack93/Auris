@@ -585,9 +585,6 @@
   <data name="Settings_Loading" xml:space="preserve">
     <value>Loading settings…</value>
   </data>
-  <data name="Settings_NormalBuildNote" xml:space="preserve">
-    <value>Only the settings this build carries are shown. A Dev-Release adds developer settings.</value>
-  </data>
   <data name="Settings_DevBuildNote" xml:space="preserve">
     <value>This is a Dev-Release build. Settings marked DEV are not in a normal release at all — not even hidden.</value>
   </data>

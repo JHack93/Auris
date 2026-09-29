@@ -19,6 +19,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   Windows is called **System**; a Pod without a card is **Not paired**.
 - Sound cards now simply show whether they are **Connected**, **Paired** or **Disconnected**.
 - A Pod you haven't named is called **Auris Pod**, as on its own screen.
+- Settings no longer carries a note about developer builds.
 - Pairing lists are easier to read: each row shows the state of its own device, and one already paired elsewhere shows
   only the name of what it's paired with.
 - Buttons are shorter, and some are now just an icon, with the word shown when you hover over it.

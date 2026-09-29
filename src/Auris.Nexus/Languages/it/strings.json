@@ -185,7 +185,6 @@
   "Restart_NexusAndServiceByHand": "Alcune impostazioni hanno effetto al riavvio di Nexus e di Auris Service. Riavvia ora riavvia Nexus; in questa build riavvia Auris Service manualmente.",
   "Settings_ResetToDefault": "Ripristina il valore predefinito",
   "Settings_Loading": "Caricamento delle impostazioni…",
-  "Settings_NormalBuildNote": "Sono mostrate solo le impostazioni incluse in questa build. Una Dev-Release aggiunge le impostazioni per sviluppatori.",
   "Settings_DevBuildNote": "Questa è una build Dev-Release. Le impostazioni contrassegnate DEV non esistono affatto in una release normale — nemmeno nascoste.",
   "Dev_Badge": "DEV",
   "Dev_ReleaseBadge": "DEV-RELEASE",
