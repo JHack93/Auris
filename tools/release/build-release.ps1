@@ -36,7 +36,7 @@ Write-Host "Auris $version ($tag)" -ForegroundColor Cyan
 # The release notes are this version's CHANGELOG.md section, checked before anything is built so a release can never
 # go out without one. The fixed line after it is what every release has to say about installing.
 . (Join-Path $PSScriptRoot 'changelog.ps1')
-$notes = (Get-ChangelogSection (Join-Path $repoRoot 'CHANGELOG.md') $version -RequireAnchor) + "`n`n---`n" +
+$notes = (Get-ChangelogSection (Join-Path $repoRoot 'CHANGELOG.md') $version $tag -RequireAnchor) + "`n`n---`n" +
     'Beta Dev-Release of Auris Service and Auris Nexus. Installers are unsigned: expect a SmartScreen warning.'
 # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
 # (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.

@@ -5,11 +5,30 @@
 # -RequireAnchor: the heading must be preceded by '<a id="v<version>"></a>' on its own line, then a blank line. Auris Nexus links
 # CHANGELOG.md#v<version> from its Info page, built from its own version, so a release without the anchor would open
 # the file at the top instead of at its own section.
-function Get-ChangelogSection([string]$path, [string]$version, [switch]$RequireAnchor) {
+#
+# $tag is the release's git tag (v<version>, or pod-v<label> for the firmware), which the version's link reference
+# and the [Unreleased] compare link must name.
+function Get-ChangelogSection([string]$path, [string]$version, [string]$tag, [switch]$RequireAnchor) {
     $lines = [IO.File]::ReadAllLines($path)
     $heading = '## [' + $version + ']'
     $start = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.StartsWith($heading) })
     if ($start -lt 0) { throw "No '$heading' section in ${path}: write this release's changelog before publishing it" }
+
+    # Keep a Changelog: the bracketed version in a heading is a link only with a matching reference at the end of
+    # the file; without it the heading renders as plain "[x.y.z]" text. It must point at this release's tag, and
+    # [Unreleased] must compare from it — otherwise it goes on listing what this release already shipped.
+    $reference = '[' + $version + ']: '
+    $versionLink = $lines | Where-Object { $_.StartsWith($reference) } | Select-Object -First 1
+    if (-not $versionLink) {
+        throw "No '$reference<release URL>' link reference in ${path}: add it beside the others at the end"
+    }
+    if (-not $versionLink.EndsWith("/releases/tag/$tag")) {
+        throw "'$versionLink' in ${path} does not point at this release's tag, $tag"
+    }
+    $unreleasedLink = $lines | Where-Object { $_.StartsWith('[Unreleased]: ') } | Select-Object -First 1
+    if (-not $unreleasedLink -or -not $unreleasedLink.EndsWith("/compare/$tag...HEAD")) {
+        throw "[Unreleased] in ${path} must compare from this release: '[Unreleased]: .../compare/$tag...HEAD'"
+    }
 
     if ($RequireAnchor) {
         # A blank line must separate the two: Markdown would otherwise read the heading as part of the HTML block.
