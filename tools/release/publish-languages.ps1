@@ -39,7 +39,9 @@ $ErrorActionPreference = 'Stop'
 $global:LASTEXITCODE = 0 # "not found" is an answer here, not this script's failure
 $indexPath = Join-Path $out 'languages.json'
 if ($exists -and -not (Test-Path $indexPath)) { throw "Release '$tag' exists but has no languages.json" }
-$packs = if (Test-Path $indexPath) { @(([IO.File]::ReadAllText($indexPath, $utf8) | ConvertFrom-Json).packs) } else { @() }
+# The outer @() is what keeps it an array: an `if` expression unrolls a one-element array into the element itself,
+# and the += below then fails on an index that holds a single pack.
+$packs = @(if (Test-Path $indexPath) { ([IO.File]::ReadAllText($indexPath, $utf8) | ConvertFrom-Json).packs })
 
 # --- 2. the repo's packs ----------------------------------------------------------------------------------------
 $new = @()
