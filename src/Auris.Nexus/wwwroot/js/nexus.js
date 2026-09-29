@@ -1,7 +1,7 @@
 // The only JavaScript in Auris Nexus, and deliberately the smallest possible amount of it: src/Auris.Nexus/CLAUDE.md
 // §2 chose Blazor Hybrid precisely to avoid a JS translation layer, so nothing here does UI work. What is left is
-// the two things a Blazor component genuinely cannot reach on its own — the OS theme preference and the scroll
-// position of a live log. (Window dragging used to live here too; the WPF host does it natively, §3.5.)
+// the few things a Blazor component genuinely cannot reach on its own — the OS theme preference, the scroll
+// position of a live log, and whether the pointer is still over the page. (Window dragging used to live here too; the WPF host does it natively, §3.5.)
 
 window.aurisTheme = (() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');
@@ -47,6 +47,42 @@ document.addEventListener('keydown', e => {
         e.preventDefault();
     }
 }, true);
+
+// The nav rail's expansion must end when the pointer leaves the window from it, which Chromium does not reliably notice
+// (not across the resize border, not on a fast move). While the rail is open the host watches the cursor (Hosting/
+// PointerAwayWatcher.cs) and, once it is outside, calls away(): the page is marked `pointer-away`, which switches the
+// rail's hover off, until the pointer moves over the page again.
+window.aurisPointer = (() => {
+    const root = document.documentElement;
+    const post = message => window.chrome?.webview?.postMessage(message);
+    let railOpen = false;
+
+    const track = e => {
+        const onRail = e.target instanceof Element && e.target.closest('.nav-rail') !== null;
+        if (onRail !== railOpen) {
+            railOpen = onRail;
+            post(onRail ? 'rail-open' : 'rail-closed');
+        }
+    };
+
+    document.addEventListener('pointerover', track, { passive: true });
+
+    // Coming back, Chromium may still believe the pointer never left its element and send no pointerover; the first
+    // move re-evaluates instead. Only then, so an ordinary move costs one class check.
+    document.addEventListener('pointermove', e => {
+        if (root.classList.contains('pointer-away')) {
+            root.classList.remove('pointer-away');
+            track(e);
+        }
+    }, { passive: true });
+
+    return {
+        away: () => {
+            root.classList.add('pointer-away');
+            railOpen = false;
+        },
+    };
+})();
 
 window.aurisScroll = {
     // The trace terminal follows the tail only while the user is already at the bottom (§7.3): scrolling up to

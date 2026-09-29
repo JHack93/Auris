@@ -22,7 +22,9 @@ public sealed class MainWindow : Window
 
         WindowFrame.Apply(this, (Theming.ThemeService)services.GetService(typeof(Theming.ThemeService))!);
 
-        Content = NexusWebView.Create(services, typeof(App), startPath: "/dashboard");
+        var view = NexusWebView.Create(services, typeof(App), startPath: "/dashboard");
+        PointerAwayWatcher.Attach(this, view);
+        Content = view;
 
         // A maximised window with custom chrome is sized past the work area by its resize border on every side; padding
         // the content by the same amount keeps the titlebar and the page's edges on screen.

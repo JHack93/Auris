@@ -624,6 +624,14 @@ are reserved for pages with room, e.g. the Pod detail header (§5.3) — never t
 itself is the same pattern at a structural level: icon-only at rest, labels revealed only on hover (§3's nav
 description, §12).
 
+**The rail collapses when the pointer leaves the window from it (2026-09-29).** WebView2 does not reliably report
+that leave (across the resize border, on a fast move, or when another window comes over it), so the CSS hover
+stayed on. While the rail is expanded, and only then, the page tells the host (`rail-open`/`rail-closed`, `nexus.js`
+`aurisPointer`) and `Hosting/PointerAwayWatcher.cs` checks at 20 Hz which window is under the cursor; once it is not
+Nexus, the page is marked `pointer-away`, which the rail's hover rules exclude, until the pointer moves over the page
+again. The timer is root `CLAUDE.md` §4.1's sanctioned UI-hover exception; a low-level mouse hook was rejected (up
+to 1 kHz of callbacks, and a stalled Nexus would stall the pointer system-wide).
+
 ### 8.6 Device-Preview Container
 
 Every Pod card (Dashboard, §5.1) contains a fixed round bezel/screen element, proportioned like the Pod's actual

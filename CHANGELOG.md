@@ -25,6 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Italian: "accoppia" is now used everywhere for pairing.
 
 ### Fixed
+- The side bar closes when the pointer leaves the window from it, instead of staying open.
 - Text and icons inside buttons, badges and radio buttons are properly centred.
 - In the developer tools, the selected position of the trace panel is now easy to see.
 - In the developer tools, a Pod you disconnect comes back when you press Rescan, without unplugging it.
