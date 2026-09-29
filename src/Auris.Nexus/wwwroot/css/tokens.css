@@ -60,6 +60,12 @@
     --dev: #b5852f;
     --dev-bg: rgba(181, 133, 47, .14);
 
+    /* The Auris logo's own colours (assets/brand/auris-logo.svg, the source of truth — keep these in step with it).
+       A brand mark, not a theme: the same in both themes, and used by Components/AppLogo.razor only. */
+    --brand-disc: #e8553a;
+    --brand-mark: #ffffff;
+    --brand-wave: #202124;
+
     /* §8.10 / backlog A3: the one value that scales the whole UI — every size in Nexus is rem, measured from this.
        118.75% of the browser's 16px is 19px, chosen with the user on their screens 2026-09-24. A percentage rather
        than 19px so the root still follows the browser's own base size. */

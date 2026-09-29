@@ -68,6 +68,8 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ; src/Auris.Nexus/CLAUDE.md §2); WebView2 and .NET 10 reach further back, so Nexus is the limit.
 MinVersion=10.0.19041
 WizardStyle=modern
+; The installer's own icon: the Auris logo, the same .ico built into Auris.Nexus.exe (tools/icon-gen/gen_app_icon.py).
+SetupIconFile=..\..\assets\brand\auris.ico
 OutputDir=output
 OutputBaseFilename={#OutputName}
 Compression=lzma2/max

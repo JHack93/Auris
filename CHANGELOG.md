@@ -11,6 +11,12 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- Auris has its own logo: on the app, its window, the taskbar, its shortcuts and the installer.
+
+### Changed
+- A slightly taller title bar, with the logo lined up above the side bar.
+
 <a id="v0.3.0-beta.1"></a>
 
 ## [0.3.0-beta.1] — 2026-09-29

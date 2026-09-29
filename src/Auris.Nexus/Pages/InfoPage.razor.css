@@ -1,7 +1,6 @@
 .info-head { display: flex; align-items: center; gap: 1rem; }
 .info-head h1 { margin: 0; }
 .info-head .page-sub { margin: .125rem 0 0; }
-.info-logo { display: inline-flex; color: var(--primary); }
 
 .info-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 

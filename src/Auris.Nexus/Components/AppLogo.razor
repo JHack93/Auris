@@ -1,0 +1,18 @@
+@*
+    The Auris logo, drawn from the same geometry as assets/brand/auris-logo.svg (the source of truth; the exe's
+    icon is rendered from that file). Not an Icon: a brand mark keeps its own colours wherever it sits, so it is
+    painted from the --brand-* tokens rather than currentColor.
+*@
+<svg class="app-logo" width="@SizeRem" height="@SizeRem" viewBox="0 0 256 256" aria-hidden="true" focusable="false">
+    <defs>
+        <linearGradient id="@_waveId" gradientUnits="userSpaceOnUse" x1="37" y1="0" x2="219" y2="0">
+            <stop class="edge" offset="0.06" />
+            <stop class="wave" offset="0.39" />
+            <stop class="wave" offset="0.61" />
+            <stop class="edge" offset="0.94" />
+        </linearGradient>
+    </defs>
+    <circle class="disc" cx="128" cy="128" r="124" />
+    <path class="arc" d="M62.95 193.05 A92 92 0 1 1 193.05 193.05" />
+    <path class="crossbar" d="M37 142 H82 L100 98 L122 184 L144 114 L159 160 L172 142 H219" stroke="url(#@_waveId)" />
+</svg>

@@ -7,9 +7,6 @@ namespace Auris.Nexus.Components.Icons;
 /// </summary>
 public enum IconName
 {
-    // The app itself. Placeholder until the logo gets its own design pass.
-    AppLogo,
-
     // Navigation rail and the entities it lists.
     Dashboard,
     Pods,

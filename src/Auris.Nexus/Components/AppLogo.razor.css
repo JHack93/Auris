@@ -1,0 +1,15 @@
+.app-logo { flex-shrink: 0; }
+
+.disc { fill: var(--brand-disc); }
+
+.arc, .crossbar {
+    fill: none;
+    stroke-width: 22;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.arc { stroke: var(--brand-mark); }
+
+.edge { stop-color: var(--brand-mark); }
+.wave { stop-color: var(--brand-wave); }

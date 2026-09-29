@@ -105,6 +105,8 @@ Restating and sharpening §4.2 for the startup case: when Auris Service starts, 
 Auris/
 ├── CLAUDE.md                      (this file)
 ├── CHANGELOG.md                   (the PC software's user-facing changelog; the firmware's is src/Auris.Pod/CHANGELOG.md)
+├── assets/
+│   └── brand/                     (the Auris logo: auris-logo.svg is the only source; auris.ico is generated from it by tools/icon-gen/gen_app_icon.py for Auris.Nexus.exe and Auris Setup's installer)
 ├── docs/
 │   └── claude-md-context.md       (background/history — not a substitute for this file)
 ├── Auris.slnx                     (.NET solution; Directory.Build.props / Directory.Packages.props alongside)
@@ -117,7 +119,7 @@ Auris/
 ├── tests/                         (.NET test projects, one per component, e.g. Auris.Service.Tests)
 └── tools/
     ├── debug/                     (isolated debug/test mini-projects)
-    ├── icon-gen/                  (manifest + generator for Auris Pod's icon fonts — see src/Auris.Pod/CLAUDE.md §4.6)
+    ├── icon-gen/                  (manifest + generator for Auris Pod's icon fonts — see src/Auris.Pod/CLAUDE.md §4.6 — and the app icon generator)
     ├── protocol-gen/              (§5.4: schema + code generator for the Pod↔Service protocol)
     └── release/                   (builds and publishes a GitHub release — see src/Auris.Setup/CLAUDE.md §8)
 ```

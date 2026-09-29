@@ -675,8 +675,16 @@ notice in `FLUENT-ICONS-LICENSE.txt` beside it) — no package at runtime, no CD
   `IconSetTests` fails when a set misses a name or a glyph paints in a colour of its own.
 - **Our own glyphs** where Fluent has nothing fitting, drawn to its 1.5 line: the Pod (round screen with the volume
   arc, open at the bottom), two Pods (for the nav rail and empty states: the detailed one top-left, a smaller outline
-  behind it at 45°), and the handshaking spinner (Fluent's spinner is a component, not an icon). The app logo is the
-  old one, unchanged until it gets a design session of its own.
+  behind it at 45°), and the handshaking spinner (Fluent's spinner is a component, not an icon).
+- **The app logo is not an icon (2026-09-29).** It is the Auris logo, designed with the user that day: a coral disc,
+  a white 270° arc open at the bottom forming an "A", and a crossbar that fades into an uneven two-peak charcoal
+  sound wave and back. It keeps its own colours wherever it sits, so it is `Components/AppLogo.razor`, painted from
+  the `--brand-*` tokens (the same in both themes), not a glyph of the icon set. `assets/brand/auris-logo.svg` is its
+  only source (root `CLAUDE.md` §6); the component repeats that geometry, and the exe's icon is rendered from the
+  file (`ApplicationIcon`, `tools/icon-gen/gen_app_icon.py`). It sits in the titlebar at 1.75rem, in a slot as wide
+  as the nav rail so it is centred over the rail's icons (the titlebar grew to 3rem for it; a detail page's Back
+  control takes the same slot), on the splash and on the Info page. A variant for the dark theme is not made: the
+  coral disc reads on both; one would change colours only, never shape.
 - **Links to another page** (Go to pairing, row arrows) use `chevron_circle_right`: a link, not a direction. The
   icon-only View card / View Pod buttons use the bare chevron instead (2026-09-29, §8.10): their own ring is the
   circle. A link that leaves Nexus (§5.8) uses `open`. The trace terminal's position is one three-way selector (bottom / right / own window, §7.3).
@@ -1018,7 +1026,7 @@ reader can see what was decided by building rather than by discussing:
   command reaches Service, which logs it); `list-rejected`'s strip (needs a refused USB device); a mixed-DPI
   desktop (§3.5's drag reasoning); and a real Pod, which §22 of Service's doc shows is now within reach.
 - ~~Icon library/source (§8.8)~~ — **decided and built 2026-09-24**: Fluent UI System Icons behind a swappable,
-  meaning-named icon set (§8.8). Still open: the app logo, which needs a design session of its own.
+  meaning-named icon set (§8.8). The app logo followed on 2026-09-29 (§8.8).
 - ~~Motion/easing token system beyond the one nav-rail reference (§8.7)~~ — **done**: `tokens.css` carries a
   duration and easing scale (`--dur-*`, `--ease-*`) alongside the colours, kept to the scale the mockups actually
   imply rather than invented past it, and the nav rail's own values are now named once instead of retyped.

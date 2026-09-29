@@ -14,16 +14,18 @@
 
 <div class="titlebar">
     <div class="drag-region" @onpointerdown="BeginDrag" @ondblclick="ToggleMaximize">
-        @if (BackHref is { } href)
-        {
-            <a class="icon-btn" href="@href" aria-label="@T["Common_Back"]" @onpointerdown:stopPropagation="true">
-                <Icon Name="IconName.Back" Size="15" />
-            </a>
-        }
-        else
-        {
-            <Icon Name="IconName.AppLogo" Size="16" Class="accent" />
-        }
+        <div class="titlebar-lead">
+            @if (BackHref is { } href)
+            {
+                <a class="icon-btn" href="@href" aria-label="@T["Common_Back"]" @onpointerdown:stopPropagation="true">
+                    <Icon Name="IconName.Back" Size="15" />
+                </a>
+            }
+            else
+            {
+                <AppLogo Size="28" />
+            }
+        </div>
 
         <span class="titlebar-title">@(Title ?? T["App_Name"])</span>
 

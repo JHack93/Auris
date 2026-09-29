@@ -48,6 +48,19 @@ neutral baseline; both are starting points to judge on the panel. Change them in
 `icons.json`, re-run, re-flash. This is the main reason the pipeline is scripted
 rather than done once through the web converter.
 
+## The app icon
+
+`gen_app_icon.py` renders `assets/brand/auris-logo.svg` — the Auris logo, and the only source
+of it — into `assets/brand/auris.ico`, one frame per size Windows asks for (16 to 256). Every
+frame comes from the SVG itself, so Windows never scales one down on its own. The `.ico` is
+committed and built into `Auris.Nexus.exe` and Auris Setup's installer; inside Nexus the logo is
+the SVG. Run it after any change to the SVG:
+
+    pip install resvg-py pillow
+    python gen_app_icon.py
+
+It checks what it wrote: every size present, and each frame identical to its render.
+
 ## Licence
 
 Material Symbols is Apache-2.0 — see `LICENSE.material-symbols`, which ships with the

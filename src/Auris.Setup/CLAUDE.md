@@ -132,6 +132,7 @@ Choices made while building, not discussed beforehand:
 - Prerequisites are fetched fresh at each release build and **refused unless Authenticode-signed by Microsoft**. The full installer bundles the WebView2 **bootstrapper**, not the ~170 MB offline installer, so a Windows 10 PC without WebView2 still needs internet for that one step.
 - Upgrade wipes `{app}\Service` and `{app}\Nexus` before copying, so no file removed between versions lingers. Nexus is closed (graceful, then forced after 2 s) before install and uninstall.
 - The service gets SCM failure actions (restart after 5 s, 5 s, 30 s).
+- The installer's icon is the Auris logo (`SetupIconFile`, `assets/brand/auris.ico`, added 2026-09-29); Apps & Features takes Nexus's exe icon, which is the same.
 - The Apps & Features entry reads "Auris 0.1.0-beta.1 (Dev)" — the variant is visible there too, not only in the file name.
 - `%ProgramData%\Auris` gets inheritance cut, then SYSTEM/Administrators full, the service SID modify, Users read — every file readable by interactive users, writable only by the service and admins (§10.5 of the Service doc restricts only writes).
 

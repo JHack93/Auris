@@ -102,9 +102,9 @@ h1, h2, h3 { font-weight: 700; }
 .titlebar {
     display: flex;
     align-items: center;
-    height: 2.5rem;
+    height: 3rem;
     flex-shrink: 0;
-    padding: 0 .5rem 0 .875rem;
+    padding: 0 .5rem 0 0;
     gap: .5rem;
     background: var(--bg);
     border-bottom: 1px solid var(--border);
@@ -120,6 +120,16 @@ h1, h2, h3 { font-weight: 700; }
     align-items: center;
     gap: .5rem;
     min-width: 0;
+}
+
+/* The logo, or the Back control on a detail page, sits in a slot as wide as the nav rail, so it is centred over the
+   rail's icons and neither one moves sideways when the other replaces it. */
+.titlebar-lead {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 4rem;
+    flex-shrink: 0;
 }
 
 .no-drag { -webkit-app-region: no-drag; }

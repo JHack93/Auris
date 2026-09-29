@@ -46,10 +46,7 @@ public sealed class FluentIconSet : IIconSet
     private static readonly IconGlyph PanelRight = Fill(24, """<path d="M22 7.25C22 5.45 20.54 4 18.75 4H5.25A3.25 3.25 0 0 0 2 7.25v9.5C2 18.55 3.46 20 5.25 20h13.5c1.8 0 3.25-1.46 3.25-3.25zM14.5 5.5v13H5.25c-.97 0-1.75-.78-1.75-1.75v-9.5c0-.97.78-1.75 1.75-1.75zm1.5 0h2.75c.97 0 1.75.78 1.75 1.75v9.5c0 .97-.78 1.75-1.75 1.75H16z"/>""");
     private static readonly IconGlyph WindowNew = Fill(24, """<path d="M17.75 3C19.55 3 21 4.46 21 6.25v8.5a3.25 3.25 0 0 1-3.01 3.24A3.25 3.25 0 0 1 14.75 21h-6A5.75 5.75 0 0 1 3 15.25v-6a3.25 3.25 0 0 1 3-3.24C6.14 4.33 7.55 3 9.26 3zM6 7.52c-.85.12-1.5.85-1.5 1.73v6c0 2.35 1.9 4.25 4.25 4.25h6c.88 0 1.6-.65 1.73-1.5H9.25A3.25 3.25 0 0 1 6 14.75zM9.25 4.5c-.97 0-1.75.78-1.75 1.75v8.5c0 .97.78 1.75 1.75 1.75h8.5c.97 0 1.75-.78 1.75-1.75v-8.5c0-.97-.78-1.75-1.75-1.75zm7 2.5c.41 0 .75.34.75.75v4.5a.75.75 0 0 1-1.5 0V9.56l-4.22 4.22a.75.75 0 1 1-1.06-1.06l4.22-4.22h-2.69a.75.75 0 0 1 0-1.5z"/>""");
 
-    // Our own drawings.
-    // The current logo, carried over unchanged until the logo gets its own design pass.
-    private static readonly IconGlyph Logo = Stroke(2, """<circle cx="12" cy="12" r="9"/><path d="M8 12a4 4 0 0 1 8 0"/><path d="M12 16v3"/>""");
-
+    // Our own drawings. The app logo is not one: it has colours of its own, so it is Components/AppLogo.razor.
     // A Pod: its round screen and the volume arc, open at the bottom like the Pod's own slider.
     private static readonly IconGlyph OnePod = Stroke(1.5, """<circle cx="12" cy="12" r="8.75"/><path d="M8.46 15.54A5 5 0 1 1 15.54 15.54"/>""");
 
@@ -62,7 +59,6 @@ public sealed class FluentIconSet : IIconSet
 
     private static readonly Dictionary<IconName, IconGlyph> Glyphs = new()
     {
-        [IconName.AppLogo] = Logo,
         [IconName.Dashboard] = Grid,
         [IconName.Pods] = TwoPods,
         [IconName.Pod] = OnePod,

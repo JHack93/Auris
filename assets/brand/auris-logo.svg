@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>Auris</title>
+  <defs>
+    <linearGradient id="auris-wave" gradientUnits="userSpaceOnUse" x1="37" y1="0" x2="219" y2="0">
+      <stop offset="0.06" stop-color="#FFFFFF"/>
+      <stop offset="0.39" stop-color="#202124"/>
+      <stop offset="0.61" stop-color="#202124"/>
+      <stop offset="0.94" stop-color="#FFFFFF"/>
+    </linearGradient>
+  </defs>
+  <circle cx="128" cy="128" r="124" fill="#E8553A"/>
+  <path d="M62.95 193.05 A92 92 0 1 1 193.05 193.05" fill="none" stroke="#FFFFFF" stroke-width="22" stroke-linecap="round"/>
+  <path d="M37 142 H82 L100 98 L122 184 L144 114 L159 160 L172 142 H219" fill="none" stroke="url(#auris-wave)" stroke-width="22" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>
