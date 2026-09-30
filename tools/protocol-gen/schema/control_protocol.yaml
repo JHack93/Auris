@@ -167,3 +167,12 @@ messages:
     name: ResyncRequest
     direction: P2S
     fields: []
+
+# Every message ID ever taken out of the catalog, kept forever so it is never handed out again
+# (src/Auris.Service/CLAUDE.md §16.1: allocation is append-only). Removing a message means
+# moving it here — with its old name, the date and why — not deleting it: generate.py refuses a
+# message that reuses a retired ID or name, and refuses a schema from which an ID in the last
+# generated output has vanished without being listed here. Empty: nothing has been retired yet.
+#
+#   - { id: 0x09, name: OldMessage, retired: 2026-10-01, note: "superseded by NewMessage" }
+retired: []

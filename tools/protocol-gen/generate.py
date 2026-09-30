@@ -85,6 +85,12 @@ class Message:
 
 
 @dataclass
+class RetiredMessage:
+    id: int
+    name: str
+
+
+@dataclass
 class Schema:
     protocol_version: int
     max_frame_size: int
@@ -93,6 +99,7 @@ class Schema:
     types: dict[str, StructType | BytesType]
     enums: dict[str, EnumType]
     messages: list[Message]
+    retired: list[RetiredMessage]
 
 
 def load_schema(path: Path) -> Schema:
@@ -121,6 +128,8 @@ def load_schema(path: Path) -> Schema:
         fields = [Field(f["name"], f["type"]) for f in m.get("fields", [])]
         messages.append(Message(int(m["id"]), m["name"], m["direction"], bool(m.get("pinned", False)), fields))
 
+    retired = [RetiredMessage(int(r["id"]), r["name"]) for r in (raw.get("retired") or [])]
+
     return Schema(
         protocol_version=int(raw["protocol_version"]),
         max_frame_size=int(raw["max_frame_size"]),
@@ -129,10 +138,46 @@ def load_schema(path: Path) -> Schema:
         types=types,
         enums=enums,
         messages=messages,
+        retired=retired,
     )
 
 
-def validate(schema: Schema) -> None:
+GENERATED_ID_LINE = re.compile(r"^\s+(\w+) = 0x([0-9A-Fa-f]{2}),")
+
+
+def previously_generated_ids(path: Path = CSHARP_OUTPUT) -> dict[int, str]:
+    """The message IDs in the committed C# output, i.e. what the last run of this generator handed out.
+
+    Read from the ControlMessageId enum, the only place the output lists `Name = 0xNN,`. Empty when there is no
+    output yet (a first run has nothing to compare against). An output that exists but yields no IDs is an error, not
+    an empty record: it means emit_csharp's format changed under this parser, and quietly reading nothing would turn
+    the deleted-without-retiring check off.
+    """
+    if not path.exists():
+        return {}
+    ids: dict[int, str] = {}
+    in_enum = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("public enum ControlMessageId"):
+            in_enum = True
+        elif in_enum and line.startswith("}"):
+            break
+        elif in_enum and (match := GENERATED_ID_LINE.match(line)):
+            ids[int(match.group(2), 16)] = match.group(1)
+    if not ids:
+        raise SystemExit(
+            f"Could not read any message ID from {path.name}, although it exists: the generated format no longer matches "
+            f"previously_generated_ids(). Update the parser to the new format before regenerating.")
+    return ids
+
+
+def validate(schema: Schema, previous_ids: dict[int, str] | None = None) -> None:
+    """Refuses a schema that breaks the catalog's rules.
+
+    `previous_ids` is what the last generation handed out; by default it is read from the committed C# output.
+    """
+    if previous_ids is None:
+        previous_ids = previously_generated_ids()
     errors: list[str] = []
 
     seen_ids: dict[int, str] = {}
@@ -152,6 +197,26 @@ def validate(schema: Schema) -> None:
         if m.name in seen_names:
             errors.append(f"duplicate message name '{m.name}'")
         seen_names.add(m.name)
+
+    # Append-only allocation (src/Auris.Service/CLAUDE.md §16.1): a retired ID is never handed out again. A reused
+    # name is refused too — code or a log that still says the old name would silently mean the new message.
+    retired_ids: dict[int, str] = {}
+    for r in schema.retired:
+        if r.id in retired_ids:
+            errors.append(f"retired id 0x{r.id:02X} listed twice ({retired_ids[r.id]}, {r.name})")
+        retired_ids[r.id] = r.name
+        if r.id in seen_ids:
+            errors.append(f"{seen_ids[r.id]}: id 0x{r.id:02X} was retired from {r.name} and may not be reused")
+        if r.name in seen_names:
+            errors.append(f"{r.name}: the name of a retired message (0x{r.id:02X}) may not be reused")
+
+    # The retired list only works if a removal goes through it. The committed C# output is the record of the IDs the
+    # last generation handed out: one of them missing now, and not retired, means a message was simply deleted.
+    for old_id, old_name in previous_ids.items():
+        if old_id not in seen_ids and old_id not in retired_ids:
+            errors.append(
+                f"{old_name} (0x{old_id:02X}) is in the last generated output but no longer in the schema: "
+                f"move it to 'retired' rather than deleting it")
 
     if errors:
         raise SystemExit("Schema validation failed:\n" + "\n".join(f"  - {e}" for e in errors))

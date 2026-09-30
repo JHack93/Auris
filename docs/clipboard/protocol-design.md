@@ -45,10 +45,10 @@ versioning is still not implemented (src/Auris.Service/CLAUDE.md §15.6).
 **Both sentences above have since come true, noted 2026-09-21** (left in
 place as the dated record they are). The generator exists
 (`tools/protocol-gen/generate.py`) and emits `ControlMessages.g.cs` and
-`generated/auris_protocol.h`; `state.json` is at Major.Minor 2.2. The one
-thing the generator still does not do is enforce append-only IDs — it
-checks direction ranges, duplicate IDs and duplicate names, but nothing
-records a retired ID (src/Auris.Service/CLAUDE.md §16.1).
+`generated/auris_protocol.h`; `state.json` is at Major.Minor 2.2. Since
+2026-09-30 it also enforces append-only IDs against the schema's
+`retired:` list, with tests (`tools/protocol-gen/README.md`,
+src/Auris.Service/CLAUDE.md §16.1).
 `AudioName`'s wire *encoding* (UTF-8 alias, `Flow` byte values) is still
 provisional — src/Auris.Service/CLAUDE.md §15.3.
 
