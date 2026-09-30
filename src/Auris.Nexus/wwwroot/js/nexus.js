@@ -1,7 +1,7 @@
 // The only JavaScript in Auris Nexus, and deliberately the smallest possible amount of it: src/Auris.Nexus/CLAUDE.md
 // §2 chose Blazor Hybrid precisely to avoid a JS translation layer, so nothing here does UI work. What is left is
 // the few things a Blazor component genuinely cannot reach on its own — the OS theme preference, the scroll
-// position of a live log, whether the pointer is still over the page, and drag-scrolling a tab strip. (Window dragging used to live here too; the WPF host does it natively, §3.5.)
+// position of a live log, whether the pointer is still over the page, and a tab strip's chevrons and drag-scrolling. (Window dragging used to live here too; the WPF host does it natively, §3.5.)
 
 window.aurisTheme = (() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');
@@ -125,6 +125,37 @@ window.aurisPointer = (() => {
     document.addEventListener('pointerup', end);
     document.addEventListener('pointercancel', end);
 })();
+
+// Which chevrons a tab strip shows (Components/TabStrip): each only while there is more to scroll to on its side.
+// Kept current by the strip's own scroll events and by resize observation of the row and its tabs — never polled.
+// A chevron click scrolls by the room between the chevrons; the row's snapping then settles on a whole tab.
+window.aurisTabs = {
+    attach: strip => {
+        if (!strip || strip.aurisTabsAttached) return;
+        strip.aurisTabsAttached = true;
+
+        const tabs = strip.querySelector('.tabs');
+        const update = () => {
+            const max = tabs.scrollWidth - tabs.clientWidth;
+            strip.classList.toggle('can-prev', tabs.scrollLeft > 1);
+            strip.classList.toggle('can-next', tabs.scrollLeft < max - 1);
+        };
+
+        // Labels change width with the language, and a tab can be added or dropped by a re-render: watch each tab too.
+        const resized = new ResizeObserver(update);
+        const watchTabs = () => { for (const tab of tabs.children) resized.observe(tab); update(); };
+        resized.observe(tabs);
+        new MutationObserver(watchTabs).observe(tabs, { childList: true });
+        tabs.addEventListener('scroll', update, { passive: true });
+
+        const chevron = parseFloat(getComputedStyle(document.documentElement).fontSize) * 3; // .tab-scroll's 3rem
+        const page = () => Math.max(tabs.clientWidth - 2 * chevron, chevron);
+        strip.querySelector('.tab-scroll.prev').addEventListener('click', () => tabs.scrollBy({ left: -page() }));
+        strip.querySelector('.tab-scroll.next').addEventListener('click', () => tabs.scrollBy({ left: page() }));
+
+        watchTabs();
+    },
+};
 
 window.aurisScroll = {
     // The trace terminal follows the tail only while the user is already at the bottom (§7.3): scrolling up to

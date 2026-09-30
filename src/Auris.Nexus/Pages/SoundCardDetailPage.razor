@@ -47,18 +47,16 @@
                         <p class="detail-sub">@SubLine(_card)</p>
 
                         @* Same header shape as a Pod's, so the tabs start at the same height on both pages. *@
-                        <div class="tab-strip">
-                            <div class="tabs" role="tablist">
-                                <button class="tab @(_tab == "general" ? "active" : null)" role="tab"
-                                        aria-selected="@(_tab == "general")" @onclick='() => Go("general")'>
-                                    @T["CardDetail_TabGeneral"]
-                                </button>
-                                <button class="tab @(_tab == "pairing" ? "active" : null)" role="tab"
-                                        aria-selected="@(_tab == "pairing")" @onclick='() => Go("pairing")'>
-                                    @T["CardDetail_TabPairing"]
-                                </button>
-                            </div>
-                        </div>
+                        <TabStrip>
+                            <button class="tab @(_tab == "general" ? "active" : null)" role="tab"
+                                    aria-selected="@(_tab == "general")" @onclick='() => Go("general")'>
+                                @T["CardDetail_TabGeneral"]
+                            </button>
+                            <button class="tab @(_tab == "pairing" ? "active" : null)" role="tab"
+                                    aria-selected="@(_tab == "pairing")" @onclick='() => Go("pairing")'>
+                                @T["CardDetail_TabPairing"]
+                            </button>
+                        </TabStrip>
                     </div>
                 </div>
 

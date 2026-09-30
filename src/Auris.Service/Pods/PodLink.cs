@@ -89,6 +89,15 @@ public sealed class PodLink : IAsyncDisposable
         where T : unmanaged, IControlMessage =>
         Volatile.Read(ref _session) is { IsCompatible: true } session && session.Enqueue(in message);
 
+    /// <summary>
+    /// Re-sends <see cref="HandshakeRequest"/> on the transport already attached, as if the Pod had just arrived
+    /// (src/Auris.Service/CLAUDE.md §16.2, `reconnect-pod`): the way to recover a Pod that concluded Service was gone
+    /// while this side still sees a healthy link, short of a replug. The session goes back to Handshaking and is not
+    /// live until the Pod answers, so everything a fresh session sends on becoming live is sent again. False when
+    /// nothing is attached. Orchestrator thread only.
+    /// </summary>
+    public bool RestartHandshake() => Volatile.Read(ref _session) is { } session && session.RestartHandshake();
+
     public ValueTask DisposeAsync() => DetachAsync();
 
     private sealed class Session : IAsyncDisposable
@@ -161,6 +170,39 @@ public sealed class PodLink : IAsyncDisposable
             await _handshakeTimer.DisposeAsync();
             await Transport.DisposeAsync();
             _cts.Dispose();
+        }
+
+        /// <summary>
+        /// The same opening <see cref="RunAsync"/> makes, on a session already running. The Pod treats every
+        /// HandshakeRequest as a session boundary (src/Auris.Pod/CLAUDE.md §2.7), so this side forgets the previous
+        /// handshake before asking: until the answer, nothing is sent to the Pod but the pinned handshake messages
+        /// (<see cref="TrySend{T}"/> checks compatibility) and whatever it still sends from the old session is dropped as
+        /// arriving before the Handshake (§16.2) — exactly what a fresh session does with a dead one's leftovers.
+        /// </summary>
+        public bool RestartHandshake()
+        {
+            if (_disposing)
+            {
+                return false;
+            }
+
+            _compatible = false;
+            _handshakeSeen = false;
+
+            // Reported before the request is queued, never after. Unlike RunAsync, this runs beside a read loop that is
+            // already going: a quick Pod can answer before the next line here, and a Handshaking reported after its
+            // Compatible would leave the session stuck in Handshaking with the Pod live (found by ReconnectPodTests).
+            _owner._logger.LogInformation("Pod {Serial} session {SessionId}: handshake restarted on request", _owner.Serial, _id);
+            Report(PodSessionState.Handshaking, null);
+
+            // Armed before sending, as in RunAsync: the Pod's reply deadline runs from when it can see the request.
+            _handshakeTimer.Change(Transport.HandshakeTimeout, Timeout.InfiniteTimeSpan);
+            if (!Enqueue(new HandshakeRequest()))
+            {
+                return false; // the writer has already stopped: the transport is going, and its closure is reported
+            }
+
+            return true;
         }
 
         private async Task RunAsync()

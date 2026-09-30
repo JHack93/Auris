@@ -50,7 +50,22 @@
                     <div class="detail-head-text">
                         <div class="detail-title-row">
                             <h1>@_name</h1>
-                            <StatusPill Pod="_pod" LabelOverride="@StatusWord(_pod)" />
+                            @* Reconnect sits on the status it questions: the Pod can show "no service" while Service,
+                               and so this pill, still see a healthy link (Service §14). Present whenever the Pod has a
+                               link to reconnect over; held while a handshake is already running. *@
+                            <span class="status-group">
+                                <StatusPill Pod="_pod" LabelOverride="@StatusWord(_pod)" />
+                                @if (_pod.Connected)
+                                {
+                                    <button class="btn icon-only reconnect" @onclick="ReconnectAsync"
+                                            disabled="@(_reconnecting || _pod.Status == PodStatus.Handshaking)"
+                                            title="@T["PodDetail_Reconnect"]" aria-label="@T["PodDetail_Reconnect"]">
+                                        @* 17 renders at 20.19px at the 19px root: the first size that rounds to an
+                                           even pixel count, so the glyph sits centred in the pill-high circle. *@
+                                        <Icon Name="IconName.ReconnectPod" Size="17" />
+                                    </button>
+                                }
+                            </span>
                         </div>
                         <p class="detail-sub">@SubLine(_pod)</p>
 
@@ -85,30 +100,28 @@
                         }
 
                         @* The tabs close the header's text column, beside the preview rather than under it. *@
-                        <div class="tab-strip">
-                            <div class="tabs" role="tablist">
-                                <button class="tab @(_tab == "general" ? "active" : null)" role="tab"
-                                        aria-selected="@(_tab == "general")" @onclick='() => Go("general")'>
-                                    @T["PodDetail_TabGeneral"]
+                        <TabStrip>
+                            <button class="tab @(_tab == "general" ? "active" : null)" role="tab"
+                                    aria-selected="@(_tab == "general")" @onclick='() => Go("general")'>
+                                @T["PodDetail_TabGeneral"]
+                            </button>
+                            <button class="tab @(_tab == "pairing" ? "active" : null)" role="tab"
+                                    aria-selected="@(_tab == "pairing")" @onclick='() => Go("pairing")'>
+                                @T["PodDetail_TabPairing"]
+                            </button>
+                            <button class="tab @(_tab == "firmware" ? "active" : null)" role="tab"
+                                    aria-selected="@(_tab == "firmware")" @onclick='() => Go("firmware")'>
+                                @T["PodDetail_TabFirmware"]
+                                <span class="tab-soon">@T["PodDetail_TabSoon"]</span>
+                            </button>
+                            @if (DevToolsBuild)
+                            {
+                                <button class="tab @(_tab == "debug" ? "active" : null)" role="tab"
+                                        aria-selected="@(_tab == "debug")" @onclick='() => Go("debug")'>
+                                    @T["PodDetail_TabDebug"] <span class="dev-chip">@T["Dev_Badge"]</span>
                                 </button>
-                                <button class="tab @(_tab == "pairing" ? "active" : null)" role="tab"
-                                        aria-selected="@(_tab == "pairing")" @onclick='() => Go("pairing")'>
-                                    @T["PodDetail_TabPairing"]
-                                </button>
-                                <button class="tab @(_tab == "firmware" ? "active" : null)" role="tab"
-                                        aria-selected="@(_tab == "firmware")" @onclick='() => Go("firmware")'>
-                                    @T["PodDetail_TabFirmware"]
-                                    <span class="tab-soon">@T["PodDetail_TabSoon"]</span>
-                                </button>
-                                @if (DevToolsBuild)
-                                {
-                                    <button class="tab @(_tab == "debug" ? "active" : null)" role="tab"
-                                            aria-selected="@(_tab == "debug")" @onclick='() => Go("debug")'>
-                                        @T["PodDetail_TabDebug"] <span class="dev-chip">@T["Dev_Badge"]</span>
-                                    </button>
-                                }
-                            </div>
-                        </div>
+                            }
+                        </TabStrip>
                     </div>
                     <DevicePreview Pod="_pod" Pair="_pair"
                                    Flow="@(_pod.PairedAudioId is { } audioId ? State.FindAudio(audioId)?.Flow : null)" />

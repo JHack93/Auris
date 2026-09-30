@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- A Reconnect button beside a connected Pod's status. If the Pod shows it can't reach the service while Auris says
+  it's connected, this brings it back without unplugging it.
+
 ### Changed
 - On a Pod's own page, a Pod with no card shows an "unlinked" symbol instead of "+", which is kept for the Dashboard,
   where clicking it starts pairing.

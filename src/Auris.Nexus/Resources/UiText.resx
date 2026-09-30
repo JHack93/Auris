@@ -258,6 +258,9 @@
   <data name="PodDetail_TabDebug" xml:space="preserve">
     <value>Debug</value>
   </data>
+  <data name="PodDetail_Reconnect" xml:space="preserve">
+    <value>Reconnect</value>
+  </data>
   <data name="PodDetail_TabSoon" xml:space="preserve">
     <value>· soon</value>
   </data>

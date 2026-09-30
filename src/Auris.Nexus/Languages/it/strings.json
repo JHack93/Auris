@@ -78,6 +78,7 @@
   "CardDetail_TabPairing": "Accoppiamento",
   "PodDetail_TabFirmware": "Firmware",
   "PodDetail_TabDebug": "Debug",
+  "PodDetail_Reconnect": "Riconnetti",
   "PodDetail_TabSoon": "· presto",
   "PodDetail_NameTitle": "Nome",
   "PodDetail_NameHelp": "Mostrato in Nexus e sul Pod. Lascia vuoto per usare “Auris Pod”.",

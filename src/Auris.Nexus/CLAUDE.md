@@ -309,14 +309,26 @@ live data and the same component. **Header layout (2026-09-30), shared with Soun
 status, sub-line, any note about the Pod (fault reason, suspended pair, the dev stale-input note) and then the tabs
 form one column left of the preview, with one divider under both; the column is at least the preview's height
 (`--device-frame-size`), so the title and the tabs sit at the same heights on both detail pages and a note never
-pushes the tabs down. Tabs that do not fit the column scroll sideways: browser-drawn chevrons (`::scroll-button`)
-that carry their own edge fade and exist only on a side with more to scroll to, scroll snapping that leaves a whole
-tab beside a chevron, and drag-to-scroll (`nexus.js`). Tabs: **General** (since 2026-09-24, backlog E5: a "Paired with <card>"
+pushes the tabs down. Tabs that do not fit the column scroll sideways (`Components/TabStrip`, shared by both detail
+pages): chevrons that carry their own edge fade and show only on a side with more to scroll to (`nexus.js`'s
+`aurisTabs`, kept current by the row's scroll events and resize observation), scroll snapping that leaves a whole tab
+beside a chevron, and drag-to-scroll. The browser's own `::scroll-button` was tried first and dropped the same day: in
+this WebView it stayed drawn with nothing to scroll, which a DevTools reading of its state did not reveal — only a
+screenshot did. Tabs: **General** (since 2026-09-24, backlog E5: a "Paired with <card>"
 box first — the card's flow icon, a plain Connected/Disconnected line, **View card**; unpaired, "Not paired" with a
 button to the Pairing tab — then rename via `set-name`, identity, Forget), **Pairing** (§6), **Firmware** (stub, §11), and
 — **Dev-Release only** — **Debug** (§7.2): injection (`inject-volume`/`inject-mute`) and this Pod's tunable
 overrides (`get/set/reset-pod-tunable`). The tab itself does not exist in a normal-release Nexus, mirroring how
 the commands behind it don't exist in a normal-release Service (§7.1) — not a hidden/disabled tab, an absent one.
+**Reconnect (2026-09-30)** sits beside the header's status pill: an icon-only button (`IconName.ReconnectPod`, the word
+as tooltip) running `reconnect-pod` (`src/Auris.Service/CLAUDE.md` §14). It is for the one case where the Pod shows "no
+service" while this page says connected, which Service cannot see; the pill itself shows the Pod going through
+handshaking and back. Present whenever the Pod has a link (`PodInfo.Connected`), disabled while it is handshaking or a
+request is in flight, no confirmation. Square at the pill's own height, whatever that comes to: the two share a grid
+cell height (`PodDetailPage.razor.css`), since a flex item's `aspect-ratio` does not widen it from a stretched height.
+The glyph (Fluent's sync arrows) is size 17, 20.19px at the 19px root — the first size rounding to an even pixel
+count, which centres it in the circle — and turned 45° clockwise, both chosen by the user by eye. Neutral like the
+other icon buttons (Rescan), not accent: a recovery action should not outshout the status beside it.
 **Forget** (`forget --serial S`) lives here behind a confirmation dialog — it deletes all saved info and the Pod
 disappears from every list the moment it's also not connected (`src/Auris.Service/CLAUDE.md` §6.1's persistence
 trigger rule already gives this for free, no client-side special-casing needed).

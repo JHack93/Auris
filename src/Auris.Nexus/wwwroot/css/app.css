@@ -936,8 +936,8 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 .kv-value.mono { font-family: var(--mono, 'Cascadia Code', Consolas, monospace); }
 
 /* Tabs close a detail header's text column (below), so they end at the header's divider, beside the preview. When
-   they are wider than the column they scroll sideways, with a chevron at each end drawn by the browser itself
-   (::scroll-button, Chromium): each one exists only while there is something to scroll to on its side. */
+   they are wider than the column they scroll sideways; the chevrons are Components/TabStrip's. (The browser's own
+   ::scroll-button was tried first and dropped on 2026-09-30: in this WebView it stayed drawn with nothing to scroll.) */
 .tab-strip { margin-top: auto; position: relative; min-width: 0; }
 
 .tabs {
@@ -956,39 +956,6 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 /* Dragged by the pointer (nexus.js): snapping waits for the release, then settles as above. */
 .tabs.dragging { scroll-snap-type: none; scroll-behavior: auto; cursor: grabbing; }
 .tabs.dragging > .tab { pointer-events: none; }
-
-/* Each chevron sits over its end of the strip and carries the fade itself: its background runs from the page colour
-   to transparent, so the tabs slide out under it instead of being cut. A chevron on a side with nothing left to
-   scroll to is disabled by the browser and not drawn, and its fade goes with it — no chevron, no fade. */
-.tabs::scroll-button(*) {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    width: 3rem;
-    display: flex;
-    align-items: center;
-    border: none;
-    padding: 0 .375rem;
-    font-size: 1.25rem;
-    font-weight: 700;
-    line-height: 1;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-.tabs::scroll-button(*):hover { color: var(--text); }
-.tabs::scroll-button(*):disabled { display: none; }
-.tabs::scroll-button(inline-start) {
-    content: "‹" / "";
-    left: 0;
-    justify-content: flex-start;
-    background: linear-gradient(to right, var(--bg) 45%, transparent);
-}
-.tabs::scroll-button(inline-end) {
-    content: "›" / "";
-    right: 0;
-    justify-content: flex-end;
-    background: linear-gradient(to left, var(--bg) 45%, transparent);
-}
 
 .tab {
     border: none;

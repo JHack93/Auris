@@ -83,6 +83,7 @@ public sealed class FluentIconSet : IIconSet
         [IconName.Unpaired] = LinkOff,
         [IconName.PairCard] = Add,
         [IconName.Rescan] = ArrowClockwise,
+        [IconName.ReconnectPod] = ArrowSync,
         [IconName.Reconnecting] = ArrowSync,
         [IconName.RestartPending] = ArrowClockwise,
         [IconName.ResetToDefault] = ArrowReset,

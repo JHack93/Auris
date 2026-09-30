@@ -94,6 +94,8 @@ public sealed class CommandRouter
                 Options: [CommandOptionDefinition.Text("serial"), CommandOptionDefinition.Text("endpoint"), CommandOptionDefinition.Text("name", required: true)]),
             new("forget", "forget --serial <serial>", ForgetAsync,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            new("reconnect-pod", "reconnect-pod --serial <serial>", ReconnectPod,
+                Options: [CommandOptionDefinition.Text("serial", required: true)]),
             new("set-volume", "set-volume --serial <serial> --level <0-100>", SetVolume,
                 Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.Range("level", 0, 100)]),
             new("set-mute", "set-mute --serial <serial> --state <on|off|toggle>", SetMute,
@@ -444,6 +446,39 @@ public sealed class CommandRouter
 
         _publisher.PruneAndAnnounce();
         return CommandResult.Ok(message: $"Forgot Pod {pod.Serial}.");
+    }
+
+    /// <summary>
+    /// §14's "Pod that wrongly concluded Service is gone": the Pod leaves that state only on a fresh HandshakeRequest,
+    /// and Service sends one per transport, so a Pod that false-positives stays silent while this side sees a healthy
+    /// link. Nothing here can notice that without polling (root §4.1), so the user asks — typically after seeing "no
+    /// service" on the Pod while Nexus says connected. Normal release: it is a recovery a user needs, not a dev tool.
+    /// </summary>
+    private ValueTask<CommandResult?> ReconnectPod(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return Done(error);
+        }
+
+        if (!pod.IsPresent)
+        {
+            return Done(CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} is not connected."));
+        }
+
+        if (pod.SessionState == PodSessionState.Handshaking)
+        {
+            return Done(CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} is already handshaking."));
+        }
+
+        // Ahead of the restart, so the trace shows the cause before the suspension it brings (§20.1).
+        _pairing.NoteCommand(pod.Serial, "reconnect-pod", "the Pod's session is being restarted");
+        if (!pod.Link.RestartHandshake())
+        {
+            return Done(CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} has no live transport to reconnect over."));
+        }
+
+        return Done(CommandResult.Ok(_registry.ToInfo(pod), $"Restarted the handshake with Pod {pod.Serial}; it reconnects when the Pod answers."));
     }
 
     private ValueTask<CommandResult?> SetVolume(CommandContext ctx)

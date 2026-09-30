@@ -350,6 +350,10 @@ public sealed class NexusClient : IAsyncDisposable
     public Task ForgetAsync(string serial, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("forget", ("serial", serial)), cancellationToken);
 
+    /// <summary>Restarts the handshake on a connected Pod's link, recovering one that believes Service is gone (Service §14).</summary>
+    public Task ReconnectPodAsync(string serial, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("reconnect-pod", ("serial", serial)), cancellationToken);
+
     public Task SetVolumeAsync(string serial, int level, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("set-volume", ("serial", serial), ("level", level.ToString())), cancellationToken);
 

@@ -87,6 +87,34 @@ public partial class PodDetailPage
         }
     }
 
+    private bool _reconnecting;
+
+    /// <summary>
+    /// Only the request is awaited: the reconnection itself shows in the pill, which Service pushes through handshaking
+    /// and back like any other state (§4). A refusal needs no message — it can only mean the Pod left or is already
+    /// handshaking, and the pill says so.
+    /// </summary>
+    private async Task ReconnectAsync()
+    {
+        if (_pod is null)
+        {
+            return;
+        }
+
+        _reconnecting = true;
+        try
+        {
+            await Client.ReconnectPodAsync(_pod.Serial);
+        }
+        catch (NexusCommandException)
+        {
+        }
+        finally
+        {
+            _reconnecting = false;
+        }
+    }
+
     private void Go(string tab) => Nav.NavigateTo($"/pods/{Uri.EscapeDataString(Serial)}/{tab}");
 
     /// <summary>

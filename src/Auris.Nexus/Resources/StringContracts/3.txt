@@ -282,3 +282,4 @@ Info_ThirdParty
 Info_ThirdPartyHelp
 Info_License
 Info_Version
+PodDetail_Reconnect

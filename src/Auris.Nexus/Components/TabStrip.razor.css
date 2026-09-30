@@ -1,0 +1,23 @@
+/* The chevrons sit over the strip's ends and carry the fade themselves: each one's background runs from the page
+   colour to transparent, so tabs slide out under it instead of being cut. Hidden unless the script has marked the
+   strip as having more to scroll to on that side — no chevron, no fade. */
+.tab-scroll {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 1;
+    width: 3rem;
+    display: none;
+    align-items: center;
+    padding: 0 .25rem;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.tab-scroll:hover { color: var(--text); }
+
+.tab-scroll.prev { left: 0; justify-content: flex-start; background: linear-gradient(to right, var(--bg) 45%, transparent); }
+.tab-scroll.next { right: 0; justify-content: flex-end; background: linear-gradient(to left, var(--bg) 45%, transparent); }
+
+.tab-strip.can-prev .tab-scroll.prev,
+.tab-strip.can-next .tab-scroll.next { display: flex; }
