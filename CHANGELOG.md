@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.4.0-beta.1"></a>
+
+## [0.4.0-beta.1] — 2026-10-01
+
 ### Added
 - A Reconnect button beside a connected Pod's status. If the Pod shows it can't reach the service while Auris says
   it's connected, this brings it back without unplugging it.
@@ -116,7 +120,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.3.0-beta.2...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.4.0-beta.1...HEAD
+[0.4.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.4.0-beta.1
 [0.3.0-beta.2]: https://github.com/JHack93/Auris/releases/tag/v0.3.0-beta.2
 [0.3.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.3.0-beta.1
 [0.2.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.2.0-beta.1
