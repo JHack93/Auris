@@ -15,6 +15,10 @@ deletion (clipboard README: delete a file once its topic is done).
 | 6 | [pod-disconnect-race-tests](pod-disconnect-race-tests.md) | **P3 — hardware only** | The three transport-agnostic races (mid-handshake, mid-bracket, mid-send) are covered by `PodDisconnectRaceTests` since 2026-09-21. Left: an overlapped WinUSB transfer completing after `CancelIoEx` during `DisposeAsync`, which needs real hardware or a lower seam. |
 | 5b | [debug-bridge-virtual-pod](debug-bridge-virtual-pod.md) (Bulk channel only) | **P3 — deprioritized** | Everything else in this topic is confirmed/done (2026-09-14). The reserved Bulk data channel on the debug pipe is real work (full parallel mirror of the USB Bulk pipe), explicitly deferred to its own session rather than decided in passing. |
 | 8 | [open-questions-misc](open-questions-misc.md) | **P3 — low** | Small open questions expected to be absorbed into whichever topic they touch, rather than needing their own session. |
-| — | ~~[decided-not-implemented](decided-not-implemented.md)~~ | **done** | Every item built; the last, Auris Setup, on 2026-09-22. Its one open part, the `state.json` migration flow, belongs to `src/Auris.Setup/CLAUDE.md` §10. |
-| — | ~~[logging-diagnostics](logging-diagnostics.md)~~ | **done** | Event Log sink and `STOP_PENDING` checkpoints both built 2026-09-14. Measuring the checkpoint hints stays in Service §15.6. |
-| — | ~~[pod-duplex-test-plan](pod-duplex-test-plan.md)~~ | **done** | Campaign concluded: phases 1–6 passed on hardware by 2026-09-19. Kept as the record of the results. |
+| — | ~~[pod-duplex-test-plan](pod-duplex-test-plan.md)~~ | **done** | Campaign concluded: phases 1–6 passed on hardware by 2026-09-19. Kept, not deleted: it is the record of the results and firmware source cites it. |
+
+Deleted 2026-09-30 once fully checked out (last version in commit `ff0bdc1`, e.g.
+`git show ff0bdc1:docs/clipboard/logging-diagnostics.md`): `decided-not-implemented.md`
+(every item built, the last being Auris Setup on 2026-09-22; its open part, the `state.json`
+migration flow, belongs to `src/Auris.Setup/CLAUDE.md` §10) and `logging-diagnostics.md` (Event
+Log sink and `STOP_PENDING` checkpoints built 2026-09-14; measuring the hints stays in Service §15.6).

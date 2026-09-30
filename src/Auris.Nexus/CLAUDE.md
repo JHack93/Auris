@@ -9,8 +9,8 @@
 >
 > **Refinement pass, 2026-09-24:** hosted by WPF instead of Photino (§2), the undocked trace terminal is a real
 > window with its layout remembered (§7.3), and every component follows §8.10's rules at a 19px root — worked through
-> item by item from [`docs/clipboard/nexus-refinement-backlog.md`](../../docs/clipboard/nexus-refinement-backlog.md),
-> which says what is done and what is next.
+> item by item from the refinement backlog, fully built by 2026-09-30 and then deleted (its last version:
+> `git show ff0bdc1:docs/clipboard/nexus-refinement-backlog.md`).
 >
 > **The window paints, and every screen has now been driven against a live Service** — a Development-environment
 > Auris Service with three simulated Pods (one on an incompatible protocol), the real Core Audio endpoints of the
@@ -985,14 +985,11 @@ Carried forward for a clean implementation session to resolve, verify, or explic
 2026-09-22 settled are struck through and written up where they were settled, rather than deleted, so a later
 reader can see what was decided by building rather than by discussing:
 
-- **Refinement backlog from the hands-on review of 2026-09-23** — **all built as of 2026-09-30** (the last, J13, that
-  day; the backlog file lists nothing open and can be deleted once no longer wanted as a record). Originally about
-  forty decided-but-unbuilt fixes (theme,
-  window chrome and WebView behaviour, the F5 renderer crash, the Blazor coding-rule restructure, Sound Card Detail
-  tabs, icons, settings categories and scopes, Debug-vs-installed coexistence, …) live in
-  [`docs/clipboard/nexus-refinement-backlog.md`](../../docs/clipboard/nexus-refinement-backlog.md). Several items
-  there supersede statements in this document (§3.5, §5.1, §5.6, §6, §7.2, §7.3, §8.1, §8.3, §8.8); this document
-  is updated item by item as each one is built, not in advance.
+- ~~**Refinement backlog from the hands-on review of 2026-09-23**~~ — **all built as of 2026-09-30** (the last, J13,
+  that day), and the backlog file deleted the same day; its last version is
+  `git show ff0bdc1:docs/clipboard/nexus-refinement-backlog.md`. About forty fixes (theme, window chrome and WebView
+  behaviour, the F5 renderer crash, the Blazor coding-rule restructure, Sound Card Detail tabs, icons, settings
+  categories and scopes, Debug-vs-installed coexistence, …), each written into this document as it was built.
 
 - ~~**Setting descriptions are not localized**~~ — **built 2026-09-29**: `SettingRow` prefers a `SettingDesc_<key>`
   resource and falls back to the catalog's English text, as labels do (§9). Only the user settings carry one (theme,
