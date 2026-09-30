@@ -484,16 +484,16 @@ public sealed class CommandRouter
     private ValueTask<CommandResult?> InjectVolume(CommandContext ctx)
     {
         var level = double.Parse(ctx.Command.Require("level"), NumberStyles.Float, CultureInfo.InvariantCulture);
-        return Done(Inject(ctx, new SetVolume { Volume = VolumeScale.ToWire((float)(level / 100.0)) }, $"level {level}"));
+        return Done(Inject(ctx, "inject-volume", new SetVolume { Volume = VolumeScale.ToWire((float)(level / 100.0)) }, $"level {level}"));
     }
 
     private ValueTask<CommandResult?> InjectMute(CommandContext ctx)
     {
         var on = ctx.Command.Require("state").Equals("on", StringComparison.OrdinalIgnoreCase);
-        return Done(Inject(ctx, new SetMute { Muted = on ? (byte)1 : (byte)0 }, on ? "mute on" : "mute off"));
+        return Done(Inject(ctx, "inject-mute", new SetMute { Muted = on ? (byte)1 : (byte)0 }, on ? "mute on" : "mute off"));
     }
 
-    private CommandResult Inject<T>(CommandContext ctx, in T message, string what)
+    private CommandResult Inject<T>(CommandContext ctx, string verb, in T message, string what)
         where T : unmanaged, IControlMessage
     {
         if (!TryGetPod(ctx, out var pod, out var error))
@@ -505,6 +505,12 @@ public sealed class CommandRouter
         {
             return CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} has no live session to inject into.");
         }
+
+        // §20.1: the bracket the Pod replays is indistinguishable from a real finger, so the trace says what caused it.
+        // Queued only once the frame was accepted, so a refused injection leaves no note. The Pod's answer has to make a
+        // full round trip (at least one 1 ms interrupt interval each way on real USB) before it reaches the same mailbox,
+        // so in practice the note comes first; TraceTests checks the order rather than assuming it.
+        _pairing.NoteCommand(pod.Serial, verb, what);
 
         _logger.LogInformation("Injected {What} into Pod {Serial}", what, pod.Serial);
         return CommandResult.Ok(_registry.ToInfo(pod), $"Injected {what}; the Pod answers on its own input path.");

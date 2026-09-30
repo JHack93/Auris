@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Text;
 using System.Text.Json;
 using Auris.Contracts.Pipe;
+using Auris.Contracts.Protocol;
 using Auris.Service.Diagnostics;
 using Auris.Service.Simulation;
 using Auris.Service.Tests.Infrastructure;
@@ -496,6 +497,35 @@ public class TraceTests
         await host.RunOkAsync("forget --serial POD-1");
 
         await SummaryAsync(host.Events, "forget", mark);
+    }
+
+    [Fact]
+    public async Task Injection_IsTracedAheadOfTheGestureThePodReplays()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+        await TraceAsync(host, "--serial POD-1");
+        var mark = host.Events.Mark();
+
+        await host.RunOkAsync("inject-volume --serial POD-1 --level 75");
+        await pod.NextAsync<SetVolume>();
+
+        // The Pod answers an injection as if a finger had done it: a bracket of its own, origin "pod" like any other.
+        pod.BeginChange();
+        pod.TouchVolume(0.75f);
+        await mic.WaitForStateAsync(s => Math.Abs(s.Volume - 0.75f) < 0.001f);
+        pod.EndChange();
+        var change = await SummaryAsync(host.Events, "change", mark);
+        Assert.Equal("pod", change.GetProperty("origin").GetString());
+
+        // What tells it apart is the note in front of it (§22.2's finding 2).
+        var note = await SummaryAsync(host.Events, "inject-volume", mark);
+        Assert.Contains("75", note.GetProperty("detail").GetString());
+        Assert.True(note.GetProperty("seq").GetInt64() < change.GetProperty("seq").GetInt64());
+
+        await host.RunOkAsync("inject-mute --serial POD-1 --state on");
+        var mute = await SummaryAsync(host.Events, "inject-mute", mark);
+        Assert.Equal("mute on", mute.GetProperty("detail").GetString());
     }
 
     [Fact]

@@ -16,6 +16,14 @@ public interface IEventBroadcaster
 /// </summary>
 public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager persistence, IEventBroadcaster broadcaster, ILogger<EventPublisher> logger)
 {
+    /// <summary>
+    /// The last <c>pod-changed</c> snapshot pushed for each Pod. Many independent paths announce a Pod (a session
+    /// report, an arrival, a pair's state, a command), and two of them regularly describe the same state: the push is
+    /// skipped when it would repeat the previous one word for word (§22.2, finding 3). Nothing is lost by it — every
+    /// payload is a full snapshot (§14) and a client that connects later reads the current state in full anyway.
+    /// </summary>
+    private readonly Dictionary<string, PodInfo> _lastPodPushed = new(StringComparer.Ordinal);
+
     public async Task FlushAsync(CancellationToken cancellationToken)
     {
         if (!registry.IsDirty)
@@ -27,13 +35,27 @@ public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager 
         registry.IsDirty = false;
     }
 
-    public void PodChanged(PodEntry pod) => broadcaster.Broadcast(PipeEventNames.PodChanged, registry.ToInfo(pod));
+    public void PodChanged(PodEntry pod)
+    {
+        var info = registry.ToInfo(pod);
+        if (_lastPodPushed.TryGetValue(info.Serial, out var last) && last == info)
+        {
+            return;
+        }
+
+        _lastPodPushed[info.Serial] = info;
+        broadcaster.Broadcast(PipeEventNames.PodChanged, info);
+    }
 
     public void AudioChanged(AudioEntry audio) => broadcaster.Broadcast(PipeEventNames.AudioChanged, registry.ToInfo(audio));
 
     public void PairChanged(PairStateInfo state) => broadcaster.Broadcast(PipeEventNames.PairChanged, state);
 
-    public void PodRemoved(string serial) => broadcaster.Broadcast(PipeEventNames.PodRemoved, new RemovedInfo(serial));
+    public void PodRemoved(string serial)
+    {
+        _lastPodPushed.Remove(serial); // if the Pod comes back, its first snapshot is news again
+        broadcaster.Broadcast(PipeEventNames.PodRemoved, new RemovedInfo(serial));
+    }
 
     public void AudioRemoved(Guid audioId) => broadcaster.Broadcast(PipeEventNames.AudioRemoved, new RemovedInfo(audioId.ToString()));
 

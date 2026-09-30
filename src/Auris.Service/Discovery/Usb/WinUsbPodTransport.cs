@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Auris.Service.Pods;
+using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
 using Windows.Win32;
 using Windows.Win32.Devices.Usb;
@@ -43,8 +44,13 @@ internal sealed class WinUsbPodTransport : IPodTransport
     private bool _disposed;
     private DeviceHandleNotification? _notification;
 
-    public WinUsbPodTransport(SafeFileHandle file, WinUsb_FreeSafeHandle usb, UsbPipeInfo interruptIn, UsbPipeInfo interruptOut, TimeSpan handshakeTimeout, Func<TimeSpan>? closeDrain = null)
+    private readonly ILogger _logger;
+    private readonly string _serial;
+
+    public WinUsbPodTransport(SafeFileHandle file, WinUsb_FreeSafeHandle usb, UsbPipeInfo interruptIn, UsbPipeInfo interruptOut, TimeSpan handshakeTimeout, ILogger logger, string serial, Func<TimeSpan>? closeDrain = null)
     {
+        _logger = logger;
+        _serial = serial;
         _closeDrain = closeDrain ?? (() => DefaultCloseDrain);
         _file = file;
         _usb = usb;
@@ -81,6 +87,10 @@ internal sealed class WinUsbPodTransport : IPodTransport
             cancellationToken.ThrowIfCancellationRequested();
             if (IsClosed(error))
             {
+                // §22.2, finding 4: which of the codes read as "closed" it was is otherwise lost here — the session
+                // only learns that the transport ended. Information, like the "transport closed" line the Orchestrator
+                // writes right after it: once per disconnect, and wanted precisely on an installed Service.
+                _logger.LogInformation("Pod {Serial} transport closed on read: {Error} ({Code})", _serial, error, (uint)error);
                 return 0;
             }
 
