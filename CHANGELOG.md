@@ -19,6 +19,9 @@ still to come.
   beside a Pod's widget instead of under it, and a warning about the Pod no longer pushes the tabs down. Tabs that
   don't fit scroll sideways — with the arrows, the wheel or by dragging — and always stop with a whole tab beside
   the arrow.
+- Developer tools: the trace marks a volume or mute change injected from the Debug tab, so it can be told apart from
+  a real touch on the Pod.
+- The log records why a Pod's USB connection ended when it is unplugged.
 
 ### Fixed
 - On the Dashboard, clicking the round widget in a Pod's card now opens that Pod, or pairing when it has no card

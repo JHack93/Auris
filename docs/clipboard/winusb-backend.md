@@ -41,9 +41,13 @@ To verify at hardware bring-up:
       `ERROR_INVALID_HANDLE`, `ERROR_OPERATION_ABORTED`) — **half-verified
       2026-09-22**: three unplugs (one mid-drag) and a Disable all ended as
       "closed", never as an `IOException`, so the code is in the set. Which
-      one is unknown: `IsClosed` does not log it (Service §22.2 finding 4)
-- [ ] Verify WinUSB device access works under the virtual service account
-      `NT SERVICE\AurisService` (§10.7) — expected (WebUSB precedent), unverified
+      one is still unknown, but no longer unknowable: since 2026-09-30 a
+      read that ends as closed logs `transport closed on read: <code>` at
+      Information (Service §22.2 finding 4). Left: read it after the next
+      real unplug on a Service built from that change
+- [x] Verify WinUSB device access works under the virtual service account
+      `NT SERVICE\AurisService` (§10.7) — **verified 2026-09-22** by Auris
+      Setup's first install (Service §14, `src/Auris.Setup/CLAUDE.md` §11)
 - [x] ~~Known gap: no `CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE` registration~~ —
       **built 2026-09-21** (`DeviceHandleNotification`, Service §3.2). Each
       opened Pod now gets a second registration on its own handle;
