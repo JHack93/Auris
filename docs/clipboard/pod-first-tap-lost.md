@@ -91,6 +91,22 @@ tap. If the short-idle loss comes back, a controller reset alone reproduces the 
   idle-only keep-alive (user, 2026-09-29: one register access every ~10 s, paused during use), which
   would need a written exception to root `CLAUDE.md` §4.1.
 
+## Fix applied on this branch (2026-09-30, firmware 0.4.1, not published)
+
+A day of tests with *Fast monitor* pressed by hand (a tap every 30+ minutes): every first tap
+registered but one, which was a very quick, light tap and is treated as an outlier. So the cause is
+the controller ending up in its slow scan during a longer idle despite G_CTRL = 0, where a quick tap
+raises no interrupt.
+
+`ft6146_init` now writes `89 = 0x08` and `87 = 0xFF` at boot, next to G_CTRL. No button press is
+needed, no polling is involved, and an idle Pod stays silent on the bus. The Touch page stays on
+this branch. *Reset chip* still puts the controller on its own defaults (press *Fast monitor* and
+*Keep active* to restore the boot state).
+
+Plan (user, 2026-09-30): soak this build. Once the fix proves consistent, apply **only the fix** to
+`main` (the two register writes, the version, `src/Auris.Pod/CLAUDE.md` §5/§8 and the changelog).
+This branch keeps the diagnostic page and isn't merged, at least for now.
+
 ## Proposed next step (agreed in principle; superseded by the Touch page above)
 
 Touch diagnostics on the Pod's Info page, dev builds only (`POD_DEV_TOOLS`), read once a second and
