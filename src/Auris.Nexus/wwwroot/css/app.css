@@ -989,8 +989,10 @@ span.row-title + span.row-sub { margin-left: .5rem; }
     gap: .875rem;
     margin-bottom: 1.25rem;
     padding-bottom: .875rem;
-    border-bottom: 1px solid var(--border);
+    border-bottom: var(--hairline) solid var(--border);
 }
+/* The divider is part of the sticky header: its fade starts below the border, not over it (100% is the padding box). */
+.detail-head.page-top::after { top: calc(100% + var(--hairline)); }
 .detail-head-text { min-height: var(--device-frame-size); }
 .detail-head-text .inline-note { margin: 0; align-self: flex-start; }
 .detail-head h1 { margin: 0; font-size: 1.3125rem; }

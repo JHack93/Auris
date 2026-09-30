@@ -70,6 +70,8 @@
        118.75% of the browser's 16px is 19px, chosen with the user on their screens 2026-09-24. A percentage rather
        than 19px so the root still follows the browser's own base size. */
     --root-size: 118.75%;
+    /* A divider's thickness, for the places that must also offset something by exactly that much. */
+    --hairline: 1px;
 
     --radius-card: 1.125rem;
     --radius-pill: 62.4375rem;

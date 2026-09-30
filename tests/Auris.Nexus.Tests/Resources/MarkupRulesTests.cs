@@ -105,7 +105,7 @@ public partial class MarkupRulesTests
     [GeneratedRegex(@"(?<![\w.#-])-?(?<n>\d*\.?\d+)px\b")]
     private static partial Regex Pixels();
 
-    [GeneratedRegex(@"^(border|outline|box-shadow|--shadow|height|width|min-height|min-width)")]
+    [GeneratedRegex(@"^(border|outline|box-shadow|--shadow|--hairline|height|width|min-height|min-width)")]
     private static partial Regex HairlineProperty();
 
     /// <summary>A pixel length in an attribute value, or a bare number in an SVG's width or height.</summary>
