@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+### Known issues
+- On the Dashboard, clicking the round widget in a Pod's card animates the card but doesn't open anything. Click
+  elsewhere on the card, or use the button below it, instead.
+
 <a id="v0.3.0-beta.2"></a>
 
 ## [0.3.0-beta.2] — 2026-09-30

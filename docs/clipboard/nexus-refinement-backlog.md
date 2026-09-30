@@ -450,6 +450,13 @@ Seen on Sound Card Detail → Pairing (Italian UI); the same review applies to P
   still say "dissociata/dissociato" — missed by G2's accoppia rename; fix to "disaccoppiata/disaccoppiato" here.
   Key meanings change → same string contract bump as G2 if done before contract 2 is published. Not changed yet.
 
+### J13. Dashboard Pod card: the circular widget does not navigate
+- **Wrong:** on the Dashboard, clicking the circular widget in a Pod card plays the card's press animation but
+  navigates nowhere, unlike the rest of the card.
+- **Decided:** the widget behaves like the card around it — it opens that Pod's page. The one exception is an
+  unpaired Pod, whose widget shows the "+" symbol: there it opens the pairing page, like the button below it.
+  Not changed yet.
+
 ---
 
 ## I. Parked for later (recorded so they are not lost)
