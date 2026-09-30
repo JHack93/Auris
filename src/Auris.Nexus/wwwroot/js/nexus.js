@@ -1,7 +1,7 @@
 // The only JavaScript in Auris Nexus, and deliberately the smallest possible amount of it: src/Auris.Nexus/CLAUDE.md
 // §2 chose Blazor Hybrid precisely to avoid a JS translation layer, so nothing here does UI work. What is left is
 // the few things a Blazor component genuinely cannot reach on its own — the OS theme preference, the scroll
-// position of a live log, and whether the pointer is still over the page. (Window dragging used to live here too; the WPF host does it natively, §3.5.)
+// position of a live log, whether the pointer is still over the page, and drag-scrolling a tab strip. (Window dragging used to live here too; the WPF host does it natively, §3.5.)
 
 window.aurisTheme = (() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');
@@ -82,6 +82,48 @@ window.aurisPointer = (() => {
             railOpen = false;
         },
     };
+})();
+
+// A detail page's tab strip scrolls sideways when the tabs do not fit, and a mouse cannot drag-scroll by itself the
+// way a finger can. One listener for every strip, present or future: a press that moves past a few pixels becomes a
+// drag and does not also select the tab it started on; a press that stays put is an ordinary click.
+(() => {
+    const threshold = 4;
+    let drag = null;
+
+    document.addEventListener('pointerdown', e => {
+        const strip = e.button === 0 && e.target instanceof Element ? e.target.closest('.tabs') : null;
+        if (strip && strip.scrollWidth > strip.clientWidth) {
+            drag = { strip, id: e.pointerId, x: e.clientX, left: strip.scrollLeft, moved: false };
+        }
+    });
+
+    document.addEventListener('pointermove', e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const dx = e.clientX - drag.x;
+        if (!drag.moved && Math.abs(dx) < threshold) return;
+        if (!drag.moved) {
+            drag.moved = true;
+            drag.strip.setPointerCapture(e.pointerId);
+            drag.strip.classList.add('dragging');
+        }
+        drag.strip.scrollLeft = drag.left - dx;
+    }, { passive: true });
+
+    const end = e => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const { strip, moved } = drag;
+        drag = null;
+        if (!moved) return;
+        strip.classList.remove('dragging');
+        // The click that ends a drag is not a tab selection. It arrives in the same task as the pointerup, if at all,
+        // so the blocker is dropped on the next one either way and can never swallow a later, real click.
+        const block = ev => { ev.stopPropagation(); ev.preventDefault(); };
+        document.addEventListener('click', block, { capture: true, once: true });
+        setTimeout(() => document.removeEventListener('click', block, { capture: true }), 0);
+    };
+    document.addEventListener('pointerup', end);
+    document.addEventListener('pointercancel', end);
 })();
 
 window.aurisScroll = {

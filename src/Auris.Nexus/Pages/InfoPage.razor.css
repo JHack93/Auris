@@ -1,4 +1,6 @@
-.info-head { display: flex; align-items: center; gap: 1rem; }
+/* The bottom padding is part of the sticky header (root .page-top): a little room under the tagline before the first
+   card, so the fade that begins under the header starts clear of the text. */
+.info-head { display: flex; align-items: center; gap: 1rem; padding-bottom: .5rem; }
 .info-head h1 { margin: 0; }
 .info-head .page-sub { margin: .125rem 0 0; }
 

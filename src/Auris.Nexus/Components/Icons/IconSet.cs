@@ -29,6 +29,7 @@ public enum IconName
     NotFound,
     Offline,
     CardUnavailable,
+    Unpaired,
     ServiceDisconnected,
     Saved,
     DevNote,

@@ -21,6 +21,7 @@
 *@
 
 <div class="page-content">
+    <div class="page-top">
     <div class="page-head">
         <h1>@T["Pods_Title"]</h1>
         <span class="spacer"></span>
@@ -35,6 +36,7 @@
         </button>
     </div>
     <p class="page-sub">@(_all.Count == 1 ? T["Pods_KnownOne"] : T["Pods_KnownCount", _all.Count])</p>
+    </div>
 
     @if (_all.Count == 0)
     {

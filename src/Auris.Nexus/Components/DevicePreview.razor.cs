@@ -30,6 +30,12 @@ public partial class DevicePreview
     /// <summary>The paired card's direction, for the icon: a microphone for capture, a speaker for output.</summary>
     [Parameter] public AudioFlow? Flow { get; set; }
 
+    /// <summary>
+    /// Whether an unpaired preview is also the way to pair (the Dashboard's cards): it then shows "+", an action.
+    /// Elsewhere it only states that no card is paired.
+    /// </summary>
+    [Parameter] public bool PairShortcut { get; set; }
+
     private PreviewState _state;
     private IconName _icon = IconName.Microphone;
     private IconName _mutedIcon = IconName.MicrophoneMuted;

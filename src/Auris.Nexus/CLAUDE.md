@@ -272,7 +272,10 @@ never `PodInfo`, which carries no volume/mute field at all — no controls, quic
 job (root §2). **Read-only means no volume/mute control, not "not interactive" (2026-09-24, backlog E2):** the whole
 card opens that Pod's detail page (General tab) — a real link stretched over the card, so focus + Enter works — with
 a hover/press affordance; "Pair a card" is a separate target to the Pairing tab, drawn above the link rather than
-nested in it, and so is the status pill, whose tooltip must stay reachable. The status indicator's tooltip is `PodInfo.StatusDetail` when present
+nested in it, and so is the status pill, whose tooltip must stay reachable. The device preview lets a click
+through to the card's link, so it opens the Pod like the rest of the card; an unpaired Pod's preview shows "+"
+and is itself a (mouse-only) link to the Pairing tab, beside the keyboard-reachable button below it (2026-09-30,
+backlog J13). The status indicator's tooltip is `PodInfo.StatusDetail` when present
 (`src/Auris.Service/CLAUDE.md` §21's addition — the actual reason behind `warning`/`incompatible`/`handshaking`,
 prose for a human) falling back to the bare status word for states that explain themselves (`orphaned`, `paired`,
 …) and have no detail to show.
@@ -302,7 +305,13 @@ available here; only the visual treatment is open, not the data.
 
 The page header carries the same device-preview container as the Dashboard card (§8.6, same `PairStateInfo`
 source, §5.1) — worded rather than icon-only here, per §8.5's "full badges where there's room" rule, but the same
-live data and the same component. Below it, tabs: **General** (since 2026-09-24, backlog E5: a "Paired with <card>"
+live data and the same component. **Header layout (2026-09-30), shared with Sound Card Detail (§5.6):** title and
+status, sub-line, any note about the Pod (fault reason, suspended pair, the dev stale-input note) and then the tabs
+form one column left of the preview, with one divider under both; the column is at least the preview's height
+(`--device-frame-size`), so the title and the tabs sit at the same heights on both detail pages and a note never
+pushes the tabs down. Tabs that do not fit the column scroll sideways: browser-drawn chevrons (`::scroll-button`)
+that carry their own edge fade and exist only on a side with more to scroll to, scroll snapping that leaves a whole
+tab beside a chevron, and drag-to-scroll (`nexus.js`). Tabs: **General** (since 2026-09-24, backlog E5: a "Paired with <card>"
 box first — the card's flow icon, a plain Connected/Disconnected line, **View card**; unpaired, "Not paired" with a
 button to the Pairing tab — then rename via `set-name`, identity, Forget), **Pairing** (§6), **Firmware** (stub, §11), and
 — **Dev-Release only** — **Debug** (§7.2): injection (`inject-volume`/`inject-mute`) and this Pod's tunable
@@ -648,7 +657,8 @@ genuine placeholder is only the *rendering technique* itself — this fallback (
 the container is a real, stable component boundary now: swapping the rendering later is a component swap inside
 that boundary, not a layout change, and not something that changes once the data source is already real. Disabled/
 degraded states (audio unavailable, orphaned, incompatible) get a dimmed variant of the same frame rather than the
-card losing its shape.
+card losing its shape. An unpaired Pod's preview shows "+" only where it is a shortcut to pairing (the Dashboard,
+`PairShortcut`); elsewhere, the Pod's own page, it states the fact with `IconName.Unpaired` (2026-09-30).
 
 ### 8.7 Motion
 
@@ -688,6 +698,8 @@ notice in `FLUENT-ICONS-LICENSE.txt` beside it) — no package at runtime, no CD
 - **Links to another page** (Go to pairing, row arrows) use `chevron_circle_right`: a link, not a direction. The
   icon-only View card / View Pod buttons use the bare chevron instead (2026-09-29, §8.10): their own ring is the
   circle. A link that leaves Nexus (§5.8) uses `open`. The trace terminal's position is one three-way selector (bottom / right / own window, §7.3).
+- **An unpaired Pod** outside the Dashboard is `Unpaired`, Fluent's `link_off` (2026-09-30): its slash matches the
+  set's other "off" glyphs (the muted microphone), where `link_dismiss`'s badge matched none.
 
 ### 8.9 Content Width and Scrollbars
 
@@ -702,6 +714,13 @@ layout detail easy to get backwards by capping the scrolling element itself. Sep
 **custom-styled everywhere**: no up/down arrow buttons, a transparent track (so the themed background shows
 through), and a thumb colored from the existing `--border`/`--text-faint` tokens (idle/hover) — reusing tokens
 rather than inventing scrollbar-specific colors is what makes contrast correct in both themes for free.
+
+**Every page keeps its header in view (2026-09-30).** The title block (a list page's title and sub-line, Info's logo
+head, a detail page's whole header including its tabs) is `.page-top`: sticky inside the page's own scroll
+container, so only what is below it scrolls and the scrollbar stays at the window edge. Its background reaches
+exactly across the scroll container (a size container, `100cqw`), so nothing shows past its sides, and its lower
+edge is a fade — solid for its first stretch, starting .5rem below the last line of text on every page — that comes
+in over the first 1.25rem of scrolling (a scroll-driven animation, no script) and is absent at rest.
 
 ### 8.10 Blazor Component and CSS Rules
 

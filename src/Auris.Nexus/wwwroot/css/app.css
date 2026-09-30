@@ -264,15 +264,72 @@ h1, h2, h3 { font-weight: 700; }
     /* Reserve the scrollbar's width whether or not it is showing, so the centred, width-capped content does not
        jump sideways between a page that scrolls and one that does not (visible switching Pod detail tabs). */
     scrollbar-gutter: stable;
+    /* A size container, so a sticky header can reach exactly across it (.page-top::before). */
+    container-type: inline-size;
 }
 
 .page-content {
+    --page-pad-top: 1.75rem;
     max-width: var(--content-max);
     margin: 0 auto;
-    padding: 1.75rem 2rem;
+    padding: var(--page-pad-top) 2rem;
 }
 
-.page-content.narrow { max-width: var(--content-max-narrow); padding: 1.625rem 2.5rem; }
+.page-content.narrow { --page-pad-top: 1.625rem; max-width: var(--content-max-narrow); padding: var(--page-pad-top) 2.5rem; }
+
+/* A page's header — title, sub-line, a detail page's tabs — stays put while the rest of the page scrolls under it.
+   Sticky inside the page's own scroll container rather than a separate pane, so the scrollbar stays at the window's
+   right edge. It takes over the page's top padding (and paints it), so nothing shows above it once it sticks; on a
+   list page it also paints the gap below the sub-line, so a row slides out of sight under an edge, not a hole. */
+.page-top {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    margin-top: calc(-1 * var(--page-pad-top));
+    padding-top: var(--page-pad-top);
+}
+/* Its background. The content column is centred and capped, but what scrolls under the header may be wider than it
+   (a card's edge, the page's side padding), so the background reaches sideways across the whole scroll area and
+   nothing shows past the header's sides. Exactly across it, not beyond: the column is centred in .page-scroll, a
+   size container, so each side reaches out by half of what the column leaves free (100cqw is its full width). */
+.page-top::before {
+    content: "";
+    position: absolute;
+    inset: 0 calc((100% - 100cqw) / 2);
+    z-index: -1;
+    background: var(--bg);
+    pointer-events: none;
+}
+/* On a list page the gap under the sub-line is split: .5rem inside the header, where its fade begins (as on Info),
+   and the rest outside it, so scrolled content fades out the same distance below the text on every page while the
+   page at rest keeps its 1.25rem. */
+.page-top:has(> .page-sub:last-child) { padding-bottom: .5rem; margin-bottom: .75rem; }
+/* Its lower edge is a fade, not a cut: content passing under it dissolves into the page instead of being sliced. */
+.page-top::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: calc((100% - 100cqw) / 2);
+    right: calc((100% - 100cqw) / 2);
+    /* Solid for its first stretch, then fading: scrolled content keeps a clear margin from the header's last line
+       rather than dissolving right against it. Invisible at rest (below), so this costs no space there. */
+    height: 2rem;
+    background: linear-gradient(var(--bg) 40%, transparent);
+    pointer-events: none;
+    /* Only once something has scrolled under the header: at the top of the page the content sits in the clear, and
+       the fade comes in over the first 1.25rem of scrolling. Driven by the page's own scroll position (no script);
+       on a page that does not scroll, the timeline is inactive and the fade stays at its resting 0. */
+    opacity: 0;
+    animation: page-top-fade linear both;
+    animation-timeline: scroll(nearest block);
+    animation-range: 0 1.25rem;
+}
+
+@keyframes page-top-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+.page-top > .page-sub:last-child { margin-bottom: 0; }
 .page-content.settings { max-width: var(--content-max-settings); }
 
 .page-head {
@@ -313,6 +370,10 @@ h1, h2, h3 { font-weight: 700; }
 .card-link { position: absolute; inset: 0; border-radius: inherit; z-index: 0; cursor: pointer; color: inherit; }
 .card-link:focus-visible { outline-offset: -1px; }
 .above-card-link { position: relative; z-index: 1; }
+/* The device preview is positioned (its arc sits behind the screen), which would lift it over .card-link: let a
+   click go through it to whatever is underneath — the card link, or the unpaired preview's own pairing link. */
+.card.clickable .device-screen { pointer-events: none; }
+.preview-link { display: block; color: inherit; border-radius: 1.25rem; }
 
 .card-head h2 { margin: 0 0 .125rem; font-size: .875rem; }
 .card-head p { margin: 0; font-size: .75rem; color: var(--text-muted); }
@@ -874,12 +935,59 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 
 .kv-value.mono { font-family: var(--mono, 'Cascadia Code', Consolas, monospace); }
 
+/* Tabs close a detail header's text column (below), so they end at the header's divider, beside the preview. When
+   they are wider than the column they scroll sideways, with a chevron at each end drawn by the browser itself
+   (::scroll-button, Chromium): each one exists only while there is something to scroll to on its side. */
+.tab-strip { margin-top: auto; position: relative; min-width: 0; }
+
 .tabs {
     display: flex;
     gap: .25rem;
-    margin-bottom: 1.25rem;
-    border-bottom: 1px solid var(--border);
-    padding-bottom: .875rem;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-behavior: smooth;
+    /* Wherever a scroll ends — a chevron, the wheel, a drag — it settles on a tab edge that sits clear of the
+       chevrons, never on one cut in half beneath them. The padding is the chevron's width. */
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 3rem;
+}
+.tabs > .tab { scroll-snap-align: start; }
+/* Dragged by the pointer (nexus.js): snapping waits for the release, then settles as above. */
+.tabs.dragging { scroll-snap-type: none; scroll-behavior: auto; cursor: grabbing; }
+.tabs.dragging > .tab { pointer-events: none; }
+
+/* Each chevron sits over its end of the strip and carries the fade itself: its background runs from the page colour
+   to transparent, so the tabs slide out under it instead of being cut. A chevron on a side with nothing left to
+   scroll to is disabled by the browser and not drawn, and its fade goes with it — no chevron, no fade. */
+.tabs::scroll-button(*) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 3rem;
+    display: flex;
+    align-items: center;
+    border: none;
+    padding: 0 .375rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.tabs::scroll-button(*):hover { color: var(--text); }
+.tabs::scroll-button(*):disabled { display: none; }
+.tabs::scroll-button(inline-start) {
+    content: "‹" / "";
+    left: 0;
+    justify-content: flex-start;
+    background: linear-gradient(to right, var(--bg) 45%, transparent);
+}
+.tabs::scroll-button(inline-end) {
+    content: "›" / "";
+    right: 0;
+    justify-content: flex-end;
+    background: linear-gradient(to left, var(--bg) 45%, transparent);
 }
 
 .tab {
@@ -895,6 +1003,9 @@ span.row-title + span.row-sub { margin-left: .5rem; }
     display: inline-flex;
     align-items: center;
     gap: .375rem;
+    /* A tab never wraps: when they do not fit, the strip scrolls instead (above). */
+    flex-shrink: 0;
+    white-space: nowrap;
     transition: background var(--dur-instant) var(--ease-standard), color var(--dur-instant) var(--ease-standard);
 }
 
@@ -902,7 +1013,19 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 .tab.active { background: var(--surface-2); color: var(--text); }
 .tab.active:hover { background: var(--surface-2); color: var(--text); }
 
-.detail-head { display: flex; align-items: center; gap: .875rem; margin-bottom: 1.25rem; }
+/* A detail page's header: title, sub-line, any note and then the tabs in a column on the left, the device preview
+   (Pods only) on the right, and one divider under both. The column is at least as tall as the preview, so the title
+   and the tabs sit at the same heights on every detail page, preview or not; a note goes in the room beside the
+   preview and never pushes the tabs down. */
+.detail-head {
+    display: flex;
+    gap: .875rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: .875rem;
+    border-bottom: 1px solid var(--border);
+}
+.detail-head-text { min-height: var(--device-frame-size); }
+.detail-head-text .inline-note { margin: 0; align-self: flex-start; }
 .detail-head h1 { margin: 0; font-size: 1.3125rem; }
 /* Title row and sub-line stacked on the left, device preview on the right: the preview is far taller than the
    title, so a sub-line placed under the whole row sat stranded below a wide gap. */
@@ -925,7 +1048,7 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 .device-frame {
     background: var(--surface-2);
     border-radius: 1.25rem;
-    padding: 1rem;
+    padding: var(--device-frame-padding);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -934,8 +1057,8 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 .device-frame.dimmed { opacity: .72; }
 
 .device-screen {
-    width: 6.5rem;
-    height: 6.5rem;
+    width: var(--device-screen-size);
+    height: var(--device-screen-size);
     border-radius: 50%;
     display: flex;
     align-items: center;

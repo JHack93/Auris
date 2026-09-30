@@ -53,7 +53,7 @@
             }
             else if (_state == PreviewState.Unpaired)
             {
-                <Icon Name="IconName.PairCard" Size="20" />
+                <Icon Name="@(PairShortcut ? IconName.PairCard : IconName.Unpaired)" Size="20" />
             }
             else
             {

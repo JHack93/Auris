@@ -11,9 +11,18 @@ still to come.
 
 ## [Unreleased]
 
-### Known issues
-- On the Dashboard, clicking the round widget in a Pod's card animates the card but doesn't open anything. Click
-  elsewhere on the card, or use the button below it, instead.
+### Changed
+- On a Pod's own page, a Pod with no card shows an "unlinked" symbol instead of "+", which is kept for the Dashboard,
+  where clicking it starts pairing.
+- Every page keeps its header in view: only what is below it scrolls, fading out under it.
+- Pod and sound card pages share one header: the title and the tabs sit at the same heights on both, the tabs sit
+  beside a Pod's widget instead of under it, and a warning about the Pod no longer pushes the tabs down. Tabs that
+  don't fit scroll sideways — with the arrows, the wheel or by dragging — and always stop with a whole tab beside
+  the arrow.
+
+### Fixed
+- On the Dashboard, clicking the round widget in a Pod's card now opens that Pod, or pairing when it has no card
+  yet.
 
 <a id="v0.3.0-beta.2"></a>
 

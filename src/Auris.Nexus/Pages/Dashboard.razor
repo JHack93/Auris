@@ -20,12 +20,14 @@
 *@
 
 <div class="page-content">
-    <div class="page-head">
-        <h1>@T["Dashboard_Title"]</h1>
+    <div class="page-top">
+        <div class="page-head">
+            <h1>@T["Dashboard_Title"]</h1>
+        </div>
+        <p class="page-sub">
+            @(_live.Count == 1 ? T["Dashboard_ConnectedOne"] : T["Dashboard_ConnectedCount", _live.Count])
+        </p>
     </div>
-    <p class="page-sub">
-        @(_live.Count == 1 ? T["Dashboard_ConnectedOne"] : T["Dashboard_ConnectedCount", _live.Count])
-    </p>
 
     @if (_live.Count == 0)
     {
@@ -61,7 +63,21 @@
                         <span class="above-card-link"><StatusPill Pod="pod" IconOnly="true" /></span>
                     </div>
 
-                    <DevicePreview Pod="pod" Pair="pair" Flow="card?.Flow" />
+                    @* The preview is positioned, so it would sit above the card link and swallow the click (J13).
+                       The stylesheet lets clicks fall through it to the card; an unpaired Pod's "+" instead opens
+                       pairing, like the button below it — which stays the keyboard's way there, so this one is
+                       mouse-only. *@
+                    @if (pod.PairedAudioId is null && pod.Status != PodStatus.Incompatible)
+                    {
+                        <a class="preview-link above-card-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing")"
+                           tabindex="-1" aria-hidden="true">
+                            <DevicePreview Pod="pod" Pair="pair" Flow="card?.Flow" PairShortcut="true" />
+                        </a>
+                    }
+                    else
+                    {
+                        <DevicePreview Pod="pod" Pair="pair" Flow="card?.Flow" />
+                    }
 
                     @* The caption under the preview, which says what the card situation is in one line.
                        Incompatible comes first: such a Pod cannot drive any card, so inviting the user to pair one

@@ -17,7 +17,9 @@ PowerShell script compiling Win32 inline to copy the screen was blocked by the u
 
 **2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends, then J5 (app logo and icon). The string contract ended the day at 3, and the Italian pack for it (`it`, contract 3, version 1) was published to the `languages` release the same evening.
 
-**2026-09-30:** open: J13. The Italian text was reviewed by the user and accepted as is (a later correction ships as pack version 2).
+**2026-09-30:** J13 done; nothing open. Also built the same day from the user's live review, not backlog items:
+the unlinked icon for an unpaired Pod outside the Dashboard, the shared detail header with scrolling tabs, and sticky
+page headers (`src/Auris.Nexus/CLAUDE.md` §5.3, §8.6, §8.8, §8.9). The Italian text was reviewed by the user and accepted as is (a later correction ships as pack version 2).
 
 **Added 2026-09-28:** §J, a second review after the Pod settings panel went on hardware — J1–J7, none started.
 
@@ -451,12 +453,11 @@ Seen on Sound Card Detail → Pairing (Italian UI); the same review applies to P
   still say "dissociata/dissociato" — missed by G2's accoppia rename; fix to "disaccoppiata/disaccoppiato" here.
   Key meanings change → same string contract bump as G2 if done before contract 2 is published. Not changed yet.
 
-### J13. Dashboard Pod card: the circular widget does not navigate
+### ~~J13. Dashboard Pod card: the circular widget does not navigate~~ — done 2026-09-30: the positioned `.device-screen` sat above `.card-link` and took the click; it now lets clicks through (`pointer-events: none` inside a clickable card), and an unpaired Pod's preview is wrapped in a mouse-only pairing link lifted above the card. Verified with real CDP clicks against Virtual Pods: unpaired → `/pods/<serial>/pairing`, paired → `/pods/<serial>`. Follow-up by the user the same day: "+" means "pair" only where it is that shortcut, so `DevicePreview` shows it only with `PairShortcut` (the Dashboard); elsewhere an unpaired Pod shows `IconName.Unpaired` (Fluent's link-off, whose slash matches the set's other "off" glyphs).
 - **Wrong:** on the Dashboard, clicking the circular widget in a Pod card plays the card's press animation but
   navigates nowhere, unlike the rest of the card.
 - **Decided:** the widget behaves like the card around it — it opens that Pod's page. The one exception is an
   unpaired Pod, whose widget shows the "+" symbol: there it opens the pairing page, like the button below it.
-  Not changed yet.
 
 ---
 

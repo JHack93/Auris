@@ -74,6 +74,12 @@
     --radius-card: 1.125rem;
     --radius-pill: 62.4375rem;
 
+    /* The device preview (§8.6): its round screen, and the frame around it. A detail header without a preview
+       borrows the frame's outer size to keep its tabs level with one that has it. */
+    --device-screen-size: 6.5rem;
+    --device-frame-padding: 1rem;
+    --device-frame-size: calc(var(--device-screen-size) + 2 * var(--device-frame-padding));
+
     /* §8.7: motion is a first-class requirement, so its durations and easings are tokens like the colors, rather
        than the one-off literals the nav rail was mocked up with. §13 lists the systematized set as open; this is
        that set, kept to the scale the mockups actually imply — nothing invented beyond what a screen here uses.
