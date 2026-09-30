@@ -1,6 +1,6 @@
 # Auris Setup — CLAUDE.md
 
-> Status: v1 draft. Written 2026-09-22 from a design session that settled versioning, installer technology, release layout and the private-repo download flow; built the same day (§11). **The full installer is verified on the user's PC** through install, upgrade, repair, change-folder and uninstall; the light installer awaits the first published release. §11 lists exactly what is and is not verified; what remains undecided is §10. The ecosystem contract this document is bound by is the root `CLAUDE.md` (§3, §4.3, §9).
+> Status: v1 draft. Written 2026-09-22 from a design session that settled versioning, installer technology, release layout and the private-repo download flow; built the same day (§11). **The full installer is verified on the user's PC** through install, upgrade, repair, change-folder and uninstall; the light installer has been used by the user on published releases (2026-09-30) and works, browser sign-in and pasted-token fallback included (2026-09-30). §11 lists exactly what is and is not verified; what remains undecided is §10. The ecosystem contract this document is bound by is the root `CLAUDE.md` (§3, §4.3, §9).
 
 ## 1. Purpose and Scope
 
@@ -95,7 +95,7 @@ Moving this to a GitHub Actions workflow becomes necessary when signing moves to
 
 ## 10. Open Items
 
-- ~~Registering the GitHub App for the device flow~~ — **done 2026-09-22** by the user (Device Flow enabled, *Contents: Read-only*, installed on `JHack93/Auris`). Client ID `Iv23liL7t34JiPPi6y2G` is `build-release.ps1`'s default for `-GitHubClientId`. Verified: `POST github.com/login/device/code` with it returns a device and user code. Approval and token exchange are not yet exercised end to end (they need a published release to be meaningful).
+- ~~Registering the GitHub App for the device flow~~ — **done 2026-09-22** by the user (Device Flow enabled, *Contents: Read-only*, installed on `JHack93/Auris`). Client ID `Iv23liL7t34JiPPi6y2G` is `build-release.ps1`'s default for `-GitHubClientId`. Verified: `POST github.com/login/device/code` with it returns a device and user code. Approval and token exchange verified end to end 2026-09-30 (§11).
 - Mechanism for major `state.json` migrations on upgrade (`src/Auris.Service/CLAUDE.md` §3.7, §15.6).
 - Normal (non-Dev) installer variant and normal/Dev coexistence — after beta (`src/Auris.Service/CLAUDE.md` §18.3).
 - Auris Pod firmware beta releases — separate, not part of Setup; built and published by `tools/release/build-pod-release.ps1` (`src/Auris.Pod/CLAUDE.md` §7.1).
@@ -162,6 +162,8 @@ A **downgrade is warned about, not blocked** (Yes/No, default No) — during bet
 
 **Light installer verified on the published release (2026-09-22)**, as a fresh install after the user uninstalled: anonymous access 404 (private repo), the `gh` CLI's token 200 so the access page was skipped, both zips downloaded and matched the compiled-in SHA-256, extracted, provisioned (new folder under `<ProgramFiles>` locked down), service running.
 
-**Verified since, by the user**: Nexus starting a stopped service unelevated (2026-09-30, installed 0.3.0-beta.1); uninstall *with* deleting data, reported from an earlier test — the saved Pod was gone after a fresh reinstall.
+**Verified since, by the user**: Nexus starting a stopped service unelevated (2026-09-30, installed 0.3.0-beta.1); uninstall *with* deleting data, reported from an earlier test — the saved Pod was gone after a fresh reinstall; the light installer, run several times on published releases with no problems (reported 2026-09-30).
 
-**Not yet verified**: the light installer's browser sign-in (device flow approval and token exchange) and pasted-token fallback — both need `gh` logged out.
+**Browser sign-in verified 2026-09-30** (0.3.0-beta.2, upgrade over an existing install): anonymous 404, device-flow approval, the returned token 200, then the language index, both zips and the Italian pack downloaded, provisioning run, Nexus launched as the original user, no errors in the log. Getting there needed `gh` truly signed out: `gh auth logout` reported "not logged in" while `gh auth token` still returned a token from two leftover Credential Manager entries (`gh:github.com:JHack93`, `gh:github.com:`), which the installer correctly used; deleting them with `cmdkey /delete` is what made the access page appear.
+
+**Pasted-token fallback verified 2026-09-30**, the same way right after: a fine-grained token with *Contents: Read-only* on `JHack93/Auris`, pasted on the access page — anonymous 404, the token 200 with no device flow, then the same clean download, install and provisioning.

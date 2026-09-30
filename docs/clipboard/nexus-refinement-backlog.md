@@ -6,9 +6,8 @@ fixed one at a time without re-discussing it. Nothing here is implemented yet. S
 the file when it is empty.
 
 **Where we are (2026-09-24, end of session):** worked in list order. Done: all of A (A1–A3), all of B, C2–C5, E1,
-G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed but awaiting the user's review — corrections go in a follow-up commit), D6, D7, E2, E3, E4, E5, E6, F1. C1 confirmed by the user. **Left:** G2 (deferred by the user), the app logo
-(its own design session, not a backlog item yet). Small loose ends found in D5 — all closed by 2026-09-29: `Settings_NormalBuildNote` no longer names the removed categories, the unused `Settings_ThemeMatchOs/Light/Dark` keys are gone (contract 2), and setting descriptions are localized; C1 waits for the user to confirm by eye on
-their other PC. Verification harness used this session, worth reusing: a Debug build with
+G1, H1, H2, C6/D1, D2, D3, D4, D5 (Italian draft `UiText.it.resx` committed; reviewed and accepted by the user 2026-09-30), D6, D7, E2, E3, E4, E5, E6, F1. C1 confirmed by the user. **Left (both closed since):** G2 (done 2026-09-29), the app logo
+(done 2026-09-29, J5). Small loose ends found in D5 — all closed by 2026-09-29: `Settings_NormalBuildNote` no longer names the removed categories, the unused `Settings_ThemeMatchOs/Light/Dark` keys are gone (contract 2), and setting descriptions are localized. Verification harness used this session, worth reusing: a Debug build with
 `--devtools-port 9333` driven over CDP, a before/after screenshot diff of every route in both themes, and a Virtual
 Pod (`tools/debug/Auris.VirtualPod`) for real Pod gestures — the simulated Pods never answer with frames.
 Refined 2026-09-24: the DevTools port works again (it had silently stopped after the move to WPF); drive input with
@@ -16,7 +15,9 @@ CDP `Input.dispatchMouseEvent`/`dispatchKeyEvent` (real clicks, wheel, keys — 
 Pod with redirected stdin and write `Handshake 1 0.1.0` to it, so no human is needed. **No screen captures**: a
 PowerShell script compiling Win32 inline to copy the screen was blocked by the user's antivirus.
 
-**2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends (string contract 2; Italian pack not yet published). Open: J5.
+**2026-09-29:** done J1, J2, J7, J11, J12, G2 and the D5 loose ends, then J5 (app logo and icon). The string contract ended the day at 3, and the Italian pack for it (`it`, contract 3, version 1) was published to the `languages` release the same evening.
+
+**2026-09-30:** open: J13. The Italian text was reviewed by the user and accepted as is (a later correction ships as pack version 2).
 
 **Added 2026-09-28:** §J, a second review after the Pod settings panel went on hardware — J1–J7, none started.
 
@@ -390,7 +391,7 @@ written, nothing implemented.
   elements share their X and Y size (same rule as the collapsed nav rail, B6). Share the selector styling between the
   two rather than keeping two looks.
 
-### J5. App icon for the taskbar and the .exe
+### ~~J5. App icon for the taskbar and the .exe~~ — done 2026-09-29 (`bcbd9a9`): `assets/brand/auris-logo.svg` is the only source, `tools/icon-gen/gen_app_icon.py` renders the multi-size `auris.ico` used by `Auris.Nexus.exe` and Auris Setup; `AppLogo` replaces the placeholder glyph in the titlebar, splash and Info page
 - **Wrong:** Nexus has no icon of its own on the taskbar/window or on its executable.
 - **Decided:** needs the app logo first (its own design session). Then a multi-size `.ico` (16–256), set as
   `ApplicationIcon` in the project and as the WPF windows' `Icon`; Auris Setup's shortcuts inherit it from the .exe.
