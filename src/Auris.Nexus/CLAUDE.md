@@ -985,7 +985,9 @@ Carried forward for a clean implementation session to resolve, verify, or explic
 2026-09-22 settled are struck through and written up where they were settled, rather than deleted, so a later
 reader can see what was decided by building rather than by discussing:
 
-- **Refinement backlog from the hands-on review of 2026-09-23** — about forty decided-but-unbuilt fixes (theme,
+- **Refinement backlog from the hands-on review of 2026-09-23** — **all built as of 2026-09-30** (the last, J13, that
+  day; the backlog file lists nothing open and can be deleted once no longer wanted as a record). Originally about
+  forty decided-but-unbuilt fixes (theme,
   window chrome and WebView behaviour, the F5 renderer crash, the Blazor coding-rule restructure, Sound Card Detail
   tabs, icons, settings categories and scopes, Debug-vs-installed coexistence, …) live in
   [`docs/clipboard/nexus-refinement-backlog.md`](../../docs/clipboard/nexus-refinement-backlog.md). Several items
@@ -1064,8 +1066,8 @@ reader can see what was decided by building rather than by discussing:
   ecosystem change with Service in the room, not a Nexus edit. This is the concrete instance of the "does
   `SettingInfo`'s shape need adjustment" item below; the decision is the user's, and it is a one-line change either
   way.
-- Whether `SettingInfo`'s shape needs adjustment now that real Nexus-local settings are built against it (§10) —
-  largely answered by building: `RequiresRestart` is meaningful locally (the developer connection settings need one; theme and language apply live), and
+- ~~Whether `SettingInfo`'s shape needs adjustment now that real Nexus-local settings are built against it (§10)~~ —
+  **closed 2026-09-30**, answered by building: `RequiresRestart` is meaningful locally (the developer connection settings need one; theme and language apply live), and
   `Category`/`Owner` round-trip fine because the local file stores values only while the metadata lives in the
   catalog in code. The missing category above was the one genuine misfit found, now fixed.
 - ~~**Window chrome details Photino itself governs**~~ — **superseded 2026-09-24**: the WPF host (§2, §3.5) drags,
@@ -1093,9 +1095,9 @@ reader can see what was decided by building rather than by discussing:
   only when Service has actually refused something. `health` and `describe-environment` are deliberately *not*
   surfaced anywhere yet — no screen has so far had a state that needed them, and giving them a control would be
   exactly the pre-emptive enumeration that section rejects.
-- Whether Nexus should proactively call `describe-environment` to detect a mismatched Dev-Release-Nexus /
+- ~~Whether Nexus should proactively call `describe-environment` to detect a mismatched Dev-Release-Nexus /
   normal-Release-Service pairing (§7.1) and explain the resulting `unknown-command` failures, versus letting them
-  surface as ordinary command errors. Built as the latter: the Debug tab and the trace terminal each report the
+  surface as ordinary command errors.~~ **Closed 2026-09-30** — built as the latter: the Debug tab and the trace terminal each report the
   failure and carry on, which §7.1 already calls ordinary expected behaviour rather than a fault.
 - ~~**Whether the trace terminal's dock position/size (§7.3) persists as a Nexus local setting**~~ — **decided and
   built 2026-09-24**: it does, per docked position, plus the undocked window's bounds (§7.3).

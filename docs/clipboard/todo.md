@@ -4,13 +4,17 @@ Wraps the individual clipboard topics into one ordered list. Update this file
 (reorder, re-prioritize, strike items) as topics get picked up or dropped —
 it's clipboard too, not a frozen plan.
 
+Reviewed 2026-09-30: several rows described work finished weeks earlier. Open
+work comes first; finished topics are at the bottom, each one a candidate for
+deletion (clipboard README: delete a file once its topic is done).
+
 | # | Topic | Priority | Why this order/priority |
 |---|---|---|---|
-| 3 | [decided-not-implemented](decided-not-implemented.md) | **P2 — medium** | Five of six items done (2026-09-14): exclusivity, output mode, parser schema, single-instance guard, service name, and the settings catalog (built out further than scoped, with Nexus's future needs in mind — see the file). Only the install story (virtual service account, ACLs, Event Log source) is left, and it's the one item that matters for running the service for real outside `dotnet run`. |
-| 5b | [debug-bridge-virtual-pod](debug-bridge-virtual-pod.md) (Bulk channel only) | **P3 — deprioritized** | Everything else in this topic is confirmed/done (2026-09-14). The reserved Bulk data channel on the debug pipe is real work (full parallel mirror of the USB Bulk pipe), explicitly deferred to its own session rather than decided in passing. |
 | 9 | [audio-live-hardware-tests](audio-live-hardware-tests.md) | **P3 — postponed by user** | Unplug/rename/port-move/driver-update checks with real devices while the service runs. Logic already tested over the native seam. |
 | 5 | [winusb-backend](winusb-backend.md) | **P3 — verified 2026-09-22** | Service's own backend ran end to end against the real Pod and passed every scenario (src/Auris.Service/CLAUDE.md §22). Left: the vetoed query-remove branch, and reading the Win32 code a real unplug logs (§22.2 finding 4, built 2026-09-30); findings 1–4 are fixed, 5 is Pod-side. The service-account check was done by Auris Setup's first install. |
-| 10 | [pod-duplex-test-plan](pod-duplex-test-plan.md) | **P2 — next up for Pod** | Phase plan for testing the Pod as a real duplex peer: unsolicited external-change feed and post-`ChangeEnd` resync, which nothing exercises today. Phase 3 is the one that turns the open pending-state visualization decision (`src/Auris.Pod/CLAUDE.md` §4.5/§8) from taste into evidence. Phase 5 is gated on deciding an observability channel first. |
-| 6 | [pod-disconnect-race-tests](pod-disconnect-race-tests.md) | **P2 — medium** | Known test gap, flagged by the user (2026-09-13), deliberately deferred rather than skipped: disconnect mid-handshake, mid-change-bracket, mid-send. No design question, just work not yet done. |
-| 7 | [logging-diagnostics](logging-diagnostics.md) | **P3 — low** | Polish — Event Log sink and STOP_PENDING checkpoints improve observability/SCM behavior but block nothing else. |
-| 8 | [open-questions-misc](open-questions-misc.md) | **P3 — low** | Small open questions expected to be absorbed into whichever topic above they touch, rather than needing their own session. |
+| 6 | [pod-disconnect-race-tests](pod-disconnect-race-tests.md) | **P3 — hardware only** | The three transport-agnostic races (mid-handshake, mid-bracket, mid-send) are covered by `PodDisconnectRaceTests` since 2026-09-21. Left: an overlapped WinUSB transfer completing after `CancelIoEx` during `DisposeAsync`, which needs real hardware or a lower seam. |
+| 5b | [debug-bridge-virtual-pod](debug-bridge-virtual-pod.md) (Bulk channel only) | **P3 — deprioritized** | Everything else in this topic is confirmed/done (2026-09-14). The reserved Bulk data channel on the debug pipe is real work (full parallel mirror of the USB Bulk pipe), explicitly deferred to its own session rather than decided in passing. |
+| 8 | [open-questions-misc](open-questions-misc.md) | **P3 — low** | Small open questions expected to be absorbed into whichever topic they touch, rather than needing their own session. |
+| — | ~~[decided-not-implemented](decided-not-implemented.md)~~ | **done** | Every item built; the last, Auris Setup, on 2026-09-22. Its one open part, the `state.json` migration flow, belongs to `src/Auris.Setup/CLAUDE.md` §10. |
+| — | ~~[logging-diagnostics](logging-diagnostics.md)~~ | **done** | Event Log sink and `STOP_PENDING` checkpoints both built 2026-09-14. Measuring the checkpoint hints stays in Service §15.6. |
+| — | ~~[pod-duplex-test-plan](pod-duplex-test-plan.md)~~ | **done** | Campaign concluded: phases 1–6 passed on hardware by 2026-09-19. Kept as the record of the results. |

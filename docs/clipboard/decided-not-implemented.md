@@ -100,10 +100,13 @@ recorded in src/Auris.Service/CLAUDE.md. Full detail: §15.6 backlog table.
       for the subscription itself. It became reliably reproducible once a new
       test class shifted the parallel schedule, which is what made it
       findable.
-- [ ] Auris Setup (root §3/§6, new component, `src/Auris.Setup/CLAUDE.md` not
-      yet written): installs Service+Nexus, virtual service account
-      registration, `%ProgramData%\Auris` ACLs, Event Log source, migrates
-      persisted files on upgrade (§10.7, §3.7)
+- [x] Auris Setup (root §3/§6): installs Service+Nexus, virtual service
+      account registration, `%ProgramData%\Auris` ACLs, Event Log source —
+      **built 2026-09-22** (`src/Auris.Setup/CLAUDE.md`) and verified through
+      install, upgrade, repair and uninstall. Still undesigned there: migrating
+      persisted files on a future major `state.json` change (§3.7,
+      `src/Auris.Setup/CLAUDE.md` §10). With that owned by Setup, **nothing in
+      this topic is left for Service — it can be deleted** (noted 2026-09-30).
 - [x] `STOP_PENDING` SCM checkpoint reporting (§8) — done 2026-09-14:
       `IShutdownCheckpoint` (no-op `NullShutdownCheckpoint` by default in the
       composition root; `AurisServiceLifetime`, a thin subclass of the
