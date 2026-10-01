@@ -6,8 +6,8 @@ their own session on their own.
 - ~~Mailbox backpressure/overflow policy~~ — decided 2026-10-01: an AurisPair
   coalesces consecutive queued volume values; every other mailbox stays
   unbounded with its reason recorded (Service §4, "Backpressure")
-- Whether a dedicated connection-fault supervisor is needed beyond
-  `try`/`finally` cleanup (§10.4)
+- ~~Whether a dedicated connection-fault supervisor is needed~~ — closed
+  2026-10-01: not needed, structured cleanup covers every exit (Service §10.4)
 - Whether `settings.json` needs a `FileSystemWatcher` for out-of-band manual
   edits, on top of the already-decided in-process notification (§3.8)
 - **Pod label when the paired card is absent** (user, 2026-10-01): the Pod
