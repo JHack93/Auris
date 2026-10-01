@@ -42,6 +42,12 @@ public interface IPodDiscoverySink
     /// transport that was never attached (a duplicate serial, a connection racing a reconnect) cannot detach the live one.
     /// </summary>
     void OnPodDeparted(string serial, IPodTransport transport);
+
+    /// <summary>
+    /// The source named <paramref name="source"/> stopped working on its own and will report nothing more until it is
+    /// restarted (§21). Raised from the error the source just observed, never by checking on it.
+    /// </summary>
+    void OnSourceFailed(string source, string error);
 }
 
 /// <summary>

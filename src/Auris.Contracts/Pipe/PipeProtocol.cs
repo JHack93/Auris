@@ -98,6 +98,12 @@ public static class PipeEventNames
     public const string SettingChanged = "setting-changed";
 
     /// <summary>
+    /// One discovery source changed state — started, failed to start, died, or was restarted (src/Auris.Service/CLAUDE.md
+    /// §21). Carries the source's <see cref="DiscoverySourceInfo"/>, the same shape <c>health</c> lists.
+    /// </summary>
+    public const string SourceHealthChanged = "source-health-changed";
+
+    /// <summary>
     /// One frame or decision an AurisPair handled (src/Auris.Service/CLAUDE.md §20). Dev builds only, and only to a
     /// session that asked for level <c>frames</c>.
     /// </summary>

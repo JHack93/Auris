@@ -1,6 +1,9 @@
 # Discovery-source runtime failure detection — NEXT TO DEVELOP
 
-Status: **designed with the user 2026-10-01, not started.** Next piece of work after PC 0.4.0-beta.1. Closes
+Status: **first batch built 2026-10-01** — `DiscoverySourceState` on `DiscoverySourceInfo` (replacing `started`),
+`source-health-changed`, `OnSourceFailed` on both sinks, `re-enumerate` restarting a dead source, debug-bridge and
+WinUSB death reported, both made restartable. Core Audio parts dropped after the two measurements below; only the
+Nexus display is still to do. Originally: **designed with the user 2026-10-01.** Next piece of work after PC 0.4.0-beta.1. Closes
 `src/Auris.Service/CLAUDE.md` §14 ("Runtime failure detection for discovery sources, and then a
 `source-health-changed` event") and the event parked in §21. Per root §10.3, re-check this plan against the code
 before building; it was written from a read of the sources on 2026-10-01.
@@ -71,6 +74,29 @@ elevated `Restart-Service audiosrv` (also try `Stop-Service` then later `Start-S
 Core Audio call returns, whether `IMMNotificationClient` callbacks really stop, and whether the old enumerator is
 unusable after restart. A throwaway brick in `tools/debug/` is fine for this. Plumbing, the debug-bridge part and
 the DTO change do not depend on it.
+
+### Measured 2026-10-01 (a throwaway probe in `tools/debug/`, deleted afterwards and never committed; Windows 11 26300, AudioSrv stopped with its dependents)
+
+The premise above is **wrong for an AudioSrv restart**: the Core Audio source does not die.
+
+- **`IMMNotificationClient` survives.** Registrations made before the restart, and one made while AudioSrv was down,
+  kept receiving callbacks. On stop Windows reports every endpoint `OnDeviceRemoved` / `NOTPRESENT`; on start
+  `OnDeviceAdded` + `OnDeviceStateChanged` for each, with the **same endpoint ids**.
+- **The enumerator survives.** The old one enumerates (0 endpoints while down, 3 after) and `GetDevice` works again
+  after restart. A new enumerator can be created and registered while AudioSrv is down.
+- **Only activated `IAudioEndpointVolume` objects die**: `AUDCLNT_E_SERVICE_NOT_RUNNING` 0x88890010 while down,
+  `AUDCLNT_E_DEVICE_INVALIDATED` 0x88890004 after restart; a fresh `Activate` on the held `IMMDevice` works.
+  `GetDevice` while down answers `E_NOTFOUND` 0x80070490. `RPC_E_DISCONNECTED` / `RPC_S_SERVER_UNAVAILABLE` never
+  appeared. (A volume callback registered on a dead object still fired, but the object cannot be used.)
+- So the "false departure" is not false: Windows itself reports the departure, then the re-arrival.
+- `NotifyServiceStatusChange` on an alertable thread delivered every transition. AudioSrv's SDDL grants
+  `SERVICE_QUERY_STATUS` to `SU` (service logons), which covers `NT SERVICE\AurisService`.
+- **AudioEndpointBuilder restart, measured the same day** (`--service AudioEndpointBuilder`; takes AudioSrv and the
+  Realtek service down too): **identical outcome**. Every registration — made before, between and while down —
+  received all 27 removals on stop and all 26 additions on start; enumerators survived; only activated volume objects
+  died, with the same two HRESULTs. So no restart of the Windows audio stack kills Core Audio discovery, and the
+  Service needs no Core Audio death detection: Windows' own removal and re-arrival drive the ordinary unplug/replug
+  path.
 
 ## Tests
 

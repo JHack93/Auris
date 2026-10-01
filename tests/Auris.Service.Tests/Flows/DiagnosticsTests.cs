@@ -26,8 +26,8 @@ public class DiagnosticsTests
 
         var health = (HealthInfo)(await host.RunOkAsync("health")).Data!;
 
-        Assert.Contains(health.Sources, s => s is { Kind: DiscoverySourceKind.Pod, Name: "simulation", Started: true, Error: null });
-        Assert.Contains(health.Sources, s => s is { Kind: DiscoverySourceKind.Audio, Name: "simulation", Started: true, Error: null });
+        Assert.Contains(health.Sources, s => s is { Kind: DiscoverySourceKind.Pod, Name: "simulation", State: DiscoverySourceState.Running, Error: null });
+        Assert.Contains(health.Sources, s => s is { Kind: DiscoverySourceKind.Audio, Name: "simulation", State: DiscoverySourceState.Running, Error: null });
         Assert.False(health.Persistence.StateFileExists);
         Assert.False(health.Persistence.Quarantined);
         Assert.Null(health.Persistence.FileSchemaVersion);
@@ -169,7 +169,7 @@ public class DiagnosticsTests
 
         var before = (HealthInfo)(await host.RunOkAsync("health")).Data!;
         var failed = Assert.Single(before.Sources, s => s.Name == FlakySource.SourceName);
-        Assert.False(failed.Started);
+        Assert.Equal(DiscoverySourceState.FailedToStart, failed.State);
         Assert.Contains("not ready", failed.Error);
 
         var result = await host.RunOkAsync("re-enumerate --pods");
@@ -179,7 +179,7 @@ public class DiagnosticsTests
 
         await host.Events.WaitForPodStatusAsync("FLAKY-1", PodStatus.Orphaned);
         var after = (HealthInfo)(await host.RunOkAsync("health")).Data!;
-        Assert.Contains(after.Sources, s => s is { Name: FlakySource.SourceName, Started: true, Error: null });
+        Assert.Contains(after.Sources, s => s is { Name: FlakySource.SourceName, State: DiscoverySourceState.Running, Error: null });
     }
 
     [Fact]
@@ -194,6 +194,38 @@ public class DiagnosticsTests
         Assert.Equal(ReenumerateOutcome.Failed, outcome.Outcome);
         Assert.Contains("not ready", outcome.Error);
         Assert.Contains(result.Data as ReenumerateResultInfo[] ?? [], r => r is { Name: "simulation", Outcome: ReenumerateOutcome.NotSupported });
+    }
+
+    /// <summary>
+    /// §21: a source that stops working on its own is reported as <c>died</c>, pushed as <c>source-health-changed</c>,
+    /// and brought back by <c>re-enumerate</c> — stopped first, then started again, rather than re-enumerated in place.
+    /// </summary>
+    [Fact]
+    public async Task ASourceThatDies_IsReportedAndPushed_AndReEnumerateRestartsIt()
+    {
+        var dying = new DyingSource();
+        await using var host = await AurisTestHost.StartAsync(services: s => s.AddSingleton<IPodDiscoverySource>(dying));
+        var mark = host.Events.Mark();
+
+        dying.Die("Accept loop gave up.");
+
+        var died = await host.Events.WaitForDataAsync(PipeEventNames.SourceHealthChanged,
+            d => d.GetProperty("name").GetString() == DyingSource.SourceName && d.GetProperty("state").GetString() == "died", mark);
+        Assert.Equal("Accept loop gave up.", died.GetProperty("error").GetString());
+        var health = (HealthInfo)(await host.RunOkAsync("health")).Data!;
+        Assert.Contains(health.Sources, s => s is { Name: DyingSource.SourceName, State: DiscoverySourceState.Died });
+
+        mark = host.Events.Mark();
+        var result = await host.RunOkAsync("re-enumerate --pods");
+
+        var outcome = Assert.Single((ReenumerateResultInfo[])result.Data!, r => r.Name == DyingSource.SourceName);
+        Assert.Equal(ReenumerateOutcome.Restarted, outcome.Outcome);
+        Assert.Equal(1, dying.Stops);
+        Assert.Equal(2, dying.Starts);
+        await host.Events.WaitForAsync(PipeEventNames.SourceHealthChanged,
+            d => d.GetProperty("name").GetString() == DyingSource.SourceName && d.GetProperty("state").GetString() == "running", mark);
+        var after = (HealthInfo)(await host.RunOkAsync("health")).Data!;
+        Assert.Contains(after.Sources, s => s is { Name: DyingSource.SourceName, State: DiscoverySourceState.Running, Error: null });
     }
 
     // ---------------------------------------------------------------- status-detail
@@ -332,11 +364,13 @@ public class DiagnosticsTests
         });
     }
 
+    private static readonly DateTimeOffset Since = new(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);
+
     [Fact]
     public void TextMode_RendersNestedRecordsAsIndentedBlocks()
     {
         var health = new HealthInfo(
-            [new DiscoverySourceInfo("usb", DiscoverySourceKind.Pod, false, "boom"), new DiscoverySourceInfo("core-audio", DiscoverySourceKind.Audio, true, null)],
+            [new DiscoverySourceInfo("usb", DiscoverySourceKind.Pod, DiscoverySourceState.FailedToStart, "boom", Since), new DiscoverySourceInfo("core-audio", DiscoverySourceKind.Audio, DiscoverySourceState.Running, null, Since)],
             EventLogSinkRegistered: true,
             new PersistenceInfo("2.2", "2.2", true, false, null, false));
 
@@ -345,7 +379,8 @@ public class DiagnosticsTests
         Assert.DoesNotContain("PersistenceInfo {", text); // the compiler-generated ToString the formatter used to fall back on
         Assert.DoesNotContain("DiscoverySourceInfo", text);
         // Text mode's own scalar forms (§5): yes/no for booleans, "-" for null — nested levels use them too.
-        Assert.Contains("  sources:\n    - name: usb\n      kind: pod\n      started: no\n      error: boom\n    - name: core-audio\n      kind: audio\n      started: yes\n      error: -\n", text);
+        Assert.Contains("  sources:\n    - name: usb\n      kind: pod\n      state: failed-to-start\n      error: boom\n      since-utc: ", text);
+        Assert.Contains("    - name: core-audio\n      kind: audio\n      state: running\n      error: -\n      since-utc: ", text);
         Assert.Contains("  persistence:\n    schema-version: 2.2\n", text);
         Assert.Contains("  event-log-sink-registered: yes\n", text);
         Assert.DoesNotContain("\n\n", text); // an empty line would end the response early for a line-reading client
@@ -387,6 +422,35 @@ public class DiagnosticsTests
         }
 
         public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    /// <summary>A Pod discovery source that starts fine and can then be made to report its own death.</summary>
+    private sealed class DyingSource : IPodDiscoverySource
+    {
+        public const string SourceName = "dying";
+
+        private IPodDiscoverySink? _sink;
+
+        public int Starts { get; private set; }
+
+        public int Stops { get; private set; }
+
+        public string Name => SourceName;
+
+        public void Die(string error) => _sink!.OnSourceFailed(Name, error);
+
+        public Task StartAsync(IPodDiscoverySink sink, CancellationToken cancellationToken)
+        {
+            _sink = sink;
+            Starts++;
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken)
+        {
+            Stops++;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class GatedLoad : IPersistenceManager

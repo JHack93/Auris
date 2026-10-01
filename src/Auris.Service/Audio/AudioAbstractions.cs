@@ -119,6 +119,9 @@ public interface IAudioDiscoverySink
     void OnEndpointArrived(AudioEndpointInfo endpoint);
 
     void OnEndpointDeparted(string endpointId);
+
+    /// <summary>As <see cref="Pods.IPodDiscoverySink.OnSourceFailed"/>, for an audio discovery source.</summary>
+    void OnSourceFailed(string source, string error);
 }
 
 /// <summary>System-wide endpoint presence only (<c>IMMNotificationClient</c>, §3.3) — never volume/mute changes.</summary>

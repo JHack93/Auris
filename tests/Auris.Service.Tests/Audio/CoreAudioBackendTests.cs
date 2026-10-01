@@ -171,6 +171,8 @@ public class CoreAudioBackendTests
 
         public void OnEndpointDeparted(string endpointId) => _events.Writer.TryWrite(new Departed(endpointId));
 
+        public void OnSourceFailed(string source, string error) => throw new InvalidOperationException($"Unexpected source failure: {error}");
+
         public async Task<SinkEvent> NextAsync() => await _events.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
 
         public IReadOnlyList<SinkEvent> TakeAll()

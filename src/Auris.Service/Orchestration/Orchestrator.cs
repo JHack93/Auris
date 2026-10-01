@@ -143,6 +143,9 @@ public sealed class Orchestrator(
             case PairStateReported reported:
                 OnPairStateReported(reported);
                 break;
+            case SourceHealthChanged changed:
+                publisher.SourceHealthChanged(changed.Source);
+                break;
             case BootstrapInputsReady ready:
                 OnBootstrapInputsReady(ready);
                 break;

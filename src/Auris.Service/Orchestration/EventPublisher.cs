@@ -65,6 +65,8 @@ public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager 
 
     public void SettingChanged(SettingInfo setting) => broadcaster.Broadcast(PipeEventNames.SettingChanged, setting);
 
+    public void SourceHealthChanged(DiscoverySourceInfo source) => broadcaster.Broadcast(PipeEventNames.SourceHealthChanged, source);
+
     /// <summary>Removes ephemeral absent entities and announces the removals.</summary>
     public void PruneAndAnnounce()
     {

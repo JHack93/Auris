@@ -31,11 +31,18 @@ public sealed class ServiceDiagnostics(TimeProvider timeProvider, ISettingsManag
 
     private PersistenceLoadFacts _persistence = new(null, false, null);
 
-    public void SourceStarted(DiscoverySourceKind kind, string name) =>
-        _sources[(kind, name)] = new DiscoverySourceInfo(name, kind, Started: true, Error: null);
+    public DiscoverySourceInfo SourceStarted(DiscoverySourceKind kind, string name) =>
+        SetSource(kind, name, DiscoverySourceState.Running, error: null);
 
-    public void SourceFailed(DiscoverySourceKind kind, string name, string error) =>
-        _sources[(kind, name)] = new DiscoverySourceInfo(name, kind, Started: false, Error: error);
+    public DiscoverySourceInfo SourceFailed(DiscoverySourceKind kind, string name, string error) =>
+        SetSource(kind, name, DiscoverySourceState.FailedToStart, error);
+
+    /// <summary>A source that had started stopped reporting on its own (§21).</summary>
+    public DiscoverySourceInfo SourceDied(DiscoverySourceKind kind, string name, string error) =>
+        SetSource(kind, name, DiscoverySourceState.Died, error);
+
+    private DiscoverySourceInfo SetSource(DiscoverySourceKind kind, string name, DiscoverySourceState state, string? error) =>
+        _sources[(kind, name)] = new DiscoverySourceInfo(name, kind, state, error, timeProvider.GetUtcNow());
 
     /// <summary>
     /// What <see cref="IPersistenceManager.LoadAsync"/> found. <paramref name="quarantinePath"/> is the single most

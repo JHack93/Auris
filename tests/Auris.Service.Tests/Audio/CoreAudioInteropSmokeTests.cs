@@ -227,6 +227,10 @@ public class CoreAudioInteropSmokeTests(ITestOutputHelper output)
             }
         }
 
+        public void OnSourceFailed(string source, string error)
+        {
+        }
+
         public void OnEndpointArrived(AudioEndpointInfo endpoint)
         {
             lock (_gate)

@@ -28,7 +28,7 @@ public sealed class DebugPipePodDiscovery(
     private TimeSpan PreambleTimeout =>
         settings is null ? DefaultPreambleTimeout : TimeSpan.FromMilliseconds(settings.Current.DebugBridgePreambleTimeoutMs);
 
-    private readonly CancellationTokenSource _stopping = new();
+    private CancellationTokenSource _stopping = new();
     private readonly Lock _connectionsGate = new();
     private readonly HashSet<Task> _connections = [];
     private Task _acceptLoop = Task.CompletedTask;
@@ -41,6 +41,11 @@ public sealed class DebugPipePodDiscovery(
     public Task StartAsync(IPodDiscoverySink sink, CancellationToken cancellationToken)
     {
         _sink = sink;
+        if (_stopping.IsCancellationRequested)
+        {
+            _stopping.Dispose();
+            _stopping = new CancellationTokenSource(); // a restart after a stop (§21 re-enumerate of a dead source)
+        }
 
         // The first instance is created before returning: a squatted pipe name fails the source's start loudly, and a
         // Virtual Pod connecting from now on is accepted. There is nothing to enumerate — a waiting client simply connects.

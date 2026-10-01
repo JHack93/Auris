@@ -33,6 +33,12 @@ public sealed class PodWatcher(
 
     public void OnPodDeparted(string serial, IPodTransport transport) => inbox.Post(new PodDeparted(serial, transport));
 
+    public void OnSourceFailed(string source, string error)
+    {
+        logger.LogError("Pod discovery source '{Source}' stopped working: {Error}. A re-enumerate restarts it", source, error);
+        inbox.Post(new SourceHealthChanged(diagnostics.SourceDied(DiscoverySourceKind.Pod, source, error)));
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -77,10 +83,15 @@ public sealed class PodWatcher(
         const DiscoverySourceKind Kind = DiscoverySourceKind.Pod;
         try
         {
-            if (diagnostics.Source(Kind, source.Name) is not { Started: true })
+            if (diagnostics.Source(Kind, source.Name) is { State: not DiscoverySourceState.Running } recorded)
             {
+                if (recorded.State == DiscoverySourceState.Died)
+                {
+                    await source.StopAsync(ct); // releases what the dead run still holds before starting over
+                }
+
                 await StartSourceAsync(source, ct); // records the outcome in diagnostics either way
-                return diagnostics.Source(Kind, source.Name) is { Started: true }
+                return diagnostics.Source(Kind, source.Name) is { State: DiscoverySourceState.Running }
                     ? new ReenumerateResultInfo(source.Name, Kind, ReenumerateOutcome.Restarted, null)
                     : new ReenumerateResultInfo(source.Name, Kind, ReenumerateOutcome.Failed, diagnostics.Source(Kind, source.Name)?.Error);
             }
@@ -105,14 +116,14 @@ public sealed class PodWatcher(
         try
         {
             await source.StartAsync(this, ct);
-            diagnostics.SourceStarted(DiscoverySourceKind.Pod, source.Name);
+            inbox.Post(new SourceHealthChanged(diagnostics.SourceStarted(DiscoverySourceKind.Pod, source.Name)));
             logger.LogInformation("Pod discovery source '{Source}' started", source.Name);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             // §21: a failed source must not hold bootstrap hostage, but the service then reaches "ready" without it —
             // recorded here so `health` can say so instead of the failure living only in the log file.
-            diagnostics.SourceFailed(DiscoverySourceKind.Pod, source.Name, ex.Message);
+            inbox.Post(new SourceHealthChanged(diagnostics.SourceFailed(DiscoverySourceKind.Pod, source.Name, ex.Message)));
             logger.LogError(ex, "Pod discovery source '{Source}' failed to start", source.Name);
         }
     }
@@ -131,6 +142,13 @@ public sealed class AudioWatcher(
     public void OnEndpointArrived(AudioEndpointInfo endpoint) => inbox.Post(new AudioEndpointArrived(endpoint));
 
     public void OnEndpointDeparted(string endpointId) => inbox.Post(new AudioEndpointDeparted(endpointId));
+
+    public void OnSourceFailed(string source, string error)
+    {
+        logger.LogError("Audio discovery source '{Source}' stopped working: {Error}. A re-enumerate restarts it", source, error);
+        inbox.Post(new SourceHealthChanged(diagnostics.SourceDied(DiscoverySourceKind.Audio, source, error)));
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
@@ -170,10 +188,15 @@ public sealed class AudioWatcher(
         const DiscoverySourceKind Kind = DiscoverySourceKind.Audio;
         try
         {
-            if (diagnostics.Source(Kind, source.Name) is not { Started: true })
+            if (diagnostics.Source(Kind, source.Name) is { State: not DiscoverySourceState.Running } recorded)
             {
+                if (recorded.State == DiscoverySourceState.Died)
+                {
+                    await source.StopAsync(ct);
+                }
+
                 await StartSourceAsync(source, ct);
-                return diagnostics.Source(Kind, source.Name) is { Started: true }
+                return diagnostics.Source(Kind, source.Name) is { State: DiscoverySourceState.Running }
                     ? new ReenumerateResultInfo(source.Name, Kind, ReenumerateOutcome.Restarted, null)
                     : new ReenumerateResultInfo(source.Name, Kind, ReenumerateOutcome.Failed, diagnostics.Source(Kind, source.Name)?.Error);
             }
@@ -198,12 +221,12 @@ public sealed class AudioWatcher(
         try
         {
             await source.StartAsync(this, ct);
-            diagnostics.SourceStarted(DiscoverySourceKind.Audio, source.Name);
+            inbox.Post(new SourceHealthChanged(diagnostics.SourceStarted(DiscoverySourceKind.Audio, source.Name)));
             logger.LogInformation("Audio discovery source '{Source}' started", source.Name);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            diagnostics.SourceFailed(DiscoverySourceKind.Audio, source.Name, ex.Message);
+            inbox.Post(new SourceHealthChanged(diagnostics.SourceFailed(DiscoverySourceKind.Audio, source.Name, ex.Message)));
             logger.LogError(ex, "Audio discovery source '{Source}' failed to start", source.Name);
         }
     }

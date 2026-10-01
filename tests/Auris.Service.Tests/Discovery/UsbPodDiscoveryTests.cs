@@ -320,7 +320,7 @@ public class UsbPodDiscoveryTests
 
         var health = (HealthInfo)(await host.RunOkAsync("health")).Data!;
 
-        Assert.Contains(health.Sources, s => s is { Name: "winusb", Kind: DiscoverySourceKind.Pod, Started: true });
+        Assert.Contains(health.Sources, s => s is { Name: "winusb", Kind: DiscoverySourceKind.Pod, State: DiscoverySourceState.Running });
     }
 
     /// <summary>Stands in for both native seams; devices behind it are in-memory simulated Pods.</summary>

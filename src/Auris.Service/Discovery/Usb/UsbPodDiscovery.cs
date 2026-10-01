@@ -69,17 +69,37 @@ public sealed class UsbPodDiscovery(
     ServiceDiagnostics diagnostics,
     ILogger<UsbPodDiscovery> logger) : IPodDiscoverySource
 {
-    private readonly Channel<UsbEvent> _events = Channel.CreateUnbounded<UsbEvent>(new UnboundedChannelOptions { SingleReader = true });
+    private Channel<UsbEvent> _events = CreateChannel();
     private readonly Dictionary<string, (string Serial, IPodTransport Transport)> _attached = new(StringComparer.OrdinalIgnoreCase);
     private Task _loop = Task.CompletedTask;
     private IPodDiscoverySink? _sink;
+    private volatile bool _stopping;
 
     public string Name => "winusb";
 
     public async Task StartAsync(IPodDiscoverySink sink, CancellationToken cancellationToken)
     {
         _sink = sink;
+        _stopping = false;
+        if (_events.Reader.Completion.IsCompleted)
+        {
+            _events = CreateChannel(); // a restart after a stop (§21 re-enumerate of a dead source)
+        }
+
         _loop = Task.Run(ProcessAsync, CancellationToken.None);
+        // §21: the loop only ends on its own if something escaped its per-event catch. Observed by continuation, not by
+        // checking on it, and reported so `health` stops saying "running" about a source that hears nothing.
+        _ = _loop.ContinueWith(
+            loop =>
+            {
+                if (!_stopping)
+                {
+                    sink.OnSourceFailed(Name, loop.Exception?.GetBaseException().Message ?? "The USB event loop ended unexpectedly.");
+                }
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
 
         var interfaceClass = PodIdentityPolicy.DeviceInterfaceGuid;
         monitor.Start(interfaceClass, path => Post(UsbEventKind.Arrived, path), path => Post(UsbEventKind.Removed, path));
@@ -113,8 +133,12 @@ public sealed class UsbPodDiscovery(
         await enumerated.Task.WaitAsync(cancellationToken);
     }
 
+    private static Channel<UsbEvent> CreateChannel() =>
+        Channel.CreateUnbounded<UsbEvent>(new UnboundedChannelOptions { SingleReader = true });
+
     public async Task StopAsync(CancellationToken cancellationToken)
     {
+        _stopping = true;
         monitor.Dispose(); // unregisters; in-flight callbacks finish first
         _events.Writer.TryComplete();
         await _loop.WaitAsync(cancellationToken);

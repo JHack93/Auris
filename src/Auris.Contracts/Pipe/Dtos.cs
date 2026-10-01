@@ -278,10 +278,28 @@ public enum RejectionCategory
 
 /// <summary>
 /// One discovery source and whether it is actually running (src/Auris.Service/CLAUDE.md §21). A source that fails to
-/// start is logged and then never mentioned again, so a service with no USB or no Core Audio still reports
-/// <c>ready</c>; this is what makes that visible.
+/// start, or dies later, would otherwise be logged and then never mentioned again, so a service with no USB or no Core
+/// Audio still reports <c>ready</c>; this is what makes that visible. <paramref name="Error"/> says why when
+/// <paramref name="State"/> is not <see cref="DiscoverySourceState.Running"/>; <paramref name="SinceUtc"/> is when the
+/// source entered its current state.
 /// </summary>
-public sealed record DiscoverySourceInfo(string Name, DiscoverySourceKind Kind, bool Started, string? Error);
+public sealed record DiscoverySourceInfo(
+    string Name,
+    DiscoverySourceKind Kind,
+    DiscoverySourceState State,
+    string? Error,
+    DateTimeOffset SinceUtc);
+
+public enum DiscoverySourceState
+{
+    Running,
+
+    /// <summary><c>StartAsync</c> threw; nothing from this source has ever been reported.</summary>
+    FailedToStart,
+
+    /// <summary>It started, then stopped reporting on its own. A <c>re-enumerate</c> restarts it.</summary>
+    Died,
+}
 
 /// <summary>
 /// What happened to <c>state.json</c> at load. <c>Quarantined</c> is the one that matters: a corrupt file is moved

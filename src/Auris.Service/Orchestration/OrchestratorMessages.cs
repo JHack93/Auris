@@ -37,6 +37,9 @@ public sealed record AudioEndpointDeparted(string EndpointId) : OrchestratorMess
 /// </summary>
 public sealed record PairStateReported(string Serial, AudioState? Audio, PairStateInfo State) : OrchestratorMessage;
 
+/// <summary>A discovery source changed state (§21); becomes a <c>source-health-changed</c> event.</summary>
+public sealed record SourceHealthChanged(DiscoverySourceInfo Source) : OrchestratorMessage;
+
 public sealed record CommandReceived(ParsedCommand Command, ICommandCaller Caller, TaskCompletionSource<CommandResult> Reply)
     : OrchestratorMessage;
 
