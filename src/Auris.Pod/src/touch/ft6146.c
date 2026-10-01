@@ -26,6 +26,15 @@
 // tap is lost. The Pod is always bus-powered, so there is no battery to save: keep it active.
 #define FT6146_REG_CTRL 0x86
 #define FT6146_CTRL_KEEP_ACTIVE 0x00
+// G_CTRL = 0 alone is not enough on this part: after a longer idle it still ends up scanning slowly,
+// and a quick tap then raises no interrupt at all (hardware, 2026-09-29/30: reproduced after ~3 min,
+// ISR-level edge record empty for the lost tap). So monitor mode itself is made harmless — entered as
+// late as the register allows, and scanning at the active period (the part's default 0x88 value)
+// instead of its default 0x32. FT6x36 names; the effect, not the datasheet, is what was verified.
+#define FT6146_REG_TIME_ENTER_MONITOR 0x87
+#define FT6146_TIME_ENTER_MONITOR_MAX 0xFF
+#define FT6146_REG_PERIOD_MONITOR 0x89
+#define FT6146_PERIOD_MONITOR_AS_ACTIVE 0x08
 
 // One report is 11 bytes from 0x02: a point count, then six bytes per contact of which we use four.
 #define REPORT_LEN 11
@@ -157,6 +166,17 @@ static void read_report(void)
     s_pressed = true;
 }
 
+// Monitor mode entered as late as possible and scanning as fast as active mode — see the register
+// definitions above. Both writes are attempted even if the first is NACKed.
+static bool write_fast_monitor(void)
+{
+    const uint8_t period[2] = {FT6146_REG_PERIOD_MONITOR, FT6146_PERIOD_MONITOR_AS_ACTIVE};
+    const uint8_t enter[2] = {FT6146_REG_TIME_ENTER_MONITOR, FT6146_TIME_ENTER_MONITOR_MAX};
+    const bool a = i2c_write_blocking(TOUCH_I2C, FT6146_ADDR, period, 2, false) >= 0;
+    const bool b = i2c_write_blocking(TOUCH_I2C, FT6146_ADDR, enter, 2, false) >= 0;
+    return a && b;
+}
+
 void ft6146_init(void (*beat)(void))
 {
     i2c_init(TOUCH_I2C, TOUCH_I2C_HZ);
@@ -206,6 +226,7 @@ void ft6146_init(void (*beat)(void))
     // Best effort: a NACK leaves the chip on its default, which still works, only worse after idle.
     const uint8_t ctrl[2] = {FT6146_REG_CTRL, FT6146_CTRL_KEEP_ACTIVE};
     (void)i2c_write_blocking(TOUCH_I2C, FT6146_ADDR, ctrl, 2, false);
+    (void)write_fast_monitor();
 }
 
 bool ft6146_get_point(uint16_t *x, uint16_t *y)

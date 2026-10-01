@@ -13,8 +13,10 @@ that appears.
 
 ## [Unreleased]
 
+### Fixed
+- After a long time untouched, the first tap no longer does nothing.
+
 ### Known issues
-- After a long time untouched, the first tap may do nothing; the next one works.
 - A Pod disabled in Windows' Device Manager keeps showing its controls until it is touched.
 
 ## [0.4.0] — 2026-09-28 · release `pod-v0.4.0-dev-beta.1`
