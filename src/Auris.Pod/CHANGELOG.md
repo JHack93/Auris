@@ -13,6 +13,8 @@ that appears.
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-10-02 · release `pod-v0.5.0-dev-beta.1`
+
 ### Changed
 - While the PC is asleep, or the Pod is disabled in Windows' Device Manager, the Pod shows "No service" instead of
   its controls. They come back by themselves when the PC wakes or the Pod is enabled again.
@@ -60,7 +62,8 @@ The first firmware beta.
   needed.
 - Works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.4.0-dev-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.5.0-dev-beta.1...HEAD
+[0.5.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.5.0-dev-beta.1
 [0.4.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.4.0-dev-beta.1
 [0.3.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.3.0-dev-beta.1
 [0.2.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.2.0-beta.1

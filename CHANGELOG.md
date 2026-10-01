@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.5.0-beta.1"></a>
+
+## [0.5.0-beta.1] — 2026-10-02
+
 ### Added
 - Notifications: Auris tells you when something needs your attention, wherever you are in the app, with a bell in
   the title bar that keeps the list. The first one warns when Auris has stopped finding Pods or sound cards, with a
@@ -133,7 +137,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.4.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.5.0-beta.1...HEAD
+[0.5.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.5.0-beta.1
 [0.4.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.4.0-beta.1
 [0.3.0-beta.2]: https://github.com/JHack93/Auris/releases/tag/v0.3.0-beta.2
 [0.3.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.3.0-beta.1
