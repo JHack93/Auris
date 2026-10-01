@@ -1392,3 +1392,145 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
 
 /* A note in the Dev-Release marker's colours rather than a status tone (§7.1's --dev). */
 .inline-note.tone-dev { color: var(--dev); background: var(--dev-bg); }
+
+/* ---------------------------------------------------------------- notifications (§5.9)
+   Toasts bottom-right and the panel from the right are overlays: they push nothing aside, and they sit above every
+   region of the window — the nav rail (20) and a docked trace terminal included — but below a dialog (40). */
+
+.bell { position: relative; }
+.bell-active { color: var(--danger); }
+
+.bell-count {
+    position: absolute;
+    top: .125rem;
+    right: .125rem;
+    min-width: .625rem;
+    height: .625rem;
+    padding: 0 .125rem;
+    border-radius: var(--radius-pill);
+    background: var(--danger);
+    color: #fff;
+    font-size: .40625rem;
+    font-weight: 800;
+    line-height: .625rem;
+    text-align: center;
+}
+
+.toast-stack {
+    position: fixed;
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    width: 21rem;
+    max-width: calc(100vw - 2rem);
+}
+
+.notification {
+    display: flex;
+    align-items: flex-start;
+    gap: .625rem;
+    padding: .75rem .875rem;
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+
+.notification.toast {
+    box-shadow: var(--shadow);
+    animation: toast-in var(--dur-base) var(--ease-emphasis);
+}
+
+.notification.active { border-color: var(--danger); }
+
+.notification-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.notification-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .1875rem;
+    min-width: 0;
+    flex-grow: 1;
+}
+
+.notification-title { font-size: .78125rem; font-weight: 600; }
+.notification-detail { font-size: .71875rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.notification-meta { font-size: .65625rem; color: var(--text-faint); }
+.notification-action { margin-top: .375rem; }
+.notification-dismiss { width: 1.5rem; height: 1.5rem; margin: -.25rem -.375rem 0 0; color: var(--text-muted); }
+
+/* Starts below the titlebar, so the bell toggles the panel and the titlebar keeps dragging the window. */
+.notification-backdrop {
+    position: fixed;
+    inset: 3rem 0 0 0;
+    z-index: 30;
+}
+
+.notification-panel {
+    position: fixed;
+    top: 3rem;
+    right: 0;
+    bottom: 0;
+    z-index: 31;
+    width: 23rem;
+    max-width: 100vw;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    outline: none;
+    animation: panel-in var(--dur-slow) var(--ease-emphasis);
+}
+
+.notification-panel-head {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .875rem 1rem;
+    border-bottom: 1px solid var(--border);
+}
+
+.notification-panel-head h2 { margin: 0; font-size: .9375rem; }
+.notification-panel-head .spacer { flex-grow: 1; }
+
+.notification-panel-scroll {
+    flex-grow: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: .5rem;
+    padding: .75rem 1rem 1rem;
+}
+
+.notification-section {
+    font-size: .65625rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+    margin-top: .25rem;
+}
+
+.notification-empty { margin: 1.5rem 0; text-align: center; font-size: .78125rem; color: var(--text-muted); }
+
+@keyframes toast-in {
+    from { opacity: 0; transform: translateY(.75rem); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes panel-in {
+    from { transform: translateX(100%); }
+    to { transform: none; }
+}

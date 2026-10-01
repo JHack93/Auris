@@ -2,8 +2,8 @@
 
 Status: **first batch built 2026-10-01** — `DiscoverySourceState` on `DiscoverySourceInfo` (replacing `started`),
 `source-health-changed`, `OnSourceFailed` on both sinks, `re-enumerate` restarting a dead source, debug-bridge and
-WinUSB death reported, both made restartable. Core Audio parts dropped after the two measurements below; only the
-Nexus display is still to do. Originally: **designed with the user 2026-10-01.** Next piece of work after PC 0.4.0-beta.1. Closes
+WinUSB death reported, both made restartable. Core Audio parts dropped after the two measurements below. Nexus
+display built the same day as the notification system (`src/Auris.Nexus/CLAUDE.md` §5.9). **Topic complete.** Originally: **designed with the user 2026-10-01.** Next piece of work after PC 0.4.0-beta.1. Closes
 `src/Auris.Service/CLAUDE.md` §14 ("Runtime failure detection for discovery sources, and then a
 `source-health-changed` event") and the event parked in §21. Per root §10.3, re-check this plan against the code
 before building; it was written from a read of the sources on 2026-10-01.

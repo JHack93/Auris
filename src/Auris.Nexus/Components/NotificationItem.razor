@@ -1,0 +1,41 @@
+@inherits NexusComponentBase
+@using Auris.Nexus.State
+
+@*
+    §5.9. One notification, drawn the same way as a toast and as a panel row, so the two can never disagree about
+    what it says. Its action is offered only while it is active: a resolved condition has nothing left to fix.
+*@
+
+<div class="notification @(Toast ? "toast" : null) @(Item.IsActive ? "active" : null)" role="@(Toast ? "status" : null)"
+     @onmouseenter="() => Hover.InvokeAsync(true)" @onmouseleave="() => Hover.InvokeAsync(false)">
+    <span class="notification-icon @ToneClass"><Icon Name="@IconFor" Size="16" /></span>
+
+    <div class="notification-body">
+        <div class="notification-title">@Text(Item.ResolvedAt is null ? Item.Title : Item.ResolvedTitle ?? Item.Title)</div>
+        @if (Item.Detail is { } detail && Item.ResolvedAt is null)
+        {
+            <div class="notification-detail">@detail</div>
+        }
+        <div class="notification-meta">
+            @if (Item.ResolvedAt is { } resolved)
+            {
+                @T["Notify_Resolved", Time(resolved)]
+            }
+            else
+            {
+                @Time(Item.RaisedAt)
+            }
+        </div>
+        @if (Item.IsActive && Item.Action is { } action)
+        {
+            <button class="btn notification-action" disabled="@_running" @onclick="() => RunAsync(action)">@Text(action.Label)</button>
+        }
+    </div>
+
+    @if (Toast)
+    {
+        <button class="icon-btn notification-dismiss" title="@T["Notify_Dismiss"]" aria-label="@T["Notify_Dismiss"]" @onclick="() => Dismiss.InvokeAsync()">
+            <Icon Name="IconName.Dismiss" Size="12" />
+        </button>
+    }
+</div>

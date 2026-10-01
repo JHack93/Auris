@@ -38,6 +38,9 @@ public sealed class FluentIconSet : IIconSet
     private static readonly IconGlyph ChevronDown = Fill(24, """<path d="M4.22 8.47c.3-.3.77-.3 1.06 0L12 15.19l6.72-6.72a.75.75 0 1 1 1.06 1.06l-7.25 7.25c-.3.3-.77.3-1.06 0L4.22 9.53a.75.75 0 0 1 0-1.06"/>""");
     private static readonly IconGlyph ChevronCircleRight = Fill(24, """<path d="M2 12a10 10 0 1 1 20 0 10 10 0 0 1-20 0m1.5 0a8.5 8.5 0 1 0 17 0 8.5 8.5 0 0 0-17 0m6.47 4.53a.75.75 0 0 1 0-1.06L13.44 12 9.97 8.53a.75.75 0 0 1 1.06-1.06l4 4c.3.3.3.77 0 1.06l-4 4c-.3.3-.77.3-1.06 0"/>""");
     private static readonly IconGlyph Search = Fill(24, """<path d="M16.1 17.16a8 8 0 1 1 1.06-1.06l4.62 4.62a.75.75 0 1 1-1.06 1.06zM17.5 11a6.5 6.5 0 1 0-13 0 6.5 6.5 0 0 0 13 0"/>""");
+    // Fluent "alert", Regular and Filled: the bell, and the bell while a problem is still active (§5.9).
+    private static readonly IconGlyph Alert = Fill(24, """<path d="M12 2a7.5 7.5 0 0 1 7.5 7.25v4.35l1.38 3.15a1.25 1.25 0 0 1-1.15 1.75H15a3 3 0 0 1-6 .18v-.18H4.28a1.25 1.25 0 0 1-1.15-1.75L4.5 13.6V9.5C4.5 5.35 7.85 2 12 2m1.5 16.5h-3a1.5 1.5 0 0 0 3 .15zM12 3.5c-3.32 0-6 2.67-6 6v4.41L4.66 17h14.7L18 13.91V9.51l-.01-.23A6 6 0 0 0 12 3.5"/>""");
+    private static readonly IconGlyph AlertFilled = Fill(24, """<path d="M9.04 19h5.92a3 3 0 0 1-5.92 0M12 2a7.5 7.5 0 0 1 7.5 7.5v4l1.42 3.16a.95.95 0 0 1-.87 1.34H3.95a.95.95 0 0 1-.87-1.34L4.5 13.5V9.49l.01-.25A7.5 7.5 0 0 1 12 2"/>""");
     private static readonly IconGlyph Dismiss = Fill(24, """<path d="m4.4 4.55.07-.08a.75.75 0 0 1 .98-.07l.08.07L12 10.94l6.47-6.47a.75.75 0 1 1 1.06 1.06L13.06 12l6.47 6.47c.27.27.3.68.07.98l-.07.08a.75.75 0 0 1-.98.07l-.08-.07L12 13.06l-6.47 6.47a.75.75 0 0 1-1.06-1.06L10.94 12 4.47 5.53a.75.75 0 0 1-.07-.98l.07-.08z"/>""");
     private static readonly IconGlyph Square = Fill(24, """<path d="M3 6.25C3 4.45 4.46 3 6.25 3h11.5C19.55 3 21 4.46 21 6.25v11.5c0 1.8-1.46 3.25-3.25 3.25H6.25A3.25 3.25 0 0 1 3 17.75zM6.25 4.5c-.97 0-1.75.78-1.75 1.75v11.5c0 .97.78 1.75 1.75 1.75h11.5c.97 0 1.75-.78 1.75-1.75V6.25c0-.97-.78-1.75-1.75-1.75z"/>""");
     private static readonly IconGlyph SquareMultiple = Fill(24, """<path d="M7.52 5H6c.13-1.68 1.53-3 3.24-3h8A4.75 4.75 0 0 1 22 6.75v8a3.25 3.25 0 0 1-3 3.24v-1.5c.85-.13 1.5-.86 1.5-1.74v-8c0-1.8-1.46-3.25-3.25-3.25h-8c-.88 0-1.61.65-1.73 1.5M5.25 6A3.25 3.25 0 0 0 2 9.25v9.5C2 20.55 3.46 22 5.25 22h9.5c1.8 0 3.25-1.46 3.25-3.25v-9.5C18 7.45 16.55 6 14.75 6zM3.5 9.25c0-.97.78-1.75 1.75-1.75h9.5c.97 0 1.75.78 1.75 1.75v9.5c0 .97-.78 1.75-1.75 1.75h-9.5c-.97 0-1.75-.78-1.75-1.75z"/>""");
@@ -89,6 +92,8 @@ public sealed class FluentIconSet : IIconSet
         [IconName.ResetToDefault] = ArrowReset,
         [IconName.Search] = Search,
         [IconName.Dismiss] = Dismiss,
+        [IconName.Notifications] = Alert,
+        [IconName.NotificationsActive] = AlertFilled,
         [IconName.Link] = ChevronCircleRight,
         [IconName.Back] = ChevronLeft,
         [IconName.OpenDetail] = ChevronRight,

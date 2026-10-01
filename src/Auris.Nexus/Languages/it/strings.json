@@ -283,5 +283,18 @@
   "Info_ReportIssue": "Segnala un problema",
   "Info_ThirdParty": "Componenti di terze parti",
   "Info_ThirdPartyHelp": "Auris usa questi componenti secondo le rispettive licenze.",
-  "Info_License": "Distribuito con licenza {0}"
+  "Info_License": "Distribuito con licenza {0}",
+  "Notify_Title": "Notifiche",
+  "Notify_UnreadCount": "{0} non lette",
+  "Notify_Active": "Attive",
+  "Notify_History": "Precedenti",
+  "Notify_Empty": "Nessuna notifica",
+  "Notify_ClearHistory": "Cancella",
+  "Notify_Dismiss": "Chiudi",
+  "Notify_Resolved": "Risolta alle {0}",
+  "Notify_PodDiscoveryDown": "Al momento non è possibile rilevare i Pod",
+  "Notify_AudioDiscoveryDown": "Al momento non è possibile rilevare le schede audio",
+  "Notify_PodDiscoveryRestored": "Il rilevamento dei Pod funziona di nuovo",
+  "Notify_AudioDiscoveryRestored": "Il rilevamento delle schede audio funziona di nuovo",
+  "Notify_RestartDiscovery": "Riavvia il rilevamento"
 }

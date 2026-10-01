@@ -882,4 +882,43 @@
   <data name="Info_License" xml:space="preserve">
     <value>Licensed under {0}</value>
   </data>
+  <data name="Notify_Title" xml:space="preserve">
+    <value>Notifications</value>
+  </data>
+  <data name="Notify_UnreadCount" xml:space="preserve">
+    <value>{0} unread</value>
+  </data>
+  <data name="Notify_Active" xml:space="preserve">
+    <value>Active</value>
+  </data>
+  <data name="Notify_History" xml:space="preserve">
+    <value>Earlier</value>
+  </data>
+  <data name="Notify_Empty" xml:space="preserve">
+    <value>No notifications</value>
+  </data>
+  <data name="Notify_ClearHistory" xml:space="preserve">
+    <value>Clear</value>
+  </data>
+  <data name="Notify_Dismiss" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+  <data name="Notify_Resolved" xml:space="preserve">
+    <value>Resolved {0}</value>
+  </data>
+  <data name="Notify_PodDiscoveryDown" xml:space="preserve">
+    <value>Pods can&apos;t be discovered right now</value>
+  </data>
+  <data name="Notify_AudioDiscoveryDown" xml:space="preserve">
+    <value>Sound cards can&apos;t be discovered right now</value>
+  </data>
+  <data name="Notify_PodDiscoveryRestored" xml:space="preserve">
+    <value>Pod discovery is working again</value>
+  </data>
+  <data name="Notify_AudioDiscoveryRestored" xml:space="preserve">
+    <value>Sound card discovery is working again</value>
+  </data>
+  <data name="Notify_RestartDiscovery" xml:space="preserve">
+    <value>Restart discovery</value>
+  </data>
 </root>

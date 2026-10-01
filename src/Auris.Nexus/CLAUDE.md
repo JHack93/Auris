@@ -218,7 +218,8 @@ owns the pipe connection for Nexus's entire lifetime once past startup (§3.3):
   `inject-volume`, `inject-mute`, `get-pod-tunable`/`set-pod-tunable`/`reset-pod-tunable`, `drop-pod`, `save-now`,
   `reload-state`, `trace` — see §7 for what a Dev-Release Nexus does with these. Events: `service-status-changed`,
   `service-stopping`, `pod-changed`, `pod-removed`, `audio-changed`, `audio-removed`, `setting-changed`,
-  `pair-changed`; Dev-Release adds `trace-frame`, `trace-summary`, `trace-dropped` (§7.3). If a screen in §5 needs
+  `pair-changed`, `source-health-changed` (followed since 2026-10-01 for §5.9, with `health` read in every
+  hydration — best effort, so a Service that cannot answer it still hydrates); Dev-Release adds `trace-frame`, `trace-summary`, `trace-dropped` (§7.3). If a screen in §5 needs
   a command that does not exist yet, that gap is left as an explicit `// TODO(service):` note rather than worked
   around client-side — a separate session extends Service/Contracts.
 - **`pair-status` is the pull-side counterpart to `pair-changed`, the same shape as `list-pods`/`list-audio`
@@ -397,6 +398,39 @@ page, completing the round trip: Pod → Pairing tab → this page → View Pod 
   `ProductInfo.License` is null, no row is shown, and the repository has no `LICENSE` file.
 
 Every fact the page states is in `Hosting/ProductInfo.cs`, so the page and Copy info cannot disagree.
+
+### 5.9 Notifications
+
+**Built 2026-10-01**, with the user, for what affects the whole app rather than one page. The first case is a
+Service discovery source that is not running (`src/Auris.Service/CLAUDE.md` §21): Pods or sound cards silently
+stop appearing on every screen, so the user is told wherever they are.
+
+- **Two kinds.** An **event** happened and is done. A **condition** is true until Service reports otherwise: it
+  stays in the panel's Active list after its toast is dismissed, keeps its action, and **resolves by itself** into
+  history ("Resolved at hh:mm", worded as the good news), with a short toast saying so. Producers re-assert what they
+  see on every change; the store de-duplicates by key, so that costs nothing and raises no second toast
+  (`State/NotificationCenter.cs`).
+- **Toasts**, bottom-right, stacked upward, the newest at the bottom pushing the others up; at most three. An event's
+  and a resolution's toast hide after 6 s, paused while hovered; an active condition's stays until dismissed. None
+  show while the panel is open.
+- **The bell**, in the titlebar before the dev badge: an unread count, and the filled bell in the danger tone while
+  any condition is active, so a dismissed toast never hides a problem that is still there.
+- **The panel** overlays the window from the right — pushing nothing, above the nav rail and a docked trace terminal,
+  below a dialog. Active on top, history ("Earlier") below, Clear empties history only. It closes on the bell, on Esc,
+  and on any click outside it; its backdrop starts below the titlebar, so the titlebar still drags the window while it
+  is open (user, 2026-10-01). Opening it marks everything read and puts the toasts away. An undocked trace terminal is
+  a window of its own, which the panel cannot cover.
+- **Session only**, in memory, history capped at 100: on the next launch every active condition is rebuilt from
+  Service. Text is stored as resource keys and arguments, so a live language change re-renders it (§9).
+- **Hosted by `TitleBar`**, which every main-window page draws; the detail pages use their own shell (§5.3), so the
+  main layout would have missed them. The undocked trace window has no bell.
+
+**Discovery health** (`State/SourceHealthNotifier.cs`): one condition per source not `running` — "Pods / Sound cards
+can't be discovered right now", the source name and Service's error as detail, and **Restart discovery**, which runs
+`re-enumerate` for that kind only. Read from `health` in every hydration and kept current by `source-health-changed`
+(§4). Verified 2026-10-01 against a Development Service whose debug-bridge pipe was squatted from PowerShell: the toast
+on the Dashboard, the panel, then the squatter released and Restart discovery pressed — resolved, bell back to normal.
+Nothing else produces notifications yet; each further one is its own agreed addition.
 
 ## 6. Pairing UX
 

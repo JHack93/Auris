@@ -18,6 +18,7 @@ public sealed class NexusState : IDisposable
     private readonly Dictionary<string, AudioInfo> _audio = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, PairStateInfo> _pairs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, SettingInfo> _serviceSettings = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DiscoverySourceInfo> _sources = new(StringComparer.OrdinalIgnoreCase);
 
     public NexusState(NexusClient client, ILogger<NexusState> logger)
     {
@@ -32,6 +33,7 @@ public sealed class NexusState : IDisposable
         _client.AudioRemoved += OnAudioRemoved;
         _client.PairChanged += OnPairChanged;
         _client.SettingChanged += OnSettingChanged;
+        _client.SourceHealthChanged += OnSourceHealthChanged;
         _client.ConnectionStateChanged += _ => Changed?.Invoke();
     }
 
@@ -50,6 +52,9 @@ public sealed class NexusState : IDisposable
     public IReadOnlyList<AudioInfo> Audio => Snapshot(_audio);
 
     public IReadOnlyList<SettingInfo> ServiceSettings => Snapshot(_serviceSettings);
+
+    /// <summary>Service's discovery sources and whether each is running (§5.9), from <c>health</c> and <c>source-health-changed</c>.</summary>
+    public IReadOnlyList<DiscoverySourceInfo> Sources => Snapshot(_sources);
 
     /// <summary>Pods with a live PodLink — the Dashboard's subject (§5.1); a <c>Disconnected</c> Pod is registry-only.</summary>
     public IReadOnlyList<PodInfo> LivePods => Pods.Where(p => p.Status != PodStatus.Disconnected).ToList();
@@ -137,6 +142,12 @@ public sealed class NexusState : IDisposable
             {
                 _pairs[pair.Serial] = pair;
             }
+
+            _sources.Clear();
+            foreach (var source in snapshot.Sources)
+            {
+                _sources[SourceKey(source)] = source;
+            }
         }
 
         Changed?.Invoke();
@@ -208,6 +219,11 @@ public sealed class NexusState : IDisposable
 
     private void OnSettingChanged(SettingInfo setting) => Upsert(_serviceSettings, setting.Key, setting);
 
+    private void OnSourceHealthChanged(DiscoverySourceInfo source) => Upsert(_sources, SourceKey(source), source);
+
+    /// <summary>A source's name is unique only within its kind: a Pod source and an audio source may both be "simulation".</summary>
+    private static string SourceKey(DiscoverySourceInfo source) => $"{source.Kind}/{source.Name}";
+
     /// <summary>A setting as Service returned it from a command this instance sent — the same upsert its push will repeat.</summary>
     public void ApplySetting(SettingInfo setting) => Upsert(_serviceSettings, setting.Key, setting);
 
@@ -249,6 +265,7 @@ public sealed class NexusState : IDisposable
         _client.AudioRemoved -= OnAudioRemoved;
         _client.PairChanged -= OnPairChanged;
         _client.SettingChanged -= OnSettingChanged;
+        _client.SourceHealthChanged -= OnSourceHealthChanged;
         _logger.LogDebug("State mirror detached from the pipe client");
     }
 }

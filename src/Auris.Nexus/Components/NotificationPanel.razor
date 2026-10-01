@@ -1,0 +1,50 @@
+@inherits NexusComponentBase
+
+@*
+    §5.9. The panel: an overlay from the right, above everything in the window including a docked trace terminal,
+    pushing nothing aside. Active conditions on top, each with its action; history below. A click anywhere outside it
+    closes it — the backdrop starts below the titlebar, so the bell still toggles it and the titlebar still drags —
+    and so does Esc.
+*@
+
+@if (Ui.NotificationsOpen)
+{
+    <div class="notification-backdrop" @onclick="Close"></div>
+
+    <aside class="notification-panel" role="dialog" aria-label="@T["Notify_Title"]" tabindex="-1"
+           @ref="_panel" @onkeydown="OnKeyDown">
+        <div class="notification-panel-head">
+            <h2>@T["Notify_Title"]</h2>
+            <span class="spacer"></span>
+            @if (_history.Count > 0)
+            {
+                <button class="btn" @onclick="() => Notifications.ClearHistory()">@T["Notify_ClearHistory"]</button>
+            }
+        </div>
+
+        <div class="notification-panel-scroll">
+            @if (_active.Count == 0 && _history.Count == 0)
+            {
+                <p class="notification-empty">@T["Notify_Empty"]</p>
+            }
+
+            @if (_active.Count > 0)
+            {
+                <div class="notification-section">@T["Notify_Active"]</div>
+                @foreach (var item in _active)
+                {
+                    <NotificationItem @key="item.Id" Item="item" />
+                }
+            }
+
+            @if (_history.Count > 0)
+            {
+                <div class="notification-section">@T["Notify_History"]</div>
+                @foreach (var item in _history)
+                {
+                    <NotificationItem @key="item.Id" Item="item" />
+                }
+            }
+        </div>
+    </aside>
+}

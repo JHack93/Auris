@@ -283,3 +283,16 @@ Info_ThirdPartyHelp
 Info_License
 Info_Version
 PodDetail_Reconnect
+Notify_Title
+Notify_UnreadCount
+Notify_Active
+Notify_History
+Notify_Empty
+Notify_ClearHistory
+Notify_Dismiss
+Notify_Resolved
+Notify_PodDiscoveryDown
+Notify_AudioDiscoveryDown
+Notify_PodDiscoveryRestored
+Notify_AudioDiscoveryRestored
+Notify_RestartDiscovery

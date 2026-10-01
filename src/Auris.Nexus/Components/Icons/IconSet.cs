@@ -48,6 +48,10 @@ public enum IconName
     OpenDetail,
     Firmware,
 
+    // Notifications (§5.9): the bell, and the bell while a condition is still active.
+    Notifications,
+    NotificationsActive,
+
     // The Info page.
     Info,
     Copy,

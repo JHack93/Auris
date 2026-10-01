@@ -58,6 +58,7 @@ public sealed class NexusClient : IAsyncDisposable
     public event Action<string>? AudioRemoved;
     public event Action<SettingInfo>? SettingChanged;
     public event Action<PairStateInfo>? PairChanged;
+    public event Action<DiscoverySourceInfo>? SourceHealthChanged;
 
     /// <summary>Every event as it arrived, before typing — the trace terminal's raw feed (§7.3) and a debug aid.</summary>
     public event Action<PipeEvent>? RawEvent;
@@ -186,7 +187,24 @@ public sealed class NexusClient : IAsyncDisposable
             }
         }
 
-        return new NexusSnapshot(status, pods, audio, pairs);
+        return new NexusSnapshot(status, pods, audio, pairs, await TrySourcesAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// Discovery-source health for the snapshot (§5.9). Best effort: a Service that cannot answer <c>health</c> still
+    /// hydrates, with no sources known, rather than failing the whole re-read over a diagnostic.
+    /// </summary>
+    private async Task<IReadOnlyList<DiscoverySourceInfo>> TrySourcesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await HealthAsync(cancellationToken)).Sources;
+        }
+        catch (NexusCommandException ex)
+        {
+            _logger.LogDebug(ex, "Couldn't read discovery-source health during hydration");
+            return [];
+        }
     }
 
     /// <summary>
@@ -578,6 +596,9 @@ public sealed class NexusClient : IAsyncDisposable
                     break;
                 case PipeEventNames.PairChanged:
                     PairChanged?.Invoke(Deserialize<PairStateInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.SourceHealthChanged:
+                    SourceHealthChanged?.Invoke(Deserialize<DiscoverySourceInfo>(@event.Data, @event.Event));
                     break;
 #if AURIS_DEV_TOOLS
                 case PipeEventNames.TraceFrame:

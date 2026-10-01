@@ -50,6 +50,15 @@ public sealed class UiState
 
     public bool TraceOpen => TraceDock != TraceDock.Hidden;
 
+    private bool _notificationsOpen;
+
+    /// <summary>Whether the notification panel is open (§5.9). Toggled by the bell; closed by a click outside it or Esc.</summary>
+    public bool NotificationsOpen
+    {
+        get => _notificationsOpen;
+        set => Set(ref _notificationsOpen, value);
+    }
+
     public const int DefaultTraceBottomSize = 260;
     public const int DefaultTraceRightSize = 340;
 

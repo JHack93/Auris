@@ -23,6 +23,8 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(options ?? new NexusClientOptions());
         services.AddSingleton<NexusClient>();
         services.AddSingleton<NexusState>();
+        services.AddSingleton<NotificationCenter>(_ => new NotificationCenter());
+        services.AddSingleton<SourceHealthNotifier>();
         services.AddSingleton<ServiceStarter>();
         services.AddSingleton<StartupSequence>();
         services.AddSingleton<SettingsView>();
