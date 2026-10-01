@@ -8,6 +8,11 @@ their own session on their own.
   `try`/`finally` cleanup (§10.4)
 - Whether `settings.json` needs a `FileSystemWatcher` for out-of-band manual
   edits, on top of the already-decided in-process notification (§3.8)
+- **Pod label when the paired card is absent** (user, 2026-10-01): the Pod
+  shows "Nessun dispositivo audio" (Italian) when its paired endpoint is
+  unplugged or disabled. It reads as "no audio device at all", while the fact
+  is "the paired card is not available right now". Wants a short label that
+  says that — Pod UI copy (`src/Auris.Pod/`, both languages).
 - ~~Service self-update/deployment story (distinct from Pod firmware update)~~
   — owned by Auris Setup since 2026-09-22 (install/upgrade/repair built,
   `src/Auris.Setup/CLAUDE.md` §4–§11); its one open part is the `state.json`

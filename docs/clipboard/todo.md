@@ -10,7 +10,7 @@ deletion (clipboard README: delete a file once its topic is done).
 
 | # | Topic | Priority | Why this order/priority |
 |---|---|---|---|
-| 9 | [audio-live-hardware-tests](audio-live-hardware-tests.md) | **P3 — postponed by user** | Unplug/rename/port-move/driver-update checks with real devices while the service runs. Logic already tested over the native seam. |
+| 9 | [audio-live-hardware-tests](audio-live-hardware-tests.md) | **P2 — finding open** | Run 2026-10-01 on the installed Service: unplug, disable, rename, port move and service-account volume/mute all pass; the Realtek driver reinstall was declined. Left: **finding A**, where every live arrival loses the hardware lineage, so recognition falls back to `AdapterName`. Options are in the note. |
 | 5 | [winusb-backend](winusb-backend.md) | **P3 — verified 2026-09-22** | Service's own backend ran end to end against the real Pod and passed every scenario (src/Auris.Service/CLAUDE.md §22). Left: the vetoed query-remove branch; findings 1–4 are fixed (4 confirmed on hardware 2026-10-01: an unplug ends as `ERROR_GEN_FAILURE` or `ERROR_NO_SUCH_DEVICE`), 5 is Pod-side. The service-account check was done by Auris Setup's first install. |
 | 5b | [debug-bridge-virtual-pod](debug-bridge-virtual-pod.md) (Bulk channel only) | **P3 — deprioritized** | Everything else in this topic is confirmed/done (2026-09-14). The reserved Bulk data channel on the debug pipe is real work (full parallel mirror of the USB Bulk pipe), explicitly deferred to its own session rather than decided in passing. |
 | 8 | [open-questions-misc](open-questions-misc.md) | **P3 — low** | Small open questions expected to be absorbed into whichever topic they touch, rather than needing their own session. |
