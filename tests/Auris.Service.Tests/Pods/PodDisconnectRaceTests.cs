@@ -8,10 +8,9 @@ using Microsoft.Extensions.Time.Testing;
 namespace Auris.Service.Tests.Pods;
 
 /// <summary>
-/// docs/clipboard/pod-disconnect-race-tests.md — a Pod disconnecting while something is in flight: mid-handshake,
-/// mid-change-bracket, and racing a send. The existing lifecycle tests only disconnect a Pod that is idle or settled.
-/// The fourth item there (an overlapped WinUSB transfer completing after CancelIoEx) needs real hardware or a lower
-/// seam than the tests have, and stays on the bring-up checklist.
+/// A Pod disconnecting while something is in flight: mid-handshake, mid-change-bracket, and racing a send. The existing
+/// lifecycle tests only disconnect a Pod that is idle or settled. The WinUSB-specific ordering (an overlapped transfer
+/// completing after CancelIoEx) is covered one layer down, by WinUsbTransportRaceTests.
 /// </summary>
 public class PodDisconnectRaceTests
 {

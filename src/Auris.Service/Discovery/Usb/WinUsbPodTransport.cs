@@ -4,8 +4,6 @@ using System.Runtime.Versioning;
 using Auris.Service.Pods;
 using Microsoft.Extensions.Logging;
 using Microsoft.Win32.SafeHandles;
-using Windows.Win32;
-using Windows.Win32.Devices.Usb;
 using Windows.Win32.Foundation;
 
 namespace Auris.Service.Discovery.Usb;
@@ -20,11 +18,9 @@ internal sealed class WinUsbPodTransport : IPodTransport
 {
     private static readonly unsafe IOCompletionCallback OnCompletion = Complete;
 
-    private readonly SafeFileHandle _file;
-    private readonly WinUsb_FreeSafeHandle _usb;
+    private readonly IWinUsbPipes _pipes;
     private readonly ThreadPoolBoundHandle _bound;
-    private readonly UsbPipeInfo _in;
-    private readonly UsbPipeInfo _out;
+    private readonly int _maxPacketSizeIn;
 
     /// <summary>Bound on each of the two close-drain waits below; read each time the transport closes.</summary>
     private readonly Func<TimeSpan> _closeDrain;
@@ -47,25 +43,30 @@ internal sealed class WinUsbPodTransport : IPodTransport
     private readonly ILogger _logger;
     private readonly string _serial;
 
-    public WinUsbPodTransport(SafeFileHandle file, WinUsb_FreeSafeHandle usb, UsbPipeInfo interruptIn, UsbPipeInfo interruptOut, TimeSpan handshakeTimeout, ILogger logger, string serial, Func<TimeSpan>? closeDrain = null)
+    /// <param name="file">
+    /// The overlapped device handle, used here only to bind the thread pool's completion port; every call on it goes
+    /// through <paramref name="pipes"/>, which owns it.
+    /// </param>
+    public WinUsbPodTransport(SafeFileHandle file, IWinUsbPipes pipes, int maxPacketSizeIn, TimeSpan handshakeTimeout, ILogger logger, string serial, Func<TimeSpan>? closeDrain = null)
     {
         _logger = logger;
         _serial = serial;
         _closeDrain = closeDrain ?? (() => DefaultCloseDrain);
-        _file = file;
-        _usb = usb;
-        _in = interruptIn;
-        _out = interruptOut;
+        _pipes = pipes;
+        _maxPacketSizeIn = maxPacketSizeIn;
         HandshakeTimeout = handshakeTimeout;
         _bound = ThreadPoolBoundHandle.BindHandle(file);
     }
 
     public TimeSpan HandshakeTimeout { get; }
 
+    /// <summary>Whether disposal freed the bound handle, rather than leaking it to an outstanding completion. For tests.</summary>
+    internal bool BoundReleased { get; private set; }
+
     public async ValueTask<int> ReadFrameAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
         // Never ask for more than one packet: a full-size packet would otherwise not end the transfer.
-        var packet = buffer[..Math.Min(buffer.Length, _in.MaxPacketSize)];
+        var packet = buffer[..Math.Min(buffer.Length, _maxPacketSizeIn)];
         while (true)
         {
             if (!TryStart(read: true, packet, cancellationToken, out var transfer))
@@ -145,11 +146,10 @@ internal sealed class WinUsbPodTransport : IPodTransport
             }
 
             _closed = true;
-            CancelAll();
+            _pipes.CancelAll();
         }
 
-        _usb.Dispose();
-        _file.Dispose();
+        _pipes.Close();
     }
 
     public async ValueTask DisposeAsync()
@@ -166,7 +166,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
             {
                 // Under the gate: no transfer can be submitted after this cancellation.
                 _closed = true;
-                CancelAll();
+                _pipes.CancelAll();
             }
         }
 
@@ -178,8 +178,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
         var drained = await Task.WhenAny(_drained.Task, Task.Delay(_closeDrain())) == _drained.Task;
 
         // Idempotent, and already done when a query-remove got here first.
-        _usb.Dispose();
-        _file.Dispose(); // closing the handle completes anything the driver did not cancel
+        _pipes.Close(); // closing the handle completes anything the driver did not cancel
         if (!drained)
         {
             drained = await Task.WhenAny(_drained.Task, Task.Delay(_closeDrain())) == _drained.Task;
@@ -194,10 +193,9 @@ internal sealed class WinUsbPodTransport : IPodTransport
         if (drained)
         {
             _bound.Dispose();
+            BoundReleased = true;
         }
     }
-
-    private unsafe void CancelAll() => PInvoke.CancelIoEx(_file, null);
 
     private static bool IsClosed(WIN32_ERROR error) =>
         error is WIN32_ERROR.ERROR_OPERATION_ABORTED       // cancelled by DisposeAsync
@@ -225,33 +223,15 @@ internal sealed class WinUsbPodTransport : IPodTransport
             op.Overlapped = _bound.AllocateNativeOverlapped(OnCompletion, op, null);
             op.WatchCancellation(cancellationToken); // before submitting, so a fast completion never races the registration
 
-            var addedRef = false;
-            _usb.DangerousAddRef(ref addedRef);
-            try
+            // Success or pending: the completion is delivered through the completion port either way.
+            var error = _pipes.Submit(read, (byte*)op.Pin.Pointer, (uint)buffer.Length, op.Overlapped);
+            if (error is WIN32_ERROR.ERROR_SUCCESS or WIN32_ERROR.ERROR_IO_PENDING)
             {
-                var handle = (WINUSB_INTERFACE_HANDLE)_usb.DangerousGetHandle();
-                var data = (byte*)op.Pin.Pointer;
-                BOOL started = read
-                    ? PInvoke.WinUsb_ReadPipe(handle, _in.EndpointAddress, data, (uint)buffer.Length, null, op.Overlapped)
-                    : PInvoke.WinUsb_WritePipe(handle, _out.EndpointAddress, data, (uint)buffer.Length, null, op.Overlapped);
-
-                // Success or pending: the completion is delivered through the completion port either way.
-                var error = started ? WIN32_ERROR.ERROR_SUCCESS : (WIN32_ERROR)Marshal.GetLastPInvokeError();
-                if (error is WIN32_ERROR.ERROR_SUCCESS or WIN32_ERROR.ERROR_IO_PENDING)
-                {
-                    op.MarkSubmitted();
-                }
-                else
-                {
-                    op.Finish(error, 0);
-                }
+                op.MarkSubmitted();
             }
-            finally
+            else
             {
-                if (addedRef)
-                {
-                    _usb.DangerousRelease();
-                }
+                op.Finish(error, 0);
             }
         }
 
@@ -259,7 +239,8 @@ internal sealed class WinUsbPodTransport : IPodTransport
         return true;
     }
 
-    private static unsafe void Complete(uint errorCode, uint numBytes, NativeOverlapped* overlapped)
+    /// <summary>The completion-port callback; internal so tests can deliver a completion exactly as Windows does.</summary>
+    internal static unsafe void Complete(uint errorCode, uint numBytes, NativeOverlapped* overlapped)
     {
         var op = (Transfer)ThreadPoolBoundHandle.GetNativeOverlappedState(overlapped)!;
         op.Finish((WIN32_ERROR)errorCode, numBytes);
@@ -304,7 +285,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
                 _submitted = true;
                 if (_cancelRequested && !_finished)
                 {
-                    PInvoke.CancelIoEx(owner._file, Overlapped);
+                    CancelSubmitted();
                 }
             }
         }
@@ -336,8 +317,32 @@ internal sealed class WinUsbPodTransport : IPodTransport
                 _cancelRequested = true;
                 if (_submitted && !_finished)
                 {
-                    PInvoke.CancelIoEx(owner._file, Overlapped);
+                    CancelSubmitted();
                 }
+            }
+        }
+
+        /// <summary>
+        /// Once the transport is closed there is nothing to cancel: closing cancelled everything outstanding, and the
+        /// device handle may already be disposed, on which <c>CancelIoEx</c>'s <see cref="SafeHandle"/> overload throws
+        /// <see cref="ObjectDisposedException"/> — from inside the token's callback, into whoever cancelled it (a
+        /// session tearing down after a query-remove, §3.2). The check skips the common case; the catch covers a close
+        /// landing between the check and the call, which the transfer's gate does not exclude.
+        /// </summary>
+        private void CancelSubmitted()
+        {
+            if (Volatile.Read(ref owner._closed))
+            {
+                return;
+            }
+
+            try
+            {
+                owner._pipes.Cancel(Overlapped);
+            }
+            catch (ObjectDisposedException)
+            {
+                // Closed after the check: the close already completes this transfer.
             }
         }
     }

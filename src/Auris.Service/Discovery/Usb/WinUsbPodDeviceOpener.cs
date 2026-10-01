@@ -112,7 +112,8 @@ internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logge
             }
 
             var transport = new WinUsbPodTransport(
-                file, usb, interruptIn, interruptOut, handshakeTimeout, logger, Identity.Serial, closeDrain);
+                file, new WinUsbPipes(file, usb, interruptIn, interruptOut), interruptIn.MaxPacketSize,
+                handshakeTimeout, logger, Identity.Serial, closeDrain);
 
             // §3.2: registered only once the transport exists, because answering a query-remove means closing *its*
             // handles. Best-effort — a refused registration costs the reboot prompt, not the Pod.
