@@ -11,6 +11,19 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- Notifications: Auris tells you when something needs your attention, wherever you are in the app, with a bell in
+  the title bar that keeps the list. The first one warns when Auris has stopped finding Pods or sound cards, with a
+  button to restart that search.
+
+### Fixed
+- If Auris stops finding Pods or sound cards, it notices and can start looking again, instead of silently missing
+  them until it is restarted.
+- Two identical sound cards keep their pairings when one is unplugged and plugged back in, or turned off and on in
+  Windows' sound settings.
+- Dragging the volume on a Pod no longer lets the sound card lag behind and keep catching up after you stop.
+- Disabling a Pod in Windows' Device Manager no longer risks an error inside Auris Service.
+
 <a id="v0.4.0-beta.1"></a>
 
 ## [0.4.0-beta.1] — 2026-10-01

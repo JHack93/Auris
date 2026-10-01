@@ -184,4 +184,5 @@ Rules for all code in this repository, whoever or whatever writes it. A componen
 
 - **Never commit or push without an explicit instruction** for that change — not when work looks finished, not mid-session. Stage and prepare, then wait for "commit" / "push".
 - **Conventional Commits** (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:` …, with a component scope such as `fix(nexus):`): short imperative summary, body when useful. Multi-line messages go through a file and `git commit -F` (§7).
+- **A user-visible change carries its changelog entry in the same commit**: under `## [Unreleased]` in `CHANGELOG.md` for Auris Service, Auris Nexus and Auris Setup, or in `src/Auris.Pod/CHANGELOG.md` for the firmware, written for users rather than developers. Docs-, test- and refactor-only commits need none. The release script builds the release notes from these sections, so an entry left for later is an entry missing from a release.
 - **Branching**: this is a personal project — `main` plus short feature branches when isolation helps; direct commits to `main` are fine, and pull requests are not required.
