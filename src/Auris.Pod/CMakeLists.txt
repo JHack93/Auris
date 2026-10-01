@@ -131,7 +131,7 @@ endif ()
 
 # The developer tools' sources (POD_DEV_TOOLS is decided above, before the targets).
 if (POD_DEV_TOOLS)
-    target_sources(auris_pod PRIVATE src/ui/render_bench.c src/temp_monitor.c src/chip_info.c)
+    target_sources(auris_pod PRIVATE src/ui/render_bench.c src/temp_monitor.c src/chip_info.c src/usb_bus_probe.c)
     # The chip's temperature sensor, sampled on Core 0 (temp_monitor.c). Nothing else uses the ADC.
     target_link_libraries(auris_pod PRIVATE hardware_adc)
     # The build's name, printed on the benchmark summary so every result says what produced it.
@@ -185,6 +185,13 @@ target_link_libraries(auris_pod PRIVATE
 # The rendering hot path runs from SRAM rather than flash (linker/default_text_excludes.incl): one
 # overridden piece of the SDK's modular linker script, not a copy of the whole script.
 pico_add_linker_script_override_path(auris_pod ${CMAKE_CURRENT_LIST_DIR}/linker GLOB_FILES)
+
+# Core 1's stack: all of LVGL, the UI and touch run on it (CLAUDE.md §3.4). The SDK default is 2 KB,
+# which the Info page's refresh overran on 2026-10-01: the SDK sets MSPLIM at the stack's bottom, so
+# an overrun is a fault, and a faulted core reads as a watchdog reset. 4 KB is the whole SCRATCH_X
+# bank the stack already lives in, so it costs no RAM. The Info page shows the measured peak in dev
+# builds (chip_info.h); a stack that needs more moves to main RAM, sized from that figure.
+target_compile_definitions(auris_pod PRIVATE PICO_CORE1_STACK_SIZE=0x1000)
 
 pico_add_extra_outputs(auris_pod)
 

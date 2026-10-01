@@ -13,11 +13,13 @@ that appears.
 
 ## [Unreleased]
 
+### Changed
+- While the PC is asleep, or the Pod is disabled in Windows' Device Manager, the Pod shows "No service" instead of
+  its controls. They come back by themselves when the PC wakes or the Pod is enabled again.
+
 ### Fixed
 - After a long time untouched, the first tap no longer does nothing.
-
-### Known issues
-- A Pod disabled in Windows' Device Manager keeps showing its controls until it is touched.
+- A Pod disabled in Windows' Device Manager no longer keeps showing its controls until it is touched.
 
 ## [0.4.0] — 2026-09-28 · release `pod-v0.4.0-dev-beta.1`
 

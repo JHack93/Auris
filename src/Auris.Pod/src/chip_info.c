@@ -69,6 +69,33 @@ void chip_info_capture_reset(void)
     s_last_reset = read_last_reset();
 }
 
+// Core 1's stack bounds, as the linker placed them (the SDK's own symbols, so they follow
+// PICO_CORE1_STACK_SIZE without a second copy of it). The stack grows down from the top.
+extern uint32_t __StackOneBottom;
+extern uint32_t __StackOneTop;
+
+#define STACK_PAINT 0xA5A5A5A5u
+
+void chip_info_paint_core1_stack(void)
+{
+    for (volatile uint32_t *p = &__StackOneBottom; p < &__StackOneTop; p++)
+    {
+        *p = STACK_PAINT;
+    }
+}
+
+// Scans up from the bottom for the first word Core 1 has written. A frame that reserved space it
+// never wrote would be missed, so this can understate by a few words, never overstate.
+static uint32_t core1_stack_peak(void)
+{
+    const volatile uint32_t *p = &__StackOneBottom;
+    while (p < &__StackOneTop && *p == STACK_PAINT)
+    {
+        p++;
+    }
+    return (uint32_t)((uintptr_t)&__StackOneTop - (uintptr_t)p);
+}
+
 void chip_info_read(chip_info_t *out)
 {
     out->cpu_hz_configured = clock_get_hz(clk_sys);
@@ -92,6 +119,8 @@ void chip_info_read(chip_info_t *out)
 
     out->uptime_us = time_us_64();
     out->last_reset = s_last_reset;
+    out->core1_stack_peak = core1_stack_peak();
+    out->core1_stack_size = (uint32_t)((uintptr_t)&__StackOneTop - (uintptr_t)&__StackOneBottom);
 }
 
 #endif

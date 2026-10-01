@@ -40,6 +40,10 @@ typedef struct
     // intent has a live counterpart to act on. Computed on Core 0 — the policy lives with the
     // state that decides it, not re-derived by every consumer.
     uint8_t controllable;
+    // 1 while the host has suspended the bus: the PC is asleep, or the device is disabled in Device
+    // Manager. Not a link state, because the session survives it — after a sleep Service carries on
+    // with the same handle and says nothing (§2.7). Implies controllable == 0.
+    uint8_t bus_suspended;
     uint8_t sync_state;    // pod_sync_state_t
     // Bumped on every applied StateSync, so the consumer can tell a *new confirmation* from a
     // re-publish caused by something else (a link change, a flags-only update). This is what lets

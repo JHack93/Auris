@@ -124,6 +124,11 @@ void auris_link_flush_tx(void)
     s_tx_inflight_since_ms = to_ms_since_boot(get_absolute_time());
 }
 
+void auris_link_restart_stall_clock(void)
+{
+    s_tx_inflight_since_ms = to_ms_since_boot(get_absolute_time());
+}
+
 uint32_t auris_link_tx_stall_ms(void)
 {
     if (!s_tx_busy)

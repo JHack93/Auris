@@ -63,7 +63,7 @@ To verify at hardware bring-up:
       prompt, "Enable" should bring the Pod back, and the Pod should be
       reported disconnected in between — **passed 2026-09-22**, nothing in
       the System log. (The Pod's own screen kept showing operational while
-      disabled: it cannot see a driver unload until `tud_suspend_cb` exists,
+      disabled; fixed 2026-10-02, the Pod now handles the bus suspend,
       Service §22.2 finding 5.)
 - [ ] The vetoed query-remove case — still unprovoked; that branch is the
       one with no natural trigger and the worst failure mode (a Pod that

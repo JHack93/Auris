@@ -48,6 +48,11 @@ typedef struct
     // This Pod's own saved name, from PodName (§16.7). Empty until told, and empty when told
     // there is none; see ipc/events.h.
     char pod_name[AURIS_POD_NAME_LENGTH + 1];
+    // The host has suspended the bus (§2.7). Kept apart from link_state on purpose: a session
+    // outlives a suspend — after a PC sleep the bus resumes and Service carries on with the same
+    // handle, sending nothing — so folding this into SERVICE_UNAVAILABLE, which only a
+    // HandshakeRequest leaves, would strand the Pod there after every wake.
+    uint8_t bus_suspended;
 } pod_state_t;
 
 // True when user intent has a live counterpart to act on: the link is up, Service has told us
@@ -103,6 +108,10 @@ void pod_state_apply_pod_name(pod_state_t *state, const uint8_t *name);
 // so a consumer holding the user's provisional value keeps holding it. PENDING is set when a
 // bracket closes; UNANSWERED when the direct question that followed went unanswered.
 void pod_state_set_sync_state(pod_state_t *state, pod_sync_state_t sync_state);
+
+// Moves only the bus-suspended flag. Deliberately not a session boundary: flags, identity, name
+// and values all stay, because the session they belong to is still the current one.
+void pod_state_set_bus_suspended(pod_state_t *state, uint8_t suspended);
 
 // Re-publishes the current state to Core 1 without changing it (used right after the initial
 // Handshake reply, so Core 1 has a first snapshot to work from).

@@ -11,6 +11,7 @@
 #include "ipc/rings.h"
 #include "pod_version.h"
 #include "tunables.h"
+#include "usb_bus_probe.h"
 
 // ---------------------------------------------------------------------------------------------
 // Framing
@@ -371,9 +372,91 @@ static void on_control_transfer(const uint8_t *data, uint32_t len, void *ctx)
     }
 }
 
+// The state TinyUSB's bus callbacks act on. They take no context argument, so it is kept here.
+static pod_state_t *s_state;
+
 void control_link_init(pod_state_t *state)
 {
+    s_state = state;
     auris_link_set_rx_handler(on_control_transfer, state);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bus events (§2.7), all called from tud_task() on Core 0.
+//
+// What Windows does, measured on hardware 2026-10-01 (usb_bus_probe.h):
+//   - device disabled in Device Manager: suspend; re-enabled: a new mount, with no resume and no
+//     unmount in between, and Service starts a new session with a HandshakeRequest;
+//   - PC sleep (S3): suspend; wake: resume, with no new mount, and Service carries on with the same
+//     session and sends nothing.
+//
+// So a suspend means "the host is not there right now", not "the session is over", and it is kept
+// as a flag beside the link state rather than in it. A new mount is a session boundary.
+// ---------------------------------------------------------------------------------------------
+
+// Closes an open gesture on the Pod's side only, and swallows what Core 1 still sends of it. No
+// ChangeEnd: nothing can be queued while the bus is suspended or before a new session's handshake
+// (tud_ready() is false), and Service closes its own side on change-timeout-ms, as for any lost
+// ChangeEnd (src/Auris.Service/CLAUDE.md §16.3).
+static void abandon_gesture(void)
+{
+    if (s_bracket_open)
+    {
+        s_bracket_open = false;
+        s_swallow_until_change_start = true;
+    }
+    resync_disarm();
+}
+
+void tud_suspend_cb(bool remote_wakeup_en)
+{
+    (void)remote_wakeup_en; // the Pod never asks the host for remote wakeup
+#ifdef POD_DEV_TOOLS
+    usb_bus_probe_record(USB_BUS_EVENT_SUSPEND);
+#endif
+    abandon_gesture();
+    pod_state_set_bus_suspended(s_state, 1);
+}
+
+void tud_resume_cb(void)
+{
+#ifdef POD_DEV_TOOLS
+    usb_bus_probe_record(USB_BUS_EVENT_RESUME);
+#endif
+    // A frame in flight at the suspend could not complete while the host slept; that time must not
+    // count towards the stall detector, or every wake would read as a dead Service.
+    auris_link_restart_stall_clock();
+    // Same session, same values: nothing changes on the PC while it sleeps, and what changes on
+    // wake Service pushes as usual. Nothing to ask for.
+    pod_state_set_bus_suspended(s_state, 0);
+}
+
+void tud_mount_cb(void)
+{
+#ifdef POD_DEV_TOOLS
+    usb_bus_probe_record(USB_BUS_EVENT_MOUNT);
+#endif
+    pod_state_set_bus_suspended(s_state, 0);
+    // A mount after the first one means the host set the device up again (re-enabled, or a port
+    // reset), so the previous session's Service handle is gone. Waiting for the new session's
+    // HandshakeRequest, which always follows a mount, rather than carrying the old one's pairing
+    // and values into it. At boot the link is already waiting, and this changes nothing.
+    if (s_state->link_state != POD_LINK_WAITING_HANDSHAKE)
+    {
+        abandon_gesture();
+        pod_state_set_link(s_state, POD_LINK_WAITING_HANDSHAKE);
+    }
+}
+
+void tud_umount_cb(void)
+{
+#ifdef POD_DEV_TOOLS
+    usb_bus_probe_record(USB_BUS_EVENT_UNMOUNT);
+#endif
+    // The host is gone and the next mount starts a new session. Rare on a bus-powered device, which
+    // usually loses power along with the host.
+    abandon_gesture();
+    pod_state_set_link(s_state, POD_LINK_WAITING_HANDSHAKE);
 }
 
 // Lazy detection of a Service that was killed without sending ServiceStopping
@@ -384,7 +467,9 @@ void control_link_init(pod_state_t *state)
 // at the moment of the next interaction.
 static void check_service_alive(pod_state_t *state)
 {
-    if (state->link_state != POD_LINK_ACTIVE)
+    // A suspended bus completes nothing, so a stall then says nothing about Service (§2.7); the
+    // clock restarts on resume.
+    if (state->link_state != POD_LINK_ACTIVE || state->bus_suspended)
     {
         return;
     }
@@ -435,7 +520,8 @@ static void enter_unanswered(pod_state_t *state)
 // forever. Two phases, per the comment on resync_phase_t.
 static void check_resync_due(pod_state_t *state)
 {
-    if (s_resync_phase == RESYNC_PHASE_IDLE || state->link_state != POD_LINK_ACTIVE)
+    // A suspend disarms the wait (abandon_gesture), so this is a guard rather than the mechanism.
+    if (s_resync_phase == RESYNC_PHASE_IDLE || state->link_state != POD_LINK_ACTIVE || state->bus_suspended)
     {
         return;
     }
@@ -537,6 +623,14 @@ void control_link_poll(pod_state_t *state)
         // session comes next. Core 1 stops producing once it sees a non-controllable snapshot;
         // this covers the few already in flight when that snapshot was published.
         if (state->link_state != POD_LINK_ACTIVE)
+        {
+            continue;
+        }
+
+        // Nothing can reach a suspended host (tud_ready() is false), and a ChangeStart taken here
+        // would mark a bracket open that never reached the wire. abandon_gesture already set the
+        // swallow rule for a gesture open at the suspend; this covers one that started after it.
+        if (state->bus_suspended)
         {
             continue;
         }

@@ -26,6 +26,7 @@ void pod_state_init(pod_state_t *state)
     state->flags = 0;
     state->flags_known = 0;
     state->sync_state = POD_SYNC_CONFIRMED;
+    state->bus_suspended = 0;
     // Starts at 1, not 0, so the very first publish already differs from the zeroed mailbox a
     // consumer reads before Core 0 has ever spoken — otherwise the first real snapshot would look
     // like "nothing new" and never be adopted.
@@ -34,7 +35,7 @@ void pod_state_init(pod_state_t *state)
 
 uint8_t pod_state_is_controllable(const pod_state_t *state)
 {
-    if (state->link_state != POD_LINK_ACTIVE || !state->flags_known)
+    if (state->link_state != POD_LINK_ACTIVE || !state->flags_known || state->bus_suspended)
     {
         return 0;
     }
@@ -52,6 +53,7 @@ void pod_state_publish(const pod_state_t *state)
         .flags = state->flags,
         .flags_known = state->flags_known,
         .controllable = pod_state_is_controllable(state),
+        .bus_suspended = state->bus_suspended,
         .sync_state = (uint8_t)state->sync_state,
         .confirm_seq = state->confirm_seq,
         .audio_flow = state->audio_flow,
@@ -127,6 +129,17 @@ void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, ui
     // trust is restored — this is the *only* way out of UNANSWERED (§2.8).
     state->sync_state = POD_SYNC_CONFIRMED;
     state->confirm_seq++;
+    pod_state_publish(state);
+}
+
+void pod_state_set_bus_suspended(pod_state_t *state, uint8_t suspended)
+{
+    suspended = suspended ? 1u : 0u;
+    if (state->bus_suspended == suspended)
+    {
+        return;
+    }
+    state->bus_suspended = suspended;
     pod_state_publish(state);
 }
 

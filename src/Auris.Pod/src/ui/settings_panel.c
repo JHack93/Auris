@@ -5,6 +5,7 @@
 #include "pico/unique_id.h"
 #ifdef POD_DEV_TOOLS
 #include "hardware/clocks.h" // the benchmark summary reports the system clock
+#include "pico/time.h"       // the USB bus card's time since the last event
 #endif
 
 #include "auris_protocol.h" // AURIS_PROTOCOL_VERSION, AURIS_AUDIO_ALIAS_LENGTH
@@ -19,6 +20,7 @@
 #include "ui/palette.h"
 #include "chip_info.h"
 #include "temp_monitor.h"
+#include "usb_bus_probe.h"
 #include "ui/render_bench.h"
 #include "ui/text_wrap.h"
 
@@ -1262,9 +1264,10 @@ static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
 
 // --- Diagnostics on the Info page (dev builds only) -----------------------------------------------
 //
-// Four cards — processor, clocks, memory, temperature — below the Info rows. Everything is read only
-// while the page exists, once a second: the chip's registers and counters (chip_info.h), LVGL's heap
-// monitor, and Core 0's temperature snapshot (temp_monitor.h). Nothing is sampled for this otherwise.
+// Five cards — processor, clocks, memory, temperature, USB bus — below the Info rows. Everything is
+// read only while the page exists, once a second: the chip's registers and counters (chip_info.h),
+// LVGL's heap monitor, Core 0's temperature snapshot (temp_monitor.h) and its bus-event counters
+// (usb_bus_probe.h). Nothing is sampled for this otherwise.
 //
 // One row per value, caption left and value right, at 18 px: two to a row, or a 24 px value, does
 // not fit the longer (Italian) captions inside the circle. Captions are translated like the rest of
@@ -1289,10 +1292,17 @@ enum
     DIAG_BUS,
     DIAG_HEAP,
     DIAG_FRAG,
+    DIAG_STACK1,
     DIAG_TEMP_NOW,
     DIAG_TEMP_AVG5,
     DIAG_TEMP_PEAK5,
     DIAG_TEMP_BOOT,
+    DIAG_USB_MOUNTS,
+    DIAG_USB_UNMOUNTS,
+    DIAG_USB_SUSPENDS,
+    DIAG_USB_RESUMES,
+    DIAG_USB_LAST,
+    DIAG_USB_SINCE,
     DIAG_COUNT
 };
 
@@ -1360,6 +1370,61 @@ static void set_celsius(unsigned which, bool valid, int16_t dc)
     set_value(which, text, AURIS_COLOR_ON_SURFACE);
 }
 
+// hh:mm:ss, with days in front once it passes 24 hours.
+static const char *duration(char *out, size_t size, uint32_t s)
+{
+    const uint32_t days = s / 86400u;
+    if (days != 0u)
+    {
+        lv_snprintf(out, size, "%lu%s %02lu:%02lu:%02lu", (unsigned long)days, tr(STR_DAY_SUFFIX),
+                    (unsigned long)((s / 3600u) % 24u), (unsigned long)((s / 60u) % 60u), (unsigned long)(s % 60u));
+    }
+    else
+    {
+        lv_snprintf(out, size, "%02lu:%02lu:%02lu", (unsigned long)(s / 3600u), (unsigned long)((s / 60u) % 60u),
+                    (unsigned long)(s % 60u));
+    }
+    return out;
+}
+
+static void set_count(unsigned which, uint32_t n)
+{
+    char text[12];
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)n);
+    set_value(which, text, AURIS_COLOR_ON_SURFACE);
+}
+
+// The last bus event names itself with its counter's caption. Unmount and suspend show amber: they
+// are the ones that mean the host is no longer talking to us.
+static void refresh_usb_bus(void)
+{
+    char text[32];
+    usb_bus_probe_t p;
+    usb_bus_probe_read(&p);
+
+    set_count(DIAG_USB_MOUNTS, p.mounts);
+    set_count(DIAG_USB_UNMOUNTS, p.unmounts);
+    set_count(DIAG_USB_SUSPENDS, p.suspends);
+    set_count(DIAG_USB_RESUMES, p.resumes);
+
+    static const str_id_t names[] = {
+        [USB_BUS_EVENT_MOUNT] = STR_USB_MOUNTED,
+        [USB_BUS_EVENT_UNMOUNT] = STR_USB_UNMOUNTED,
+        [USB_BUS_EVENT_SUSPEND] = STR_USB_SUSPENDED,
+        [USB_BUS_EVENT_RESUME] = STR_USB_RESUMED,
+    };
+    if (p.last == USB_BUS_EVENT_NONE)
+    {
+        set_value(DIAG_USB_LAST, "-", AURIS_COLOR_ON_SURFACE);
+        set_value(DIAG_USB_SINCE, "-", AURIS_COLOR_ON_SURFACE);
+        return;
+    }
+    const bool away = p.last == USB_BUS_EVENT_UNMOUNT || p.last == USB_BUS_EVENT_SUSPEND;
+    set_value(DIAG_USB_LAST, tr(names[p.last]), away ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
+    const uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+    set_value(DIAG_USB_SINCE, duration(text, sizeof(text), (now_ms - p.last_ms) / 1000u), AURIS_COLOR_ON_SURFACE);
+}
+
 static const str_id_t s_reset_text[] = {
     [CHIP_RESET_POWER_ON] = STR_RESET_POWER_ON, [CHIP_RESET_BROWN_OUT] = STR_RESET_BROWN_OUT,
     [CHIP_RESET_WATCHDOG] = STR_RESET_WATCHDOG, [CHIP_RESET_SOFTWARE] = STR_RESET_SOFTWARE,
@@ -1387,20 +1452,8 @@ static void diag_refresh(lv_timer_t *timer)
         set_value(DIAG_VOLTAGE, "?", AURIS_STATUS_WARNING);
     }
 
-    // hh:mm:ss, with days in front once it passes 24 hours.
-    const uint32_t s = (uint32_t)(chip.uptime_us / 1000000u);
-    const uint32_t days = s / 86400u;
-    if (days != 0u)
-    {
-        lv_snprintf(text, sizeof(text), "%lu%s %02lu:%02lu:%02lu", (unsigned long)days, tr(STR_DAY_SUFFIX),
-                    (unsigned long)((s / 3600u) % 24u), (unsigned long)((s / 60u) % 60u), (unsigned long)(s % 60u));
-    }
-    else
-    {
-        lv_snprintf(text, sizeof(text), "%02lu:%02lu:%02lu", (unsigned long)(s / 3600u),
-                    (unsigned long)((s / 60u) % 60u), (unsigned long)(s % 60u));
-    }
-    set_value(DIAG_UPTIME, text, AURIS_COLOR_ON_SURFACE);
+    set_value(DIAG_UPTIME, duration(text, sizeof(text), (uint32_t)(chip.uptime_us / 1000000u)),
+              AURIS_COLOR_ON_SURFACE);
 
     // A timeout means a core stopped beating (§3.4), which is the one reason worth flagging.
     set_value(DIAG_RESET, tr(s_reset_text[chip.last_reset]),
@@ -1417,12 +1470,20 @@ static void diag_refresh(lv_timer_t *timer)
     lv_snprintf(text, sizeof(text), "%u %%", (unsigned)mem.frag_pct);
     set_value(DIAG_FRAG, text, AURIS_COLOR_ON_SURFACE);
 
+    // Peak against size; amber past three quarters, since running out is a fault (CMakeLists.txt).
+    lv_snprintf(text, sizeof(text), "%lu / %lu B", (unsigned long)chip.core1_stack_peak,
+                (unsigned long)chip.core1_stack_size);
+    set_value(DIAG_STACK1, text,
+              chip.core1_stack_peak * 4u > chip.core1_stack_size * 3u ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
+
     temp_monitor_stats_t t;
     temp_monitor_read(&t);
     set_celsius(DIAG_TEMP_NOW, t.valid, t.now_dc);
     set_celsius(DIAG_TEMP_AVG5, t.valid, t.avg5_dc);
     set_celsius(DIAG_TEMP_PEAK5, t.valid, t.peak5_dc);
     set_celsius(DIAG_TEMP_BOOT, t.valid, t.boot_peak_dc);
+
+    refresh_usb_bus();
 }
 
 // The timer lives exactly as long as the section: deleting the page, by whichever path, deletes it.
@@ -1483,13 +1544,26 @@ static void info_diagnostics(lv_obj_t *page_col)
     lv_obj_t *mem = diag_card(col, STR_DIAG_MEMORY);
     s_diag_value[DIAG_HEAP] = diag_row(mem, STR_UI_HEAP);
     s_diag_value[DIAG_FRAG] = diag_row(mem, STR_FRAGMENTATION);
+    s_diag_value[DIAG_STACK1] = diag_row(mem, STR_CORE1_STACK);
 
     lv_obj_t *temp = diag_card(col, STR_DIAG_TEMPERATURE);
     s_diag_value[DIAG_TEMP_NOW] = diag_row(temp, STR_TEMP_NOW);
     s_diag_value[DIAG_TEMP_BOOT] = diag_row(temp, STR_TEMP_BOOT_PEAK);
     s_diag_value[DIAG_TEMP_AVG5] = diag_row(temp, STR_TEMP_AVG5);
     s_diag_value[DIAG_TEMP_PEAK5] = diag_row(temp, STR_TEMP_PEAK5);
-    lv_obj_add_event_cb(temp, diag_section_deleted, LV_EVENT_DELETE, NULL);
+
+    lv_obj_t *usb = diag_card(col, STR_DIAG_USB_BUS);
+    s_diag_value[DIAG_USB_LAST] = diag_row(usb, STR_USB_LAST_EVENT);
+    s_diag_value[DIAG_USB_SINCE] = diag_row(usb, STR_USB_SINCE);
+    s_diag_value[DIAG_USB_MOUNTS] = diag_row(usb, STR_USB_MOUNTED);
+    s_diag_value[DIAG_USB_UNMOUNTS] = diag_row(usb, STR_USB_UNMOUNTED);
+    s_diag_value[DIAG_USB_SUSPENDS] = diag_row(usb, STR_USB_SUSPENDED);
+    s_diag_value[DIAG_USB_RESUMES] = diag_row(usb, STR_USB_RESUMED);
+
+    // On the section, not on one of its cards: a card can be added, moved or removed without the
+    // timer losing its owner, which is how it once outlived the page and wrote into freed labels.
+    // LVGL sends DELETE to the section before freeing its children, so no refresh can land between.
+    lv_obj_add_event_cb(col, diag_section_deleted, LV_EVENT_DELETE, NULL);
 
     diag_refresh(NULL);
     s_diag_timer = lv_timer_create(diag_refresh, DIAG_REFRESH_MS, NULL);

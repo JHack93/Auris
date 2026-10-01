@@ -33,6 +33,12 @@ void auris_link_flush_tx(void);
 // (src/Auris.Service/CLAUDE.md §16.5's lazy failure detection). Read from Core 0 only.
 uint32_t auris_link_tx_stall_ms(void);
 
+// Restarts the stall clock without touching the queue. For a bus resume: a frame in flight when
+// the host suspended the bus could not complete while it slept, and that time says nothing about
+// whether Service is still there — charged to the stall clock, a PC sleep would read as a dead
+// Service the instant it woke (§2.7). Read from Core 0 only.
+void auris_link_restart_stall_clock(void);
+
 // Frames queued but not yet handed over to the host: everything still waiting plus the one in
 // flight. Zero means everything sent so far has completed, which on this transport means the
 // host took the bytes — a host with no read pending gets no IN token, so a transfer to it never

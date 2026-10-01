@@ -36,6 +36,11 @@ int main(void)
     pod_rings_init();
     pod_state_init(&g_pod_state);
 
+#ifdef POD_DEV_TOOLS
+    // While nothing runs on that stack yet: the Info page reads Core 1's peak from it (chip_info.h).
+    chip_info_paint_core1_stack();
+#endif
+
     // Core 1 (render/interaction) up first, per the boot order in Pod CLAUDE.md Â§3.4.
     multicore_launch_core1(core1_main_entry);
 

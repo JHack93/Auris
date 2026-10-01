@@ -49,11 +49,19 @@ static const char *const s_english[STR_COUNT] = {
     [STR_DIAG_MEMORY] = "Memory",
     [STR_UI_HEAP] = "UI heap",
     [STR_FRAGMENTATION] = "Fragmentation",
+    [STR_CORE1_STACK] = "Core 1 stack",
     [STR_DIAG_TEMPERATURE] = "Chip temperature",
     [STR_TEMP_NOW] = "Now",
     [STR_TEMP_AVG5] = "5 min average",
     [STR_TEMP_PEAK5] = "5 min peak",
     [STR_TEMP_BOOT_PEAK] = "Peak since boot",
+    [STR_DIAG_USB_BUS] = "USB bus",
+    [STR_USB_MOUNTED] = "Mounted",
+    [STR_USB_UNMOUNTED] = "Unmounted",
+    [STR_USB_SUSPENDED] = "Suspended",
+    [STR_USB_RESUMED] = "Resumed",
+    [STR_USB_LAST_EVENT] = "Last event",
+    [STR_USB_SINCE] = "Elapsed",
 };
 
 static const char *const s_italian[STR_COUNT] = {
@@ -97,11 +105,19 @@ static const char *const s_italian[STR_COUNT] = {
     [STR_DIAG_MEMORY] = "Memoria",
     [STR_UI_HEAP] = "Heap UI",
     [STR_FRAGMENTATION] = "Frammentazione",
+    [STR_CORE1_STACK] = "Stack core 1",
     [STR_DIAG_TEMPERATURE] = "Temperatura chip",
     [STR_TEMP_NOW] = "Adesso", // not "Ora", which also reads as "time"
     [STR_TEMP_AVG5] = "Media 5 min",
     [STR_TEMP_PEAK5] = "Picco 5 min",
     [STR_TEMP_BOOT_PEAK] = "Picco dall'avvio",
+    [STR_DIAG_USB_BUS] = "Bus USB",
+    [STR_USB_MOUNTED] = "Connesso",
+    [STR_USB_UNMOUNTED] = "Disconnesso",
+    [STR_USB_SUSPENDED] = "Sospeso",
+    [STR_USB_RESUMED] = "Ripreso",
+    [STR_USB_LAST_EVENT] = "Ultimo evento",
+    [STR_USB_SINCE] = "Trascorso",
 };
 
 typedef struct
