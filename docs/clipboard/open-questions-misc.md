@@ -8,8 +8,9 @@ their own session on their own.
   unbounded with its reason recorded (Service §4, "Backpressure")
 - ~~Whether a dedicated connection-fault supervisor is needed~~ — closed
   2026-10-01: not needed, structured cleanup covers every exit (Service §10.4)
-- Whether `settings.json` needs a `FileSystemWatcher` for out-of-band manual
-  edits, on top of the already-decided in-process notification (§3.8)
+- ~~Whether `settings.json` needs a `FileSystemWatcher`~~ — closed
+  2026-10-01: no; hand edits apply on restart, stop the Service first
+  (Service §3.8)
 - **Pod label when the paired card is absent** (user, 2026-10-01): the Pod
   shows "Nessun dispositivo audio" (Italian) when its paired endpoint is
   unplugged or disabled. It reads as "no audio device at all", while the fact
