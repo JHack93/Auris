@@ -20,7 +20,6 @@
 
 #include "pico/unique_id.h"
 
-#include "pod_version.h"
 #include "usb_descriptors.h"
 
 //--------------------------------------------------------------------+
@@ -45,7 +44,14 @@ tusb_desc_device_t const desc_device = {
 
     .idVendor = 0x1209,  // pid.codes shared VID
     .idProduct = 0x4155, // chosen freely under it; see PodIdentity.cs for the full note
-    .bcdDevice = AURIS_POD_BCD_DEVICE,
+    // DO NOT CHANGE THIS VALUE, and never tie it to the firmware version again — only on the user's
+    // explicit request for a real hardware revision.
+    // The device release number: a hardware revision, NOT the firmware version, which the Handshake
+    // carries. Fixed on purpose. Windows keys its per-model usbflags cache and the REV_ hardware ID on
+    // it, so moving it with every firmware only re-runs device setup and leaves registry entries
+    // behind; a driverless device has no driver for it to select. 0x0001 is the value the first
+    // firmware shipped with, before it wrongly started following the version. Pod CLAUDE.md §2.4.
+    .bcdDevice = 0x0001,
 
     .iManufacturer = 0x01,
     .iProduct = 0x02,

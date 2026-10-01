@@ -52,7 +52,7 @@ A **release** image is built by `tools/release/build-pod-release.ps1 -Beta <N>` 
 
 ## Checking a build on hardware
 
-Windows caches its driver-search verdict per `(VID, PID, bcdDevice)`. `bcdDevice` follows the firmware version (`src/pod_version.h`), so a new version does not inherit an old verdict. If you are iterating on the *same* version, clear the cache before reflashing (`tools/clean-usb-cache.ps1 -Apply` in the reference repository, elevated, with the device unplugged) instead of rotating IDs. Each burnt value leaves its own `usbflags` entry behind (`CLAUDE.md` §2.4).
+Windows caches its driver-search verdict per `(VID, PID, bcdDevice)`. `bcdDevice` is a fixed hardware revision, not the firmware version, so every build shares one verdict. If a descriptor change meets a stale one, clear the cache before reflashing (`tools/clean-usb-cache.ps1 -Apply` in the reference repository, elevated, with the device unplugged) instead of rotating IDs. Each burnt value leaves its own `usbflags` entry behind (`CLAUDE.md` §2.4).
 
 1. Device Manager or `tools/show-usb-state.ps1` (reference repository): **one node**, `Status: OK`, service `WINUSB`, with `USB\MS_COMP_WINUSB` among the `CompatibleIds` and **no** `USB\COMPOSITE`, and no `MI_00`/`MI_01` children. The instance ID must derive from the serial (`USB\VID_1209&PID_4155\<serial>`). A port-derived ID means enumeration broke before the serial was read (`CLAUDE.md` §2.2).
 2. `dotnet run --project tests/Auris.PodTestBench`, described in its own `README.md`. It lists the four pipes, confirms the handshake and drives the Pod as Auris Service would. Or run the real Service and Nexus against it.
