@@ -43,8 +43,8 @@ To verify at hardware bring-up:
       "closed", never as an `IOException`, so the code is in the set. Which
       one is still unknown, but no longer unknowable: since 2026-09-30 a
       read that ends as closed logs `transport closed on read: <code>` at
-      Information (Service §22.2 finding 4). Left: read it after the next
-      real unplug on a Service built from that change
+      Information (Service §22.2 finding 4). **Answered 2026-10-01**: a real
+      unplug on installed 0.4.0-beta.1 logged `ERROR_GEN_FAILURE` (31).
 - [x] Verify WinUSB device access works under the virtual service account
       `NT SERVICE\AurisService` (§10.7) — **verified 2026-09-22** by Auris
       Setup's first install (Service §14, `src/Auris.Setup/CLAUDE.md` §11)
