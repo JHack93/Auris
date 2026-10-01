@@ -3,7 +3,9 @@
 Likely folded into whichever topic above they end up touching — not worth
 their own session on their own.
 
-- Mailbox backpressure/overflow policy (considered AurisPair-internal, §4)
+- ~~Mailbox backpressure/overflow policy~~ — decided 2026-10-01: an AurisPair
+  coalesces consecutive queued volume values; every other mailbox stays
+  unbounded with its reason recorded (Service §4, "Backpressure")
 - Whether a dedicated connection-fault supervisor is needed beyond
   `try`/`finally` cleanup (§10.4)
 - Whether `settings.json` needs a `FileSystemWatcher` for out-of-band manual

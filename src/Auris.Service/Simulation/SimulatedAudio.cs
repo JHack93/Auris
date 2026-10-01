@@ -124,6 +124,38 @@ public sealed class SimulatedAudioEndpoint(AudioEndpointInfo info, AudioState in
         }
     }
 
+    private readonly ManualResetEventSlim _writesOpen = new(initialState: true);
+    private readonly SemaphoreSlim _writeHeld = new(0);
+    private readonly ConcurrentQueue<AudioState> _writes = new();
+
+    /// <summary>Every write made through an opened control, in order — what Auris asked the endpoint to become.</summary>
+    public IReadOnlyCollection<AudioState> Writes => _writes;
+
+    /// <summary>
+    /// Writes through an opened control block until <see cref="ReleaseWrites"/>, the way a Core Audio call can stall
+    /// (during a device change, for instance). The caller is blocked, as it would be on the real call.
+    /// </summary>
+    public void HoldWrites() => _writesOpen.Reset();
+
+    public void ReleaseWrites() => _writesOpen.Set();
+
+    /// <summary>Completes once a write is blocked by <see cref="HoldWrites"/>.</summary>
+    public Task WaitForHeldWriteAsync(TimeSpan? timeout = null) => _writeHeld.WaitAsync(timeout ?? TimeSpan.FromSeconds(5)).ContinueWith(
+        static t => { if (!t.Result) { throw new TimeoutException("No write was held."); } }, TaskScheduler.Default);
+
+    internal void Write(Func<AudioState, AudioState> change, Guid eventContext)
+    {
+        if (!_writesOpen.IsSet)
+        {
+            _writeHeld.Release();
+            _writesOpen.Wait();
+        }
+
+        var state = change(Read());
+        _writes.Enqueue(state);
+        Apply(state, eventContext);
+    }
+
     internal bool IsFailing
     {
         get
@@ -389,9 +421,9 @@ public sealed class SimulatedAudioSystem : IAudioDiscoverySource, IAudioEndpoint
 
         public AudioState GetState() => endpoint.Read();
 
-        public void SetVolume(float volume, Guid eventContext) => endpoint.Apply(endpoint.Read() with { Volume = volume }, eventContext);
+        public void SetVolume(float volume, Guid eventContext) => endpoint.Write(s => s with { Volume = volume }, eventContext);
 
-        public void SetMute(bool muted, Guid eventContext) => endpoint.Apply(endpoint.Read() with { Muted = muted }, eventContext);
+        public void SetMute(bool muted, Guid eventContext) => endpoint.Write(s => s with { Muted = muted }, eventContext);
 
         public IDisposable Subscribe(Action<AudioChange> onChanged) => endpoint.Subscribe(onChanged);
 

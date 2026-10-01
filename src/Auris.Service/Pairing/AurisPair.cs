@@ -52,6 +52,8 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private AudioIdentity? _identity;
     private bool _swallowingStaleInput;
 
+    private int _pending;
+
     /// <summary>
     /// <paramref name="changeTimeout"/> is read live rather than captured once, so a runtime change to the
     /// <c>change-timeout-ms</c> setting (§3.8.1) applies to the next re-armed bracket without recreating the pair.
@@ -131,14 +133,34 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         await _changeTimer.DisposeAsync();
     }
 
-    private bool Post(in Message message) => _mailbox.Writer.TryWrite(message);
+    private bool Post(in Message message)
+    {
+        // Counted before the write so the reader's decrement can never run first.
+        Interlocked.Increment(ref _pending);
+        if (_mailbox.Writer.TryWrite(message))
+        {
+            return true;
+        }
+
+        Interlocked.Decrement(ref _pending);
+        return false;
+    }
+
+    /// <summary>
+    /// Messages queued and not yet taken. For tests that need a backlog to exist before they release it; kept by hand
+    /// because a single-reader channel cannot count.
+    /// </summary>
+    internal int PendingMessages => Volatile.Read(ref _pending);
 
     private async Task RunAsync()
     {
-        await foreach (var message in _mailbox.Reader.ReadAllAsync())
+        await foreach (var taken in _mailbox.Reader.ReadAllAsync())
         {
+            Interlocked.Decrement(ref _pending);
+            var message = taken;
             try
             {
+                CoalesceVolume(ref message);
                 Handle(in message);
             }
             catch (AudioEndpointUnavailableException ex)
@@ -156,6 +178,28 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
         _changeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         Audio.Deactivate();
+    }
+
+    /// <summary>
+    /// §3.6, §4: when a Pod volume value is taken while newer ones already wait right behind it, only the newest is
+    /// actuated. A backlog forms only when the endpoint is slower than the Pod — a Core Audio call stalling mid-drag, or
+    /// a Pod sending faster than any real gesture — and replaying it would keep moving the card long after the finger
+    /// stopped. Skipped values are stale by then, so this is not throttling: with no backlog, every value is written.
+    /// Only consecutive volume values merge; anything else (a bracket boundary, a mute, a command) ends the run and keeps
+    /// its place, so ordering and brackets are untouched.
+    /// </summary>
+    private void CoalesceVolume(ref Message message)
+    {
+        while (message is { Kind: MessageKind.PodInput, Input.Kind: PodInputKind.VolumeChanged }
+            && _mailbox.Reader.TryPeek(out var next)
+            && next is { Kind: MessageKind.PodInput, Input.Kind: PodInputKind.VolumeChanged }
+            && _mailbox.Reader.TryRead(out next))
+        {
+            Interlocked.Decrement(ref _pending);
+            // Still a frame the Pod sent: traced as one that was never written, and counted in its bracket's summary.
+            _tracer.BracketSample("volume-changed", message.Input.Volume, null, "superseded by a newer value already queued");
+            message = next;
+        }
     }
 
     private void Handle(in Message message)

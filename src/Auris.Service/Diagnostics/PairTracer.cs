@@ -85,7 +85,7 @@ public sealed class PairTracer(string serial, ITraceBroadcaster broadcaster, Tim
 
     /// <summary>One value inside the open bracket. The frame itself is level 2; the running totals feed the summary.</summary>
     [Conditional("AURIS_DEV_TOOLS")]
-    public void BracketSample(string @event, double? volume, bool? muted)
+    public void BracketSample(string @event, double? volume, bool? muted, string? detail = null)
     {
         if (Level == TraceLevel.Off)
         {
@@ -103,7 +103,7 @@ public sealed class PairTracer(string serial, ITraceBroadcaster broadcaster, Tim
             };
         }
 
-        Frame(TraceOrigin.Pod, @event, volume: volume, muted: muted);
+        Frame(TraceOrigin.Pod, @event, detail, volume, muted);
     }
 
     /// <summary>
