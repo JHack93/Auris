@@ -87,7 +87,13 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
         }
     }
 
-    public AudioEndpointInfo? TryDescribeActive(string endpointId)
+    public AudioEndpointInfo? TryDescribeActive(string endpointId) => TryDescribeActive(endpointId, endpointNodeFallback: true);
+
+    /// <param name="endpointNodeFallback">
+    /// Whether a lineage fact the arrival-safe sources could not give is read from the endpoint's own device node instead.
+    /// Off only in tests, to show what the arrival-safe sources give on their own.
+    /// </param>
+    internal AudioEndpointInfo? TryDescribeActive(string endpointId, bool endpointNodeFallback)
     {
         IMMDevice device;
         try
@@ -112,6 +118,7 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
 
             string? friendlyName, endpointName, adapterName, instanceId;
             uint? formFactor;
+            Guid? containerId;
             device.OpenPropertyStore(STGM.STGM_READ, out var store);
             try
             {
@@ -122,15 +129,30 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
                 adapterName = ReadString(store, PInvoke.PKEY_DeviceInterface_FriendlyName);
                 instanceId = ReadString(store, PInvoke.PKEY_Device_InstanceId);
                 formFactor = ReadUInt32(store, PInvoke.PKEY_AudioEndpoint_FormFactor);
+
+                // The endpoint's own Container ID, which can differ from its hardware node's: an HDMI endpoint belongs to
+                // the monitor, its HD Audio function to the PC. Kept with the endpoint, so readable on arrival (§17.3).
+                containerId = ReadGuid(store, PInvoke.PKEY_Device_ContainerId);
             }
             finally
             {
                 Release(store);
             }
 
-            var (hardwareInstanceId, containerId) = ReadLineage(instanceId ?? EndpointDevicePrefix + endpointId);
+            // §17.3, finding A of the 2026-10-01 live run: Core Audio announces an arriving endpoint before its own
+            // device node (SWD\MMDEVAPI\…) exists, so the hardware is found from the topology filter it is wired to,
+            // which belongs to the hardware function and is already there. The endpoint node is the fallback.
+            var (slot, filterInterface) = ReadTopology(device);
+            var hardwareInstanceId = filterInterface is null ? null : ReadFilterHardware(filterInterface);
+            if (endpointNodeFallback && (hardwareInstanceId is null || containerId is null))
+            {
+                var fromNode = ReadLineage(instanceId ?? EndpointDevicePrefix + endpointId);
+                hardwareInstanceId ??= fromNode.HardwareInstanceId;
+                containerId ??= fromNode.ContainerId;
+            }
+
             return new AudioEndpointInfo(
-                endpointId, friendlyName ?? endpointId, flow, hardwareInstanceId, containerId, endpointName, adapterName, ReadTopologySlot(device), formFactor);
+                endpointId, friendlyName ?? endpointId, flow, hardwareInstanceId, containerId, endpointName, adapterName, slot, formFactor);
         }
         catch (COMException)
         {
@@ -145,9 +167,10 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
     /// <summary>
     /// Where an endpoint sits inside its device, through the documented Device Topology API: the kernel-streaming filter
     /// interface its endpoint connector is wired to (the reference string at its end, e.g. <c>\waveout2</c>, names the
-    /// filter within the device) and the local ID of the filter pin it connects to. Null when unreadable.
+    /// filter within the device) and the local ID of the filter pin it connects to. Also returns that filter interface
+    /// path, which leads to the hardware (<see cref="ReadFilterHardware"/>). Both null when unreadable.
     /// </summary>
-    internal static AudioEndpointSlot? ReadTopologySlot(IMMDevice device)
+    internal static (AudioEndpointSlot? Slot, string? FilterInterface) ReadTopology(IMMDevice device)
     {
         try
         {
@@ -173,7 +196,7 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
                     try
                     {
                         ((IPart)pin).GetLocalId(out var localId);
-                        return AudioEndpointSlot.FromFilterInterface(filter, localId);
+                        return (AudioEndpointSlot.FromFilterInterface(filter, localId), filter);
                     }
                     finally
                     {
@@ -192,7 +215,7 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
-            return null; // e.g. an endpoint whose connector is not wired to a filter
+            return (null, null); // e.g. an endpoint whose connector is not wired to a filter
         }
     }
 
@@ -261,8 +284,9 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
     }
 
     /// <summary>
-    /// Reads the endpoint's Container ID and walks its PnP ancestry to the hardware node (§17.3). The endpoint property
-    /// store only names the endpoint's own software device (<c>SWD\MMDEVAPI\…</c>); the serial is on an ancestor.
+    /// Reads the endpoint's Container ID and walks its PnP ancestry to the hardware node (§17.3), starting from the
+    /// endpoint's own software device (<c>SWD\MMDEVAPI\…</c>). Only the fallback: that node does not exist yet when an
+    /// endpoint arrives (<see cref="ReadFilterHardware"/>).
     /// </summary>
     internal (string? HardwareInstanceId, Guid? ContainerId) ReadLineage(string endpointInstanceId)
     {
@@ -276,7 +300,42 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
         }
 
         var containerId = ReadGuidProperty(devInst, PInvoke.DEVPKEY_Device_ContainerId);
-        var ancestors = new List<string>(_maxAncestorDepth);
+        return (AudioHardwareLineage.SelectHardwareInstance(Ancestors(devInst, [])), containerId);
+    }
+
+    /// <summary>
+    /// The hardware node behind a kernel-streaming filter interface: the filter's own device — the endpoint node's parent
+    /// — then up as <see cref="ReadLineage"/> walks, so both give the same answer for the same endpoint. Null when the
+    /// interface or its device cannot be resolved.
+    /// </summary>
+    internal string? ReadFilterHardware(string filterInterface)
+    {
+        // The topology API names the filter as "{2}.\\?\…": a device-ID prefix ahead of the interface path itself.
+        var pathStart = filterInterface.IndexOf(@"\\?\", StringComparison.Ordinal);
+        if (pathStart < 0 || ReadInterfaceDeviceInstance(filterInterface[pathStart..]) is not { } filterDevice)
+        {
+            return null;
+        }
+
+        uint devInst;
+        fixed (char* id = filterDevice)
+        {
+            if (PInvoke.CM_Locate_DevNode(out devInst, new PWSTR(id), CM_LOCATE_DEVNODE_FLAGS.CM_LOCATE_DEVNODE_NORMAL) != CONFIGRET.CR_SUCCESS)
+            {
+                return null;
+            }
+        }
+
+        // Read back from the node: the interface property keeps the interface path's casing, and an identity must be
+        // spelled the way the node walk spells it (§17).
+        return ReadDeviceId(devInst) is { } canonical
+            ? AudioHardwareLineage.SelectHardwareInstance(Ancestors(devInst, [canonical]))
+            : null;
+    }
+
+    /// <summary>Appends <paramref name="devInst"/>'s ancestors, nearest first, up to the lineage depth in total.</summary>
+    private List<string> Ancestors(uint devInst, List<string> ancestors)
+    {
         var current = devInst;
         while (ancestors.Count < _maxAncestorDepth && PInvoke.CM_Get_Parent(out var parent, current, 0) == CONFIGRET.CR_SUCCESS)
         {
@@ -289,7 +348,22 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
             current = parent;
         }
 
-        return (AudioHardwareLineage.SelectHardwareInstance(ancestors), containerId);
+        return ancestors;
+    }
+
+    private static string? ReadInterfaceDeviceInstance(string deviceInterface)
+    {
+        Span<byte> buffer = stackalloc byte[512];
+        var size = (uint)buffer.Length;
+        var result = PInvoke.CM_Get_Device_Interface_Property(deviceInterface, in PInvoke.DEVPKEY_Device_InstanceId, out var type, buffer, ref size, 0);
+        if (result != CONFIGRET.CR_SUCCESS || type != DEVPROPTYPE.DEVPROP_TYPE_STRING || size < 2)
+        {
+            return null;
+        }
+
+        var text = MemoryMarshal.Cast<byte, char>(buffer[..(int)size]);
+        var end = text.IndexOf('\0');
+        return end == 0 ? null : new string(end < 0 ? text : text[..end]);
     }
 
     private static string? ReadDeviceId(uint devInst)
@@ -335,6 +409,19 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
             {
                 PInvoke.CoTaskMemFree(text.Value);
             }
+        }
+        finally
+        {
+            PInvoke.PropVariantClear(ref value);
+        }
+    }
+
+    private static Guid? ReadGuid(IPropertyStore store, in PROPERTYKEY key)
+    {
+        store.GetValue(in key, out var value);
+        try
+        {
+            return PInvoke.PropVariantToGUID(in value, out var guid).Succeeded ? guid : null;
         }
         finally
         {

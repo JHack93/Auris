@@ -40,6 +40,28 @@ public class CoreAudioInteropSmokeTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>
+    /// The lineage read from sources that exist when an endpoint arrives (its topology filter, its own property store)
+    /// must equal the one read from its device node, which only exists once it has settled — otherwise a live arrival
+    /// and a bootstrap would describe one endpoint differently (§17.3).
+    /// </summary>
+    [Fact]
+    public void ArrivalSafeLineage_MatchesTheEndpointNodes()
+    {
+        using var system = new WindowsCoreAudioSystem();
+
+        foreach (var id in system.EnumerateActiveEndpointIds())
+        {
+            var arrival = system.TryDescribeActive(id, endpointNodeFallback: false)!;
+            var settled = system.ReadLineage(@"SWD\MMDEVAPI\" + id);
+            output.WriteLine($"{arrival.Flow,-7} {arrival.FriendlyName}\n        arrival: {arrival.HardwareInstanceId ?? "-"} {arrival.ContainerId?.ToString() ?? "-"}" +
+                $"\n        node:    {settled.HardwareInstanceId ?? "-"} {settled.ContainerId?.ToString() ?? "-"}");
+
+            Assert.Equal(settled.HardwareInstanceId, arrival.HardwareInstanceId);
+            Assert.Equal(settled.ContainerId, arrival.ContainerId);
+        }
+    }
+
     [Fact]
     public void EveryActiveEndpoint_HasADistinctIdentity_FromNonEditableDataAlone()
     {

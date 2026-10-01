@@ -78,7 +78,10 @@ default."
 
 ## Still to verify
 
-Parked with its own checklist in docs/clipboard/audio-live-hardware-tests.md.
+Done 2026-10-01: the live-hardware checklist ran on the real hardware and its
+one finding (live arrivals losing the lineage, because the `SWD\MMDEVAPI` node
+above does not exist yet at arrival) is fixed — Service CLAUDE.md §15.2,
+"Hardware lineage". Record: `git show 7e623a4:docs/clipboard/audio-live-hardware-tests.md`.
 
 - [ ] Endpoint volume/mute under `NT SERVICE\AurisService` (§10.7) — needs the
       install story.
