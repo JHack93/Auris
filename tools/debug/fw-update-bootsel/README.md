@@ -41,6 +41,15 @@ drive as usual. The brick touches no flash itself, so it cannot break anything t
 If step 3 or 4 fails because no driver binds, that is the result, not a setup problem to fix with Zadig: option A
 needs the loader to work without a driver install (root `CLAUDE.md` §2).
 
-A second round, once these pass: the same steps 3–6 with a minimal C# PICOBOOT client instead of picotool — the
-code Service would actually run. Not written yet, on purpose: it is only worth writing if the driver question above
-comes out right.
+## Round 2 — the C# client (`PicobootClient/`)
+
+The same steps 3–6, with step 5 done by `PicobootClient` instead of picotool: the code Service would run, plain
+WinUSB through P/Invoke, no libusb. It writes only the `rp2350-arm-s` blocks of the UF2 and skips the rest — pico-sdk
+2.x adds an "absolute"-family block at `0x10FFFF00`, inside the Pod's settings region — and refuses any image that
+reaches past the 4 MB image budget.
+
+    dotnet run -c Release -- list
+    dotnet run -c Release -- load <path to auris_pod.uf2> [--dry-run]
+
+Pass: it finds the loader by the boot ROM's own interface GUID, erases and writes 92 sectors, reads every one back
+equal, reboots the Pod into Auris, and the settings are kept.

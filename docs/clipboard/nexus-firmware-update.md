@@ -103,3 +103,15 @@ re-flash as B.
   (root §4.5) and for bracketing the update so it is not reported as a disconnect.
 - **Settings survive**: Language and Brightness changed before the round were still set afterwards (user, on the Pod) — `picotool load` erases only the sectors it writes, so the region at `0xFF0000` is untouched.
 - Not yet done: the C# PICOBOOT client round.
+
+### Spike 1, round 2 — the C# PICOBOOT client (2026-10-02, work PC, real Pod)
+
+- `tools/debug/fw-update-bootsel/PicobootClient`: plain WinUSB through P/Invoke, no libusb, no picotool. It finds the
+  loader by the boot ROM's own interface GUID `{bc7398c1-73cd-4cb7-98b8-913a8fca7bf6}`; the device path carries the
+  Pod's serial (`\?\USB#VID_2E8A&PID_000F#<serial>#{…}`), so Service can pick the right Pod from the path alone.
+- **Passed**: 92 sectors erased and written in 6.0 s, all read back equal (6.9 s total), `PC_REBOOT2` back into the
+  new image; the Pod returned as Auris with the same serial, touch working, Language and Brightness kept (user).
+- **Must-know for any implementation**: a pico-sdk 2.x UF2 carries one extra "absolute"-family block
+  (`0xe48bff57`) at `0x10FFFF00` — inside the Pod's settings region. A writer must take only the `rp2350-arm-s`
+  (`0xe48bff59`) blocks and refuse anything past the 4 MB image budget; the client does both.
+- **Option A is confirmed end to end.** Next: spike 2, `fw-update-tbyb` (options B/C).
