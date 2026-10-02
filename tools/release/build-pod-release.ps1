@@ -29,10 +29,19 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $repo = 'JHack93/Auris'
 $podRoot = Join-Path $repoRoot 'src\Auris.Pod'
-# Toolchain locations: src/Auris.Pod/CLAUDE.md §7.
-$vcvars = '<ProgramFiles>\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat'
-$armBin = '<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1\bin'
-$picotool = '<ProgramFiles>\RaspberryPi\picotool-2.3.1'
+# Toolchain locations: src/Auris.Pod/CLAUDE.md §7. The same layout under <ProgramFiles> on the main dev machine and
+# under <ProgramFiles> on one without a D: software drive; the first that exists wins.
+function Find-Tool([string]$relative) {
+    foreach ($root in '<ProgramFiles>', '<ProgramFiles>') {
+        $path = Join-Path $root $relative
+        if (Test-Path $path) { return $path }
+    }
+    throw "$relative not found under <ProgramFiles> or <ProgramFiles> (src/Auris.Pod/CLAUDE.md §7)"
+}
+$vcvars = Find-Tool 'Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat'
+$armBin = Find-Tool 'xpack-arm-none-eabi-gcc-15.2.1-1.1\bin'
+$picotool = Find-Tool 'RaspberryPi\picotool-2.3.1'
+$picoSdk = Find-Tool 'RaspberryPi\pico-sdk'
 
 # --- 1. version -------------------------------------------------------------------------------------------------
 $header = [IO.File]::ReadAllText((Join-Path $podRoot 'src\pod_version.h'))
@@ -81,6 +90,8 @@ $script = Join-Path $out 'build.cmd'
 @echo off
 call "$vcvars" x64 >nul || exit /b 1
 set PATH=$armBin;$picotool;%PATH%
+set PICO_SDK_PATH=$picoSdk
+set picotool_DIR=$picotool
 cmake -G Ninja -S "$podRoot" -B "$build" -DCMAKE_BUILD_TYPE=Release -DPOD_DEV_TOOLS=$devTools -DPOD_SYS_CLK_MHZ=$clockMhz || exit /b 1
 cmake --build "$build" || exit /b 1
 "@, [Text.Encoding]::ASCII)
