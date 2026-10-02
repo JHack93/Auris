@@ -187,3 +187,59 @@ byte-identical to the raw flash read, from slot A and from slot B.** The registe
 firmware. So the Auris side of option C is one register write early in boot (it covers the blob region at
 `0x800000` too, with ATRANS2), not a rework of the storage reads. Not yet checked: that ATRANS3 survives Auris's
 own settings writes (`flash_range_erase`/`program` go through ROM routines that leave and re-enter XIP).
+
+## Verdict after the spikes (2026-10-03)
+
+**Recommended: option C** — Service writes the inactive A/B slot through the boot ROM's loader and reboots it with
+`FLASH_UPDATE`; Auris is a TBYB image that buys itself once it has proven it works. Every piece was confirmed on the
+real Pod above, and no path in it needs the BOOTSEL button.
+
+How the options compare now:
+
+- **A (loader, flat layout)** — works today with no firmware change. A failed *transfer* is harmless (the Pod stays
+  in the loader, retryable), but an image that writes fine and then crashes or never reaches USB can only be
+  recovered with the button and a manual flash.
+- **C (loader + A/B + TBYB)** — same transfer as A, plus automatic recovery from a bad image: one try, then back to
+  the previous slot (or to the loader during the migration). Costs a contained firmware change, the one-time
+  migration (an ordinary Service-driven update, spike 3), and a 2 MB per-slot image ceiling (~380 KB today).
+- **B (Auris writes its own slot over the Bulk channel)** — not worth it: everything C needs plus the Bulk channel
+  and its pause protocol, firmware-side flash writing, ~5 s of frozen UI, and a writable writer instead of a ROM one.
+  Its one gain (the Pod never leaves USB) is covered by the loader keeping the Pod's serial.
+- **A now, C later** stays possible: the ATRANS fix is harmless in the flat layout and can ship first, and the
+  migration is just another update — but every update shipped under A has no safety net.
+
+What the update looks like: Service commands the Pod into the loader (it stops being an Auris device), writes the
+inactive slot (~7.5 s with read-back), reboots it into the trial; the new image starts and buys itself. Roughly
+10–15 s with the Pod unusable — Service and Nexus should show *updating*, not *disconnected*. The loader enforces
+nothing, so Service decides where to write and must know which slot is live.
+
+Rules for Service's writer:
+
+- Only the inactive slot, never the running one; never past the 4 MB image budget; never the settings region.
+- Take only `rp2350-arm-s` UF2 blocks — skip the `absolute` block pico-sdk 2.x adds at `0x10FFFF00`.
+- Erase the slot's first sector first and write it last (spike 3), for every slot write, migration or not.
+- Verify by read-back before rebooting; a verify failure leaves the Pod in the loader, retryable.
+- Buying erases the other slot: TBYB guards the trial, it is not a "roll back to the last version" feature.
+
+Work to build (no feasibility questions left):
+
+- **Auris**: map ATRANS3 (and ATRANS2 for the blob region) one to one early in boot; build as a TBYB image; buy
+  itself at the chosen moment.
+- **Pod ↔ Service protocol**: a "reboot into the loader" command; Auris reporting its booted slot (one
+  `rom_get_boot_info` call) — in the handshake, most simply.
+- **Service**: discover the loader by its interface GUID and match it to the Pod by serial; the writer above; the
+  one-time migration; an *updating* state that is not surfaced as a disconnect.
+- **Nexus**: the update flow and progress, on the pushed-event model (root `CLAUDE.md` §4.1).
+
+Open points:
+
+- When Auris buys itself — proposed: after its first successful handshake with Service, so "boots but never talks
+  to Service" also falls back.
+- Whether ATRANS3 survives Auris's own settings writes (the ROM flash routines leave and re-enter XIP) — to be
+  checked in the Auris change itself.
+- A power cycle during the trial and after the buy — only soft reboots were tested.
+- Why a half-written Auris image was started while the half test image was not — unexplained; writing the first
+  sector last makes it irrelevant.
+- Still open from the top of this note: the Pod-side *updating* state and whether the paired audio link suspends,
+  the command syntax and progress events, and where the image comes from and how it is checked (signature,
+  integrity) before Service reads it.
