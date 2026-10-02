@@ -442,7 +442,7 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
   | `REJECTED` | `release_alert` | red | Update firmware |
   | sync `UNANSWERED` | `lv_spinner`, no asset | neutral | Not responding |
   | not told yet, or not paired | `link_off` | neutral | Not paired |
-  | paired, endpoint absent | `media_output_off` | amber | No audio device |
+  | paired, endpoint absent | `media_output_off` | amber | Card unavailable (it: Scheda non disponibile) |
   | controllable | arc, mute toggle, `LINK_OK`, the Pod name label | themed | — |
 
   **`WAITING_HANDSHAKE` and `SERVICE_UNAVAILABLE` deliberately share one view.** They are genuinely different inside the firmware — never introduced versus introduced and then gone quiet — and §4.9's screen exists to tell them apart. To the person holding the Pod they are one situation with one remedy: go and look at the PC.

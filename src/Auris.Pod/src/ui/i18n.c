@@ -13,7 +13,7 @@ static const char *const s_english[STR_COUNT] = {
     [STR_UPDATE_FIRMWARE] = "Update firmware",
     [STR_NOT_RESPONDING] = "Not responding",
     [STR_NOT_PAIRED] = "Not paired",
-    [STR_NO_AUDIO_DEVICE] = "No audio device",
+    [STR_NO_AUDIO_DEVICE] = "Card unavailable",
 
     [STR_DISPLAY] = "Display",
     [STR_BRIGHTNESS] = "Brightness",
@@ -69,7 +69,7 @@ static const char *const s_italian[STR_COUNT] = {
     [STR_UPDATE_FIRMWARE] = "Aggiorna firmware",
     [STR_NOT_RESPONDING] = "Nessuna risposta",
     [STR_NOT_PAIRED] = "Non associato",
-    [STR_NO_AUDIO_DEVICE] = "Nessun dispositivo audio",
+    [STR_NO_AUDIO_DEVICE] = "Scheda non disponibile",
 
     [STR_DISPLAY] = "Schermo",
     [STR_BRIGHTNESS] = "Luminosit\xC3\xA0",
