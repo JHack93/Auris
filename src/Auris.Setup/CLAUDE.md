@@ -96,7 +96,7 @@ Moving this to a GitHub Actions workflow becomes necessary when signing moves to
 ## 10. Open Items
 
 - ~~Registering the GitHub App for the device flow~~ — **done 2026-09-22** by the user (Device Flow enabled, *Contents: Read-only*, installed on `JHack93/Auris`). Client ID `Iv23liL7t34JiPPi6y2G` is `build-release.ps1`'s default for `-GitHubClientId`. Verified: `POST github.com/login/device/code` with it returns a device and user code. Approval and token exchange verified end to end 2026-09-30 (§11).
-- Mechanism for major `state.json` migrations on upgrade (`src/Auris.Service/CLAUDE.md` §3.7, §15.6).
+- Mechanism for major `state.json` migrations on upgrade (`src/Auris.Service/CLAUDE.md` §3.7, §15.6). **Deferred on purpose (user, 2026-10-02)**: designed and built together with the first major schema bump, not before, since there is nothing to migrate or test it against (`state.json` is at 2.2, every step since 2.0 additive). Until then, **every change to `state.json` must stay additive** (a minor bump); a change that cannot is the trigger to design this first.
 - Normal (non-Dev) installer variant and normal/Dev coexistence — after beta (`src/Auris.Service/CLAUDE.md` §18.3).
 - Auris Pod firmware beta releases — separate, not part of Setup; built and published by `tools/release/build-pod-release.ps1` (`src/Auris.Pod/CLAUDE.md` §7.1).
 - **Optional language packs** (decided 2026-09-24, built 2026-09-25 — see below). Open: an in-app "check for language updates" at Nexus startup (deferred by the user); until then a newer pack arrives by running Setup again.
