@@ -9,6 +9,7 @@ namespace Auris.Spikes.Picoboot;
 internal sealed class Uf2Image
 {
     public const uint FamilyRp2350ArmSecure = 0xe48bff59;
+    public const uint FamilyAbsolute = 0xe48bff57;
     private const uint SectorSize = 4096;
 
     public SortedDictionary<uint, byte[]> Sectors { get; } = new();

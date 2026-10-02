@@ -115,3 +115,75 @@ re-flash as B.
   (`0xe48bff57`) at `0x10FFFF00` — inside the Pod's settings region. A writer must take only the `rp2350-arm-s`
   (`0xe48bff59`) blocks and refuse anything past the 4 MB image budget; the client does both.
 - **Option A is confirmed end to end.** Next: spike 2, `fw-update-tbyb` (options B/C).
+
+### Spike 2 results — `fw-update-tbyb` (2026-10-02, home PC, real Pod)
+
+Partition table from `tools/debug/fw-update-tbyb/pt.json` (A `0x2000–0x200000`, B `0x200000–0x3FE000`), written with
+picotool; every image then written by the round-2 C# client, extended with `--slot` and `--update`
+(`PC_REBOOT2` with `FLASH_UPDATE`, `p0` = the slot's XIP address — the boot ROM accepts it over PICOBOOT).
+
+- **Unbought TBYB image gets exactly one try.** `NEW` in B booted with `buy_pending=1`; a plain reboot went back to
+  `OLD` in A.
+- **Bought image is kept**: `explicit_buy` → 0, `NEW` stays in B across reboots. **Buying erases the other slot**
+  (flag `0x04`, `OTHER_ERASED`; slot A read back all `0xFF`). So after a successful update there is no previous
+  image to return to — the fallback protects only the window before the buy, which is the one that matters.
+- **An image that hangs falls back with no button**: reset after ~17 s (the boot ROM's TBYB watchdog), back on the
+  bought slot. With the image starting its own watchdog first (as Auris does), the fallback came after that
+  watchdog's 2 s instead — the fallback holds either way, since an unbought TBYB image is never chosen on a normal boot.
+- **Blocker for B/C as Auris stands: an XIP pointer to the settings region faults from a slot.** The boot ROM's
+  address translation maps only the booted slot, so `XIP_BASE + 0xFF0000` is not the settings region any more. The
+  brick's raw flash read (`flash_do_cmd`, `0x03`) returned the settings record fine; its XIP read hard-faulted.
+  **Real Auris loaded into slot A died the same way**: black screen, no USB, and — not being a TBYB image — nothing
+  to fall back to; the button was needed. B/C therefore require Auris to read settings (and any future blob) without
+  a direct XIP pointer, or to map the region through the translation, *before* the first partitioned release.
+- **The way back works**: Auris written at `0x0` over the partition table booted as before, same serial, and the
+  settings set before the whole round were still there (user) — partitioning, slot writes and the way back never
+  touched `0xFF0000`.
+- Times: a 95-sector Auris image to a slot in 6.4 s, 7.5 s with read-back — the same as option A.
+- Not run: a power cycle after the buy (a soft reboot only); Auris built as TBYB.
+
+### Spike 3 results — migrating to A/B through the loader alone (2026-10-02, home PC, real Pod)
+
+`PicobootClient migrate <pt.uf2> <image.uf2>` writes the partition table (the `absolute`-family UF2 from
+`picotool partition create`, refused unless it lies in the first 8 KB) and then the image into slot A — no picotool,
+no button: what Service would do to move a Pod in the field. `--stop-after pt|half` reboots part way on purpose.
+Starting point: real Auris in today's flat layout, slot B wiped of spike 2's leftovers.
+
+- **Cut right after the partition table** (old Auris half overwritten, nothing valid in slot A): the boot ROM found
+  no bootable image and came up in the loader by itself, ~1 s after the reboot (with its drive enabled this time —
+  nobody asked for it off). **Retrying from there completed the migration**: `OLD` started from slot A.
+- **Cut half way through the image, written front to back: not safe.** With real Auris (47 of 95 sectors) the Pod
+  did *not* come back — nothing on USB, the button was needed. The boot ROM evidently started the half image. The
+  same cut with the 8-sector test image (hashed or not) did come back to the loader, so what makes the Auris half
+  bootable is **not understood** — but the writer must not depend on it either way.
+- **Fix, on the writer's side: erase the slot's first sector first, write it last.** That sector holds the
+  `IMAGE_DEF` that makes a slot bootable at all, so any interruption leaves no image there. With it, the same cut
+  on real Auris came straight back to the loader (~1 s). Service's writer should do this for every slot write, not
+  only the migration.
+- **`pico_hash_binary` proved nothing here**: the 8-sector image half-cut came back to the loader with and without
+  the hash. Not pursued further — head-last makes it unnecessary for this purpose.
+- **A TBYB image that hangs during the migration**, with no other slot to fall back to: the boot ROM's watchdog
+  fired and the Pod came up **in the loader** 17.8 s after the reboot — retryable, no button.
+- **A TBYB image bought after migration** (`NEW` in A) stayed after a reboot; flags `0x00` (no other slot to erase).
+- Back to today's flat layout by writing Auris at `0x0`: works; Auris enumerated, same serial.
+
+**Conclusion: the one-time move to A/B can be an ordinary Service-driven update.** Every interruption point tested
+ends in either the old layout or the loader, never a Pod that needs the button — *provided* the writer writes the
+first sector last. The update proper inherits the same rule.
+
+### Settings reads from a slot — remapping the last XIP window (2026-10-02, home PC, real Pod)
+
+What the boot ROM leaves in the QMI's four 4 MB translation windows (keys `a`/`m` of the `fw-update-tbyb` brick):
+
+| Booted from | ATRANS0 | ATRANS1–3 |
+|---|---|---|
+| Slot A | base `0x002000`, size `0x1FE000` | size 0 (base `0x200000`) |
+| Slot B | base `0x200000`, size `0x1FE000` | size 0 (base `0x3FE000`) |
+
+Size 0 means every access through that window is a bus error — the fault spike 2 hit at `0x10FF0000`.
+**Writing ATRANS3 back to its reset value** (`0x04000C00`: base `0xC00000`, size 4 MB, one to one) and invalidating
+the XIP cache (it is virtually addressed) **made an XIP pointer read of `0xFF0000` return the settings record,
+byte-identical to the raw flash read, from slot A and from slot B.** The register is writable from the running
+firmware. So the Auris side of option C is one register write early in boot (it covers the blob region at
+`0x800000` too, with ATRANS2), not a rework of the storage reads. Not yet checked: that ATRANS3 survives Auris's
+own settings writes (`flash_range_erase`/`program` go through ROM routines that leave and re-enter XIP).

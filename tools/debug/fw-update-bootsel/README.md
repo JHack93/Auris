@@ -51,5 +51,9 @@ reaches past the 4 MB image budget.
     dotnet run -c Release -- list
     dotnet run -c Release -- load <path to auris_pod.uf2> [--dry-run]
 
+Later spikes (`../fw-update-tbyb`) added `load --slot <offset> <size> [--update]` (write into an A/B slot, reboot
+with `FLASH_UPDATE`), `migrate <pt.uf2> <image.uf2> [--head-last] [--update] [--stop-after pt|half]` (flat layout
+to A/B through the loader alone) and `erase <offset> <size>`; see that README.
+
 Pass: it finds the loader by the boot ROM's own interface GUID, erases and writes 92 sectors, reads every one back
 equal, reboots the Pod into Auris, and the settings are kept.
