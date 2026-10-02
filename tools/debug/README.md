@@ -9,4 +9,6 @@ Projects here:
 - `Auris.VirtualPod/` + `Auris.VirtualPod.Client/` — a virtual Pod that speaks the real protocol to Auris Service through the debug bridge (Debug builds of Service only). See the project's README.
 - `Auris.WindowSpike/` — a throwaway spike that compared window hosts for Nexus (Photino vs WPF). Its decision is taken and written up (`docs/clipboard/nexus-window-spike-results.md`), so the project can be deleted. See its README.
 
+- `fw-update-bootsel/` — a Pod firmware brick for the firmware-update feasibility spike, option A (`docs/clipboard/nexus-firmware-update.md`). Branch `spike/pod-firmware-update` only; deleted once its findings are written up. See its README.
+
 Firmware bring-up bricks for the Pod (display, multicore, USB/WinUSB) are not kept here. Each was removed once its findings were written into `docs/clipboard/` and `src/Auris.Pod/CLAUDE.md`. Vendor-derived ones can be recovered from git history.
