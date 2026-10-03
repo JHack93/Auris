@@ -13,9 +13,12 @@ that appears.
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-10-03 · release `pod-v0.6.0-dev-beta.1`
+
 ### Added
-- The Pod is ready to be updated from the PC, with no button to press. If a new firmware does not start properly,
-  the Pod goes back to the one it had by itself. Updating from the PC comes with a coming Auris release.
+- The Pod can be updated from the PC with Auris 0.6.0-beta.1 or later, with no button to press. If a new firmware
+  does not start properly, the Pod goes back to the one it had by itself. Installing this version on a Pod with older
+  firmware asks you once to press BOOT + RESET on it, from Auris Nexus.
 - While it is being updated, the Pod shows "Updating Firmware… Don't Unplug".
 
 ### Changed
@@ -71,7 +74,8 @@ The first firmware beta.
   needed.
 - Works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.5.0-dev-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.6.0-dev-beta.1...HEAD
+[0.6.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.6.0-dev-beta.1
 [0.5.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.5.0-dev-beta.1
 [0.4.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.4.0-dev-beta.1
 [0.3.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.3.0-dev-beta.1

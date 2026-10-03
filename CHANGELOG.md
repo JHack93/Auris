@@ -11,12 +11,21 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.6.0-beta.1"></a>
+
+## [0.6.0-beta.1] — 2026-10-03
+
 ### Added
 - Pod firmware updates from Auris Nexus. When a newer firmware is published, Nexus tells you and offers to install
   it; the Pod's Firmware tab shows what is installed, what is available, and the update as it runs. A Pod with older
   firmware asks you once to press BOOT + RESET on it, and the update carries on by itself. If a new firmware does not
   start properly, the Pod goes back to the one it had.
 - While the firmware is not yet public, Nexus can sign in to GitHub to download it, like the light installer.
+
+### Known issues
+- Downloaded firmware files are kept in `%ProgramData%\Auris\firmware` after the update, about 1 MB each.
+- If Nexus loses its connection to Auris Service during an update, the Firmware tab shows that the Pod is updating but
+  not how far along it is, until the next step of the update.
 
 <a id="v0.5.0-beta.1"></a>
 
@@ -144,7 +153,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.5.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.6.0-beta.1...HEAD
+[0.6.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.6.0-beta.1
 [0.5.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.5.0-beta.1
 [0.4.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.4.0-beta.1
 [0.3.0-beta.2]: https://github.com/JHack93/Auris/releases/tag/v0.3.0-beta.2
