@@ -75,6 +75,8 @@ public sealed class FluentIconSet : IIconSet
         [IconName.StatusOk] = Checkmark,
         [IconName.StatusIdle] = Subtract,
         [IconName.Handshaking] = Spinner,
+        [IconName.FirmwareUpdating] = Spinner,
+        [IconName.InLoader] = DeveloperBoard,
         [IconName.Warning] = Warning,
         [IconName.Error] = ErrorCircle,
         [IconName.NotFound] = QuestionCircle,

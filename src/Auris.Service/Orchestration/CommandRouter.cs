@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Reflection;
+using Auris.Contracts.Firmware;
 using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
 using Auris.Service.Commands;

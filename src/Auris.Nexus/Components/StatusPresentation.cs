@@ -20,8 +20,17 @@ public static class StatusPresentation
         PodStatus.Warning => new StatusLook(IconName.Warning, "tone-warning", "PodStatus_Warning"),
         PodStatus.Handshaking => new StatusLook(IconName.Handshaking, "tone-info", "PodStatus_Handshaking"),
         PodStatus.Disconnected => new StatusLook(IconName.Offline, "tone-faint", "PodStatus_Disconnected"),
+
+        // A firmware update (§11): the Pod leaves USB on purpose, so none of these may read as disconnected.
+        PodStatus.WaitingForLoader => new StatusLook(IconName.Warning, "tone-warning", "PodStatus_WaitingForLoader"),
+        PodStatus.Updating => new StatusLook(IconName.FirmwareUpdating, "tone-info", "PodStatus_Updating"),
+        PodStatus.InLoader => new StatusLook(IconName.InLoader, "tone-warning", "PodStatus_InLoader"),
         _ => new StatusLook(IconName.StatusIdle, "tone-neutral", "PodStatus_Orphaned"),
     };
+
+    /// <summary>A Pod a firmware update is running on, or sitting in its loader: neither present as an Auris device nor gone.</summary>
+    public static bool IsInFirmwareUpdate(PodStatus status) =>
+        status is PodStatus.WaitingForLoader or PodStatus.Updating or PodStatus.InLoader;
 
     /// <summary>
     /// A card's status as the user thinks of it — plugged in or not, paired or not (backlog J12) — built from

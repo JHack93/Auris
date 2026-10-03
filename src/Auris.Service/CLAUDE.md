@@ -1156,7 +1156,7 @@ A harness note for whoever repeats this: `taskkill /PID` (without `/F`) on a Ser
 
 ## 23. Pod Firmware Update
 
-Decided 2026-10-03; **built and hardware-confirmed the same day** (§23.8). The cross-cutting contract, including the user's flow, is root `CLAUDE.md` §5.7; the Pod side, including why this shape beat the alternatives, is `src/Auris.Pod/CLAUDE.md` §10; the Nexus side is `src/Auris.Nexus/CLAUDE.md` §11, not built yet. The spike's loader client (branch `spike/pod-firmware-update`, commit `c6859d5`, `tools/debug/fw-update-bootsel/PicobootClient`) was the reference for the port.
+Decided 2026-10-03; **built and hardware-confirmed the same day** (§23.8). The cross-cutting contract, including the user's flow, is root `CLAUDE.md` §5.7; the Pod side, including why this shape beat the alternatives, is `src/Auris.Pod/CLAUDE.md` §10; the Nexus side is `src/Auris.Nexus/CLAUDE.md` §11, built the same day. The spike's loader client (branch `spike/pod-firmware-update`, commit `c6859d5`, `tools/debug/fw-update-bootsel/PicobootClient`) was the reference for the port.
 
 ### 23.1 The flow
 
@@ -1221,7 +1221,7 @@ Accepted limit, not worked around: a legacy Pod's first update needs the user's 
 
 Service does not trust the file Nexus staged, even though Nexus has verified the published hash: before the Pod is touched, the UF2 must contain `rp2350-arm-s` blocks only within one slot (§23.3), be a TBYB image, and carry the version Nexus said it is (the version embedded in the image's metadata, compared with the request). A failure is reported and the Pod is left alone.
 
-As built (`Firmware/FirmwareImage.cs`, `PicobinImage.cs`): the blocks must also be contiguous from `0x10000000`, which every real UF2 is. The version is the program version string the Pod build declares as binary info (`pico_set_program_version`, from `pod_version.h`). Its header sits at `0x124` in Auris's build, past the first 256 bytes where pico-sdk's own comment says to look, so the parser searches the image's first 4 KB and requires both of the header's markers. A bad image is refused by `update-firmware` itself, before any update starts.
+As built (`Firmware/FirmwareImage.cs`, `PicobinImage.cs`, moved with `PodFlashLayout.cs` to `src/Auris.Contracts/Firmware/` on 2026-10-03 so Auris Nexus reads a local file's version with the same parser, `src/Auris.Nexus/CLAUDE.md` §11): the blocks must also be contiguous from `0x10000000`, which every real UF2 is. The version is the program version string the Pod build declares as binary info (`pico_set_program_version`, from `pod_version.h`). Its header sits at `0x124` in Auris's build, past the first 256 bytes where pico-sdk's own comment says to look, so the parser searches the image's first 4 KB and requires both of the header's markers. A bad image is refused by `update-firmware` itself, before any update starts.
 
 ### 23.6 State while updating
 

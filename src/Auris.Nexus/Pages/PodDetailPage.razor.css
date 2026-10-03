@@ -1,5 +1,3 @@
-.tab-soon { font-size: .59375rem; opacity: .8; }
-
 /* The status pill and its Reconnect button. Stretched to one height, the pill's own, and the button made square from
    it, so it matches the pill whatever its text and padding come to, and follows it if they change. A grid, not a flex
    row: a flex item's aspect-ratio does not widen it from a stretched height (measured 17px wide at the pill's 28px),

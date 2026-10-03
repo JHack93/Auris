@@ -1,0 +1,17 @@
+@namespace Auris.Nexus.Pages.PodTabs
+@inherits NexusComponentBase
+@using Auris.Nexus.Components
+
+@*
+    §11: Dev-Release only — a local .uf2, for trying a build before it is published. Absent from a normal release,
+    whose Firmware tab installs published firmware only. The version is read from the image itself, so a local build
+    needs no particular file name.
+*@
+
+<div class="card row-card mt-lg">
+    <div>
+        <div class="item-title strong">@T["Dev_FirmwareFromFile"] <span class="dev-chip">@T["Dev_Badge"]</span></div>
+        <div class="row-sub">@T["Dev_FirmwareFromFileHelp"]</div>
+    </div>
+    <button class="btn" @onclick="PickAsync">@T["Dev_FirmwareChooseFile"]</button>
+</div>

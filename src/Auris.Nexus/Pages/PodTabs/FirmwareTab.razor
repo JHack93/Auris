@@ -1,21 +1,101 @@
 @inherits NexusComponentBase
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Firmware
 @using Auris.Nexus.Hosting
 
 @*
-    §11. A placeholder, and deliberately nothing more: the flow itself is undesigned and waits on Auris Pod
-    firmware existing at all (root §3's Service → Pod → Nexus order). Two structural constraints are already
-    settled and are noted here so a future session does not re-derive them — the update must go Nexus → Service →
-    Pod, never Nexus → Pod directly (root §5.1), and Nexus hands Service a file path rather than streaming a blob
-    over the pipe. Neither shows on screen, because neither is something to tell a user today.
+    §11. What the Pod runs, what is available for it, and the update itself: Nexus's part (download, checksum,
+    staging) and then Service's, as Service reports it. Nothing here touches the Pod (root §5.1); the copy describes
+    only what the user can see and do (§9).
 *@
 
-<div class="empty">
-    <div class="empty-icon"><Icon Name="IconName.Firmware" Size="28" /></div>
-    <h2>@T["Firmware_ComingSoon"]</h2>
-    <p>@T["Firmware_ComingSoonBody"]</p>
-    @* The firmware's own changelog (§5.8): versioned apart from the PC software, so it has its own. *@
-    <a class="btn mt-lg" href="@ProductInfo.PodChangelog" target="_blank" rel="noopener">
-        @T["Info_PodChangelog"]
-        <Icon Name="IconName.OpenExternal" Size="15" />
-    </a>
+<div class="card">
+    <div class="kv-row">
+        <div class="kv-label">@T["Firmware_Installed"]</div>
+        <div class="kv-value mono">@(Pod.FirmwareVersion ?? "—")</div>
+    </div>
+    <div class="kv-row">
+        <div class="kv-label">@T["Firmware_Available"]</div>
+        <div class="kv-value grow">
+            @switch (Catalog.CheckState)
+            {
+                case FirmwareCheckState.Ready when Catalog.Latest is { } latest:
+                    <span class="version">@latest.Version</span>
+                    @if (_upToDate)
+                    {
+                        <span class="muted-text"> · @T["Firmware_UpToDate"]</span>
+                    }
+                    break;
+                case FirmwareCheckState.Ready:
+                    <span>—</span>
+                    break;
+                case FirmwareCheckState.SignInRequired:
+                    <span class="muted-text">@T["Firmware_SignInToCheck"]</span>
+                    break;
+                case FirmwareCheckState.Failed:
+                    <span class="muted-text" title="@Catalog.Error">@T["Firmware_CheckFailed"]</span>
+                    break;
+                default:
+                    <span class="muted-text">@T["Firmware_Checking"]</span>
+                    break;
+            }
+        </div>
+        @if (Catalog.Latest is { } release)
+        {
+            <a class="icon-link" href="@release.PageUrl" target="_blank" rel="noopener"
+               title="@T["Firmware_ReleaseNotes"]" aria-label="@T["Firmware_ReleaseNotes"]">
+                <Icon Name="IconName.OpenExternal" Size="15" />
+            </a>
+        }
+        <button class="icon-link" @onclick="CheckAsync" disabled="@(Catalog.CheckState == FirmwareCheckState.Checking)"
+                title="@T["Firmware_Check"]" aria-label="@T["Firmware_Check"]">
+            <Icon Name="IconName.Rescan" Size="15" />
+        </button>
+    </div>
+
+    @if (_progress is { } progress)
+    {
+        <div class="firmware-progress">
+            <div class="row-sub">@progress.Label</div>
+            @if (progress.Percent is { } percent)
+            {
+                <progress class="progress" max="100" value="@percent"></progress>
+            }
+            else
+            {
+                <progress class="progress"></progress>
+            }
+        </div>
+    }
+    else if (_offer is not null && _outcome is not { CanRetry: true })
+    {
+        <div class="row-actions">
+            <button class="btn primary" @onclick="UpdateAsync">@T["Firmware_Update"]</button>
+        </div>
+    }
+
+    @if (_outcome is { } outcome)
+    {
+        <div class="inline-note @outcome.Tone mt-note">
+            <Icon Name="@outcome.Icon" Size="13" />
+            <span class="grow">@outcome.Text</span>
+            @if (outcome.CanRetry)
+            {
+                <button class="btn" @onclick="UpdateAsync">@T["Common_Retry"]</button>
+            }
+        </div>
+    }
 </div>
+
+@if (Catalog.CheckState == FirmwareCheckState.SignInRequired)
+{
+    <GitHubSignIn />
+}
+
+@DevTools
+
+@* The firmware's own changelog (§5.8): versioned apart from the PC software, so it has its own. *@
+<a class="btn mt-lg" href="@ProductInfo.PodChangelog" target="_blank" rel="noopener">
+    @T["Info_PodChangelog"]
+    <Icon Name="IconName.OpenExternal" Size="15" />
+</a>

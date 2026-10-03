@@ -24,6 +24,8 @@ public enum IconName
     StatusOk,
     StatusIdle,
     Handshaking,
+    FirmwareUpdating,
+    InLoader,
     Warning,
     Error,
     NotFound,

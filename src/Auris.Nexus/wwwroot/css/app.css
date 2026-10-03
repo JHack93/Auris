@@ -1139,6 +1139,35 @@ span.row-title + span.row-sub { margin-left: .5rem; }
     margin: 0 0 1rem;
 }
 
+/* A progress bar: the native element in the theme's colours. With no value it is indeterminate, and a short stretch of
+   the fill sweeps across instead — something is happening, with no figure to show for it. */
+.progress {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: .375rem;
+    border: none;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    overflow: hidden;
+}
+
+.progress::-webkit-progress-bar { background: var(--surface-2); }
+.progress::-webkit-progress-value { background: var(--primary); border-radius: var(--radius-pill); transition: width .2s ease; }
+
+.progress:indeterminate {
+    background: linear-gradient(var(--primary), var(--primary)) 0 0 / 40% 100% no-repeat var(--surface-2);
+    animation: progress-sweep 1.2s cubic-bezier(.4, 0, .2, 1) infinite;
+}
+
+.progress:indeterminate::-webkit-progress-bar { background: transparent; }
+
+/* With the stretch 40% wide, these positions start it just off the left edge and end it just off the right. */
+@keyframes progress-sweep {
+    from { background-position: -66.67% 0; }
+    to { background-position: 166.67% 0; }
+}
+
 .empty {
     display: flex;
     flex-direction: column;

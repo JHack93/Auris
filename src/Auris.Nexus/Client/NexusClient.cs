@@ -59,6 +59,7 @@ public sealed class NexusClient : IAsyncDisposable
     public event Action<SettingInfo>? SettingChanged;
     public event Action<PairStateInfo>? PairChanged;
     public event Action<DiscoverySourceInfo>? SourceHealthChanged;
+    public event Action<FirmwareUpdateInfo>? FirmwareUpdateChanged;
 
     /// <summary>Every event as it arrived, before typing — the trace terminal's raw feed (§7.3) and a debug aid.</summary>
     public event Action<PipeEvent>? RawEvent;
@@ -372,6 +373,19 @@ public sealed class NexusClient : IAsyncDisposable
     public Task ReconnectPodAsync(string serial, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("reconnect-pod", ("serial", serial)), cancellationToken);
 
+    /// <summary>
+    /// Starts a firmware update from a file already staged (§11). Service checks the image before touching the Pod and
+    /// answers at once; the update then reports itself through <see cref="FirmwareUpdateChanged"/> and the Pod's status.
+    /// </summary>
+    public async Task<FirmwareUpdateInfo> UpdateFirmwareAsync(string serial, string path, string version, CancellationToken cancellationToken = default) =>
+        Deserialize<FirmwareUpdateInfo>(
+            await InvokeAsync(CommandLine.Build("update-firmware", ("serial", serial), ("path", path), ("version", version)), cancellationToken),
+            "update-firmware");
+
+    /// <summary>Only while the update waits for the user to put the Pod into its loader (Service §23.4).</summary>
+    public Task CancelFirmwareUpdateAsync(string serial, CancellationToken cancellationToken = default) =>
+        InvokeAsync(CommandLine.Build("cancel-firmware-update", ("serial", serial)), cancellationToken);
+
     public Task SetVolumeAsync(string serial, int level, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("set-volume", ("serial", serial), ("level", level.ToString())), cancellationToken);
 
@@ -599,6 +613,9 @@ public sealed class NexusClient : IAsyncDisposable
                     break;
                 case PipeEventNames.SourceHealthChanged:
                     SourceHealthChanged?.Invoke(Deserialize<DiscoverySourceInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.FirmwareUpdateChanged:
+                    FirmwareUpdateChanged?.Invoke(Deserialize<FirmwareUpdateInfo>(@event.Data, @event.Event));
                     break;
 #if AURIS_DEV_TOOLS
                 case PipeEventNames.TraceFrame:

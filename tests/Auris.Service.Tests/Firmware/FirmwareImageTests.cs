@@ -1,3 +1,4 @@
+using Auris.Contracts.Firmware;
 using Auris.Service.Firmware;
 
 namespace Auris.Service.Tests.Firmware;
@@ -41,6 +42,25 @@ public class FirmwareImageTests
     {
         var error = Assert.Throws<FirmwareImageException>(() => FirmwareImage.Parse(TestImages.Uf2(TestImages.Image("0.5.9")), "0.6.0"));
         Assert.Contains("0.5.9", error.Message);
+    }
+
+    /// <summary>Auris Nexus's "Install from file" (src/Auris.Nexus/CLAUDE.md §11) reads the version it then names to Service.</summary>
+    [Fact]
+    public void ReadVersion_ReportsWhatTheImageDeclares_AfterTheSameChecks()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(path, TestImages.Uf2(TestImages.Image("0.7.1")));
+            Assert.Equal("0.7.1", FirmwareImage.ReadVersion(path));
+
+            File.WriteAllBytes(path, TestImages.Uf2(TestImages.Image(tbyb: false)));
+            Assert.Throws<FirmwareImageException>(() => FirmwareImage.ReadVersion(path));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

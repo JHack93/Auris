@@ -1,0 +1,215 @@
+using System.Security.Cryptography;
+using System.Text;
+using Auris.Contracts.Pipe;
+using Auris.Nexus.Client;
+using Auris.Nexus.Firmware;
+using Auris.Nexus.State;
+using Auris.Nexus.Tests.Infrastructure;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Auris.Nexus.Tests.Firmware;
+
+/// <summary>
+/// src/Auris.Nexus/CLAUDE.md §11 end to end on Nexus's side: what is offered to which Pod, the download checked against
+/// the published checksums and staged in the connected Service's data directory, <c>update-firmware</c> sent with it,
+/// and the notification that offers it all.
+/// </summary>
+public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
+{
+    private static readonly string Channel = PodRelease.DevChannel ? "-dev" : "";
+    private static readonly string Tag = $"pod-v0.7.0{Channel}-beta.1";
+    private static readonly string ImageName = $"Auris.Pod-0.7.0{Channel}-beta.1.uf2";
+    private static readonly byte[] Image = Encoding.ASCII.GetBytes("pretend this is a UF2");
+
+    private readonly string _dataDirectory = Path.Combine(Path.GetTempPath(), $"auris-nexus-fw-{Guid.NewGuid():N}");
+    private readonly List<IAsyncDisposable> _disposables = [];
+    private readonly List<IDisposable> _disposablesSync = [];
+
+    private sealed record Rig(FakeService Service, NexusClient Client, NexusState State, FirmwareCatalog Catalog,
+        FirmwareUpdateCoordinator Coordinator, NotificationCenter Notifications);
+
+    private static PodInfo Pod(string firmware, PodStatus status = PodStatus.Paired, string serial = "POD-1") =>
+        Fixtures.Pod(serial, status: status) with { FirmwareVersion = firmware };
+
+    private async Task<Rig> StartAsync(FakeGitHub github, params PodInfo[] pods)
+    {
+        var service = new FakeService()
+            .On("status", Fixtures.Ready())
+            .On("list-pods", pods)
+            .On("list-audio", Array.Empty<AudioInfo>())
+            .On("describe-environment", new EnvironmentInfo("Debug", true, true, true, "pipe", _dataDirectory, "", "", "", true, true, false))
+            .On("update-firmware", line => new FirmwareUpdateInfo("POD-1", FirmwareUpdatePhase.EnteringLoader, "0.7.0", null, null))
+            .On("cancel-firmware-update", (object?)null);
+        service.Start();
+
+        var client = Fixtures.Client(service);
+        var state = new NexusState(client, NullLogger<NexusState>.Instance);
+        var source = github.Source();
+        var catalog = new FirmwareCatalog(source, state, NullLogger<FirmwareCatalog>.Instance);
+        var coordinator = new FirmwareUpdateCoordinator(client, state, catalog, source, NullLogger<FirmwareUpdateCoordinator>.Instance);
+        var notifications = new NotificationCenter();
+        var notifier = new FirmwareUpdateNotifier(state, catalog, coordinator, notifications);
+
+        _disposables.Add(service);
+        _disposables.Add(client);
+        _disposablesSync.AddRange([state, source, catalog, notifier]);
+
+        await client.ConnectAsync();
+        await catalog.CheckAsync();
+        return new Rig(service, client, state, catalog, coordinator, notifications);
+    }
+
+    private static FakeGitHub Published(byte[]? sumsFor = null)
+    {
+        var hash = Convert.ToHexStringLower(SHA256.HashData(sumsFor ?? Image));
+        return new FakeGitHub().Release(Tag, false,
+            (ImageName, Image),
+            ("SHA256SUMS.txt", Encoding.ASCII.GetBytes($"{hash}  {ImageName}\n")));
+    }
+
+    [Fact]
+    public async Task ANewerRelease_IsOfferedToAnOlderPod_AndNotToOneAlreadyOnIt()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0"), Pod("0.7.0", serial: "POD-2"));
+
+        Assert.Equal(FirmwareCheckState.Ready, rig.Catalog.CheckState);
+        Assert.Equal(Tag, rig.Catalog.OfferFor(rig.State.FindPod("POD-1")!)?.Tag);
+        Assert.Null(rig.Catalog.OfferFor(rig.State.FindPod("POD-2")!));
+    }
+
+    [Fact]
+    public async Task APodInItsLoader_IsOfferedTheLatest_WhateverItLastReported()
+    {
+        var rig = await StartAsync(Published(), Pod("0.7.0", PodStatus.InLoader));
+
+        Assert.NotNull(rig.Catalog.OfferFor(rig.State.FindPod("POD-1")!));
+    }
+
+    [Fact]
+    public async Task AnUnreadableRepository_AsksForASignIn_AndOffersNothing()
+    {
+        var rig = await StartAsync(Published().WithToken("secret"), Pod("0.6.0"));
+
+        Assert.Equal(FirmwareCheckState.SignInRequired, rig.Catalog.CheckState);
+        Assert.Null(rig.Catalog.OfferFor(rig.State.FindPod("POD-1")!));
+        Assert.Empty(rig.Notifications.Active);
+    }
+
+    [Fact]
+    public async Task Update_StagesTheVerifiedImage_InTheServicesDataDirectory_AndAsksServiceToInstallIt()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0"));
+
+        await rig.Coordinator.UpdateAsync("POD-1");
+
+        var staged = Path.Combine(_dataDirectory, "firmware", ImageName);
+        Assert.Equal(Image, await File.ReadAllBytesAsync(staged));
+        Assert.False(File.Exists(staged + ".part"));
+        Assert.Contains(rig.Service.Received, line =>
+            line.StartsWith("update-firmware", StringComparison.Ordinal)
+            && line.Contains("--serial POD-1") && line.Contains("--version 0.7.0") && line.Contains(ImageName));
+        Assert.Null(rig.Coordinator.JobFor("POD-1"));
+        Assert.Equal(FirmwareUpdatePhase.EnteringLoader, rig.State.FindFirmwareUpdate("POD-1")?.Phase);
+    }
+
+    [Fact]
+    public async Task AnImageThatDoesNotMatchItsChecksum_IsNeverHandedToService()
+    {
+        var rig = await StartAsync(Published(sumsFor: Encoding.ASCII.GetBytes("something else")), Pod("0.6.0"));
+
+        await rig.Coordinator.UpdateAsync("POD-1");
+
+        var job = rig.Coordinator.JobFor("POD-1");
+        Assert.Equal(FirmwareJobStage.Failed, job?.Stage);
+        Assert.Equal("Firmware_ErrorChecksum", job?.ErrorKey);
+        Assert.DoesNotContain(rig.Service.Received, line => line.StartsWith("update-firmware", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(_dataDirectory, "firmware", ImageName)));
+    }
+
+    [Fact]
+    public async Task ServicesProgress_IsPushedIntoTheMirror()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0"));
+        var arrived = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.State.Changed += () =>
+        {
+            if (rig.State.FindFirmwareUpdate("POD-1")?.Percent == 42)
+            {
+                arrived.TrySetResult();
+            }
+        };
+
+        await rig.Service.PublishAsync(PipeEventNames.FirmwareUpdateChanged, new FirmwareUpdateInfo("POD-1", FirmwareUpdatePhase.Writing, "0.7.0", 42, null));
+        await arrived.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public async Task APodMidUpdate_StaysOnTheDashboard()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0", PodStatus.Updating) with { Connected = false });
+
+        Assert.Single(rig.State.LivePods);
+    }
+
+    [Fact]
+    public async Task TheNotification_IsAConditionWithUpdate_ThatResolvesOnceThePodRunsIt()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0"));
+
+        var active = Assert.Single(rig.Notifications.Active);
+        Assert.Equal("Notify_FirmwareAvailable", active.Title.Key);
+        Assert.Equal(["0.7.0", "Desk Pod"], active.Title.Args);
+        Assert.Equal("Notify_UpdateFirmware", active.Action?.Label.Key);
+
+        var resolved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Notifications.Changed += () =>
+        {
+            if (!rig.Notifications.HasActive)
+            {
+                resolved.TrySetResult();
+            }
+        };
+        await rig.Service.PublishAsync(PipeEventNames.PodChanged, Pod("0.7.0"));
+        await resolved.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal("Notify_FirmwareInstalled", Assert.Single(rig.Notifications.History).ResolvedTitle?.Key);
+    }
+
+    [Fact]
+    public async Task AForgottenPod_WithdrawsItsNotification_RatherThanResolvingIt()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0"));
+        Assert.Single(rig.Notifications.Active);
+
+        var gone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Notifications.Changed += () =>
+        {
+            if (!rig.Notifications.HasActive)
+            {
+                gone.TrySetResult();
+            }
+        };
+        await rig.Service.PublishAsync(PipeEventNames.PodRemoved, new RemovedInfo("POD-1"));
+        await gone.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Empty(rig.Notifications.History);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        foreach (var disposable in _disposablesSync)
+        {
+            disposable.Dispose();
+        }
+
+        foreach (var disposable in _disposables)
+        {
+            await disposable.DisposeAsync();
+        }
+
+        if (Directory.Exists(_dataDirectory))
+        {
+            Directory.Delete(_dataDirectory, recursive: true);
+        }
+    }
+}

@@ -46,6 +46,11 @@
                 <Icon Name="IconName.Offline" Size="18" Class="faint" />
                 <span class="device-note">@T["Dashboard_PodOffline"]</span>
             }
+            else if (_state == PreviewState.Firmware)
+            {
+                <Icon Name="IconName.Firmware" Size="18" Class="faint" />
+                <span class="device-note">@T[StatusPresentation.For(Pod.Status).LabelKey]</span>
+            }
             else if (_state == PreviewState.Waiting)
             {
                 <Icon Name="@_icon" Size="18" Class="faint" />

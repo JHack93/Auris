@@ -1,0 +1,90 @@
+using Auris.Nexus.Firmware;
+
+namespace Auris.Nexus.Tests.Firmware;
+
+/// <summary>src/Auris.Nexus/CLAUDE.md §11: which release is offered, and what "newer" means.</summary>
+public class PodReleaseTests
+{
+    private static GitHubRelease Release(string tag, bool draft = false, bool withImage = true, bool withSums = true)
+    {
+        var label = tag["pod-v".Length..];
+        var assets = new List<ReleaseAsset>();
+        if (withImage)
+        {
+            assets.Add(new ReleaseAsset($"Auris.Pod-{label}.uf2", $"https://api/{tag}/uf2"));
+        }
+
+        if (withSums)
+        {
+            assets.Add(new ReleaseAsset("SHA256SUMS.txt", $"https://api/{tag}/sums"));
+        }
+
+        return new GitHubRelease(tag, draft, $"https://github/{tag}", assets);
+    }
+
+    [Theory]
+    [InlineData("0.6.0", 0, 6, 0)]
+    [InlineData("10.20.30", 10, 20, 30)]
+    public void Versions_Parse(string text, int major, int minor, int patch)
+    {
+        Assert.True(FirmwareVersion.TryParse(text, out var version));
+        Assert.Equal(new FirmwareVersion(major, minor, patch), version);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("0.6")]
+    [InlineData("0.6.0-beta.1")]
+    [InlineData("v0.6.0")]
+    public void NotAVersion_DoesNotParse(string? text) => Assert.False(FirmwareVersion.TryParse(text, out _));
+
+    [Fact]
+    public void Versions_CompareNumerically_NotAsText()
+    {
+        Assert.True(new FirmwareVersion(0, 10, 0) > new FirmwareVersion(0, 9, 9));
+        Assert.True(new FirmwareVersion(1, 0, 0) > new FirmwareVersion(0, 99, 99));
+    }
+
+    [Fact]
+    public void TheLatest_IsTheHighestVersion_ThenTheHighestBetaOfIt()
+    {
+        var latest = PodRelease.Latest(
+            [Release("pod-v0.6.0-beta.3"), Release("pod-v0.10.0-beta.1"), Release("pod-v0.10.0-beta.2"), Release("pod-v0.9.0-beta.9")],
+            devChannel: false);
+
+        Assert.Equal("pod-v0.10.0-beta.2", latest?.Tag);
+        Assert.Equal(new FirmwareVersion(0, 10, 0), latest?.Version);
+        Assert.Equal("Auris.Pod-0.10.0-beta.2.uf2", latest?.Image.Name);
+    }
+
+    [Fact]
+    public void EachChannel_OffersOnlyItsOwnBuilds()
+    {
+        GitHubRelease[] releases = [Release("pod-v0.7.0-dev-beta.1"), Release("pod-v0.6.0-beta.1")];
+
+        Assert.Equal("pod-v0.7.0-dev-beta.1", PodRelease.Latest(releases, devChannel: true)?.Tag);
+        Assert.Equal("pod-v0.6.0-beta.1", PodRelease.Latest(releases, devChannel: false)?.Tag);
+    }
+
+    [Fact]
+    public void Drafts_AppReleases_AndReleasesMissingAFile_AreNotCandidates()
+    {
+        var latest = PodRelease.Latest(
+            [
+                Release("pod-v0.9.0-beta.1", draft: true),
+                Release("pod-v0.8.0-beta.1", withSums: false),
+                Release("pod-v0.7.0-beta.1", withImage: false),
+                new GitHubRelease("v0.9.0-beta.1", false, "", [new ReleaseAsset("SHA256SUMS.txt", "")]),
+                new GitHubRelease("languages", false, "", []),
+                Release("pod-v0.5.0-beta.1"),
+            ],
+            devChannel: false);
+
+        Assert.Equal("pod-v0.5.0-beta.1", latest?.Tag);
+    }
+
+    [Fact]
+    public void NoReleaseOfTheChannel_IsNone() =>
+        Assert.Null(PodRelease.Latest([Release("pod-v0.5.0-dev-beta.1")], devChannel: false));
+}

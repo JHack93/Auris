@@ -88,6 +88,12 @@ public partial class DevicePreview
             return PreviewState.PodOffline;
         }
 
+        // A firmware update (§11): the Pod shows its own updating screen, or nothing, and has no values to mirror.
+        if (StatusPresentation.IsInFirmwareUpdate(Pod.Status))
+        {
+            return PreviewState.Firmware;
+        }
+
         if (Pod.PairedAudioId is null)
         {
             return PreviewState.Unpaired;
@@ -109,6 +115,7 @@ public partial class DevicePreview
         Live,
         NoCard,
         PodOffline,
+        Firmware,
         Waiting,
         Unpaired,
         Faulted,

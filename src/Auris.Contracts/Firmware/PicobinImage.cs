@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace Auris.Service.Firmware;
+namespace Auris.Contracts.Firmware;
 
 /// <summary>
 /// Reads the two facts Service needs from the start of an RP2350 image (src/Auris.Service/CLAUDE.md §23.3, §23.5):

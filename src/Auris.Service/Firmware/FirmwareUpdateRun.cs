@@ -1,4 +1,5 @@
 using System.Threading.Channels;
+using Auris.Contracts.Firmware;
 using Auris.Contracts.Pipe;
 using Auris.Contracts.Protocol;
 using Microsoft.Extensions.Logging;

@@ -261,9 +261,6 @@
   <data name="PodDetail_Reconnect" xml:space="preserve">
     <value>Reconnect</value>
   </data>
-  <data name="PodDetail_TabSoon" xml:space="preserve">
-    <value>· soon</value>
-  </data>
   <data name="PodDetail_NameTitle" xml:space="preserve">
     <value>Name</value>
   </data>
@@ -332,12 +329,6 @@
   </data>
   <data name="Pairing_BothMissing" xml:space="preserve">
     <value>neither the Pod nor the card is present</value>
-  </data>
-  <data name="Firmware_ComingSoon" xml:space="preserve">
-    <value>Firmware updates are coming soon</value>
-  </data>
-  <data name="Firmware_ComingSoonBody" xml:space="preserve">
-    <value>Once Auris Pod firmware ships, you&apos;ll be able to check for and install updates for this Pod right here.</value>
   </data>
   <data name="Cards_Title" xml:space="preserve">
     <value>Sound Cards</value>
@@ -920,5 +911,164 @@
   </data>
   <data name="Notify_RestartDiscovery" xml:space="preserve">
     <value>Restart discovery</value>
+  </data>
+  <data name="PodStatus_WaitingForLoader" xml:space="preserve">
+    <value>Waiting for update mode</value>
+  </data>
+  <data name="PodStatus_Updating" xml:space="preserve">
+    <value>Updating</value>
+  </data>
+  <data name="PodStatus_InLoader" xml:space="preserve">
+    <value>In update mode</value>
+  </data>
+  <data name="Firmware_Installed" xml:space="preserve">
+    <value>Installed</value>
+  </data>
+  <data name="Firmware_Available" xml:space="preserve">
+    <value>Available</value>
+  </data>
+  <data name="Firmware_UpToDate" xml:space="preserve">
+    <value>Up to date</value>
+  </data>
+  <data name="Firmware_SignInToCheck" xml:space="preserve">
+    <value>Sign in to GitHub to check</value>
+  </data>
+  <data name="Firmware_CheckFailed" xml:space="preserve">
+    <value>Couldn&apos;t check</value>
+  </data>
+  <data name="Firmware_Checking" xml:space="preserve">
+    <value>Checking…</value>
+  </data>
+  <data name="Firmware_ReleaseNotes" xml:space="preserve">
+    <value>Release notes</value>
+  </data>
+  <data name="Firmware_Check" xml:space="preserve">
+    <value>Check again</value>
+  </data>
+  <data name="Firmware_Update" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="Firmware_PhaseDownloading" xml:space="preserve">
+    <value>Downloading firmware {0}…</value>
+  </data>
+  <data name="Firmware_PhaseChecking" xml:space="preserve">
+    <value>Checking the download…</value>
+  </data>
+  <data name="Firmware_PhaseStarting" xml:space="preserve">
+    <value>Starting the update…</value>
+  </data>
+  <data name="Firmware_PhaseWaitingForLoader" xml:space="preserve">
+    <value>Waiting for the Pod to enter update mode…</value>
+  </data>
+  <data name="Firmware_PhaseEnteringLoader" xml:space="preserve">
+    <value>The Pod is switching to update mode…</value>
+  </data>
+  <data name="Firmware_PhaseWriting" xml:space="preserve">
+    <value>Installing firmware {0}. Don&apos;t unplug the Pod.</value>
+  </data>
+  <data name="Firmware_PhaseVerifying" xml:space="preserve">
+    <value>Checking what was installed…</value>
+  </data>
+  <data name="Firmware_PhaseRestarting" xml:space="preserve">
+    <value>Restarting the Pod…</value>
+  </data>
+  <data name="Firmware_Done" xml:space="preserve">
+    <value>Updated to firmware {0}.</value>
+  </data>
+  <data name="Firmware_Failed" xml:space="preserve">
+    <value>The update failed: {0}</value>
+  </data>
+  <data name="Firmware_Cancelled" xml:space="preserve">
+    <value>Update cancelled. Nothing on the Pod changed.</value>
+  </data>
+  <data name="Firmware_ErrorNoRelease" xml:space="preserve">
+    <value>There is no firmware to install.</value>
+  </data>
+  <data name="Firmware_ErrorDownload" xml:space="preserve">
+    <value>The download failed: {0}</value>
+  </data>
+  <data name="Firmware_ErrorChecksum" xml:space="preserve">
+    <value>The download didn&apos;t match its published checksum, so it wasn&apos;t installed.</value>
+  </data>
+  <data name="Firmware_ErrorStaging" xml:space="preserve">
+    <value>The firmware couldn&apos;t be saved for installing: {0}</value>
+  </data>
+  <data name="Firmware_ErrorRefused" xml:space="preserve">
+    <value>The update didn&apos;t start: {0}</value>
+  </data>
+  <data name="Firmware_ErrorFile" xml:space="preserve">
+    <value>This file can&apos;t be installed: {0}</value>
+  </data>
+  <data name="Firmware_LoaderTitle" xml:space="preserve">
+    <value>Put {0} into update mode</value>
+  </data>
+  <data name="Firmware_LoaderSteps" xml:space="preserve">
+    <value>Hold BOOT on the Pod and press RESET. Or hold BOOT while you unplug the Pod and plug it back in.</value>
+  </data>
+  <data name="Firmware_LoaderNote" xml:space="preserve">
+    <value>The Pod may keep its screen or go dark, and a drive may appear in Explorer for a moment: you can ignore it. The update then carries on by itself.</value>
+  </data>
+  <data name="GitHub_Title" xml:space="preserve">
+    <value>Sign in to GitHub</value>
+  </data>
+  <data name="GitHub_Help" xml:space="preserve">
+    <value>Pod firmware is downloaded from GitHub, which needs you to sign in.</value>
+  </data>
+  <data name="GitHub_SignIn" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="GitHub_UseToken" xml:space="preserve">
+    <value>Use a token</value>
+  </data>
+  <data name="GitHub_CopyCode" xml:space="preserve">
+    <value>Copy code</value>
+  </data>
+  <data name="GitHub_Open" xml:space="preserve">
+    <value>Open GitHub</value>
+  </data>
+  <data name="GitHub_Waiting" xml:space="preserve">
+    <value>Enter the code at GitHub and approve. This page carries on by itself.</value>
+  </data>
+  <data name="GitHub_TokenPlaceholder" xml:space="preserve">
+    <value>Personal access token</value>
+  </data>
+  <data name="GitHub_Apply" xml:space="preserve">
+    <value>Apply</value>
+  </data>
+  <data name="GitHub_ErrorToken" xml:space="preserve">
+    <value>GitHub didn&apos;t accept this token.</value>
+  </data>
+  <data name="GitHub_ErrorFailed" xml:space="preserve">
+    <value>GitHub couldn&apos;t complete the sign-in.</value>
+  </data>
+  <data name="GitHub_ErrorDeclined" xml:space="preserve">
+    <value>The sign-in was declined at GitHub.</value>
+  </data>
+  <data name="GitHub_ErrorExpired" xml:space="preserve">
+    <value>The code expired. Sign in again.</value>
+  </data>
+  <data name="GitHub_ErrorNetwork" xml:space="preserve">
+    <value>GitHub couldn&apos;t be reached: {0}</value>
+  </data>
+  <data name="Notify_FirmwareAvailable" xml:space="preserve">
+    <value>Firmware {0} is available for {1}</value>
+  </data>
+  <data name="Notify_FirmwareInstalled" xml:space="preserve">
+    <value>{1} is on firmware {0}</value>
+  </data>
+  <data name="Notify_UpdateFirmware" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="Dev_FirmwareFromFile" xml:space="preserve">
+    <value>Install from file</value>
+  </data>
+  <data name="Dev_FirmwareFromFileHelp" xml:space="preserve">
+    <value>A local .uf2 build, to try before it is published.</value>
+  </data>
+  <data name="Dev_FirmwareChooseFile" xml:space="preserve">
+    <value>Choose…</value>
+  </data>
+  <data name="Dev_FirmwareFileFilter" xml:space="preserve">
+    <value>Pod firmware (*.uf2)</value>
   </data>
 </root>

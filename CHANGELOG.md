@@ -11,6 +11,13 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- Pod firmware updates from Auris Nexus. When a newer firmware is published, Nexus tells you and offers to install
+  it; the Pod's Firmware tab shows what is installed, what is available, and the update as it runs. A Pod with older
+  firmware asks you once to press BOOT + RESET on it, and the update carries on by itself. If a new firmware does not
+  start properly, the Pod goes back to the one it had.
+- While the firmware is not yet public, Nexus can sign in to GitHub to download it, like the light installer.
+
 <a id="v0.5.0-beta.1"></a>
 
 ## [0.5.0-beta.1] — 2026-10-02

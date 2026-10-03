@@ -1,3 +1,4 @@
+using Auris.Contracts.Firmware;
 using Auris.Service.Firmware;
 
 namespace Auris.Service.Tests.Firmware;

@@ -1,4 +1,4 @@
-namespace Auris.Service.Firmware;
+namespace Auris.Contracts.Firmware;
 
 /// <summary>
 /// The Pod's flash map as Service needs it to update firmware — a contract with every Pod in the field, mirrored from

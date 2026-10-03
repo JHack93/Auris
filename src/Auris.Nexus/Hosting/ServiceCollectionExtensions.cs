@@ -25,6 +25,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<NexusState>();
         services.AddSingleton<NotificationCenter>(_ => new NotificationCenter());
         services.AddSingleton<SourceHealthNotifier>();
+        services.AddSingleton<Firmware.GitHubSource>();
+        services.AddSingleton<Firmware.FirmwareCatalog>();
+        services.AddSingleton<Firmware.FirmwareUpdateCoordinator>();
+        services.AddSingleton<Firmware.FirmwareUpdateNotifier>();
         services.AddSingleton<ServiceStarter>();
         services.AddSingleton<StartupSequence>();
         services.AddSingleton<SettingsView>();

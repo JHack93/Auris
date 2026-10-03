@@ -1,0 +1,84 @@
+using Auris.Contracts.Pipe;
+using Auris.Nexus.Components;
+using Auris.Nexus.State;
+
+namespace Auris.Nexus.Firmware;
+
+/// <summary>
+/// "Firmware X is available for &lt;Pod&gt;" (src/Auris.Nexus/CLAUDE.md §11, §5.9): a condition per Pod that has a newer
+/// release offered, with Update as its action, resolving by itself once the Pod runs that version. There is no
+/// Dashboard badge: this and the Firmware tab are where an update is offered.
+///
+/// It re-reads the mirror and the catalog on every change, like <see cref="SourceHealthNotifier"/>, and the center's
+/// de-duplication makes the re-assert free. A Pod mid-update is left alone, so a condition neither resolves nor
+/// re-raises half way through; one that is forgotten is withdrawn rather than resolved.
+/// </summary>
+public sealed class FirmwareUpdateNotifier : IDisposable
+{
+    private const string KeyPrefix = "firmware/";
+
+    private readonly NexusState _state;
+    private readonly FirmwareCatalog _catalog;
+    private readonly FirmwareUpdateCoordinator _coordinator;
+    private readonly NotificationCenter _notifications;
+
+    public FirmwareUpdateNotifier(NexusState state, FirmwareCatalog catalog, FirmwareUpdateCoordinator coordinator, NotificationCenter notifications)
+    {
+        _state = state;
+        _catalog = catalog;
+        _coordinator = coordinator;
+        _notifications = notifications;
+
+        _state.Changed += Evaluate;
+        _catalog.Changed += Evaluate;
+        Evaluate();
+    }
+
+    private void Evaluate()
+    {
+        var pods = _state.Pods;
+        foreach (var pod in pods)
+        {
+            if (pod.Status is PodStatus.WaitingForLoader or PodStatus.Updating)
+            {
+                continue;
+            }
+
+            var key = KeyPrefix + pod.Serial;
+            var name = Display.PodName(pod);
+            if (_catalog.OfferFor(pod) is { } offer)
+            {
+                var version = offer.Version.ToString();
+                var serial = pod.Serial;
+                _notifications.RaiseCondition(
+                    key,
+                    NotificationTone.Info,
+                    new NotificationText("Notify_FirmwareAvailable", version, name),
+                    new NotificationText("Notify_FirmwareInstalled", version, name),
+                    action: new NotificationAction(new NotificationText("Notify_UpdateFirmware"), () => _coordinator.UpdateAsync(serial)));
+            }
+            else if (_catalog.Latest is { } latest
+                && FirmwareVersion.TryParse(pod.FirmwareVersion, out var running)
+                && running >= latest.Version)
+            {
+                _notifications.Resolve(key);
+            }
+        }
+
+        foreach (var active in _notifications.Active)
+        {
+            if (active.ConditionKey is { } key
+                && key.StartsWith(KeyPrefix, StringComparison.Ordinal)
+                && !pods.Any(p => p.Serial.Equals(key[KeyPrefix.Length..], StringComparison.OrdinalIgnoreCase)))
+            {
+                _notifications.Withdraw(key);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _state.Changed -= Evaluate;
+        _catalog.Changed -= Evaluate;
+    }
+}

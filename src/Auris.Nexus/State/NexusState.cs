@@ -19,6 +19,7 @@ public sealed class NexusState : IDisposable
     private readonly Dictionary<string, PairStateInfo> _pairs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, SettingInfo> _serviceSettings = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DiscoverySourceInfo> _sources = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, FirmwareUpdateInfo> _updates = new(StringComparer.OrdinalIgnoreCase);
 
     public NexusState(NexusClient client, ILogger<NexusState> logger)
     {
@@ -34,6 +35,7 @@ public sealed class NexusState : IDisposable
         _client.PairChanged += OnPairChanged;
         _client.SettingChanged += OnSettingChanged;
         _client.SourceHealthChanged += OnSourceHealthChanged;
+        _client.FirmwareUpdateChanged += ApplyFirmwareUpdate;
         _client.ConnectionStateChanged += _ => Changed?.Invoke();
     }
 
@@ -86,6 +88,22 @@ public sealed class NexusState : IDisposable
             return _pairs.GetValueOrDefault(serial);
         }
     }
+
+    /// <summary>
+    /// The last <c>firmware-update-changed</c> Service pushed for this Pod (§11): the update in progress, or how the last
+    /// one ended. Not part of the hydration snapshot — Service has no command to read it — so a reconnect clears it, and
+    /// an update still running shows through the Pod's own status until its next push.
+    /// </summary>
+    public FirmwareUpdateInfo? FindFirmwareUpdate(string serial)
+    {
+        lock (_gate)
+        {
+            return _updates.GetValueOrDefault(serial);
+        }
+    }
+
+    /// <summary>An update's state, pushed or returned by the <c>update-firmware</c> this instance sent.</summary>
+    public void ApplyFirmwareUpdate(FirmwareUpdateInfo update) => Upsert(_updates, update.Serial, update);
 
     /// <summary>The Pod currently claiming an endpoint, for §6's "in use" flag and the steal it orchestrates.</summary>
     public string? OwnerOf(string audioId)
@@ -148,6 +166,8 @@ public sealed class NexusState : IDisposable
             {
                 _sources[SourceKey(source)] = source;
             }
+
+            _updates.Clear();
         }
 
         Changed?.Invoke();
@@ -266,6 +286,7 @@ public sealed class NexusState : IDisposable
         _client.PairChanged -= OnPairChanged;
         _client.SettingChanged -= OnSettingChanged;
         _client.SourceHealthChanged -= OnSourceHealthChanged;
+        _client.FirmwareUpdateChanged -= ApplyFirmwareUpdate;
         _logger.LogDebug("State mirror detached from the pipe client");
     }
 }

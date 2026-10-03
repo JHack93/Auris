@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace Auris.Service.Firmware;
+namespace Auris.Contracts.Firmware;
 
 /// <summary>A staged firmware file that cannot be installed, and why — reported, with the Pod left alone (§23.5).</summary>
 public sealed class FirmwareImageException(string message) : Exception(message);
@@ -10,6 +10,9 @@ public sealed class FirmwareImageException(string message) : Exception(message);
 /// §23.5): only <c>rp2350-arm-s</c> blocks, contiguous from <see cref="PodFlashLayout.XipBase"/>, fitting one slot, a
 /// try-before-you-buy image, carrying the version it was asked to be. The bytes are the image as linked at
 /// <c>0x10000000</c>; which slot it goes into moves only the write addresses (§23.3).
+///
+/// Shared rather than Service's own so Auris Nexus reads a local file's version with the same parser Service then
+/// checks it against (src/Auris.Nexus/CLAUDE.md §11, "Install from file").
 /// </summary>
 public sealed class FirmwareImage
 {
@@ -59,7 +62,27 @@ public sealed class FirmwareImage
         return Parse(file, expectedVersion);
     }
 
-    public static FirmwareImage Parse(ReadOnlySpan<byte> uf2, string expectedVersion)
+    /// <summary>
+    /// The version a UF2 declares, after the same checks <see cref="Load"/> makes — for a caller that does not know it
+    /// yet and must name it to Service (<c>update-firmware --version</c>).
+    /// </summary>
+    public static string ReadVersion(string path)
+    {
+        byte[] file;
+        try
+        {
+            file = File.ReadAllBytes(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new FirmwareImageException($"The firmware file could not be read: {ex.Message}");
+        }
+
+        return Parse(file, expectedVersion: null).Version;
+    }
+
+    /// <summary>Checks a UF2 and lays out its image; a null <paramref name="expectedVersion"/> accepts whatever it declares.</summary>
+    public static FirmwareImage Parse(ReadOnlySpan<byte> uf2, string? expectedVersion)
     {
         if (uf2.Length == 0 || uf2.Length % Uf2BlockSize != 0)
         {
@@ -125,7 +148,7 @@ public sealed class FirmwareImage
 
         var version = PicobinImage.ReadProgramVersion(image)
             ?? throw new FirmwareImageException("The image does not declare its firmware version.");
-        if (!string.Equals(version, expectedVersion, StringComparison.Ordinal))
+        if (expectedVersion is not null && !string.Equals(version, expectedVersion, StringComparison.Ordinal))
         {
             throw new FirmwareImageException($"The image is firmware {version}, not the {expectedVersion} that was asked for.");
         }

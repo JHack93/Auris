@@ -1,0 +1,24 @@
+@inherits NexusComponentBase
+
+@*
+    §11's manual step: Service cannot put this Pod into update mode by itself (older firmware, no answer, or the Pod is
+    not connected), so the user does, and Service carries on by itself once that Pod appears in update mode (Service
+    §23.4). Hosted by the titlebar, so it shows wherever the user is when it starts.
+
+    Only Cancel closes it: neither Escape nor a click outside, since either would cancel an update the user is in the
+    middle of starting with their hands on the Pod.
+*@
+
+@if (_pod is { } pod)
+{
+    <div class="scrim" role="presentation">
+        <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="loader-prompt-title">
+            <h2 id="loader-prompt-title">@T["Firmware_LoaderTitle", Display.PodName(pod)]</h2>
+            <p>@T["Firmware_LoaderSteps"]</p>
+            <p>@T["Firmware_LoaderNote"]</p>
+            <div class="row-actions">
+                <button class="btn" @onclick="CancelAsync" disabled="@_cancelling">@T["Common_Cancel"]</button>
+            </div>
+        </div>
+    </div>
+}

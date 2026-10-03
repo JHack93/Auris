@@ -981,9 +981,10 @@ chip, and absent from a normal build's Settings page.
 
 ## 11. Firmware Update
 
-Lives on the Pod detail page (§5.3, **Firmware** tab) as a placeholder only — "coming soon," no backing
-implementation. How Service delivers firmware to a Pod is decided (2026-10-03, root `CLAUDE.md` §5.7; Service side
-`src/Auris.Service/CLAUDE.md` §23), so what is left here is Nexus's part. Two structural constraints are settled:
+Lives on the Pod detail page (§5.3, **Firmware** tab), with a notification (§5.9) offering it wherever the user is.
+**Built 2026-10-03** (as built: the end of this section); until then the tab was a "coming soon" placeholder. How
+Service delivers firmware to a Pod is root `CLAUDE.md` §5.7 and `src/Auris.Service/CLAUDE.md` §23; this section is
+Nexus's part. Two structural constraints:
 
 - **Must be Nexus → Service → Pod, never Nexus → Pod directly** — this isn't a new decision, it falls straight out
   of root §5.1: Nexus never touches hardware/USB directly, full stop, and that includes firmware flashing.
@@ -1019,7 +1020,26 @@ The pipe side exists since 2026-10-03 (`src/Auris.Service/CLAUDE.md` §15.4, §2
 - `firmware-update-changed` pushes the phase (`waiting-for-loader`, `entering-loader`, `writing`, `verifying`, `restarting`, then `done`/`failed`/`cancelled`), the percent while writing and verifying, and the reason when it fails;
 - the Pod's own status becomes `waiting-for-loader`, `updating` or `in-loader` for the duration.
 
-Still undesigned on Nexus's side: the screens.
+**Decided with the user 2026-10-03, and built the same day:**
+- **GitHub access, like Auris Setup's light installer, session only** (`src/Auris.Setup/CLAUDE.md` §7):
+  1. anonymous;
+  2. then `gh auth token`;
+  3. if both fail, the automatic check stays quiet and the Firmware tab offers **Sign in to GitHub**: the device flow against the same GitHub App, client ID `Iv23liL7t34JiPPi6y2G`, with a pasted token as fallback.
+
+  The token is kept in memory only and is gone when Nexus closes. API calls are `api.github.com/repos/JHack93/Auris/releases`. Assets are fetched with `Accept: application/octet-stream`, and the redirect is followed to the pre-signed URL **without** the token (`src/Auris.Setup/github-download.ps1`). The device flow's wait polls GitHub, because that is the protocol: a narrow exception to root §4.1, bounded by the code's expiry and running only while the user signs in, recorded there.
+- **Where an update is offered:**
+  - the Pod's Firmware tab: installed version, available version with a changelog link, **Update**, live progress, the result with **Retry**;
+  - a notification **condition** (§5.9), "Firmware X is available for <Pod>", with an Update action, resolving by itself once the Pod runs it. No Dashboard badge.
+- **Channel matches the Nexus build:** a Dev-Release Nexus offers `pod-v<ver>-dev-beta.<N>` releases, a normal one `pod-v<ver>-beta.<N>`. Pre-releases count, since every release is one today. Offered only when the release's x.y.z is newer than the Pod's `FirmwareVersion` (beta numbers are invisible to the Pod). Assets are `Auris.Pod-<ver>-….uf2` plus `SHA256SUMS.txt`; the hash is checked before `update-firmware`.
+- **Dev-Release only:** **Install from file…**, a local `.uf2`, for testing a build before it is published. Its version is read from the image (decided with the user while building): `FirmwareImage`/`PicobinImage`/`PodFlashLayout` moved from Service to `Auris.Contracts/Firmware/`, so Nexus names to `update-firmware --version` exactly what Service then checks, with one parser and no naming convention for local builds.
+- **The manual step** is a dialog while `waiting-for-loader`, with the instructions above and Cancel (`cancel-firmware-update`).
+- **The three new statuses** get their own pills and words (`StatusPresentation`, `PodStatus_*` strings), never "disconnected". The Dashboard's live-Pod filter must keep a Pod that is `updating`.
+- **Staging folder** (Nexus writes, Service reads): `%ProgramData%\Auris\firmware\` for an installed Service, whose ACL is Setup's job (Phase 5). For a development Service, its own data directory's `firmware\` (`%LOCALAPPDATA%\Auris\dev\firmware`), which follows the connection target (§3.6).
+
+**Notes for whoever builds it:**
+- Removing `Firmware_ComingSoon`/`Firmware_ComingSoonBody` is a string-contract bump to 4 (§9): `Resources/StringContracts/4.txt`, and the Italian pack moved to contract 4 with a version bump. New keys need Italian too, drafted and then reviewed by the user.
+- `NexusClient` gains `UpdateFirmwareAsync`, `CancelFirmwareUpdateAsync` and a `FirmwareUpdateChanged` event. The Firmware tab's tab chip `PodDetail_TabSoon` goes.
+- UI copy follows §9: minimal, terse controls. Sizes are in rem (§8.10).
 
 ## 12. Design Reference
 

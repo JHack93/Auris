@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
-using Auris.Service.Firmware;
+using Auris.Contracts.Firmware;
 
 namespace Auris.Service.Tests.Firmware;
 

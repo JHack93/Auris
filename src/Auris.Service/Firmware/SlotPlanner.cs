@@ -1,3 +1,5 @@
+using Auris.Contracts.Firmware;
+
 namespace Auris.Service.Firmware;
 
 /// <summary>What an update writes, decided from the Pod's flash alone (src/Auris.Service/CLAUDE.md §23.3).</summary>

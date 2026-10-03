@@ -16,14 +16,18 @@ public partial class NotificationToasts
     [Inject] private UiState Ui { get; set; } = default!;
 
     /// <summary>
-    /// Injected only to exist: the first producer of notifications is created by being resolved, and this component is
-    /// on every main-window page, so it is what brings it to life (§5.9).
+    /// Injected only to exist: the producers of notifications are created by being resolved, and this component is on
+    /// every main-window page, so it is what brings them to life (§5.9). The firmware one brings the firmware catalog
+    /// with it, which is what starts the check for updates (§11).
     /// </summary>
     [Inject] private SourceHealthNotifier SourceHealth { get; set; } = default!;
+
+    [Inject] private Firmware.FirmwareUpdateNotifier FirmwareUpdates { get; set; } = default!;
 
     protected override void OnInitialized()
     {
         _ = SourceHealth;
+        _ = FirmwareUpdates;
         Subscribe(h => Notifications.Changed += h, h => Notifications.Changed -= h);
         Subscribe(h => Ui.Changed += h, h => Ui.Changed -= h);
     }

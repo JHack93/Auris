@@ -163,6 +163,12 @@ public sealed class NotificationCenter(TimeProvider? timeProvider = null)
             return true;
         });
 
+    /// <summary>
+    /// The condition with this key no longer applies to anything — what it was about is gone (a forgotten Pod) — so it
+    /// is removed without a resolution: "resolved" would claim good news nobody can see. No-op if none is active.
+    /// </summary>
+    public void Withdraw(string key) => Mutate(items => items.RemoveAll(n => n.IsActive && n.ConditionKey == key) > 0);
+
     /// <summary>Hides a toast. A dismissed condition stays active in the panel: dismissing it does not make it untrue.</summary>
     public void DismissToast(Guid id) => Update(id, n => n with { ToastVisible = false });
 

@@ -112,7 +112,6 @@
                             <button class="tab @(_tab == "firmware" ? "active" : null)" role="tab"
                                     aria-selected="@(_tab == "firmware")" @onclick='() => Go("firmware")'>
                                 @T["PodDetail_TabFirmware"]
-                                <span class="tab-soon">@T["PodDetail_TabSoon"]</span>
                             </button>
                             @if (DevToolsBuild)
                             {
@@ -133,7 +132,7 @@
                         <PairingTab Pod="_pod" />
                         break;
                     case "firmware":
-                        <FirmwareTab />
+                        <FirmwareTab Pod="_pod" />
                         break;
                     case "debug":
                         <SafeRegion>@DebugTab(_pod)</SafeRegion>

@@ -1,3 +1,5 @@
+using Auris.Contracts.Firmware;
+
 namespace Auris.Service.Firmware;
 
 /// <summary>Progress of one write, for the <c>firmware-update-changed</c> event: verifying follows writing.</summary>
