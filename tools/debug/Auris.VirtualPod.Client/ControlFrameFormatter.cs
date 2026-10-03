@@ -22,12 +22,14 @@ public static class ControlFrameFormatter
             ControlMessageId.AudioName => Fields<AudioName>(frame, m => $"Flow={m.Flow} Alias=\"{AudioAlias.ToString(in m.Alias)}\""),
             ControlMessageId.ServiceStopping => Fields<ServiceStopping>(frame, _ => ""),
             ControlMessageId.PodName => Fields<PodName>(frame, m => $"Name=\"{PodNameText.ToString(in m.Name)}\""),
+            ControlMessageId.EnterLoader => Fields<EnterLoader>(frame, _ => ""),
             ControlMessageId.Handshake => Fields<Handshake>(frame, m => $"ProtocolVersion={m.ProtocolVersion} FirmwareVersion={m.FirmwareVersion}"),
             ControlMessageId.VolumeChanged => Fields<VolumeChanged>(frame, m => $"Volume={m.Volume}"),
             ControlMessageId.MuteToggled => Fields<MuteToggled>(frame, m => $"Muted={m.Muted}"),
             ControlMessageId.ChangeStart => Fields<ChangeStart>(frame, _ => ""),
             ControlMessageId.ChangeEnd => Fields<ChangeEnd>(frame, _ => ""),
             ControlMessageId.ResyncRequest => Fields<ResyncRequest>(frame, _ => ""),
+            ControlMessageId.EnterLoaderAck => Fields<EnterLoaderAck>(frame, _ => ""),
             _ => null,
         };
 

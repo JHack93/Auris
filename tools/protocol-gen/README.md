@@ -39,5 +39,5 @@ python -m unittest
 
 ## What it does not cover yet
 
-- The stability rule for the pinned messages (`HandshakeRequest`/`Handshake`/`HandshakeRejected`, `src/Auris.Service/CLAUDE.md` §16.2). It does not detect a pinned field being reordered against an earlier schema.
+- The stability rule for the pinned messages (`HandshakeRequest`/`Handshake`/`HandshakeRejected`, `src/Auris.Service/CLAUDE.md` §16.2, and `EnterLoader`/`EnterLoaderAck`, §23.1). It does not detect a pinned field being reordered against an earlier schema.
 - Any automatic check in CI that the generated output matches the schema.

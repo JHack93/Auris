@@ -14,7 +14,7 @@ namespace Auris.Contracts.Protocol;
 public static class ProtocolInfo
 {
     /// <summary>Control-channel protocol version carried by <see cref="Handshake"/> (root §5.6).</summary>
-    public const ushort Version = 2;
+    public const ushort Version = 3;
 
     /// <summary>
     /// Declared maximum control-channel frame size (src/Auris.Service/CLAUDE.md §16.1). Frames are never padded to it:
@@ -44,6 +44,7 @@ public enum ControlMessageId : byte
     AudioName = 0x06,
     ServiceStopping = 0x07,
     PodName = 0x08,
+    EnterLoader = 0x09, // pinned (§16.2)
 
     // Pod -> Service
     Handshake = 0x81, // pinned (§16.2)
@@ -52,6 +53,7 @@ public enum ControlMessageId : byte
     ChangeStart = 0x84,
     ChangeEnd = 0x85,
     ResyncRequest = 0x86,
+    EnterLoaderAck = 0x87, // pinned (§16.2)
 }
 
 /// <summary>src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.</summary>
@@ -200,6 +202,13 @@ public struct PodName : IControlMessage
     public PodNameText Name;
 }
 
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public struct EnterLoader : IControlMessage
+{
+    public static ControlMessageId Id => ControlMessageId.EnterLoader;
+    public static int PayloadSize => 0;
+}
+
 // ---------------------------------------------------------------- Pod -> Service
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -245,5 +254,12 @@ public struct ChangeEnd : IControlMessage
 public struct ResyncRequest : IControlMessage
 {
     public static ControlMessageId Id => ControlMessageId.ResyncRequest;
+    public static int PayloadSize => 0;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public struct EnterLoaderAck : IControlMessage
+{
+    public static ControlMessageId Id => ControlMessageId.EnterLoaderAck;
     public static int PayloadSize => 0;
 }

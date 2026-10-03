@@ -1138,11 +1138,11 @@ The image is delivered by the **RP2350 boot ROM's USB loader** (PICOBOOT) and wr
 
 `rom_reset_usb_boot(0, 0x01)` (bit 0 disables the mass-storage drive) reboots into the loader with no button. Measured: it enumerates as `USB\VID_2E8A&PID_000F`, "RP2350 Boot", bound to WinUSB by Windows itself, no drive letter, **with the same USB serial as Auris** (the chip's unique ID) — so Service matches the loader to the Pod it just commanded. The physical button stays the last-resort recovery, as today.
 
-**It is triggered by one Service command, "updating — enter the loader"** (root §5.7; proposed, shape undecided). On receiving it the Pod:
+**It is triggered by one Service command, `EnterLoader`** (root §5.7; no payload, pinned, `src/Auris.Service/CLAUDE.md` §16.1). On receiving it the Pod:
 
 1. leaves whatever it shows, ignores touch, and draws the *updating* screen — a status icon with text (the text says not to unplug);
 2. **waits until that frame is completely on the panel** — rendering done and the last transfer to the display finished. The display is updated in partial chunks (§4.2), so rebooting earlier could freeze a half-drawn frame;
-3. acks to Service, then calls `rom_reset_usb_boot`.
+3. sends `EnterLoaderAck`, lets that frame leave the endpoint, then calls `rom_reset_usb_boot`.
 
 The panel keeps showing its last frame across a reset with the board still powered (seen during the spikes, after a BOOT + RESET), so the *updating* screen stays up while the Pod is in the loader and until the new image initialises the display. **To confirm once the command exists**: the spikes saw this after a button reset, never after a firmware-triggered loader entry with Auris on screen; the display keeps its own copy of the frame either way, so it should hold.
 
@@ -1192,7 +1192,7 @@ Auris will be built as a TBYB image (`PICO_CRT0_IMAGE_TYPE_TBYB`). After Service
 - ATRANS2/ATRANS3 remap early in boot (§10.3).
 - The A/B layout in `flash_layout.h`, the partition table built with the image (`picotool partition create`), and the post-build bound tightened to a slot.
 - TBYB build and the confirm call (§10.5).
-- The "updating — enter the loader" command and the *updating* screen (§10.2): a new icon glyph through `tools/icon-gen/`, and the text through the string tables. No booted-slot report is needed — Service reads the slots through the loader (`src/Auris.Service/CLAUDE.md` §23.3).
+- The `EnterLoader` command and the *updating* screen (§10.2): a new icon glyph through `tools/icon-gen/`, and the text through the string tables. No booted-slot report is needed — Service reads the slots through the loader (`src/Auris.Service/CLAUDE.md` §23.3).
 - **All of the above ships in one firmware release.** Then only two kinds of Pod exist in the field (§10.7): legacy ones, and ones that have every piece. A Pod that has the command therefore also has the updating screen and the address-translation fix, and the single-image layout survives only until each Pod's first update.
 
 ### 10.7 Pods already in the field

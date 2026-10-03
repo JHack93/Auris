@@ -10,7 +10,8 @@
 # §16.3 (change brackets), §16.4 (AudioName).
 
 # 2 (2026-09-25): PodName added.
-protocol_version: 2
+# 3 (2026-10-03): EnterLoader / EnterLoaderAck added (firmware update, root CLAUDE.md §5.7).
+protocol_version: 3
 
 # Declared max USB transfer size (src/Auris.Service/CLAUDE.md §16.1). Frames are never
 # padded to it — always exactly header_size + payload size.
@@ -66,9 +67,10 @@ enums:
 # Service -> Pod uses 0x01-0x7F, Pod -> Service uses 0x81-0xFF; allocation is append-only
 # (src/Auris.Service/CLAUDE.md §16.1) — a retired ID is never reused.
 #
-# `pinned: true` marks HandshakeRequest/Handshake/HandshakeRejected (§16.2): their IDs are
-# reserved forever and their fields are append-only/fixed-offset forever, never renumbered,
-# reordered or inserted-before. Every other message stays free to evolve.
+# `pinned: true` marks HandshakeRequest/Handshake/HandshakeRejected (§16.2) and
+# EnterLoader/EnterLoaderAck (root CLAUDE.md §5.7): their IDs are reserved forever and their
+# fields are append-only/fixed-offset forever, never renumbered, reordered or inserted-before.
+# Every other message stays free to evolve.
 messages:
   # ---------------------------------------------------------------- Service -> Pod
   - id: 0x01
@@ -124,6 +126,17 @@ messages:
     fields:
       - { name: Name, type: PodNameText }
 
+  # Firmware update (root CLAUDE.md §5.7, src/Auris.Pod/CLAUDE.md §10.2): the Pod shows its
+  # updating screen, answers EnterLoaderAck once that frame is fully on the panel, and reboots
+  # into the boot ROM's USB loader. Pinned, and accepted at any protocol_version — an
+  # incompatible Pod is precisely one Service needs to update, so it must obey this before its
+  # compatibility check.
+  - id: 0x09
+    name: EnterLoader
+    direction: S2P
+    pinned: true
+    fields: []
+
   # ---------------------------------------------------------------- Pod -> Service
   - id: 0x81
     name: Handshake
@@ -166,6 +179,15 @@ messages:
   - id: 0x86
     name: ResyncRequest
     direction: P2S
+    fields: []
+
+  # The Pod's answer to EnterLoader, sent once the updating frame is on the panel and right
+  # before it reboots into the loader. Service's update state starts here (src/Auris.Service/
+  # CLAUDE.md §23.1). Pinned for the same reason as EnterLoader.
+  - id: 0x87
+    name: EnterLoaderAck
+    direction: P2S
+    pinned: true
     fields: []
 
 # Every message ID ever taken out of the catalog, kept forever so it is never handed out again

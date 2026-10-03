@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define AURIS_PROTOCOL_VERSION 2u
+#define AURIS_PROTOCOL_VERSION 3u
 #define AURIS_FRAME_HEADER_SIZE 1u
 #define AURIS_FRAME_MAX_SIZE 64u
 #define AURIS_VOLUME_FULL_SCALE 10000u
@@ -29,6 +29,7 @@ typedef enum {
     AURIS_MSG_AUDIO_NAME = 0x06,
     AURIS_MSG_SERVICE_STOPPING = 0x07,
     AURIS_MSG_POD_NAME = 0x08,
+    AURIS_MSG_ENTER_LOADER = 0x09, /* pinned, §16.2 */
 
     // Pod -> Service
     AURIS_MSG_HANDSHAKE = 0x81, /* pinned, §16.2 */
@@ -37,6 +38,7 @@ typedef enum {
     AURIS_MSG_CHANGE_START = 0x84,
     AURIS_MSG_CHANGE_END = 0x85,
     AURIS_MSG_RESYNC_REQUEST = 0x86,
+    AURIS_MSG_ENTER_LOADER_ACK = 0x87, /* pinned, §16.2 */
 } auris_control_message_id_t;
 
 // src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.
@@ -91,6 +93,10 @@ typedef struct {
 } auris_pod_name_t;
 
 typedef struct {
+    uint8_t _unused; // empty payload; struct kept non-empty for portable sizeof()
+} auris_enter_loader_t;
+
+typedef struct {
     uint16_t protocol_version;
     auris_firmware_version_t firmware_version;
 } auris_handshake_t;
@@ -115,6 +121,10 @@ typedef struct {
     uint8_t _unused; // empty payload; struct kept non-empty for portable sizeof()
 } auris_resync_request_t;
 
+typedef struct {
+    uint8_t _unused; // empty payload; struct kept non-empty for portable sizeof()
+} auris_enter_loader_ack_t;
+
 #pragma pack(pop)
 
 _Static_assert(sizeof(auris_state_sync_t) == 4, "auris_state_sync_t size mismatch");
@@ -138,12 +148,14 @@ _Static_assert(sizeof(auris_mute_toggled_t) == 1, "auris_mute_toggled_t size mis
 #define AURIS_MSG_AUDIO_NAME_PAYLOAD_SIZE 25u
 #define AURIS_MSG_SERVICE_STOPPING_PAYLOAD_SIZE 0u
 #define AURIS_MSG_POD_NAME_PAYLOAD_SIZE 24u
+#define AURIS_MSG_ENTER_LOADER_PAYLOAD_SIZE 0u
 #define AURIS_MSG_HANDSHAKE_PAYLOAD_SIZE 5u
 #define AURIS_MSG_VOLUME_CHANGED_PAYLOAD_SIZE 2u
 #define AURIS_MSG_MUTE_TOGGLED_PAYLOAD_SIZE 1u
 #define AURIS_MSG_CHANGE_START_PAYLOAD_SIZE 0u
 #define AURIS_MSG_CHANGE_END_PAYLOAD_SIZE 0u
 #define AURIS_MSG_RESYNC_REQUEST_PAYLOAD_SIZE 0u
+#define AURIS_MSG_ENTER_LOADER_ACK_PAYLOAD_SIZE 0u
 
 #ifdef __cplusplus
 }

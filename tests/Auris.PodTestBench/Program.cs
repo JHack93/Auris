@@ -307,6 +307,7 @@ static void ReadLoop(PodDevice device, ServiceSimulator service, InvariantChecke
             ControlMessageId.ChangeStart => "ChangeStart",
             ControlMessageId.ResyncRequest => "ResyncRequest",
             ControlMessageId.ChangeEnd => "ChangeEnd",
+            ControlMessageId.EnterLoaderAck => "EnterLoaderAck",
             _ => $"(unrecognized or malformed frame, id=0x{(byte)id:X2}, length={length})",
         };
 

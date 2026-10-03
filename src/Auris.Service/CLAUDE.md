@@ -696,12 +696,14 @@ Message IDs are split by direction — Service→Pod uses `0x01–0x7F`, Pod→S
 | `0x06` | `AudioName` | S→P | Flow:u8, Alias:24 bytes (null-padded) | 26 |
 | `0x07` | `ServiceStopping` | S→P | — | 1 |
 | `0x08` | `PodName` (§16.7, protocol 2) | S→P | Name:24 bytes (null-padded) | 25 |
+| `0x09` | `EnterLoader` *(pinned, §23.1, protocol 3)* | S→P | — | 1 |
 | `0x81` | `Handshake` *(pinned, §16.2)* | P→S | ProtocolVersion:u16, FirmwareVersion:3 bytes (Major.Minor.Patch, u8 each) | 6 |
 | `0x82` | `VolumeChanged` | P→S | Volume:u16 | 3 |
 | `0x83` | `MuteToggled` | P→S | Muted:u8 | 2 |
 | `0x84` | `ChangeStart` (§3.6, §16.3) | P→S | — | 1 |
 | `0x85` | `ChangeEnd` (§3.6, §16.3) | P→S | — | 1 |
 | `0x86` | `ResyncRequest` (§16.6) | P→S | — | 1 |
+| `0x87` | `EnterLoaderAck` *(pinned, §23.1, protocol 3)* | P→S | — | 1 |
 
 No dedicated `Heartbeat` message exists — see §16.5 for why, and for how "Service is gone" is detected without one.
 
@@ -1149,7 +1151,7 @@ Decided 2026-10-03, **not built**. The cross-cutting contract, including the use
 ### 23.1 The flow
 
 1. Nexus hands Service a staged image path and a Pod serial. Service checks the image (§23.5) before touching the Pod, and refuses a serial it does not know as an Auris Pod (§23.4).
-2. **Getting the Pod into the loader** — automatically when its firmware supports it, otherwise through the user (§23.4). Automatically: Service sends "updating — enter the loader" (root §5.7, proposed); the Pod shows its *updating* screen, acks once that frame is on the panel, and reboots into the loader. **The update state starts at the ack**: no ack means nothing changed, and the update fails cleanly — or falls back to the manual path.
+2. **Getting the Pod into the loader** — automatically when its firmware supports it, otherwise through the user (§23.4). Automatically: Service sends `EnterLoader` (§16.1, root §5.7); the Pod shows its *updating* screen, answers `EnterLoaderAck` once that frame is on the panel, and reboots into the loader. Both messages are pinned like the handshake (§16.2) and have no payload; the Pod handles `EnterLoader` before its compatibility check, so it is obeyed at any `protocol_version`. Decided 2026-10-03 over a variant whose ack echoed a request token: one request per session, followed at once by a reboot, leaves no stale ack to tell apart. **The update state starts at the ack**: no ack means nothing changed, and the update fails cleanly — or falls back to the manual path.
 3. Service finds that Pod's loader (§23.2), reads the slots to decide what to write (§23.3), writes under the rules of §23.3, verifies by read-back, and reboots with `FLASH_UPDATE` naming the slot it wrote.
 4. The new image starts, confirms itself (`src/Auris.Pod/CLAUDE.md` §10.5) and handshakes as usual. If it never confirms, the boot ROM returns to the previous slot and the old firmware handshakes instead; Service sees the old `FirmwareVersion` (§16.2) and reports the update as failed.
 
@@ -1210,7 +1212,6 @@ The Pod disappears as an Auris device for the duration, and the loader arrives i
 
 ### 23.7 Open
 
-- The shape of the "updating — enter the loader" message (root §5.7).
 - The pipe command, its pushed progress events (root §4.1) and its failure reporting.
 - The staging folder and its ACL (§10.5).
 - The length of the two timeouts: the command's ack, and the manual wait.
