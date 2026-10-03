@@ -867,7 +867,9 @@ setting uses the `select` type — a dropdown however few options there are — 
 day a pack is added.
 
 **Italian** (`Languages/it/strings.json`, moved from `UiText.it.resx` 2026-09-25) was drafted by Claude for every key
-and is reviewed and corrected by the user, which is what makes it hand-authored in the sense above. `UiTextTests`
+and is reviewed and corrected by the user, which is what makes it hand-authored in the sense above. The firmware-update
+strings of contract 4 (§11, pack version 4) were accepted by the user as drafted (2026-10-03); a correction is a new
+pack version, opened when wanted. `UiTextTests`
 fails the build when a repo pack lacks a neutral key, carries one the neutral file does not have, or does not fit the
 current contract. Changing a pack's text means bumping its `version` before publishing it (§10 of the Setup doc). **Still English in every language:** setting
 *descriptions*, which are `SettingInfo.Description` — Service's travel the pipe, Nexus's are in its catalog. A
@@ -1139,8 +1141,7 @@ reader can see what was decided by building rather than by discussing:
   imply rather than invented past it, and the nav rail's own values are now named once instead of retyped.
 - ~~Nexus's own diagnostic log file location/format~~ — **built 2026-09-23**, §10: a Serilog file log with mirrored
   logging settings.
-- Firmware update, Nexus's part (§11): the update command's UI and progress, and downloading images with an
-  integrity check. Delivery is decided (root `CLAUDE.md` §5.7).
+- ~~Firmware update, Nexus's part (§11)~~ — **built 2026-10-03** and shipped in 0.6.0-beta.1 (§11).
 - Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — **built
   2026-09-22** and confirmed on the service's descriptor (`src/Auris.Setup/CLAUDE.md` §5 step 5, §11). Exercised
   end to end 2026-09-30 (§3.4): an installed Nexus started the stopped service, unelevated.
