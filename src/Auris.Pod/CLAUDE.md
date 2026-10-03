@@ -1136,7 +1136,17 @@ The image is delivered by the **RP2350 boot ROM's USB loader** (PICOBOOT) and wr
 
 ### 10.2 Entering the loader
 
-`rom_reset_usb_boot(0, 0x01)` (bit 0 disables the mass-storage drive) reboots into the loader with no button. Measured: it enumerates as `USB\VID_2E8A&PID_000F`, "RP2350 Boot", bound to WinUSB by Windows itself, no drive letter, **with the same USB serial as Auris** (the chip's unique ID) — so Service matches the loader to the Pod it just commanded. It will be triggered by a Service command (root §5.7, proposed). The physical button stays the last-resort recovery, as today.
+`rom_reset_usb_boot(0, 0x01)` (bit 0 disables the mass-storage drive) reboots into the loader with no button. Measured: it enumerates as `USB\VID_2E8A&PID_000F`, "RP2350 Boot", bound to WinUSB by Windows itself, no drive letter, **with the same USB serial as Auris** (the chip's unique ID) — so Service matches the loader to the Pod it just commanded. The physical button stays the last-resort recovery, as today.
+
+**It is triggered by one Service command, "updating — enter the loader"** (root §5.7; proposed, shape undecided). On receiving it the Pod:
+
+1. leaves whatever it shows, ignores touch, and draws the *updating* screen — a status icon with text (the text says not to unplug);
+2. **waits until that frame is completely on the panel** — rendering done and the last transfer to the display finished. The display is updated in partial chunks (§4.2), so rebooting earlier could freeze a half-drawn frame;
+3. acks to Service, then calls `rom_reset_usb_boot`.
+
+The panel keeps showing its last frame across a reset with the board still powered (seen during the spikes, after a BOOT + RESET), so the *updating* screen stays up while the Pod is in the loader and until the new image initialises the display. **To confirm once the command exists**: the spikes saw this after a button reset, never after a firmware-triggered loader entry with Auris on screen; the display keeps its own copy of the frame either way, so it should hold.
+
+**The command must be handled in every state, including an incompatible session** (root §5.6): its message ID and layout never change, and the firmware accepts it whatever `protocol_version` the session negotiated. An incompatible Pod is precisely one Service needs to update.
 
 A boot ROM entered because no bootable image exists (an interrupted write, §10.4) comes up with its drive enabled; Service does not care, it uses the PICOBOOT interface either way.
 
@@ -1173,12 +1183,22 @@ Auris will be built as a TBYB image (`PICO_CRT0_IMAGE_TYPE_TBYB`). After Service
 - Hangs before USB → reset after ~17 s, previous slot.
 - Starts its own watchdog first (as Auris does, §3.4), then hangs → reset by that watchdog (2 s in the test), previous slot. An unconfirmed TBYB image is never chosen on a normal boot, so the fallback holds whichever watchdog fires.
 
-**Open: when Auris confirms itself.** Proposed: after its first successful handshake with Service, so an image that boots but never talks to Service also falls back. The other candidate, "main loop reached", would not cover that case.
+**To check: manual installs of a TBYB image.** Development and the beta release notes install by dragging the `.uf2` onto the BOOTSEL drive (§7, §7.1), into the single-image layout. An unconfirmed TBYB image is never chosen on a normal boot; the boot ROM is expected to give a freshly downloaded UF2 its flash-update boot, so the image starts once and confirms itself — but that was never tried. If it does not hold, manual installs need a non-TBYB build or a UF2 that carries the partition table.
+
+**When Auris confirms itself: after its first successful handshake with Service** (user, 2026-10-03), so an image that boots but never talks to Service also falls back. The other candidate, "main loop reached", would not cover that case. To revisit only if the implementation turns up a problem with it. One consequence is known and accepted: Auris replaces the boot ROM's trial watchdog with its own early in boot (§3.4), so the trial has no deadline — an unconfirmed image runs until it confirms or resets. If Service is gone before the handshake (it is the updater, so this means it crashed or was stopped mid-update), the new image keeps running unconfirmed and the next reboot returns to the previous firmware; Service then sees the old `FirmwareVersion` and the update can simply be offered again.
 
 ### 10.6 What the work consists of
 
 - ATRANS2/ATRANS3 remap early in boot (§10.3).
 - The A/B layout in `flash_layout.h`, the partition table built with the image (`picotool partition create`), and the post-build bound tightened to a slot.
 - TBYB build and the confirm call (§10.5).
-- Entering the loader on Service's command, and reporting the booted slot (`rom_get_boot_info`, one call) — both protocol additions are proposed in root §5.7, their shape undecided.
-- An *updating* screen, proposed: in the loader the Pod runs no Auris code, but the panel keeps showing its last frame across a reset (seen during the spikes). So Auris can draw an "Updating" screen just before entering the loader, and it stays up until the new image starts.
+- The "updating — enter the loader" command and the *updating* screen (§10.2): a new icon glyph through `tools/icon-gen/`, and the text through the string tables. No booted-slot report is needed — Service reads the slots through the loader (`src/Auris.Service/CLAUDE.md` §23.3).
+- **All of the above ships in one firmware release.** Then only two kinds of Pod exist in the field (§10.7): legacy ones, and ones that have every piece. A Pod that has the command therefore also has the updating screen and the address-translation fix, and the single-image layout survives only until each Pod's first update.
+
+### 10.7 Pods already in the field
+
+Service updates every Pod it can, best effort (root §5.7, `src/Auris.Service/CLAUDE.md` §23.4):
+
+- **Legacy firmware (up to 0.5.0)**: no command, single-image layout, no updating screen. It cannot be told to enter the loader, so the user does it — BOOT + RESET, or holding BOOT while replugging — prompted by Nexus. Service then migrates it to the slots and writes the new image. The display shows whatever it last showed: the normal interface frozen (BOOT + RESET), or black (replug). Accepted: it happens once per Pod.
+- **Firmware with the command, single-image layout**: exists only between the first updatable release and that Pod's first update; Service migrates it as part of that update, with the updating screen.
+- **A Pod whose image never starts**: the same button path; Service recognises the loader by its serial.

@@ -993,11 +993,27 @@ implementation. How Service delivers firmware to a Pod is decided (2026-10-03, r
   account (so Service, which actually flashes, can read it back). A small, self-contained addition to Service's
   `%ProgramData%\Auris` layout when the time comes, not a redesign.
 
-The boot-button question is answered — no button is needed — and the Pod is unusable for ~10–15 s during an update,
-shown as *updating*, not as disconnected (`src/Auris.Service/CLAUDE.md` §23.5). Still undesigned on Nexus's side:
-the pipe command and how its pushed progress events are shown, and Nexus's own idea of downloading available
-firmware from a repo into that staging folder — which needs an integrity/signature check before Service ever reads
-the file.
+**The flow Nexus owns (decided 2026-10-03, root `CLAUDE.md` §5.7):**
+
+- **Checking for updates**: when Nexus starts, and whenever a Pod connects while it is open (on the `pod-changed`
+  push, not a timer — root §4.1), it looks up the firmware available for each connected Pod and offers an update
+  where there is one.
+- **Which firmware**: the latest Pod release (`pod-v…` tags) from the GitHub releases of `JHack93/Auris`, offered when
+  it is newer than the Pod's `FirmwareVersion`. No protocol-version matching: PC and Pod releases are not coupled, and
+  compatibility comes from keeping both up to date (root §5.7).
+- **Downloading**: from GitHub the way Auris Setup's light installer does — browser sign-in or pasted token while the
+  repository is private (`src/Auris.Setup/CLAUDE.md`), anonymous once it is public — into the staging folder above, then checking it against the release's published `SHA256SUMS.txt`
+  before asking Service to update. Service checks the image again on its own (`src/Auris.Service/CLAUDE.md` §23.5).
+- **The manual step**: when Service cannot put a Pod into the loader by itself — legacy firmware up to 0.5.0, a Pod
+  that does not answer, or a known Pod that is not connected — it pushes a *waiting for the loader* state, and Nexus
+  shows the instructions with a Cancel: press BOOT + RESET on the Pod (or hold BOOT while replugging). Service
+  continues by itself when that Pod's loader appears (`src/Auris.Service/CLAUDE.md` §23.4). The text says that the
+  Pod may keep showing its normal screen (BOOT + RESET) or go black (replug), and that a drive may appear in Explorer for a
+  second or two — Service removes it (`src/Auris.Service/CLAUDE.md` §23.2) — and can be ignored.
+- **During the update** the Pod is unusable for ~10–15 s and shown as *updating*, not as disconnected
+  (`src/Auris.Service/CLAUDE.md` §23.6); a failure offers a retry.
+
+Still undesigned on Nexus's side: the screens and the pipe command with its pushed progress events.
 
 ## 12. Design Reference
 
