@@ -7,6 +7,7 @@ using Auris.Service.Discovery.CoreAudio;
 using Auris.Service.Discovery.DebugBridge;
 #endif
 using Auris.Service.Discovery.Usb;
+using Auris.Service.Firmware;
 using Auris.Service.Orchestration;
 using Auris.Service.Persistence;
 using Auris.Service.Pipe;
@@ -55,6 +56,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<AurisPairFactory>();
         services.AddSingleton<DeviceRegistry>();
         services.AddSingleton<PairingManager>();
+        services.AddSingleton<FirmwareUpdateManager>();
         services.AddSingleton<AssociationArbiter>();
         services.AddSingleton<EventPublisher>();
         services.AddSingleton<CommandRouter>();
@@ -98,7 +100,13 @@ public static class ServiceCollectionExtensions
             services.TryAddSingleton<IUsbDeviceInterfaceMonitor, CmDeviceInterfaceMonitor>();
             services.TryAddSingleton<IUsbPodDeviceOpener, WinUsbPodDeviceOpener>();
             services.AddSingleton<IPodDiscoverySource, UsbPodDiscovery>();
+
+            // §23.2: the boot ROM's loader, for firmware updates. A watcher of its own, beside the Pods' (§3.2).
+            services.TryAddSingleton<ILoaderOpener, PicobootLoaderOpener>();
+            services.AddHostedService<LoaderWatcher>();
         }
+
+        services.TryAddSingleton<ILoaderOpener, UnavailableLoaderOpener>();
 
 #if AURIS_DEBUG_BRIDGE
         if (options.DebugBridge.Enabled)

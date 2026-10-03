@@ -16,6 +16,7 @@ WinUsb_QueryPipe
 WinUsb_ReadPipe
 WinUsb_WritePipe
 WinUsb_SetPipePolicy
+WinUsb_ControlTransfer
 WIN32_ERROR
 IMMDeviceEnumerator
 MMDeviceEnumerator

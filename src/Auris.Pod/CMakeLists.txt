@@ -204,6 +204,20 @@ target_compile_definitions(auris_pod PRIVATE PICO_CORE1_STACK_SIZE=0x1000)
 # works falls back to the previous slot on its own.
 target_compile_definitions(auris_pod PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
 
+# The firmware version as standard binary info, read from src/pod_version.h - still its only
+# source. Auris Service reads it from a staged UF2 to check it is the version it was asked to
+# install (src/Auris.Service/CLAUDE.md §23.5); picotool shows it too.
+file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/src/pod_version.h POD_VERSION_LINES REGEX "#define AURIS_POD_FIRMWARE_(MAJOR|MINOR|PATCH) ")
+foreach (part MAJOR MINOR PATCH)
+    string(REGEX MATCH "AURIS_POD_FIRMWARE_${part} ([0-9]+)" _ "${POD_VERSION_LINES}")
+    # Copied before checking: an if(... MATCHES ...) resets CMAKE_MATCH_<n> itself.
+    set(POD_VERSION_${part} "${CMAKE_MATCH_1}")
+    if (NOT POD_VERSION_${part} MATCHES "^[0-9]+$")
+        message(FATAL_ERROR "AURIS_POD_FIRMWARE_${part} not found in src/pod_version.h")
+    endif ()
+endforeach ()
+pico_set_program_version(auris_pod "${POD_VERSION_MAJOR}.${POD_VERSION_MINOR}.${POD_VERSION_PATCH}")
+
 pico_add_extra_outputs(auris_pod)
 
 # The A/B partition table (CLAUDE.md §10.4, src/storage/flash_layout.h), built from pt.json beside

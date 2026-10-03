@@ -174,11 +174,12 @@ public class PipeAndSettingsTests
         // carrying the dev surface adds the deeper logging knobs (file size, Event Log detail), still under Logging but
         // flagged as developer tools, plus change-timeout-ms (§18.2) and require-active-console-session (§10.2).
 #if AURIS_DEV_TOOLS
-        // Plus the D3 developer tunables (2026-09-24), all under Developer; the debug-bridge one only where the bridge is.
+        // Plus the D3 developer tunables (2026-09-24), all under Developer; the debug-bridge one only where the bridge is;
+        // and the firmware update's three waits (§23, 2026-10-03).
 #if AURIS_DEBUG_BRIDGE
-        Assert.Equal(19, all.Count);
+        Assert.Equal(22, all.Count);
 #else
-        Assert.Equal(18, all.Count);
+        Assert.Equal(21, all.Count);
 #endif
         Assert.All(all.Where(s => s.Category == SettingCategory.Developer), s => Assert.True(s.IsDeveloperTool));
         // Backlog D4: every Developer setting names its scope; nothing outside Developer does.

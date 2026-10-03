@@ -26,6 +26,17 @@ public sealed record PodSessionChanged(
     FirmwareVersion? FirmwareVersion,
     string? Detail) : OrchestratorMessage;
 
+/// <summary>A Pod answered <c>EnterLoader</c> (§23.1): its update state starts here.</summary>
+public sealed record PodLoaderAcknowledged(string Serial, int SessionId) : OrchestratorMessage;
+
+/// <summary>A boot ROM loader appeared (§23.2). <paramref name="Composite"/>: entered by the button, its drive still on.</summary>
+public sealed record LoaderArrived(string Serial, string Path, bool Composite) : OrchestratorMessage;
+
+public sealed record LoaderDeparted(string Path) : OrchestratorMessage;
+
+/// <summary>A firmware update moved; posted by the update's own task, applied and announced on the Orchestrator's thread.</summary>
+public sealed record FirmwareUpdateReported(FirmwareUpdateInfo Info) : OrchestratorMessage;
+
 public sealed record AudioEndpointArrived(AudioEndpointInfo Endpoint) : OrchestratorMessage;
 
 public sealed record AudioEndpointDeparted(string EndpointId) : OrchestratorMessage;

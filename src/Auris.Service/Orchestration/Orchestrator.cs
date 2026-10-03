@@ -20,6 +20,7 @@ public sealed class Orchestrator(
     IPersistenceManager persistence,
     DeviceRegistry registry,
     PairingManager pairing,
+    FirmwareUpdateManager firmware,
     CommandRouter router,
     EventPublisher publisher,
     TraceSubscriptions traceSubscriptions,
@@ -145,6 +146,18 @@ public sealed class Orchestrator(
                 break;
             case SourceHealthChanged changed:
                 publisher.SourceHealthChanged(changed.Source);
+                break;
+            case PodLoaderAcknowledged acknowledged:
+                OnPodLoaderAcknowledged(acknowledged);
+                break;
+            case LoaderArrived arrived:
+                OnLoaderPresenceChanged(firmware.OnLoaderArrived(arrived));
+                break;
+            case LoaderDeparted departed:
+                OnLoaderPresenceChanged(firmware.OnLoaderDeparted(departed.Path));
+                break;
+            case FirmwareUpdateReported reported:
+                OnFirmwareUpdateReported(reported.Info);
                 break;
             case BootstrapInputsReady ready:
                 OnBootstrapInputsReady(ready);
@@ -334,6 +347,53 @@ public sealed class Orchestrator(
         {
             AnnouncePairedAudio(pod);
         }
+
+        firmware.OnPodSession(pod); // §23.1 step 4: an update waiting for the Pod to come back learns its firmware
+    }
+
+    private void OnPodLoaderAcknowledged(PodLoaderAcknowledged message)
+    {
+        if (registry.TryGetPod(message.Serial, out var pod) && pod.Link.SessionId == message.SessionId)
+        {
+            firmware.OnAcknowledged(message.Serial);
+        }
+    }
+
+    /// <summary>
+    /// §23.4: a known Pod's loader came or went. Unknown serials are never touched — the loader may be someone's
+    /// unrelated RP2350 board — and announce nothing; a known Pod is shown as in its loader, which Nexus offers to update.
+    /// </summary>
+    private void OnLoaderPresenceChanged(string? serial)
+    {
+        if (serial is null)
+        {
+            return;
+        }
+
+        if (!registry.TryGetPod(serial, out var pod))
+        {
+            logger.LogDebug("Boot ROM loader {Serial} is not a known Pod; leaving it alone", serial);
+            return;
+        }
+
+        pod.InLoader = firmware.IsLoaderPresent(serial);
+        publisher.PodChanged(pod);
+        publisher.PruneAndAnnounce();
+    }
+
+    private void OnFirmwareUpdateReported(FirmwareUpdateInfo info)
+    {
+        firmware.OnReported(info);
+        publisher.FirmwareUpdateChanged(info);
+        if (registry.TryGetPod(info.Serial, out var pod))
+        {
+            pod.UpdatePhase = info.Phase is FirmwareUpdatePhase.Done or FirmwareUpdatePhase.Failed or FirmwareUpdatePhase.Cancelled
+                ? null
+                : info.Phase;
+            publisher.PodChanged(pod);
+        }
+
+        publisher.PruneAndAnnounce();
     }
 
     private void OnAudioArrived(AudioEndpointArrived message)
@@ -406,6 +466,7 @@ public sealed class Orchestrator(
         {
             pairing.SendPodName(pod); // a Pod live before bootstrap could not be told a name that was not loaded yet
             pairing.RefreshAvailability(pod);
+            pod.InLoader = firmware.IsLoaderPresent(pod.Serial); // a loader seen before its Pod was known from state.json
         }
 
         publisher.PruneAndAnnounce();
@@ -424,6 +485,7 @@ public sealed class Orchestrator(
 
         // Pairs first, so no StateSync can follow ServiceStopping; detaching then flushes it to every compatible Pod (§16.5).
         checkpoint.Report(ShutdownPhaseHints.PodDetach(settings.Current));
+        await firmware.StopAllAsync(); // a Pod mid-update stays in its loader, where an update can be retried (§23.1)
         await pairing.DisposeAllAsync();
         foreach (var pod in registry.Pods)
         {

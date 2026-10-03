@@ -42,6 +42,18 @@ public sealed class PodEntry(PodLink link)
     /// </summary>
     public PodTunables? Tunables { get; set; }
 
+    /// <summary>
+    /// The phase of the firmware update running on this Pod (§23.6), null when none is. While set, the Pod leaving USB
+    /// and its loader arriving are the update going as planned, not a disconnect.
+    /// </summary>
+    public FirmwareUpdatePhase? UpdatePhase { get; set; }
+
+    /// <summary>The Pod's boot ROM loader is present (§23.4): with no update running, Nexus offers to update it.</summary>
+    public bool InLoader { get; set; }
+
+    /// <summary>Kept in the registry while absent even if nothing about it is saved: an update or a loader still needs it.</summary>
+    public bool IsHeldByFirmwareUpdate => UpdatePhase is not null || InLoader;
+
     public bool IsPresent => Link.IsAttached;
 
     /// <summary>§6.1 — any saved attribute makes the entity survive absence.</summary>
@@ -195,7 +207,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
     /// <summary>§6.1 — drops absent entities that carry nothing worth remembering. Returns what was removed.</summary>
     public (IReadOnlyList<string> Pods, IReadOnlyList<Guid> Audios) PruneEphemeral()
     {
-        var pods = _pods.Values.Where(p => !p.IsPresent && !p.IsPersisted).Select(p => p.Serial).ToList();
+        var pods = _pods.Values.Where(p => !p.IsPresent && !p.IsPersisted && !p.IsHeldByFirmwareUpdate).Select(p => p.Serial).ToList();
         pods.ForEach(s => _pods.Remove(s));
 
         var audios = _audios.Values.Where(a => !a.IsPresent && !IsAudioPersisted(a)).Select(a => a.Id).ToList();
@@ -244,6 +256,10 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
         // derived here from the association and the paired endpoint's presence, never stored on the link.
         var status = pod switch
         {
+            // §23.6: an update owns the Pod's status for its duration — its leaving USB is part of the plan.
+            { UpdatePhase: FirmwareUpdatePhase.WaitingForLoader } => PodStatus.WaitingForLoader,
+            { UpdatePhase: not null } => PodStatus.Updating,
+            { InLoader: true } => PodStatus.InLoader,
             { IsPresent: false } => PodStatus.Disconnected,
             { SessionState: PodSessionState.Incompatible } => PodStatus.Incompatible,
             { SessionState: PodSessionState.Warning } => PodStatus.Warning,

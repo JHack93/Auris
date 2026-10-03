@@ -1198,6 +1198,7 @@ Auris is built as a TBYB image (`PICO_CRT0_IMAGE_TYPE_TBYB`). After Service rebo
 - The A/B layout in `flash_layout.h`, the partition table built with the image (`picotool partition create`), and the post-build bound tightened to a slot (§10.4).
 - TBYB build and the confirm call (§10.5).
 - The `EnterLoader` command and the *updating* screen (§10.2): a new icon glyph through `tools/icon-gen/`, and the text through the string tables. No booted-slot report is needed — Service reads the slots through the loader (`src/Auris.Service/CLAUDE.md` §23.3).
+- The firmware version declared as standard binary info (`pico_set_program_version`, parsed from `src/pod_version.h` by `CMakeLists.txt`), so Service can check a staged image is the version it was asked to install (`src/Auris.Service/CLAUDE.md` §23.5). Added with the Service work; picotool shows it too.
 - **All of the above ships in one firmware release, 0.6.0.** Then only two kinds of Pod exist in the field (§10.7): legacy ones, and ones that have every piece. A Pod that has the command therefore also has the updating screen and the address-translation fix, and the single-image layout survives only until each Pod's first update.
 
 Verified on the Pod with picotool standing in for Service's loader client, and `tests/Auris.PodTestBench` for Service. The bench gained `enter-loader`, and `--reject-handshake`, which answers every handshake with `HandshakeRejected` so a trial image never confirms. What was checked:

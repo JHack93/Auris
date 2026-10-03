@@ -98,6 +98,15 @@ public sealed class PodLink : IAsyncDisposable
     /// </summary>
     public bool RestartHandshake() => Volatile.Read(ref _session) is { } session && session.RestartHandshake();
 
+    /// <summary>
+    /// Queues <see cref="EnterLoader"/> (src/Auris.Service/CLAUDE.md §23.1): the Pod shows its updating screen, answers
+    /// <see cref="EnterLoaderAck"/> — reported as <see cref="PodLoaderAcknowledged"/> — and reboots into its loader.
+    /// Pinned, so it goes out whatever protocol version the session negotiated, an incompatible one included (root
+    /// §5.7); it needs only a Handshake to have arrived, so the Pod is known to be listening. Safe from any thread.
+    /// </summary>
+    public bool TrySendEnterLoader() =>
+        Volatile.Read(ref _session) is { HandshakeSeen: true } session && session.Enqueue(new EnterLoader());
+
     public ValueTask DisposeAsync() => DetachAsync();
 
     private sealed class Session : IAsyncDisposable
@@ -138,6 +147,8 @@ public sealed class PodLink : IAsyncDisposable
         public IPodTransport Transport { get; }
 
         public bool IsCompatible => _compatible;
+
+        public bool HandshakeSeen => _handshakeSeen;
 
         public void Start()
         {
@@ -307,8 +318,15 @@ public sealed class PodLink : IAsyncDisposable
                     Forward(new PodInput(PodInputKind.ResyncRequest));
                     return;
 
+                // §23.1: the Pod's updating screen is on its panel and it is rebooting into its loader. Pinned, so it is
+                // taken from an incompatible session too — that is the session most likely to be updated.
+                case ControlMessageId.EnterLoaderAck when ControlFrame.TryDecode<EnterLoaderAck>(frame, out _):
+                    _owner._logger.LogInformation("Pod {Serial} session {SessionId}: entering its loader", _owner.Serial, _id);
+                    _owner._inbox.Post(new PodLoaderAcknowledged(_owner.Serial, _id));
+                    return;
+
                 case ControlMessageId.VolumeChanged or ControlMessageId.MuteToggled or ControlMessageId.ChangeStart
-                    or ControlMessageId.ChangeEnd or ControlMessageId.ResyncRequest:
+                    or ControlMessageId.ChangeEnd or ControlMessageId.ResyncRequest or ControlMessageId.EnterLoaderAck:
                     Report(PodSessionState.Warning, $"malformed {id} ({frame.Length} bytes)");
                     return;
 
@@ -337,7 +355,12 @@ public sealed class PodLink : IAsyncDisposable
                 _compatible = false;
                 _handshakeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 Enqueue(new HandshakeRejected { ExpectedProtocolVersion = ProtocolInfo.Version });
-                Report(PodSessionState.Incompatible, $"protocol v{version}, expected v{ProtocolInfo.Version}", version, firmwareVersion: null);
+
+                // Handshake is pinned (§16.2): its firmware version sits at the same offset at every protocol version,
+                // so it is readable here even though the rest of this Pod's protocol is not. A firmware update needs
+                // it — it is what tells a Pod that can be put into its loader from one that needs the button (§23.4).
+                FirmwareVersion? firmware = frame.Length >= 6 ? new FirmwareVersion(frame[3], frame[4], frame[5]) : null;
+                Report(PodSessionState.Incompatible, $"protocol v{version}, expected v{ProtocolInfo.Version}", version, firmware);
                 return;
             }
 

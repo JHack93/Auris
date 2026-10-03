@@ -22,7 +22,59 @@ public enum PodStatus
     PairedAudioUnavailable,
     Warning,
     Disconnected,
+
+    /// <summary>
+    /// A firmware update is waiting for the user to put the Pod into its USB loader by hand — BOOT + RESET, or BOOT
+    /// held while replugging (src/Auris.Service/CLAUDE.md §23.4). The Pod may have left USB; that is expected, not a
+    /// disconnect.
+    /// </summary>
+    WaitingForLoader,
+
+    /// <summary>A firmware update is running: the Pod is in its loader or restarting, and not an Auris device (§23.6).</summary>
+    Updating,
+
+    /// <summary>A known Pod is in its USB loader with no update running — a failed update, or the button pressed (§23.4).</summary>
+    InLoader,
 }
+
+/// <summary>Where a firmware update is (src/Auris.Service/CLAUDE.md §23.1); carried by <c>firmware-update-changed</c>.</summary>
+public enum FirmwareUpdatePhase
+{
+    /// <summary>Waiting for the user to put the Pod into its loader (BOOT + RESET).</summary>
+    WaitingForLoader,
+
+    /// <summary>The Pod was asked to enter its loader and is showing its updating screen.</summary>
+    EnteringLoader,
+
+    /// <summary>Writing the image into the Pod's flash; <see cref="FirmwareUpdateInfo.Percent"/> moves.</summary>
+    Writing,
+
+    /// <summary>Reading the image back to check it.</summary>
+    Verifying,
+
+    /// <summary>The Pod is restarting into the new firmware, which must start and answer.</summary>
+    Restarting,
+
+    /// <summary>The new firmware answered with the version that was asked for.</summary>
+    Done,
+
+    /// <summary>The update stopped; <see cref="FirmwareUpdateInfo.Error"/> says why.</summary>
+    Failed,
+
+    /// <summary>Cancelled while waiting for the loader; nothing on the Pod changed.</summary>
+    Cancelled,
+}
+
+/// <summary>
+/// One firmware update's state. <c>Percent</c> covers writing and verifying (0–100), null in the other phases;
+/// <c>Error</c> is prose for a human, set only when <c>Phase</c> is <see cref="FirmwareUpdatePhase.Failed"/>.
+/// </summary>
+public sealed record FirmwareUpdateInfo(
+    string Serial,
+    FirmwareUpdatePhase Phase,
+    string Version,
+    int? Percent,
+    string? Error);
 
 /// <summary>Audio endpoint states as surfaced to clients (src/Auris.Service/CLAUDE.md §6.3).</summary>
 public enum AudioStatus

@@ -136,6 +136,7 @@ Runtime settings — **implemented (2026-09-14)**, `SettingsManager.Definitions`
 - **Diagnostics:** the `list-rejected` capacity.
 - **Audio:** the hardware-lineage depth (§17.3).
 - **Debug bridge:** the preamble timeout, only in `AURIS_DEBUG_BRIDGE` builds.
+- **Firmware update (2026-10-03, §23):** `firmware-loader-ack-timeout-ms` (2000, how long a Pod has to answer `EnterLoader`), `firmware-loader-wait-timeout-s` (300, how long an update waits for the user's BOOT + RESET) and `firmware-restart-timeout-s` (30, from the reboot into the new image until it handshakes; also bounds the loader appearing after an ack). Scope `PodService`; read when an update starts.
 
 The host's own shutdown cap cannot be one of them, because the host reads it before `settings.json` is loaded. It is deployment configuration instead (`Auris:ShutdownTimeout`), raised from 15 s to 20 s so it covers the 17 s the hints add up to.
 
@@ -311,6 +312,11 @@ Canonical short names (used in code, `list-pods`, and Nexus), each PodLink's own
 | `Warning` | Connected, malformed/inconsistent data received (§10.4) |
 | `Disconnected` | Not currently connected, persisted (§6.1) |
 | `Removed` | Explicitly deleted by the user |
+| `WaitingForLoader` | A firmware update is waiting for the user to put the Pod into its loader by hand (§23.4). Absent from USB is expected here |
+| `Updating` | A firmware update is entering the loader, writing, or restarting the Pod (§23.6). Not a disconnect |
+| `InLoader` | A known Pod's boot ROM loader is present with no update running (§23.4) |
+
+The three firmware states (added 2026-10-03) take precedence over everything else in the table: during an update the Pod leaves USB as part of the plan. A Pod in one of them is also kept in the registry while absent, even with nothing saved (§6.1), so an unnamed, unpaired Pod is not announced as removed half way through its update.
 
 `Paired`/`PairedAudioUnavailable` only exist while an AurisPair does — PodLink itself only ever tracks `Handshaking`/`Incompatible`/`Warning`/`Disconnected`/`Removed`/"has a pair or not"; the audio-availability half of those two composite states is always read from the pair, never duplicated onto PodLink.
 
@@ -618,6 +624,8 @@ Per §5, this grows with each implemented command. Text mode: first line `OK[: m
 | `set-name (--serial S \| --endpoint A) --name N` | Device Registry | Empty name clears; persists (§6.1 trigger). Renaming a paired endpoint re-sends `AudioName` to a live Pod (§16.4); renaming a live Pod re-sends `PodName` (§16.7) |
 | `forget --serial S` | Pairing Manager + Registry | Drops every saved attribute; absent Pod disappears |
 | `reconnect-pod --serial S` | PodLink | §14 (2026-09-30): re-sends `HandshakeRequest` on the transport already attached, so a Pod that concluded Service was gone comes back without a replug. The session returns to `handshaking` and, on the Pod's answer, is live again with everything a new session is sent. Refused for a Pod not connected or already handshaking. Normal release — Auris Nexus offers it beside the Pod's status (`src/Auris.Nexus/CLAUDE.md` §5.3) |
+| `update-firmware --serial S --path P --version X.Y.Z` | Firmware Update Manager | §23 (2026-10-03). Checks the staged UF2 first (§23.5) and refuses a bad one with the Pod untouched; then starts the update and answers at once with its first phase. From there it reports itself as `firmware-update-changed` events and through the Pod's `status`. Refused while an update already runs on that Pod. Normal release — Auris Nexus drives it (`src/Auris.Nexus/CLAUDE.md` §11) |
+| `cancel-firmware-update --serial S` | Firmware Update Manager | Only while the update waits for the user (`waiting-for-loader`); once the loader is in use an update is not abandoned half way |
 | `set-volume --serial S --level 0-100` | AurisPair | Requires an operational pair |
 | `set-mute --serial S --state on\|off\|toggle` | AurisPair | Requires an operational pair |
 | `get-setting [--key K]` / `set-setting --key K --value V` / `reset-setting --key K` | Settings Manager | Forwarded; `set-setting`/`reset-setting` broadcast `setting-changed` |
@@ -633,11 +641,13 @@ Per §5, this grows with each implemented command. Text mode: first line `OK[: m
 | `set-pod-tunable --serial S --key K --value <ms>` | Device Registry | Saves an override for that Pod; persists (§6.1 trigger). Rejects out of range rather than clamping |
 | `reset-pod-tunable --serial S [--key K]` | Device Registry | Clears one override, or every one for that Pod when `--key` is omitted |
 | `drop-pod --serial S` | Router → Orchestrator | §21: the detach a departure would have caused. Nothing reconnects it by itself; `re-enumerate` brings a still-present USB Pod back. Not `forget`, which clears saved attributes and leaves the session live |
+| `enter-loader --serial S` | PodLink | §23: sends `EnterLoader`, leaving the Pod in its loader with no update running (`in-loader`). For trying the paths an update takes from there |
+| `inspect-loader --serial S` | Firmware Update Manager | §23: opens the Pod's loader and reports the partition booted last and the slot an update would write, writing nothing. Its USB reads run inside the Orchestrator's loop, acceptable for a dev diagnostic and nothing a normal command does |
 | `save-now` | Router | §21: forces a write even when nothing is dirty |
 | `reload-state` | Router → Orchestrator | §21: re-reads `state.json` and reconciles as bootstrap does — every runtime pair is destroyed and rebuilt |
 | `trace (--serial S \| --all) [--level off\|semantic\|frames]` | Router + Trace Subscriptions | §20. Scoped to the connection it arrives on; `--all` covers pairs created later; a serial that is not paired yet is accepted and starts producing once the pair exists. No `--level` means `semantic`. Production per pair is the maximum any session asks; delivery is filtered per session, so a `semantic` subscriber is never handed raw frames because another session asked for them |
 
-Events: `service-status-changed`, `service-stopping`, `pod-changed`, `pod-removed`, `audio-changed`, `audio-removed`, `setting-changed`, `pair-changed` (§21 — pair state used to be readable only by asking, which made a client poll for the one thing root §4.1 forbids polling for), `source-health-changed` (§21, 2026-10-01 — one discovery source's `DiscoverySourceInfo` whenever its state changes). Dev builds add `trace-frame`, `trace-summary` and `trace-dropped` (§20), delivered only to a subscribed session. `pod-changed` is sent only when the Pod's snapshot differs from the last one sent for it (since 2026-09-30, §22.2 finding 3).
+Events: `service-status-changed`, `service-stopping`, `pod-changed`, `pod-removed`, `audio-changed`, `audio-removed`, `setting-changed`, `pair-changed` (§21 — pair state used to be readable only by asking, which made a client poll for the one thing root §4.1 forbids polling for), `source-health-changed` (§21, 2026-10-01 — one discovery source's `DiscoverySourceInfo` whenever its state changes), `firmware-update-changed` (§23, 2026-10-03 — a `FirmwareUpdateInfo`: serial, phase, version, percent while writing and verifying, error when failed; the last one of an update is `done`, `failed` or `cancelled`). Dev builds add `trace-frame`, `trace-summary` and `trace-dropped` (§20), delivered only to a subscribed session. `pod-changed` is sent only when the Pod's snapshot differs from the last one sent for it (since 2026-09-30, §22.2 finding 3).
 
 **Text mode renders a nested record, or a list of records, as an indented block** rather than through `ToString()` — the §21 diagnostics DTOs are the first to nest, and the compiler-generated `Type { A = 1 }` form would have lost the `key: value` format entirely. A list of scalars still renders inline. `--output json` is unaffected.
 
@@ -1146,7 +1156,7 @@ A harness note for whoever repeats this: `taskkill /PID` (without `/F`) on a Ser
 
 ## 23. Pod Firmware Update
 
-Decided 2026-10-03, **not built**. The cross-cutting contract, including the user's flow, is root `CLAUDE.md` §5.7; the Pod side, including why this shape beat the alternatives, is `src/Auris.Pod/CLAUDE.md` §10; the Nexus side is `src/Auris.Nexus/CLAUDE.md` §11. A working C# loader client exists on branch `spike/pod-firmware-update` (commit `c6859d5`, `tools/debug/fw-update-bootsel/PicobootClient`) — throwaway code, but the reference for every loader detail below.
+Decided 2026-10-03; **built and hardware-confirmed the same day** (§23.8). The cross-cutting contract, including the user's flow, is root `CLAUDE.md` §5.7; the Pod side, including why this shape beat the alternatives, is `src/Auris.Pod/CLAUDE.md` §10; the Nexus side is `src/Auris.Nexus/CLAUDE.md` §11, not built yet. The spike's loader client (branch `spike/pod-firmware-update`, commit `c6859d5`, `tools/debug/fw-update-bootsel/PicobootClient`) was the reference for the port.
 
 ### 23.1 The flow
 
@@ -1161,8 +1171,8 @@ Measured: writing and verifying a full Auris image (95 sectors) takes ~7.5 s; wi
 
 - **Discovery, event-driven**: the loader declares its own WinUSB device-interface GUID, `{bc7398c1-73cd-4cb7-98b8-913a8fca7bf6}`, and Windows binds it with no driver install. Service registers for arrivals of that interface the way it already watches Pods (§3.2) — no polling (root §4.1).
 - **Matching it to a Pod by serial**: the loader reports the Pod's own USB serial. Entered by the firmware (drive disabled), the loader is a single-interface device and the serial is in the interface path (`\\?\USB#VID_2E8A&PID_000F#<serial>#{…}`). **Entered by the button**, its drive is enabled, the device is composite, the PICOBOOT interface path carries `&MI_01` and an instance id instead — the serial is on the **parent** device, one `CM_Get_Parent` away.
-- **Hiding the drive of a button-entered loader**: once such a loader is matched to a known Pod, Service's first act is `REBOOT2` with type `BOOTSEL` and the flag that disables the mass-storage drive (`p0` = `0x01`, the same one the firmware uses) — so the user has nothing to copy files onto or click by mistake during the update. The loader re-enumerates in about a second without a drive, as a single-interface device with the serial in its path, and from then on both entry paths look identical. The drive is visible for that second or two, and Windows may flash an AutoPlay or Explorer window; that cannot be prevented. **Untested**: `REBOOT2` was exercised over PICOBOOT only with type `FLASH_UPDATE` and `0`; type `BOOTSEL` is expected to behave the same.
-- **Protocol**: PICOBOOT over plain WinUSB through P/Invoke, no libusb, no picotool — a 32-byte command (magic `0x431fd10b`, token, command id) on the bulk OUT pipe, data in the command's direction, then a zero-length ack the other way; an error stalls the endpoint and the `IF_RESET` vendor request clears it. Commands used: `EXCLUSIVE_ACCESS`, `EXIT_XIP`, `FLASH_ERASE`, `WRITE`, `READ`, `REBOOT2` (pico-sdk `boot/picoboot.h`). `REBOOT2` with type `FLASH_UPDATE` (`0x4`) and `p0` = the slot's XIP address is accepted over PICOBOOT.
+- **Hiding the drive of a button-entered loader**: once such a loader is matched to a known Pod, Service's first act is `REBOOT2` with type `BOOTSEL` and the flag that disables the mass-storage drive (`p0` = `0x01`, the same one the firmware uses) — so the user has nothing to copy files onto or click by mistake during the update. The loader re-enumerates in about a second without a drive, as a single-interface device with the serial in its path, and from then on both entry paths look identical. The drive is visible for that second or two, and Windows may flash an AutoPlay or Explorer window; that cannot be prevented. **Hardware-confirmed 2026-10-03**: a loader entered by holding BOOT while plugging in arrived with its drive at 18:09:51 and came back without it, single-interface, at 18:09:52; the update then ran to the end by itself.
+- **Protocol**: PICOBOOT over plain WinUSB through P/Invoke, no libusb, no picotool — a 32-byte command (magic `0x431fd10b`, token, command id) on the bulk OUT pipe, data in the command's direction, then a zero-length ack the other way; an error stalls the endpoint and the `IF_RESET` vendor request clears it. Commands used: `EXCLUSIVE_ACCESS`, `EXIT_XIP`, `FLASH_ERASE`, `WRITE`, `READ`, `REBOOT2`, and `GET_INFO` with `SYS_INFO_BOOT_INFO` for the partition booted last (pico-sdk `boot/picoboot.h`; the reply is a word count, the flags answered, then `boot_info_t`, whose third byte is that partition — read back as picotool reads it, on hardware). `REBOOT2` with type `FLASH_UPDATE` (`0x4`) and `p0` = the slot's XIP address is accepted over PICOBOOT.
 - **The loader enforces nothing** about where it writes: slot, settings region, partition table, all reachable. Every rule in §23.3 is Service's to enforce.
 
 ### 23.3 What to write, and the writer rules
@@ -1172,8 +1182,10 @@ Measured: writing and verifying a full Auris image (95 sectors) takes ~7.5 s; wi
 - **No partition table at `0x0`** → the single-image layout: write the partition table (8 KB at `0x0`, carried by Service as a fixed resource — the layout is a contract, `src/Auris.Pod/CLAUDE.md` §9.3), then the image into slot A. This is the one-time migration (`src/Auris.Pod/CLAUDE.md` §10.4).
 - **Partition table present** → work out which slot is safe to overwrite. **Corrected 2026-10-03**: this said confirming an image erases the other slot, so the empty slot is the inactive one. The ROM erases the other slot only when the new image is a version downgrade, and six confirms on a real Pod all left both slots holding an image (`src/Auris.Pod/CLAUDE.md` §10.5). In order:
   1. **A slot whose image is unconfirmed** (still flagged TBYB in its `IMAGE_DEF`) is the inactive one, whatever booted last. This catches a Pod that entered the loader straight from a trial image: the last-booted slot is then the trial slot, and the only good image is in the *other* one.
-  2. Otherwise, **the slot that did not boot last.** The loader reports the last-booted partition in its boot info (picotool reads it as "last booted partition"), so Service asks for it rather than infer it from flash content.
-  3. If neither slot holds an image, write slot A.
+  2. Otherwise **an empty slot** (no `IMAGE_DEF` in its first sector): the other one is the running image, or there is none — slot A when both are empty.
+  3. Otherwise, both holding a confirmed image, **the slot that did not boot last.** The loader reports the last-booted partition in its boot info (picotool reads it as "last booted partition"), so Service asks for it rather than infer it from flash content. When the loader cannot say, the update is refused rather than guessed.
+
+  On the Pod both cases happen: of four confirmed updates through Service, one erased the other slot and the rest did not, so rule 3 is the normal case, not the exception. Anything at `0x0` that is neither an image, erased flash nor this exact partition table is refused.
 
 Writer rules, for every slot write:
 
@@ -1209,12 +1221,48 @@ Accepted limit, not worked around: a legacy Pod's first update needs the user's 
 
 Service does not trust the file Nexus staged, even though Nexus has verified the published hash: before the Pod is touched, the UF2 must contain `rp2350-arm-s` blocks only within one slot (§23.3), be a TBYB image, and carry the version Nexus said it is (the version embedded in the image's metadata, compared with the request). A failure is reported and the Pod is left alone.
 
+As built (`Firmware/FirmwareImage.cs`, `PicobinImage.cs`): the blocks must also be contiguous from `0x10000000`, which every real UF2 is. The version is the program version string the Pod build declares as binary info (`pico_set_program_version`, from `pod_version.h`). Its header sits at `0x124` in Auris's build, past the first 256 bytes where pico-sdk's own comment says to look, so the parser searches the image's first 4 KB and requires both of the header's markers. A bad image is refused by `update-firmware` itself, before any update starts.
+
 ### 23.6 State while updating
 
-The Pod disappears as an Auris device for the duration, and the loader arrives in its place. Neither may surface as a disconnect. Two new Pod states (§6.2): *waiting for the loader* (§23.4) and *updating* — from the Pod's ack, or from the loader's arrival on the manual path, until the new image handshakes or the update fails. The paired AudioLink is suspended as for any Pod that is not live. Whether *updating* needs a timeout, and its length, belongs with the rest of the state design when the feature is built.
+The Pod disappears as an Auris device for the duration, and the loader arrives in its place. Neither may surface as a disconnect. Two new Pod states (§6.2): *waiting for the loader* (§23.4) and *updating* — from the Pod's ack, or from the loader's arrival on the manual path, until the new image handshakes or the update fails. The paired AudioLink is suspended as for any Pod that is not live. Each wait of an update has its own timeout (Dev-Release tunables, §3.8.1): the ack (2 s), the user (5 min), and the restart (30 s, which also bounds the loader appearing after an ack). The write itself is bounded by WinUSB's 10 s pipe timeout per transfer. A Pod with an update running, or a known Pod in its loader, is kept in the registry while absent even with nothing saved, so it is never announced as removed half way (§6.2).
 
 ### 23.7 Open
 
-- The pipe command, its pushed progress events (root §4.1) and its failure reporting.
-- The staging folder and its ACL (§10.5).
-- The length of the two timeouts: the command's ack, and the manual wait.
+- The staging folder `%ProgramData%\Auris\firmware\` and its ACL (§10.5): write open to interactive users, read for the service account. Auris Setup provisions it (`src/Auris.Setup/CLAUDE.md`). Until then Service reads whatever path it is given, and a development Service runs as the user anyway.
+- "Known Pod" (§23.4) is implemented as a Pod in the registry: saved in `state.json`, or present this session. A loader of a Pod seen only this session and then pruned is ignored like an unknown one.
+
+### 23.8 Implementation (built 2026-10-03)
+
+Decided with the user before building: the pipe contract, the version check through binary info, three Dev-Release timeouts, and the staging folder left to Setup.
+
+- **Contract** (`Auris.Contracts`):
+  - `update-firmware --serial S --path P --version X.Y.Z` and `cancel-firmware-update --serial S` (§15.4);
+  - the `firmware-update-changed` event, carrying a `FirmwareUpdateInfo` (phase, version, percent, error);
+  - three new `PodStatus` values (§6.2).
+- **Pure logic, unit-tested against a fake loader holding a full 16 MB flash** whose programming ANDs bits as real NOR does (`tests/Auris.Service.Tests/Firmware/`):
+  - `FirmwareImage` (§23.5);
+  - `SlotPlanner` (§23.3 rules);
+  - `SlotWriter` (writer rules, plus a guard refusing any erase or write outside the image area below `0x800000`). On the single-image layout it writes the partition table **first**, before anything in slot A, so the old image loses its `IMAGE_DEF` before its body is touched;
+  - `FirmwareUpdateRun` (the whole update as a state machine, signalled by the Orchestrator, reporting through the mailbox).
+- **Native**:
+  - `PicobootDevice` (overlapped WinUSB, one command at a time; `IF_RESET` after an error);
+  - `LoaderWatcher` (a `CmDeviceInterfaceMonitor` on the loader's GUID; never opens a loader);
+  - `LoaderDeviceResolver` (serial from the instance IDs, through the parent for a composite loader).
+- **Orchestration**:
+  - `FirmwareUpdateManager`, Orchestrator-thread only like Pairing Manager;
+  - `PodEntry.UpdatePhase` and `InLoader`;
+  - `PodLink.TrySendEnterLoader`, sent at any protocol version once a Handshake arrived;
+  - the ack reported as `PodLoaderAcknowledged`;
+  - an incompatible Pod's firmware version read from the pinned Handshake bytes, which is how a legacy Pod is told apart. It was dropped before.
+- **The partition table** is `Firmware/pod-partition-table.bin`, an embedded copy of the `pt.bin` the Pod build emits. Refresh it when `src/Auris.Pod/pt.json` changes.
+- **Dev-Release diagnostics** (§15.4): `enter-loader` and `inspect-loader`.
+
+**Hardware, 2026-10-03, against the Pod with firmware 0.6.0 and a development Service**, each update through the pipe:
+1. By command plus the one-time migration from the single-image layout (partition table, then slot A): ack within 0.4 s, done in ~9 s.
+2. Into slot B, because it was empty.
+3. Into slot A, because it was empty: the ROM had erased it this time.
+4. From `in-loader` (`enter-loader`, then the update with no command needed), into slot B because "slot A booted last". `inspect-loader`'s boot info matched picotool's.
+5. Through the user: started while the Pod was unplugged (`waiting-for-loader`), BOOT held while plugging in, the drive hidden in a second, done by itself.
+
+Every one came back as 0.6.0, paired, and reported `done`. Two bugs the unit tests had not caught were found this way: the binary-info header position (§23.5), and the reply's first phase for a Pod already in its loader.

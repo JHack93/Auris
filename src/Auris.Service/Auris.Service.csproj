@@ -27,4 +27,10 @@
     <InternalsVisibleTo Include="Auris.Service.Tests" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The Pod's A/B partition table, written once when a Pod moves onto the slots (src/Auris.Service/CLAUDE.md §23.3).
+         A copy of the pt.bin every Pod build emits from src/Auris.Pod/pt.json: refresh it when that file changes. -->
+    <EmbeddedResource Include="Firmware\pod-partition-table.bin" LogicalName="Auris.Service.Firmware.pod-partition-table.bin" />
+  </ItemGroup>
+
 </Project>

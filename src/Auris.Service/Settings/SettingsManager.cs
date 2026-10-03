@@ -97,6 +97,18 @@ public sealed record ServiceSettings
 
     /// <summary>Startup. Longest command line accepted from a pipe client (§10.4). Nexus reads replies unbounded, so only this side enforces a limit.</summary>
     public int PipeMaxLineBytes { get; init; } = PipeProtocol.MaxLineBytes;
+
+    /// <summary>
+    /// How long a Pod has to answer <c>EnterLoader</c> before the update falls back to the user's BOOT + RESET (§23.4).
+    /// The Pod acks once its updating screen is drawn, measured within a millisecond (src/Auris.Pod/CLAUDE.md §10.2).
+    /// </summary>
+    public int FirmwareLoaderAckTimeoutMs { get; init; } = 2000;
+
+    /// <summary>How long an update waits for the user to put the Pod into its loader by hand (§23.4).</summary>
+    public int FirmwareLoaderWaitTimeoutS { get; init; } = 300;
+
+    /// <summary>From the reboot into a new image until it must have answered a handshake (§23.1); ~2 s measured.</summary>
+    public int FirmwareRestartTimeoutS { get; init; } = 30;
 }
 
 public interface ISettingsManager
@@ -262,6 +274,13 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             s => s.AudioLineageDepth, (s, v) => s with { AudioLineageDepth = v }, 1, 16, requiresRestart: true),
         Tunable("pipe-max-line-bytes", SettingScope.NexusService, "Longest command line accepted from a pipe client, in bytes.",
             s => s.PipeMaxLineBytes, (s, v) => s with { PipeMaxLineBytes = v }, 1024, 1024 * 1024, requiresRestart: true),
+        // §23: the firmware update's three waits.
+        Tunable("firmware-loader-ack-timeout-ms", SettingScope.PodService, "How long a Pod has to answer the request to enter its loader.",
+            s => s.FirmwareLoaderAckTimeoutMs, (s, v) => s with { FirmwareLoaderAckTimeoutMs = v }, 200, 30_000),
+        Tunable("firmware-loader-wait-timeout-s", SettingScope.PodService, "How long an update waits for the Pod to be put into its loader by hand, in seconds.",
+            s => s.FirmwareLoaderWaitTimeoutS, (s, v) => s with { FirmwareLoaderWaitTimeoutS = v }, 10, 3600),
+        Tunable("firmware-restart-timeout-s", SettingScope.PodService, "How long new firmware has to start and answer after an update, in seconds.",
+            s => s.FirmwareRestartTimeoutS, (s, v) => s with { FirmwareRestartTimeoutS = v }, 5, 600),
 #if AURIS_DEBUG_BRIDGE
         Tunable("debug-bridge-preamble-timeout-ms", SettingScope.PodService, "How long a Virtual Pod connection may take to identify itself.",
             s => s.DebugBridgePreambleTimeoutMs, (s, v) => s with { DebugBridgePreambleTimeoutMs = v }, 100, 60_000),

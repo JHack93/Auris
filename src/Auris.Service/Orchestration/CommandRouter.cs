@@ -5,6 +5,7 @@ using Auris.Contracts.Protocol;
 using Auris.Service.Commands;
 using Auris.Service.Diagnostics;
 using Auris.Service.Discovery;
+using Auris.Service.Firmware;
 using Auris.Service.Hosting;
 using Auris.Service.Pairing;
 using Auris.Service.Pods;
@@ -28,6 +29,8 @@ public sealed class CommandRouter
 {
     private readonly DeviceRegistry _registry;
     private readonly PairingManager _pairing;
+    private readonly FirmwareUpdateManager _firmware;
+    private readonly ILoaderOpener _loaderOpener;
     private readonly AssociationArbiter _arbiter;
     private readonly EventPublisher _publisher;
     private readonly ISettingsManager _settings;
@@ -44,6 +47,8 @@ public sealed class CommandRouter
     public CommandRouter(
         DeviceRegistry registry,
         PairingManager pairing,
+        FirmwareUpdateManager firmware,
+        ILoaderOpener loaderOpener,
         AssociationArbiter arbiter,
         EventPublisher publisher,
         ISettingsManager settings,
@@ -58,6 +63,8 @@ public sealed class CommandRouter
     {
         _registry = registry;
         _pairing = pairing;
+        _firmware = firmware;
+        _loaderOpener = loaderOpener;
         _arbiter = arbiter;
         _publisher = publisher;
         _settings = settings;
@@ -96,6 +103,15 @@ public sealed class CommandRouter
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
             new("reconnect-pod", "reconnect-pod --serial <serial>", ReconnectPod,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            new("update-firmware", "update-firmware --serial <serial> --path <uf2 file> --version <x.y.z>", UpdateFirmware,
+                Options:
+                [
+                    CommandOptionDefinition.Text("serial", required: true),
+                    CommandOptionDefinition.Text("path", required: true),
+                    CommandOptionDefinition.Text("version", required: true),
+                ]),
+            new("cancel-firmware-update", "cancel-firmware-update --serial <serial>", CancelFirmwareUpdate,
+                Options: [CommandOptionDefinition.Text("serial", required: true)]),
             new("set-volume", "set-volume --serial <serial> --level <0-100>", SetVolume,
                 Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.Range("level", 0, 100)]),
             new("set-mute", "set-mute --serial <serial> --state <on|off|toggle>", SetMute,
@@ -130,6 +146,12 @@ public sealed class CommandRouter
                     CommandOptionDefinition.OneOf("key", false, [.. PodTunableCatalog.All.Select(t => t.Key)]),
                 ]),
             new("drop-pod", "drop-pod --serial <serial>", DropPod,
+                Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            // §23: firmware-update diagnostics. enter-loader leaves the Pod in its loader with no update running (a known
+            // Pod there is offered an update, §23.4); inspect-loader reads what an update would decide, writing nothing.
+            new("enter-loader", "enter-loader --serial <serial>", EnterLoader,
+                Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            new("inspect-loader", "inspect-loader --serial <serial>", InspectLoaderAsync,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
             new("save-now", "save-now", SaveNowAsync),
             new("reload-state", "reload-state", ReloadState),
@@ -480,6 +502,92 @@ public sealed class CommandRouter
 
         return Done(CommandResult.Ok(_registry.ToInfo(pod), $"Restarted the handshake with Pod {pod.Serial}; it reconnects when the Pod answers."));
     }
+
+    /// <summary>
+    /// §23.1: checks the staged image first (§23.5) — a bad one is refused here and the Pod is never touched — then hands
+    /// it to Firmware Update Manager and answers at once. The update reports itself from there on, as
+    /// <c>firmware-update-changed</c> events and the Pod's status. Normal release: it is how a user updates a Pod.
+    /// </summary>
+    private ValueTask<CommandResult?> UpdateFirmware(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return Done(error);
+        }
+
+        if (!pod.IsPresent && !pod.IsPersisted && !pod.InLoader)
+        {
+            return Done(CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} is not connected and not saved, so there is no Pod to update."));
+        }
+
+        FirmwareImage image;
+        try
+        {
+            image = FirmwareImage.Load(ctx.Command.Require("path"), ctx.Command.Require("version"));
+        }
+        catch (FirmwareImageException ex)
+        {
+            return Done(CommandResult.Error(CommandStatus.InvalidArguments, ex.Message));
+        }
+
+        _pairing.NoteCommand(pod.Serial, "update-firmware", $"the Pod is being updated to firmware {image.Version}");
+        return Done(_firmware.Start(pod, image));
+    }
+
+#if AURIS_DEV_TOOLS
+    private ValueTask<CommandResult?> EnterLoader(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return Done(error);
+        }
+
+        return Done(pod.Link.TrySendEnterLoader()
+            ? CommandResult.Ok(message: $"Asked Pod {pod.Serial} to enter its loader.")
+            : CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} has no session that has handshaken."));
+    }
+
+    /// <summary>Opens the Pod's loader, reads its boot info and the slot an update would write, and lets it go.</summary>
+    private async ValueTask<CommandResult?> InspectLoaderAsync(CommandContext ctx)
+    {
+        if (!TryGetPod(ctx, out var pod, out var error))
+        {
+            return error;
+        }
+
+        if (pod.UpdatePhase is not null || _firmware.LoaderPathOf(pod.Serial) is not { } path)
+        {
+            return CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} is not in its loader, or an update is using it.");
+        }
+
+        try
+        {
+            await using var loader = await _loaderOpener.OpenAsync(path, ctx.CancellationToken);
+            var bootInfo = await loader.GetBootInfoAsync(ctx.CancellationToken);
+            string plan;
+            try
+            {
+                var decided = await new SlotWriter(loader, PodPartitionTable.Bytes).PlanAsync(ctx.CancellationToken);
+                plan = $"slot {PodFlashLayout.SlotName(decided.Slot)}{(decided.WritePartitionTable ? " + partition table" : "")}: {decided.Reason}";
+            }
+            catch (FirmwareImageException ex)
+            {
+                plan = $"refused: {ex.Message}";
+            }
+
+            return CommandResult.Ok(
+                new { LastBootedPartition = bootInfo.LastBootedPartition, Plan = plan },
+                $"Loader of Pod {pod.Serial}: last booted partition {bootInfo.LastBootedPartition}; an update would write {plan}.");
+        }
+        catch (IOException ex)
+        {
+            return CommandResult.Error(CommandStatus.Conflict, $"The loader could not be read: {ex.Message}");
+        }
+    }
+#endif
+
+    private ValueTask<CommandResult?> CancelFirmwareUpdate(CommandContext ctx) =>
+        Done(TryGetPod(ctx, out var pod, out var error) ? _firmware.Cancel(pod.Serial) : error);
 
     private ValueTask<CommandResult?> SetVolume(CommandContext ctx)
     {

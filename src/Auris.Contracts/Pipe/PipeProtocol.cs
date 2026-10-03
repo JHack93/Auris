@@ -104,6 +104,12 @@ public static class PipeEventNames
     public const string SourceHealthChanged = "source-health-changed";
 
     /// <summary>
+    /// A Pod firmware update moved (src/Auris.Service/CLAUDE.md §23): a phase change, or progress while writing and
+    /// verifying. Carries a <see cref="FirmwareUpdateInfo"/>; the last one of an update is Done, Failed or Cancelled.
+    /// </summary>
+    public const string FirmwareUpdateChanged = "firmware-update-changed";
+
+    /// <summary>
     /// One frame or decision an AurisPair handled (src/Auris.Service/CLAUDE.md §20). Dev builds only, and only to a
     /// session that asked for level <c>frames</c>.
     /// </summary>

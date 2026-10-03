@@ -1013,7 +1013,13 @@ implementation. How Service delivers firmware to a Pod is decided (2026-10-03, r
 - **During the update** the Pod is unusable for ~10–15 s and shown as *updating*, not as disconnected
   (`src/Auris.Service/CLAUDE.md` §23.6); a failure offers a retry.
 
-Still undesigned on Nexus's side: the screens and the pipe command with its pushed progress events.
+The pipe side exists since 2026-10-03 (`src/Auris.Service/CLAUDE.md` §15.4, §23.8):
+- `update-firmware --serial --path --version` answers at once, with an error when the staged file is refused;
+- `cancel-firmware-update`, only while waiting for the user;
+- `firmware-update-changed` pushes the phase (`waiting-for-loader`, `entering-loader`, `writing`, `verifying`, `restarting`, then `done`/`failed`/`cancelled`), the percent while writing and verifying, and the reason when it fails;
+- the Pod's own status becomes `waiting-for-loader`, `updating` or `in-loader` for the duration.
+
+Still undesigned on Nexus's side: the screens.
 
 ## 12. Design Reference
 
