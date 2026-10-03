@@ -93,6 +93,22 @@ function Initialize-DataDirectory {
     if ($LASTEXITCODE -ne 0) { throw "icacls on $DataRoot failed ($LASTEXITCODE)" }
     & icacls.exe (Join-Path $DataRoot '*') /reset /T /C /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "icacls /reset under $DataRoot failed ($LASTEXITCODE)" }
+
+    Initialize-FirmwareStaging
+}
+
+function Initialize-FirmwareStaging {
+    # firmware\ (src/Auris.Service/CLAUDE.md §10.5, src/Auris.Nexus/CLAUDE.md §11): the inverse of logs\. Auris Nexus,
+    # running as the interactive user, stages a downloaded image here and hands Service its path; the service account
+    # only reads it. Interactive users may create files and change only their own (CREATOR OWNER), so one user cannot
+    # replace another's staged image. Runs after the /reset above, which would otherwise put this folder back on
+    # inheritance at every install.
+    $staging = Join-Path $DataRoot 'firmware'
+    New-Item -ItemType Directory -Force -Path $staging | Out-Null
+    & icacls.exe $staging /inheritance:r `
+        /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' "${ServiceAccount}:(OI)(CI)RX" `
+        '*S-1-5-4:(CI)(RX,WD,AD)' '*S-1-3-0:(OI)(CI)(IO)M' /Q | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "icacls on $staging failed ($LASTEXITCODE)" }
 }
 
 function Protect-InstallDirectory {

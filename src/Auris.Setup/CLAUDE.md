@@ -42,7 +42,7 @@ What Setup must do, collected from the component docs that already assume it (ea
 
 1. **Prerequisites** (§6): .NET 10 runtime(s) and, when missing, WebView2 Runtime.
 2. **Files**: Service and Nexus to `{commonpf}\Auris\` (`Service\`, `Nexus\`).
-3. **Data directory**: create `%ProgramData%\Auris` with the differentiated ACLs of `src/Auris.Service/CLAUDE.md` §10.5 (state/settings writable only by the service SID and Administrators; `logs\` readable by interactive users).
+3. **Data directory**: create `%ProgramData%\Auris` with the differentiated ACLs of `src/Auris.Service/CLAUDE.md` §10.5 (state/settings writable only by the service SID and Administrators; `logs\` readable by interactive users; `firmware\`, since 2026-10-03, writable by interactive users for their own files and readable by the service, where Auris Nexus stages Pod firmware).
 4. **Service registration**: `AurisService`, Automatic start, running as the virtual account `NT SERVICE\AurisService` (`src/Auris.Service/CLAUDE.md` §10.7). The name is fixed by the code (`Program.cs`, and Nexus's `ServiceStarter.ServiceName`).
 5. **SCM descriptor**: grant the interactive users `SERVICE_START`/`SERVICE_STOP` on `AurisService`, which Nexus's startup relies on (`src/Auris.Nexus/CLAUDE.md` §3.4).
 6. **Event Log source** `AurisService` (`src/Auris.Service/CLAUDE.md` §10.7, §11; Service disables that sink when the source is missing).

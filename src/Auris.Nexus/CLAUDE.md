@@ -1034,7 +1034,7 @@ The pipe side exists since 2026-10-03 (`src/Auris.Service/CLAUDE.md` §15.4, §2
 - **Dev-Release only:** **Install from file…**, a local `.uf2`, for testing a build before it is published. Its version is read from the image (decided with the user while building): `FirmwareImage`/`PicobinImage`/`PodFlashLayout` moved from Service to `Auris.Contracts/Firmware/`, so Nexus names to `update-firmware --version` exactly what Service then checks, with one parser and no naming convention for local builds.
 - **The manual step** is a dialog while `waiting-for-loader`, with the instructions above and Cancel (`cancel-firmware-update`).
 - **The three new statuses** get their own pills and words (`StatusPresentation`, `PodStatus_*` strings), never "disconnected". The Dashboard's live-Pod filter must keep a Pod that is `updating`.
-- **Staging folder** (Nexus writes, Service reads): `%ProgramData%\Auris\firmware\` for an installed Service, whose ACL is Setup's job (Phase 5). For a development Service, its own data directory's `firmware\` (`%LOCALAPPDATA%\Auris\dev\firmware`), which follows the connection target (§3.6).
+- **Staging folder** (Nexus writes, Service reads): `%ProgramData%\Auris\firmware\` for an installed Service, provisioned by Auris Setup (`src/Auris.Service/CLAUDE.md` §10.5). For a development Service, its own data directory's `firmware\` (`%LOCALAPPDATA%\Auris\dev\firmware`), which follows the connection target (§3.6).
 
 **Notes for whoever builds it:**
 - Removing `Firmware_ComingSoon`/`Firmware_ComingSoonBody` is a string-contract bump to 4 (§9): `Resources/StringContracts/4.txt`, and the Italian pack moved to contract 4 with a version bump. New keys need Italian too, drafted and then reviewed by the user.
