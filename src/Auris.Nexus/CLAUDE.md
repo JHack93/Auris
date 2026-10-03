@@ -979,12 +979,11 @@ A local copy is shown as a row only while Service's catalog is out of reach. The
 the file size is a developer setting (`SettingInfo.IsDeveloperTool`), shown under the same Logging heading with the DEV
 chip, and absent from a normal build's Settings page.
 
-## 11. Firmware Update (Parked)
+## 11. Firmware Update
 
 Lives on the Pod detail page (§5.3, **Firmware** tab) as a placeholder only — "coming soon," no backing
-implementation — until the flow itself is designed in a dedicated future session, after Auris Pod firmware exists
-(matching the root document's Service → Pod → Nexus build order, root §3). Two structural constraints are already
-settled, not speculative:
+implementation. How Service delivers firmware to a Pod is decided (2026-10-03, root `CLAUDE.md` §5.7; Service side
+`src/Auris.Service/CLAUDE.md` §23), so what is left here is Nexus's part. Two structural constraints are settled:
 
 - **Must be Nexus → Service → Pod, never Nexus → Pod directly** — this isn't a new decision, it falls straight out
   of root §5.1: Nexus never touches hardware/USB directly, full stop, and that includes firmware flashing.
@@ -994,9 +993,11 @@ settled, not speculative:
   account (so Service, which actually flashes, can read it back). A small, self-contained addition to Service's
   `%ProgramData%\Auris` layout when the time comes, not a redesign.
 
-Everything else — the Pod's "unusable while flashing" state, exact command syntax, whether the RP2350's own boot
-button makes remote flashing even feasible, and Nexus's own idea of downloading available firmware from a repo into
-that staging folder — is genuinely undesigned. Full brainstorm notes: `docs/clipboard/nexus-firmware-update.md`.
+The boot-button question is answered — no button is needed — and the Pod is unusable for ~10–15 s during an update,
+shown as *updating*, not as disconnected (`src/Auris.Service/CLAUDE.md` §23.5). Still undesigned on Nexus's side:
+the pipe command and how its pushed progress events are shown, and Nexus's own idea of downloading available
+firmware from a repo into that staging folder — which needs an integrity/signature check before Service ever reads
+the file.
 
 ## 12. Design Reference
 
@@ -1096,7 +1097,8 @@ reader can see what was decided by building rather than by discussing:
   imply rather than invented past it, and the nav rail's own values are now named once instead of retyped.
 - ~~Nexus's own diagnostic log file location/format~~ — **built 2026-09-23**, §10: a Serilog file log with mirrored
   logging settings.
-- Firmware update flow in full (§11) → `docs/clipboard/nexus-firmware-update.md`.
+- Firmware update, Nexus's part (§11): the update command's UI and progress, and downloading images with an
+  integrity check. Delivery is decided (root `CLAUDE.md` §5.7).
 - Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — **built
   2026-09-22** and confirmed on the service's descriptor (`src/Auris.Setup/CLAUDE.md` §5 step 5, §11). Exercised
   end to end 2026-09-30 (§3.4): an installed Nexus started the stopped service, unelevated.

@@ -527,6 +527,8 @@ Carried forward because the brainstorming session was deliberately frozen before
 
 **Decided, not open, and recorded here because it was asked and answered (2026-09-21): events carry no originator.** A client cannot tell whether an event was caused by its own command, by another session, by a Pod touch or by the Windows mixer, and the originating session receives its own echo like everyone else. This is deliberate. §3.6's "the final resync reflects the true merged outcome regardless of who caused it" is the same principle on the Pod side: broadcasting one authoritative snapshot to everyone is what keeps clients from diverging, and an origin field would invite a client to filter its own echo and then trust its local optimistic state instead — the staleness this design exists to prevent. Nothing is exposed that would make attribution possible anyway: a UI Pipe Session's id is never disclosed to the client. If it is ever wanted, the missing plumbing is a client-visible session id, an `origin` field on `PipeEvent`, and a caller threaded from the command through Event Publisher into the broadcast.
 
+**Pod firmware update** (decided 2026-10-03, not built): its open items are listed in §23.6.
+
 Some of the items above have a **provisional** implementation in the scaffold — see §15.3. Provisional means "chosen so the code compiles and the flows can be tested, isolated so it is cheap to change"; it does not close the item.
 
 ## 15. Implementation Scaffold
@@ -1139,4 +1141,47 @@ An unplanned burst worth recording: two seconds after the first pair, the G635's
 - The §8 `ShutdownPhaseHints`: a console-hosted stop took ~20 ms, which says nothing about SCM behaviour.
 
 A harness note for whoever repeats this: `taskkill /PID` (without `/F`) on a Service hosted in Windows Terminal **kills** it — no shutdown sequence runs. Host it under `conhost.exe` and deliver a real Ctrl+C (`AttachConsole` + `GenerateConsoleCtrlEvent`) to get a graceful stop.
+
+## 23. Pod Firmware Update
+
+Decided 2026-10-03, **not built**. The cross-cutting contract is root `CLAUDE.md` §5.7; the Pod side, including why this shape beat the alternatives, is `src/Auris.Pod/CLAUDE.md` §10. A working C# loader client exists on branch `spike/pod-firmware-update` (commit `c6859d5`, `tools/debug/fw-update-bootsel/PicobootClient`) — throwaway code, but the reference for every detail below.
+
+### 23.1 The flow
+
+1. Nexus hands Service a staged image path and a Pod serial (`src/Auris.Nexus/CLAUDE.md` §11). Service validates the image (§23.3) before touching the Pod.
+2. Service tells the Pod to reboot into the boot ROM's loader (proposed protocol addition, root §5.7). The Pod departs as an Auris device.
+3. Service finds the loader (§23.2), writes the **inactive** slot, verifies it by read-back, and reboots it with `FLASH_UPDATE` naming that slot.
+4. The new image starts, confirms itself (`src/Auris.Pod/CLAUDE.md` §10.5) and handshakes as usual. If it never confirms, the boot ROM returns to the previous slot and the old firmware handshakes instead; Service sees the old `FirmwareVersion` (§16.2) and reports the update as failed.
+
+Measured: writing and verifying a full Auris image (95 sectors) takes ~7.5 s; with the reboots and the handshake the Pod is unusable for ~10–15 s. A verify failure, an interrupted transfer or a Service crash leaves the Pod in the loader, where it can be retried.
+
+### 23.2 Finding and driving the loader
+
+- **Discovery**: the loader declares its own WinUSB device-interface GUID, `{bc7398c1-73cd-4cb7-98b8-913a8fca7bf6}`, and Windows binds it with no driver install. The device path carries the Pod's serial (`\\?\USB#VID_2E8A&PID_000F#<serial>#{…}`), the same serial the Pod reports as an Auris device — so the loader is matched to the Pod being updated from the path alone (root §4.5). When the loader was entered by the button its drive is enabled and the path has an `&MI_01` interface suffix instead of the serial; the serial is then on the parent device.
+- **Protocol**: PICOBOOT over plain WinUSB through P/Invoke, no libusb, no picotool — a 32-byte command (magic `0x431fd10b`, token, command id) on the bulk OUT pipe, data in the command's direction, then a zero-length ack the other way; an error stalls the endpoint and the `IF_RESET` vendor request clears it. Commands used: `EXCLUSIVE_ACCESS`, `EXIT_XIP`, `FLASH_ERASE`, `WRITE`, `READ`, `REBOOT2` (pico-sdk `boot/picoboot.h`). `REBOOT2` with type `FLASH_UPDATE` (`0x4`) and `p0` = the slot's XIP address is accepted over PICOBOOT.
+- **The loader enforces nothing** about where it writes: slot, settings region, partition table, all reachable. Every rule in §23.3 is Service's to enforce.
+
+### 23.3 Writer rules
+
+- **Write only the inactive slot**, never the running one — that would remove the fallback. Service learns the running slot from the Pod (proposed: in the handshake, root §5.7).
+- **Take only `rp2350-arm-s` UF2 blocks.** pico-sdk 2.x adds an `absolute`-family block at `0x10FFFF00`, inside the Pod's settings region; writing it would erase the journal's last sector. Refuse any image that reaches outside the slot or past the 4 MB image budget.
+- **Erase the slot's first sector first and write it last.** It holds the image's `IMAGE_DEF`; with it written last, an interruption anywhere leaves no bootable image in the slot, and the boot ROM comes up in the loader. Written front to back, a half image was started by the boot ROM and the Pod needed the button (`src/Auris.Pod/CLAUDE.md` §10.4).
+- **Never write the settings or blob regions**, and erase only the sectors written — never a whole-chip erase.
+- **Verify by read-back before the reboot**; on a mismatch stay in the loader and report.
+- The image is linked at `0x10000000` whichever slot it goes to; only the write addresses move.
+
+### 23.4 The one-time migration
+
+A Pod still in today's single-image layout is moved to A/B by the same path: write the partition table (8 KB at `0x0`, refused unless it fits there), then the image into slot A under the same rules. Every interruption point tested is recoverable through the loader (`src/Auris.Pod/CLAUDE.md` §10.4). Service tells the two layouts apart from what the Pod reports about its boot (a Pod running outside any partition is in the old layout).
+
+### 23.5 State while updating
+
+The Pod disappears as an Auris device for the duration, and the loader arrives in its place. Neither may surface as a disconnect: the Pod's state shows *updating* (a new Pod state, §6.2) from the reboot command until the new image handshakes or the update fails, and the paired AudioLink is suspended as for any Pod that is not live. Whether this needs a timeout, and its length, belongs with the rest of the state design when the feature is built.
+
+### 23.6 Open
+
+- The two protocol additions (root §5.7) — message shapes, and whether the slot report goes in the handshake.
+- The pipe command, its progress events (pushed, root §4.1) and its failure reporting.
+- Where images come from and how they are checked before Service reads one (integrity, signature) — shared with `src/Auris.Nexus/CLAUDE.md` §11.
+- The staging folder and its ACL (§10.5).
 

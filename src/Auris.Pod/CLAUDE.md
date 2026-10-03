@@ -99,7 +99,7 @@ One interface, `bNumEndpoints = 4`:
 
 64 bytes is the Full-Speed maximum for both Interrupt and Bulk — not an independent choice, and not a coincidence relative to the 64-byte control-channel frame (`src/Auris.Service/CLAUDE.md` §16.1): the RP2350's on-chip USB PHY is Full Speed only (12 Mbps, no High Speed), so 64 bytes is the ceiling either way. 1 ms is TinyUSB's lowest-latency Interrupt polling interval.
 
-**Channel exclusivity is a deliberate design rule, not a limitation**: when the Data channel is in use (firmware update, bulk config payloads), Pod holds off other functionality until it completes (user's decision, 2026-09-18). That removes any concurrent-channel design problem — the two pairs are never active at once.
+**Channel exclusivity is a deliberate design rule, not a limitation**: when the Data channel is in use (bulk config payloads — firmware updates no longer use it, they go through the boot ROM's loader, §10), Pod holds off other functionality until it completes (user's decision, 2026-09-18). That removes any concurrent-channel design problem — the two pairs are never active at once.
 
 **Framing on the Control channel: one transfer carries one or more WHOLE frames; a frame never spans two transfers** (decided 2026-09-18, bilateral — mirrored in `src/Auris.Service/CLAUDE.md` §16.1). USB preserves transfer boundaries end to end, and the largest frame in the catalog is 26 bytes against a 64-byte max packet, so a frame physically cannot be split. Pod therefore buffers nothing across transfers: a malformed transfer is discarded whole and the next one starts clean, which makes a persistent parser desync *structurally* impossible rather than something to recover from. This replaces the byte-stream reassembly the firmware carried while it used TinyUSB's stock vendor class, whose FIFO API erased packet boundaries and so forced frame lengths to be inferred from the message ID — along with an invented flush-and-resync recovery that no part of the protocol specified. Pod still parses each transfer as a *sequence* of frames rather than assuming exactly one: Service sends one frame per write today, but nothing in the wire format forbids coalescing and tolerating it costs a loop.
 
@@ -991,6 +991,19 @@ Designed and built 2026-09-20. Source of truth for the numbers is `src/storage/f
 0xFFFFFF  end of flash
 ```
 
+**The image budget becomes two slots** once the firmware-update work (§10) is built — decided 2026-10-03, not yet in `flash_layout.h`. Nothing that is a contract moves:
+
+```
+0x000000  partition table (8 KB)
+0x002000  slot A, 2040 KB
+0x200000  slot B, 2040 KB
+0x3FE000  ... end of the 4 MB image budget ...
+0x800000  blob region                 unchanged, unpartitioned
+0xFF0000  settings                    unchanged, unpartitioned
+```
+
+The image ceiling halves to ~2 MB per slot (~380 KB today), so the post-build bound check tightens to the slot size. **XIP reads of the settings and blob regions need one addition**: from a slot, the boot ROM maps only that slot (§10.3).
+
 Two guards keep this honest, because "reserved" is otherwise only a word. `_Static_assert`s in the header catch a region that overruns its neighbour or the end of flash — one of them (`POD_FLASH_WRITABLE_END <= PICO_FLASH_SIZE_BYTES`) fails the compile outright if the board header ever stops being picked up, which makes the 16 MB a *proof on every build* rather than something to re-verify. And a post-build check (`cmake/check_image_bounds.cmake`) fails the build if the image grows past the blob region, since the linker knows nothing about any of this and reserved-by-convention is exactly how such regions get quietly stomped.
 
 **Three layers**, with everything hazardous concentrated in the bottom one:
@@ -1008,7 +1021,7 @@ Two guards keep this honest, because "reserved" is otherwise only a word. `_Stat
 
 **Commit policy: lazily, on settings-panel close.** RAM is truth and flash is the durable backup — a changed setting takes effect immediately from the in-RAM value, and reaching flash is a separate, deferrable act. Panel-close beats any idle heuristic: the user has demonstrably finished, the settings panel is not the audio control so no bracket is in flight, and the screen transition masks the stutter. It also collapses a whole dragged slider into one write, which is what §9.1's endurance rule asks for. Accepted consequence: a power cut between changing a setting and closing the panel loses that change — strictly better than writing during interaction. The commit **must run on Core 0**, since it parks Core 1 and a core cannot park itself; a change originating in the UI therefore crosses to Core 0 as a request rather than writing flash where it happened.
 
-**The blob region is reserved and deliberately not built.** There is no confirmed blob: fonts, string tables, themes and icons are all compiled into the image (a new language means a firmware update, accepted — adding one is a translation-and-review release event anyway, and the alternative costs a bank pair, a Service-side packaging step and a Nexus screen to deliver ~600 bytes), and Service-owned calibrations are live-pushed and never persisted (§9.1). The plausible future occupant that would dominate the sizing is a firmware-update staging area, which root `CLAUDE.md` §5.3 already earmarks the Bulk channel for. When it is built, the shape is two banks written whole — §9.2's never-deltas rule means the region can be written the same way, with no filesystem allocator to do anything — plus a validity tag the Service vouches for, so a cached set is **inert until re-authorized** rather than being a copy of someone else's truth, and plugging into a different PC is safe by construction. LittleFS is the alternative worth revisiting only if blobs ever become individually replaceable rather than one pushed set.
+**The blob region is reserved and deliberately not built.** There is no confirmed blob: fonts, string tables, themes and icons are all compiled into the image (a new language means a firmware update, accepted — adding one is a translation-and-review release event anyway, and the alternative costs a bank pair, a Service-side packaging step and a Nexus screen to deliver ~600 bytes), and Service-owned calibrations are live-pushed and never persisted (§9.1). The firmware-update staging area once expected to dominate its sizing will not live here: updates are written into the image budget's second slot by the boot ROM's loader (§10), not staged by the firmware. When it is built, the shape is two banks written whole — §9.2's never-deltas rule means the region can be written the same way, with no filesystem allocator to do anything — plus a validity tag the Service vouches for, so a cached set is **inert until re-authorized** rather than being a copy of someone else's truth, and plugging into a different PC is safe by construction. LittleFS is the alternative worth revisiting only if blobs ever become individually replaceable rather than one pushed set.
 
 ### 9.4 What the hardware said
 
@@ -1105,6 +1118,67 @@ It also confirms §9.1's assumption that a UF2 flash erases only the sectors the
 Two conditions attached to the design, both about failure rather than function:
 
 - **The handshake path must not depend on it.** The calibration push happens after the link is fully established and the initial `StateSync` has gone out, so a failed or incomplete transfer degrades to "the Pod runs on defaults" rather than "no session". Defaults are always sane, so this is a cheap safety net — and the handshake path has already lost its reply twice (§2.4, §2.7), each time to something queued in front of it. It does not need a Bulk state machine added to it.
-- **The pause protocol needs its dead-host timeout designed in from the start.** A host that opens a Bulk session and dies mid-transfer must not leave the Pod holding normal flow forever. That mattered less when Bulk was only for rare firmware updates; it matters considerably more once a routine operation uses the same machinery. It composes with §16.5's existing stall detection rather than needing a new mechanism.
+- **The pause protocol needs its dead-host timeout designed in from the start.** A host that opens a Bulk session and dies mid-transfer must not leave the Pod holding normal flow forever. Firmware updates no longer use Bulk (§10), so calibration is now its main user and this is a routine-operation concern. It composes with §16.5's existing stall detection rather than needing a new mechanism.
 
 **Consequence, stated plainly: no calibration transport exists until the Bulk channel and its pause protocol do.** The tunables in §9 stay defaults-only until then. Nothing needs tuning today, so this costs nothing — but it should not look imminent.
+
+## 10. Firmware Update
+
+Decided 2026-10-03, **not built**. The cross-cutting contract is root `CLAUDE.md` §5.7; the Service side is `src/Auris.Service/CLAUDE.md` §23. Everything below was measured on a real Pod in three spikes (branch `spike/pod-firmware-update`, commit `c6859d5`: test firmware in `tools/debug/fw-update-bootsel` and `tools/debug/fw-update-tbyb`, the run-by-run notes in `docs/clipboard/nexus-firmware-update.md`).
+
+### 10.1 The decision, and the options it beat
+
+The image is delivered by the **RP2350 boot ROM's USB loader** (PICOBOOT) and written into the **inactive one of two A/B slots** as a **try-before-you-buy (TBYB)** image. Three shapes were compared:
+
+- **Loader only, today's single-image layout.** Works with no firmware change. A failed transfer is harmless, but an image that writes fine and then crashes, or never reaches USB, can be recovered only with the BOOTSEL button and a manual flash.
+- **Loader + A/B + TBYB — chosen.** The same transfer, plus automatic recovery from a bad image. Costs the firmware work below and a one-time layout migration that turned out to be an ordinary update (§10.4).
+- **Auris writing its own inactive slot, image streamed over the Bulk channel.** Everything the chosen shape needs plus the Bulk channel and its pause protocol on both sides, firmware-side flash writing at ~54 ms of whole-device freeze per sector (§9.3, ~5 s for today's image), and a writer that can itself be broken instead of one in ROM. Its one gain — the Pod never leaves USB — is covered by the loader keeping the Pod's serial (§10.2).
+
+### 10.2 Entering the loader
+
+`rom_reset_usb_boot(0, 0x01)` (bit 0 disables the mass-storage drive) reboots into the loader with no button. Measured: it enumerates as `USB\VID_2E8A&PID_000F`, "RP2350 Boot", bound to WinUSB by Windows itself, no drive letter, **with the same USB serial as Auris** (the chip's unique ID) — so Service matches the loader to the Pod it just commanded. It will be triggered by a Service command (root §5.7, proposed). The physical button stays the last-resort recovery, as today.
+
+A boot ROM entered because no bootable image exists (an interrupted write, §10.4) comes up with its drive enabled; Service does not care, it uses the PICOBOOT interface either way.
+
+### 10.3 Running from a slot: address translation
+
+The boot ROM runs a slot through the QMI's address translation: XIP window 0 (`0x10000000`) is mapped onto the slot, so the same image, linked at `0x10000000`, runs from A or B unchanged. **It sets the other three 4 MB windows to size 0**, so every XIP access outside the running slot is a bus error. Measured:
+
+| Booted from | ATRANS0 | ATRANS1–3 |
+|---|---|---|
+| Slot A | base `0x002000`, size `0x1FE000` | size 0 |
+| Slot B | base `0x200000`, size `0x1FE000` | size 0 |
+
+That breaks Auris as it is: `settings_store.c` reads records through `XIP_BASE + 0xFF0000`. Loaded into a slot unchanged, Auris hard-faulted before the display or USB came up. **The fix is to restore ATRANS3 (and ATRANS2, for the blob region at `0x800000`) to their one-to-one reset values early in boot and invalidate the XIP cache** (it is virtually addressed). Measured: `qmi_hw->atrans[3] = 0x04000C00` plus `xip_cache_invalidate_all()` made an XIP read of `0xFF0000` byte-identical to a raw flash read, from slot A and from slot B. Writes are unaffected: `flash_raw.c` uses physical offsets, which do not go through the translation. Harmless in the flat layout, where those windows already are one to one, so it can ship ahead of the slots.
+
+**Still to check**: that the remap survives Auris's own settings writes — `flash_range_erase`/`program` run ROM routines that leave and re-enter XIP. The settings store reads right after it writes, so the change that adds the remap tests this by itself.
+
+### 10.4 The one-time move to slots
+
+Every Pod moves once from the single image at `0x0` to the A/B layout, through the loader alone: Service writes the partition table (8 KB at `0x0`), then the image into slot A. Every interruption point tested ended either in the old layout or in the loader, retryable, never needing the button — **provided the slot's first sector is erased first and written last**:
+
+- Cut right after the partition table: no bootable image, the boot ROM came up in the loader by itself (~1 s); a retry completed the move.
+- Cut half way through Auris written front to back: **the Pod was stuck** — nothing on USB, button needed. The boot ROM started the half image. The same cut on an 8-sector test image did not do this; why it differs is not understood.
+- The same Auris cut with the first sector (which holds the `IMAGE_DEF` that makes a slot bootable at all) erased first and written last: back in the loader by itself (~1 s). This rule applies to every slot write, not only the migration (`src/Auris.Service/CLAUDE.md` §23.3).
+- A TBYB image that hangs during the move, with no other slot to fall back to: the boot ROM's watchdog fired and the Pod came up in the loader after 17.8 s.
+
+`pico_hash_binary` (an image hash the boot ROM checks) made no difference in these tests and is not part of the plan.
+
+### 10.5 TBYB, and when Auris confirms itself
+
+Auris will be built as a TBYB image (`PICO_CRT0_IMAGE_TYPE_TBYB`). After Service reboots it with `FLASH_UPDATE` naming the new slot, the boot ROM gives it one try with a ~16.7 s watchdog armed; Auris keeps it by calling `rom_explicit_buy`. Measured:
+
+- Not confirmed → the next reboot runs the previous slot.
+- Confirmed → kept across reboots. **The other slot is erased** (boot flag `OTHER_ERASED`): after a confirmed update there is no previous image to return to.
+- Hangs before USB → reset after ~17 s, previous slot.
+- Starts its own watchdog first (as Auris does, §3.4), then hangs → reset by that watchdog (2 s in the test), previous slot. An unconfirmed TBYB image is never chosen on a normal boot, so the fallback holds whichever watchdog fires.
+
+**Open: when Auris confirms itself.** Proposed: after its first successful handshake with Service, so an image that boots but never talks to Service also falls back. The other candidate, "main loop reached", would not cover that case.
+
+### 10.6 What the work consists of
+
+- ATRANS2/ATRANS3 remap early in boot (§10.3).
+- The A/B layout in `flash_layout.h`, the partition table built with the image (`picotool partition create`), and the post-build bound tightened to a slot.
+- TBYB build and the confirm call (§10.5).
+- Entering the loader on Service's command, and reporting the booted slot (`rom_get_boot_info`, one call) — both protocol additions are proposed in root §5.7, their shape undecided.
+- An *updating* screen, proposed: in the loader the Pod runs no Auris code, but the panel keeps showing its last frame across a reset (seen during the spikes). So Auris can draw an "Updating" screen just before entering the loader, and it stays up until the new image starts.
