@@ -8,6 +8,7 @@
 #include "ipc/rings.h"
 #include "ipc/state_mailbox.h"
 #include "pod_settings.h"
+#include "pod_state.h" // pod_link_state_t — the snapshot carries it as a plain uint8_t
 #include "storage/flash_raw.h"
 #include "ui/i18n.h"
 #include "ui/input_tunables.h"
@@ -15,6 +16,7 @@
 #include "ui/main_screen.h"
 #include "ui/render_bench.h"
 #include "ui/settings_panel.h"
+#include "ui/updating_screen.h"
 #include "watchdog.h"
 
 // Core 1's loop, waiting for the UI that will live in it.
@@ -70,6 +72,26 @@ static void replay_injection(pod_intent_kind_t kind, uint16_t value)
     push_intent(POD_INTENT_CHANGE_END, 0);
 }
 
+// Never returns: Core 0 reboots the chip into the loader.
+static void wait_for_loader(void)
+{
+    updating_screen_show();
+
+    // The ring is drained on every Core 0 poll, so a full one empties soon; retried rather than
+    // dropped, because without this event the Pod would sit on the updating screen until reset.
+    bool reported = false;
+    while (true)
+    {
+        pod_watchdog_pet_core1();
+        if (!reported)
+        {
+            pod_intent_event_t ready = {.kind = (uint8_t)POD_INTENT_LOADER_READY, .value = 0};
+            reported = event_ring_push(&g_intent_ring, &ready);
+        }
+        sleep_ms(input_tunables()->tick_ms);
+    }
+}
+
 void core1_main_entry(void)
 {
     // Makes this core lockable, so Core 0 can park it for the duration of a flash write. Without
@@ -104,6 +126,15 @@ void core1_main_entry(void)
         // messages can leave this holding a stale value (ipc/state_mailbox.h).
         pod_render_state_event_t snapshot;
         pod_state_mailbox_read(&snapshot);
+
+        // Service asked for the loader (CLAUDE.md §10.2). The updating screen goes up, and from the
+        // moment it is on the panel this core only beats: no LVGL, so no touch is read and no band
+        // is mid-transfer when Core 0 reboots. The ack and the reboot are Core 0's.
+        if ((pod_link_state_t)snapshot.link_state == POD_LINK_UPDATING)
+        {
+            wait_for_loader();
+        }
+
         main_screen_apply_state(&snapshot);
 
         // Gated on *controllable*, not merely on the link being up: an orphaned Pod, one whose

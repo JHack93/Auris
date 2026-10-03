@@ -20,6 +20,10 @@ typedef enum
     // it is detected lazily, off traffic Pod was sending anyway
     // (src/Auris.Service/CLAUDE.md §16.5). Recovery is a fresh HandshakeRequest, nothing else.
     POD_LINK_SERVICE_UNAVAILABLE = 3,
+    // Service sent EnterLoader (CLAUDE.md §10.2): Core 1 is drawing the updating screen, and once
+    // it is on the panel Core 0 acks and reboots into the boot ROM's loader. Terminal — nothing
+    // leaves this state but that reboot, so every later frame and bus event is ignored.
+    POD_LINK_UPDATING = 4,
 } pod_link_state_t;
 
 typedef struct

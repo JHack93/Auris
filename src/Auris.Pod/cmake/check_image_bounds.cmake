@@ -15,10 +15,10 @@ file(SIZE "${IMAGE}" IMAGE_BYTES)
 if (IMAGE_BYTES GREATER LIMIT)
     message(FATAL_ERROR
         "Firmware image is ${IMAGE_BYTES} bytes, over the ${LIMIT}-byte budget set by "
-        "POD_FLASH_IMAGE_LIMIT in src/storage/flash_layout.h.\n"
-        "The image would run into the reserved blob region at that offset. Either shrink it, or "
-        "move the region boundary - but moving it is a migration for every Pod that has already "
-        "stored settings, not an edit.")
+        "POD_FLASH_SLOT_BYTES in src/storage/flash_layout.h.\n"
+        "The image would not fit its A/B slot, and written into slot B it would run into the "
+        "reserved regions beyond. Either shrink it, or resize the slots - but that is a new "
+        "partition table, a migration for every Pod in the field, not an edit.")
 endif ()
 
 math(EXPR IMAGE_PCT "${IMAGE_BYTES} * 100 / ${LIMIT}")

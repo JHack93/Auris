@@ -45,4 +45,6 @@ Drag the arc or tap the mute button on the Pod to see the brackets arrive. `help
 
 **Service behaviour generators** (for the duplex and load tests, `docs/clipboard/pod-duplex-test-plan.md`): `resync`, `answer-resync`, `resync-delay`, `diverge`, `mid-bracket-probe` and `external` (an unsolicited `StateSync` feed that stays quiet during brackets).
 
+**Firmware update** (`src/Auris.Pod/CLAUDE.md` §10): `enter-loader` sends `EnterLoader`. The Pod shows its updating screen, answers `EnterLoaderAck` and reboots into the boot ROM's loader, where the bench loses it; picotool then reads, writes and reboots it. Starting the bench with `--reject-handshake` answers every handshake with `HandshakeRejected` instead of the post-handshake state. A Pod on a trial boot then never sees a `StateSync` and never confirms its image, which is how its fallback to the other slot is tested.
+
 **Invariant checking**: `stats`, `invariants <on|off>` and `invariants reset`. Structural rules are always on, and violations print as they happen. Known gap: the value-continuity rule still expects 800-unit steps from an interaction simulator the firmware no longer has, and an injected change carries an absolute target, so it reports false violations. Switch it off with `invariants off`.

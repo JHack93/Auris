@@ -85,8 +85,10 @@ add_executable(auris_pod
     src/watchdog.c
     src/tunables.c
     src/pod_settings.c
+    src/pod_image.c
     src/storage/flash_raw.c
     src/storage/settings_store.c
+    src/storage/xip_map.c
     src/ipc/event_ring.c
     src/ipc/rings.c
     src/ipc/state_mailbox.c
@@ -99,6 +101,7 @@ add_executable(auris_pod
     src/ui/lv_port.c
     src/ui/main_screen.c
     src/ui/settings_panel.c
+    src/ui/updating_screen.c
     src/ui/i18n.c
     src/ui/text_wrap.c
     src/ui/auris_icons_128.c
@@ -171,11 +174,14 @@ target_link_libraries(auris_pod PRIVATE
     pico_stdlib
     pico_multicore
     pico_unique_id
+    # rom_reset_usb_boot, for entering the loader on EnterLoader (CLAUDE.md §10.2).
+    pico_bootrom
     tinyusb_device
     hardware_pio
     hardware_dma
     hardware_i2c
     hardware_flash
+    hardware_xip_cache
     # Brings flash_safe_execute, which owns the cross-core lockout a flash write needs. Doing that
     # by hand was the piece of this most likely to be got subtly wrong (src/storage/flash_raw.c).
     pico_flash
@@ -193,14 +199,28 @@ pico_add_linker_script_override_path(auris_pod ${CMAKE_CURRENT_LIST_DIR}/linker 
 # builds (chip_info.h); a stack that needs more moves to main RAM, sized from that figure.
 target_compile_definitions(auris_pod PRIVATE PICO_CORE1_STACK_SIZE=0x1000)
 
+# A try-before-you-buy image (CLAUDE.md §10.5): after an update the boot ROM gives it one trial
+# boot, and it keeps itself only by confirming (src/pod_image.h), so an image that never
+# works falls back to the previous slot on its own.
+target_compile_definitions(auris_pod PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
+
 pico_add_extra_outputs(auris_pod)
 
+# The A/B partition table (CLAUDE.md §10.4, src/storage/flash_layout.h), built from pt.json beside
+# this file: pt.bin is the 8 KB Service writes at 0x0 when it moves a Pod onto the slots, pt.uf2
+# the same for a manual install. Built with the image so the two always come from one commit.
+add_custom_command(TARGET auris_pod POST_BUILD
+    COMMAND picotool partition create --quiet ${CMAKE_CURRENT_LIST_DIR}/pt.json $<TARGET_FILE_DIR:auris_pod>/pt.bin
+    COMMAND picotool partition create --quiet ${CMAKE_CURRENT_LIST_DIR}/pt.json $<TARGET_FILE_DIR:auris_pod>/pt.uf2
+    VERBATIM)
+
 # Keeps src/storage/flash_layout.h honest - see cmake/check_image_bounds.cmake for why the
-# linker cannot do this for us. POD_FLASH_IMAGE_LIMIT must match the value in that header.
+# linker cannot do this for us. LIMIT must match POD_FLASH_SLOT_BYTES in that header: an image has
+# to fit one slot.
 add_custom_command(TARGET auris_pod POST_BUILD
     COMMAND ${CMAKE_COMMAND}
         -DIMAGE=$<TARGET_FILE_DIR:auris_pod>/auris_pod.bin
-        -DLIMIT=4194304
+        -DLIMIT=2088960
         -P ${CMAKE_CURRENT_LIST_DIR}/cmake/check_image_bounds.cmake
     VERBATIM)
 

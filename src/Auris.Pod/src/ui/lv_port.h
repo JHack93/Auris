@@ -24,6 +24,11 @@ void lv_port_init(void (*beat)(void));
 // pixels use and must never be sent while a band is in flight.
 void lv_port_tick(void);
 
+// Renders everything currently invalidated, now rather than on LVGL's refresh period, and returns
+// with the frame completely on the panel: the last band's transfer finished, the bus idle. For a
+// frame something else waits on — the updating screen (ui/updating_screen.h).
+void lv_port_render_now(void);
+
 #include <stdint.h>
 
 // Quarter turns clockwise, 0..3 (pod_settings.h's orientation). Rotation is done in software, in

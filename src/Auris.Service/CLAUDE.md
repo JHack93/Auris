@@ -1170,12 +1170,15 @@ Measured: writing and verifying a full Auris image (95 sectors) takes ~7.5 s; wi
 **Reading the flash decides it — the Pod is not asked.** That works for every case, including a Pod that cannot report anything (legacy, already in the loader):
 
 - **No partition table at `0x0`** → the single-image layout: write the partition table (8 KB at `0x0`, carried by Service as a fixed resource — the layout is a contract, `src/Auris.Pod/CLAUDE.md` §9.3), then the image into slot A. This is the one-time migration (`src/Auris.Pod/CLAUDE.md` §10.4).
-- **Partition table present** → read the first sector of each slot. Confirming an image erases the other slot, so normally exactly one slot holds an image and **the empty one is the inactive slot**. If both hold one (an update was interrupted during its trial), the inactive slot is the one still flagged TBYB, i.e. never confirmed — readable from its `IMAGE_DEF`. If neither holds one, write slot A.
+- **Partition table present** → work out which slot is safe to overwrite. **Corrected 2026-10-03**: this said confirming an image erases the other slot, so the empty slot is the inactive one. The ROM erases the other slot only when the new image is a version downgrade, and six confirms on a real Pod all left both slots holding an image (`src/Auris.Pod/CLAUDE.md` §10.5). In order:
+  1. **A slot whose image is unconfirmed** (still flagged TBYB in its `IMAGE_DEF`) is the inactive one, whatever booted last. This catches a Pod that entered the loader straight from a trial image: the last-booted slot is then the trial slot, and the only good image is in the *other* one.
+  2. Otherwise, **the slot that did not boot last.** The loader reports the last-booted partition in its boot info (picotool reads it as "last booted partition"), so Service asks for it rather than infer it from flash content.
+  3. If neither slot holds an image, write slot A.
 
 Writer rules, for every slot write:
 
 - **Never the running slot** — that would remove the fallback. The rule above guarantees it.
-- **Take only `rp2350-arm-s` UF2 blocks.** pico-sdk 2.x adds an `absolute`-family block at `0x10FFFF00`, inside the Pod's settings region; writing it would erase the journal's last sector. Refuse any image that reaches outside the slot or past the 4 MB image budget.
+- **Take only `rp2350-arm-s` UF2 blocks.** pico-sdk 2.x adds an `absolute`-family block at `0x10FFFF00`, inside the Pod's settings region; writing it would erase the journal's last sector. Refuse any image larger than one slot (2040 KB, `src/Auris.Pod/CLAUDE.md` §10.4) or reaching past it.
 - **Erase the slot's first sector first and write it last.** It holds the image's `IMAGE_DEF`; with it written last, an interruption anywhere leaves no bootable image in the slot, and the boot ROM comes up in the loader. Written front to back, a half image was started by the boot ROM and the Pod needed the button (`src/Auris.Pod/CLAUDE.md` §10.4).
 - **Never write the settings or blob regions**, and erase only the sectors written — never a whole-chip erase.
 - **Verify by read-back before the reboot**; on a mismatch stay in the loader and report.

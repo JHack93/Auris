@@ -2,16 +2,23 @@
 
 #include <string.h>
 
+#include "pico/bootrom.h"
 #include "pico/time.h"
+#include "tusb.h"
 
 #include "auris_link.h"
 #include "auris_protocol.h"
 #include "ipc/diag_mailbox.h"
 #include "ipc/events.h"
 #include "ipc/rings.h"
+#include "pod_image.h"
 #include "pod_version.h"
 #include "tunables.h"
 #include "usb_bus_probe.h"
+#include "watchdog.h"
+
+// rom_reset_usb_boot's disable mask: bit 0 turns off the loader's mass-storage interface.
+#define LOADER_DISABLE_MSD 0x01u
 
 // ---------------------------------------------------------------------------------------------
 // Framing
@@ -165,6 +172,9 @@ static bool s2p_payload_size(uint8_t id, uint16_t *out_size)
     case AURIS_MSG_POD_NAME:
         *out_size = AURIS_MSG_POD_NAME_PAYLOAD_SIZE;
         return true;
+    case AURIS_MSG_ENTER_LOADER:
+        *out_size = AURIS_MSG_ENTER_LOADER_PAYLOAD_SIZE;
+        return true;
     default:
         return false;
     }
@@ -191,13 +201,42 @@ static void push_injection(const pod_state_t *state, pod_inject_kind_t kind, uin
 static uint32_t s_rx_count;
 static uint8_t s_last_rx_id;
 
+// Set by a StateSync, acted on by control_link_poll (pod_image.h).
+static bool s_confirm_due;
+
 static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
 {
     s_rx_count++;
     s_last_rx_id = id;
 
+    // On the way into the loader nothing Service says can change anything any more, and a
+    // HandshakeRequest in particular must not bring the link back to ACTIVE under the updating
+    // screen.
+    if (state->link_state == POD_LINK_UPDATING)
+    {
+        return;
+    }
+
     switch (id)
     {
+    // Firmware update (CLAUDE.md §10.2). Handled in every link state, REJECTED included: an
+    // incompatible Pod is precisely one Service needs to update, which is why the message is
+    // pinned and never depends on the session's protocol_version (root CLAUDE.md §5.7).
+    case AURIS_MSG_ENTER_LOADER:
+        // Close a gesture on the wire, as enter_unanswered does, so Service's bracket state is not
+        // left open for the few milliseconds before the Pod leaves the bus.
+        if (s_bracket_open)
+        {
+            send_frame(AURIS_MSG_CHANGE_END, NULL, 0);
+            s_bracket_open = false;
+        }
+        s_swallow_until_change_start = true;
+        resync_disarm();
+        // Core 1 sees this, draws the updating screen and answers POD_INTENT_LOADER_READY;
+        // control_link_poll takes it from there.
+        pod_state_set_link(state, POD_LINK_UPDATING);
+        break;
+
     case AURIS_MSG_HANDSHAKE_REQUEST:
     {
         // A HandshakeRequest starts a new session, so anything still queued belongs to the
@@ -253,6 +292,11 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
 
         // A sync arrived, so whatever the Pod was waiting for it has now got.
         resync_disarm();
+
+        // Service accepted the handshake: on a trial boot after an update, this image works and
+        // keeps itself (pod_image.h). Done from the poll, outside tud_task(), like every other
+        // flash write here.
+        s_confirm_due = true;
 
         if (!s_bracket_open)
         {
@@ -441,7 +485,8 @@ void tud_mount_cb(void)
     // reset), so the previous session's Service handle is gone. Waiting for the new session's
     // HandshakeRequest, which always follows a mount, rather than carrying the old one's pairing
     // and values into it. At boot the link is already waiting, and this changes nothing.
-    if (s_state->link_state != POD_LINK_WAITING_HANDSHAKE)
+    // UPDATING is left alone: the Pod enters the loader whatever the bus does meanwhile.
+    if (s_state->link_state != POD_LINK_WAITING_HANDSHAKE && s_state->link_state != POD_LINK_UPDATING)
     {
         abandon_gesture();
         pod_state_set_link(s_state, POD_LINK_WAITING_HANDSHAKE);
@@ -456,7 +501,10 @@ void tud_umount_cb(void)
     // The host is gone and the next mount starts a new session. Rare on a bus-powered device, which
     // usually loses power along with the host.
     abandon_gesture();
-    pod_state_set_link(s_state, POD_LINK_WAITING_HANDSHAKE);
+    if (s_state->link_state != POD_LINK_UPDATING)
+    {
+        pod_state_set_link(s_state, POD_LINK_WAITING_HANDSHAKE);
+    }
 }
 
 // Lazy detection of a Service that was killed without sending ServiceStopping
@@ -513,6 +561,31 @@ static void enter_unanswered(pod_state_t *state)
     // touch-driven — no heartbeat, per §16.5's principle that state is guaranteed fresh at the
     // moment of interaction, not continuously.
     send_frame(AURIS_MSG_RESYNC_REQUEST, NULL, 0);
+}
+
+// The last step of EnterLoader (CLAUDE.md §10.2), once Core 1 reports the updating screen fully on
+// the panel: ack, let the ack reach the host, reboot into the boot ROM's USB loader. Never returns.
+//
+// The ack is what starts Service's update state (src/Auris.Service/CLAUDE.md §23.1), so it is given
+// the chance to be delivered — the transfer completing means the host took it (see resync_phase_t).
+// The wait is bounded by the stall timeout, which already means "how long a frame may sit in flight
+// before nobody is reading it": a Service that stopped reading gets no ack and no wait, and the Pod
+// goes to the loader anyway, where Service finds it by its serial (§23.4).
+static void enter_loader(void)
+{
+    if (send_frame(AURIS_MSG_ENTER_LOADER_ACK, NULL, 0))
+    {
+        const absolute_time_t until = make_timeout_time_ms(pod_tunables()->service_stall_timeout_ms);
+        while (auris_link_tx_pending() > 0 && absolute_time_diff_us(get_absolute_time(), until) > 0)
+        {
+            tud_task();
+            pod_watchdog_pet_core0();
+        }
+    }
+
+    // Bit 0 disables the loader's mass-storage drive: nothing for the user to copy files onto or
+    // for Explorer to pop up. The loader keeps the Pod's USB serial (§10.2).
+    rom_reset_usb_boot(0, LOADER_DISABLE_MSD);
 }
 
 // Service normally answers every ChangeEnd with one StateSync. If that never arrives the mirror
@@ -615,9 +688,25 @@ void control_link_poll(pod_state_t *state)
     check_service_alive(state);
     check_resync_due(state);
 
+    if (s_confirm_due)
+    {
+        s_confirm_due = false;
+        pod_image_confirm_if_trial();
+    }
+
     pod_intent_event_t intent;
     while (event_ring_pop(&g_intent_ring, &intent))
     {
+        // Before the link-state filter below, which would drop it: it only means anything here.
+        if ((pod_intent_kind_t)intent.kind == POD_INTENT_LOADER_READY)
+        {
+            if (state->link_state == POD_LINK_UPDATING)
+            {
+                enter_loader();
+            }
+            continue;
+        }
+
         // Always drained, even when there is nobody to send to — leaving intents in the ring
         // would only stall Core 1 behind a full ring and deliver them, stale, to whatever
         // session comes next. Core 1 stops producing once it sees a non-controllable snapshot;
@@ -708,6 +797,7 @@ void control_link_poll(pod_state_t *state)
             break;
 
         case POD_INTENT_RESYNC_REQUEST:
+        case POD_INTENT_LOADER_READY:
             break; // handled above, before the bracket rules
         }
     }

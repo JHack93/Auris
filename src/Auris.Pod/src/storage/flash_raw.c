@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "hardware/flash.h"
+#include "pico/bootrom.h"
 #include "pico/flash.h"
 
 #include "storage/flash_layout.h"
@@ -78,6 +79,7 @@ static void __not_in_flash_func(program_locked)(void *param)
 // refused write rather than a hung one.
 #define FLASH_LOCKOUT_TIMEOUT_MS 250
 
+
 bool pod_flash_raw_core1_init(void)
 {
     return flash_safe_execute_core_init();
@@ -143,4 +145,15 @@ bool pod_flash_raw_program(uint32_t flash_offset, const void *data, size_t len)
     };
 
     return flash_safe_execute(program_locked, &req, FLASH_LOCKOUT_TIMEOUT_MS) == PICO_OK;
+}
+
+// The SDK's rom_explicit_buy takes the cross-core lockout itself (flash_safe_execute) and the ROM
+// hands XIP back on its own, so it is called plainly - and must NEVER be called from inside
+// another flash_safe_execute: the nested lockout waits, with no timeout, for a Core 1 that is
+// already parked with its interrupts off. That nesting wedged the Pod on most confirms during
+// bring-up (2026-10-03). The sector buffer is the ROM's 4 KB work area: word-aligned, the size it
+// asks for, and never in use at the same time.
+bool pod_flash_raw_buy_image(void)
+{
+    return rom_explicit_buy(s_page_buffer, sizeof(s_page_buffer)) == BOOTROM_OK;
 }

@@ -41,3 +41,12 @@ bool pod_flash_raw_erase_sector(uint32_t flash_offset);
 //   - data must live in RAM. A pointer into flash - which is where a `const` array lands - is
 //     unreadable while the operation runs, so passing one faults rather than misbehaving.
 bool pod_flash_raw_program(uint32_t flash_offset, const void *data, size_t len);
+
+// Confirms ("buys") the running try-before-you-buy image through the boot ROM, which rewrites the
+// sector holding this image's buy flag - and erases the other slot's first sector, but only when
+// this image is a version downgrade (CLAUDE.md §10.5). The one write outside the writable regions,
+// and the boot ROM's rather than ours: it touches only what the ROM decides. Takes the same
+// lockout as the two above, by itself; one sector or two, well inside the watchdog's window. Call
+// only on a boot with a buy pending (pod_image.h) - false means the ROM refused or the lockout
+// failed, and the image stays on trial.
+bool pod_flash_raw_buy_image(void);

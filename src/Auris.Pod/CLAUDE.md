@@ -991,7 +991,7 @@ Designed and built 2026-09-20. Source of truth for the numbers is `src/storage/f
 0xFFFFFF  end of flash
 ```
 
-**The image budget becomes two slots** once the firmware-update work (§10) is built — decided 2026-10-03, not yet in `flash_layout.h`. Nothing that is a contract moves:
+**The image budget is two slots** since the firmware-update work (§10), built 2026-10-03 in firmware 0.6.0 and in `flash_layout.h`. A Pod still on the single-image layout above moves to this one at its first update (§10.4). Nothing that is a contract moves:
 
 ```
 0x000000  partition table (8 KB)
@@ -1002,7 +1002,7 @@ Designed and built 2026-09-20. Source of truth for the numbers is `src/storage/f
 0xFF0000  settings                    unchanged, unpartitioned
 ```
 
-The image ceiling halves to ~2 MB per slot (~380 KB today), so the post-build bound check tightens to the slot size. **XIP reads of the settings and blob regions need one addition**: from a slot, the boot ROM maps only that slot (§10.3).
+The image ceiling halves to ~2 MB per slot (~390 KB today), and the post-build bound check is the slot size. **XIP reads of the settings and blob regions need one addition**, built in `storage/xip_map.c`: from a slot, the boot ROM maps only that slot (§10.3).
 
 Two guards keep this honest, because "reserved" is otherwise only a word. `_Static_assert`s in the header catch a region that overruns its neighbour or the end of flash — one of them (`POD_FLASH_WRITABLE_END <= PICO_FLASH_SIZE_BYTES`) fails the compile outright if the board header ever stops being picked up, which makes the 16 MB a *proof on every build* rather than something to re-verify. And a post-build check (`cmake/check_image_bounds.cmake`) fails the build if the image grows past the blob region, since the linker knows nothing about any of this and reserved-by-convention is exactly how such regions get quietly stomped.
 
@@ -1124,7 +1124,7 @@ Two conditions attached to the design, both about failure rather than function:
 
 ## 10. Firmware Update
 
-Decided 2026-10-03, **not built**. The cross-cutting contract is root `CLAUDE.md` §5.7; the Service side is `src/Auris.Service/CLAUDE.md` §23. Everything below was measured on a real Pod in three spikes (branch `spike/pod-firmware-update`, commit `c6859d5`: test firmware in `tools/debug/fw-update-bootsel` and `tools/debug/fw-update-tbyb`, the run-by-run notes in `docs/clipboard/nexus-firmware-update.md`).
+Decided 2026-10-03; **the Pod side is built and hardware-confirmed the same day, firmware 0.6.0** (§10.6 for what was checked). The cross-cutting contract is root `CLAUDE.md` §5.7; the Service side is `src/Auris.Service/CLAUDE.md` §23, not built yet. The design was measured on a real Pod in three spikes (branch `spike/pod-firmware-update`, commit `c6859d5`: test firmware in `tools/debug/fw-update-bootsel` and `tools/debug/fw-update-tbyb`, the run-by-run notes in `docs/clipboard/nexus-firmware-update.md`).
 
 ### 10.1 The decision, and the options it beat
 
@@ -1144,7 +1144,7 @@ The image is delivered by the **RP2350 boot ROM's USB loader** (PICOBOOT) and wr
 2. **waits until that frame is completely on the panel** — rendering done and the last transfer to the display finished. The display is updated in partial chunks (§4.2), so rebooting earlier could freeze a half-drawn frame;
 3. sends `EnterLoaderAck`, lets that frame leave the endpoint, then calls `rom_reset_usb_boot`.
 
-The panel keeps showing its last frame across a reset with the board still powered (seen during the spikes, after a BOOT + RESET), so the *updating* screen stays up while the Pod is in the loader and until the new image initialises the display. **To confirm once the command exists**: the spikes saw this after a button reset, never after a firmware-triggered loader entry with Auris on screen; the display keeps its own copy of the frame either way, so it should hold.
+As built: Core 0 moves the link to `POD_LINK_UPDATING`, which ignores every later frame and bus event. Core 1 sees it in its snapshot, builds the screen on LVGL's system layer — above the main screen and the settings panel, so neither needs to know — renders it at once (`lv_port_render_now`, which returns with the bus idle), and stops servicing LVGL, so no touch is read and nothing is mid-transfer at the reboot. It reports `POD_INTENT_LOADER_READY` on the intent ring, and Core 0 acks and reboots; the ack's delivery is waited for up to the stall timeout (§2.7). Lifting idle dimming is the only brightness change: the screen shows at the user's own brightness. Files: `src/ui/updating_screen.c`, `control_link.c` (`enter_loader`), `core1/core1_main.c`. The icon is Material's `downloading` (`AURIS_ICON_UPDATING`, 128 px); the label sits where every status label does (`ui/status_layout.h`, top edge 57 px below centre, growing downwards; positions judged on the panel by the user). Measured: the ack arrives within a millisecond of `EnterLoader`, the loader appears ~0.8 s later with the Pod's serial and no drive, and the *updating* screen stays on the panel for as long as the Pod is in the loader.
 
 **The command must be handled in every state, including an incompatible session** (root §5.6): its message ID and layout never change, and the firmware accepts it whatever `protocol_version` the session negotiated. An incompatible Pod is precisely one Service needs to update.
 
@@ -1159,9 +1159,9 @@ The boot ROM runs a slot through the QMI's address translation: XIP window 0 (`0
 | Slot A | base `0x002000`, size `0x1FE000` | size 0 |
 | Slot B | base `0x200000`, size `0x1FE000` | size 0 |
 
-That breaks Auris as it is: `settings_store.c` reads records through `XIP_BASE + 0xFF0000`. Loaded into a slot unchanged, Auris hard-faulted before the display or USB came up. **The fix is to restore ATRANS3 (and ATRANS2, for the blob region at `0x800000`) to their one-to-one reset values early in boot and invalidate the XIP cache** (it is virtually addressed). Measured: `qmi_hw->atrans[3] = 0x04000C00` plus `xip_cache_invalidate_all()` made an XIP read of `0xFF0000` byte-identical to a raw flash read, from slot A and from slot B. Writes are unaffected: `flash_raw.c` uses physical offsets, which do not go through the translation. Harmless in the flat layout, where those windows already are one to one, so it can ship ahead of the slots.
+That breaks Auris as it is: `settings_store.c` reads records through `XIP_BASE + 0xFF0000`. Loaded into a slot unchanged, Auris hard-faulted before the display or USB came up. **The fix is to restore ATRANS3 (and ATRANS2, for the blob region at `0x800000`) to their one-to-one reset values early in boot and invalidate the XIP cache** (it is virtually addressed). Measured: `qmi_hw->atrans[3] = 0x04000C00` plus `xip_cache_invalidate_all()` made an XIP read of `0xFF0000` byte-identical to a raw flash read, from slot A and from slot B. Writes are unaffected: `flash_raw.c` uses physical offsets, which do not go through the translation. Harmless in the flat layout, where those windows already are one to one.
 
-**Still to check**: that the remap survives Auris's own settings writes — `flash_range_erase`/`program` run ROM routines that leave and re-enter XIP. The settings store reads right after it writes, so the change that adds the remap tests this by itself.
+Built as `storage/xip_map.c`, called first thing in `main()`, and again after the confirm (§10.5). Hardware-confirmed: Auris boots from either slot; a settings save made from a slot reads back and survives a reset, so the remap survives the SDK's flash routines leaving and re-entering XIP.
 
 ### 10.4 The one-time move to slots
 
@@ -1174,26 +1174,39 @@ Every Pod moves once from the single image at `0x0` to the A/B layout, through t
 
 `pico_hash_binary` (an image hash the boot ROM checks) made no difference in these tests and is not part of the plan.
 
+The layout is built: `pt.json` beside `CMakeLists.txt` describes it (A at `0x2000`, B at `0x200000`, 2040 KB each, B linked to A), `storage/flash_layout.h` carries the same numbers with static asserts, and every build emits `pt.bin` (the 116-byte table block Service writes at `0x0`) and `pt.uf2` beside the image. The post-build bound is now one slot, 2088960 bytes; today's image is 18% of it. On hardware, a partition table written at `0x0` by picotool read back as intended and Auris booted from both slots.
+
 ### 10.5 TBYB, and when Auris confirms itself
 
-Auris will be built as a TBYB image (`PICO_CRT0_IMAGE_TYPE_TBYB`). After Service reboots it with `FLASH_UPDATE` naming the new slot, the boot ROM gives it one try with a ~16.7 s watchdog armed; Auris keeps it by calling `rom_explicit_buy`. Measured:
+Auris is built as a TBYB image (`PICO_CRT0_IMAGE_TYPE_TBYB`). After Service reboots it with `FLASH_UPDATE` naming the new slot, the boot ROM gives it one try with a ~16.7 s watchdog armed; Auris keeps it by calling `rom_explicit_buy`. Measured:
 
 - Not confirmed → the next reboot runs the previous slot.
-- Confirmed → kept across reboots. **The other slot is erased** (boot flag `OTHER_ERASED`): after a confirmed update there is no previous image to return to.
+- Confirmed → kept across reboots, and the boot ROM boots the confirmed slot from then on.
+- **The other slot is not reliably erased.** The SDK documents the ROM's buy as erasing the other slot's first sector **only when the new image is a version downgrade**. The spike saw `OTHER_ERASED`, and one bring-up confirm erased it too, but six consecutive confirms in alternating slots (2026-10-03) all left the other image in place. Service never relies on either outcome (`src/Auris.Service/CLAUDE.md` §23.3).
 - Hangs before USB → reset after ~17 s, previous slot.
 - Starts its own watchdog first (as Auris does, §3.4), then hangs → reset by that watchdog (2 s in the test), previous slot. An unconfirmed TBYB image is never chosen on a normal boot, so the fallback holds whichever watchdog fires.
 
-**To check: manual installs of a TBYB image.** Development and the beta release notes install by dragging the `.uf2` onto the BOOTSEL drive (§7, §7.1), into the single-image layout. An unconfirmed TBYB image is never chosen on a normal boot; the boot ROM is expected to give a freshly downloaded UF2 its flash-update boot, so the image starts once and confirms itself — but that was never tried. If it does not hold, manual installs need a non-TBYB build or a UF2 that carries the partition table.
+**Manual installs, checked 2026-10-03.** Development and the beta release notes install by dragging the `.uf2` onto the BOOTSEL drive (§7, §7.1). Both layouts work with the TBYB image: on a Pod with the partition table, the boot ROM wrote it into the inactive slot by itself; on the single-image layout (no partition table) it went to `0x0`. Either way the image got its trial boot, confirmed after the handshake, and kept booting after a normal reboot.
+
+**The confirm, as built**: `pod_image.c` checks the boot info for a pending buy (`BOOT_TBYB_AND_UPDATE_FLAG_BUY_PENDING`; every other boot does nothing) and calls `pod_flash_raw_buy_image()`, which passes `flash_raw.c`'s 4 KB sector buffer to the ROM as its work area. The first `StateSync` of a session triggers it, which Service sends only once it has accepted the handshake. It runs from `control_link_poll`, outside `tud_task()`, like every flash write here. **The trap**: the SDK's `rom_explicit_buy` already takes the cross-core lockout itself (`flash_safe_execute`). Called from inside another `flash_safe_execute`, the nested lockout waits, with no timeout, for a Core 1 already parked with its interrupts off. During bring-up that wedged the Pod on most confirms, sometimes beyond the watchdog's reach, and it was misread at first as an XIP, clock and watchdog problem. The plain call works: six of six confirms in alternating slots.
 
 **When Auris confirms itself: after its first successful handshake with Service** (user, 2026-10-03), so an image that boots but never talks to Service also falls back. The other candidate, "main loop reached", would not cover that case. To revisit only if the implementation turns up a problem with it. One consequence is known and accepted: Auris replaces the boot ROM's trial watchdog with its own early in boot (§3.4), so the trial has no deadline — an unconfirmed image runs until it confirms or resets. If Service is gone before the handshake (it is the updater, so this means it crashed or was stopped mid-update), the new image keeps running unconfirmed and the next reboot returns to the previous firmware; Service then sees the old `FirmwareVersion` and the update can simply be offered again.
 
-### 10.6 What the work consists of
+### 10.6 What the work consisted of (built 2026-10-03, firmware 0.6.0)
 
 - ATRANS2/ATRANS3 remap early in boot (§10.3).
-- The A/B layout in `flash_layout.h`, the partition table built with the image (`picotool partition create`), and the post-build bound tightened to a slot.
+- The A/B layout in `flash_layout.h`, the partition table built with the image (`picotool partition create`), and the post-build bound tightened to a slot (§10.4).
 - TBYB build and the confirm call (§10.5).
 - The `EnterLoader` command and the *updating* screen (§10.2): a new icon glyph through `tools/icon-gen/`, and the text through the string tables. No booted-slot report is needed — Service reads the slots through the loader (`src/Auris.Service/CLAUDE.md` §23.3).
-- **All of the above ships in one firmware release.** Then only two kinds of Pod exist in the field (§10.7): legacy ones, and ones that have every piece. A Pod that has the command therefore also has the updating screen and the address-translation fix, and the single-image layout survives only until each Pod's first update.
+- **All of the above ships in one firmware release, 0.6.0.** Then only two kinds of Pod exist in the field (§10.7): legacy ones, and ones that have every piece. A Pod that has the command therefore also has the updating screen and the address-translation fix, and the single-image layout survives only until each Pod's first update.
+
+Verified on the Pod with picotool standing in for Service's loader client, and `tests/Auris.PodTestBench` for Service. The bench gained `enter-loader`, and `--reject-handshake`, which answers every handshake with `HandshakeRejected` so a trial image never confirms. What was checked:
+- `EnterLoader` from an accepted session and from a rejected one;
+- the move onto the slots, done by hand;
+- a trial image that is never confirmed falling back to the other slot;
+- six update-and-confirm rounds alternating A and B, each surviving a reboot;
+- a settings save from a slot;
+- drag-and-drop installs in both layouts.
 
 ### 10.7 Pods already in the field
 

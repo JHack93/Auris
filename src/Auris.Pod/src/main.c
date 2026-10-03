@@ -14,6 +14,7 @@
 #include "ipc/rings.h"
 #include "pod_settings.h"
 #include "pod_state.h"
+#include "storage/xip_map.h"
 #include "temp_monitor.h"
 #include "tunables.h"
 #include "watchdog.h"
@@ -26,6 +27,10 @@ int main(void)
     // First: the reset flags read differently once our own watchdog is running (chip_info.h).
     chip_info_capture_reset();
 #endif
+    // Before anything reads the settings region through XIP: from an A/B slot it is unmapped
+    // until this runs (storage/xip_map.h).
+    pod_xip_map_init();
+
     pod_tunables_init();
 
     // Before Core 1 launches, because the display is Core 1's and brightness is decided here.

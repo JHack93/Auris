@@ -14,6 +14,7 @@
 #include "ui/lv_port.h"
 #include "ui/palette.h"
 #include "ui/settings_panel.h"
+#include "ui/status_layout.h"
 #include "ui/text_wrap.h"
 
 // ---------------------------------------------------------------------------------------------
@@ -1161,27 +1162,32 @@ void main_screen_show(void)
     lv_obj_center(s_status);
     lv_obj_set_style_bg_opa(s_status, LV_OPA_TRANSP, LV_PART_MAIN);
     lv_obj_set_style_border_width(s_status, 0, LV_PART_MAIN);
+    // No theme padding: the label is placed from the container's top edge (ui/status_layout.h),
+    // and LVGL measures that from inside the padding.
+    lv_obj_set_style_pad_all(s_status, 0, LV_PART_MAIN);
     lv_obj_clear_flag(s_status, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_add_flag(s_status, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(s_status, status_event_cb, LV_EVENT_ALL, NULL);
 
     s_status_icon = lv_label_create(s_status);
     lv_obj_set_style_text_font(s_status_icon, &auris_icons_128, LV_PART_MAIN);
-    lv_obj_align(s_status_icon, LV_ALIGN_CENTER, 0, -30);
+    lv_obj_align(s_status_icon, LV_ALIGN_CENTER, 0, AURIS_STATUS_ICON_Y);
     lv_obj_clear_flag(s_status_icon, LV_OBJ_FLAG_CLICKABLE);
 
     s_spinner = lv_spinner_create(s_status, 1000, 60);
     lv_obj_set_size(s_spinner, SPINNER_D, SPINNER_D);
-    lv_obj_align(s_spinner, LV_ALIGN_CENTER, 0, -30);
+    lv_obj_align(s_spinner, LV_ALIGN_CENTER, 0, AURIS_STATUS_ICON_Y);
     lv_obj_set_style_arc_color(s_spinner, COLOR_ARC_TRACK, LV_PART_MAIN);
     lv_obj_set_style_arc_color(s_spinner, STATUS_NEUTRAL, LV_PART_INDICATOR);
     lv_obj_clear_flag(s_spinner, LV_OBJ_FLAG_CLICKABLE);
 
-    // 90 px below centre, where the chord is still ~450 px wide — §4.5's warning is about labels
-    // pushed near the rim, where usable width collapses to 130-150 px.
+    // Below centre, where the chord is still ~450 px wide — §4.5's warning is about labels pushed
+    // near the rim, where usable width collapses to 130-150 px.
     s_status_text = lv_label_create(s_status);
     lv_obj_set_style_text_font(s_status_text, &auris_text_24, LV_PART_MAIN);
-    lv_obj_align(s_status_text, LV_ALIGN_CENTER, 0, 90);
+    // By its top edge (ui/status_layout.h). The container is panel-sized, centred and unpadded, so
+    // its top is the panel's.
+    lv_obj_align(s_status_text, LV_ALIGN_TOP_MID, 0, CO5300_HEIGHT / 2 + AURIS_STATUS_TEXT_TOP);
     lv_obj_clear_flag(s_status_text, LV_OBJ_FLAG_CLICKABLE);
 
     apply_mute_appearance();

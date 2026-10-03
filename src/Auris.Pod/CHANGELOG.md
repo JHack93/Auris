@@ -13,6 +13,15 @@ that appears.
 
 ## [Unreleased]
 
+### Added
+- The Pod is ready to be updated from the PC, with no button to press. If a new firmware does not start properly,
+  the Pod goes back to the one it had by itself. Updating from the PC comes with a coming Auris release.
+- While it is being updated, the Pod shows "Updating Firmware… Don't Unplug".
+
+### Changed
+- The message under the status icon ("No service", "Not paired"…) sits closer to the icon.
+- Needs the Auris PC software released with it. An older version shows this Pod as needing a firmware update.
+
 ## [0.5.0] — 2026-10-02 · release `pod-v0.5.0-dev-beta.1`
 
 ### Changed

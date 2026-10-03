@@ -20,6 +20,7 @@ LV_FONT_DECLARE(auris_icons_128);
 #define AURIS_ICON_NO_ENDPOINT        "\xEE\xA4\x91"  /* U+E911 <- media_output_off */
 #define AURIS_ICON_NO_SERVICE         "\xEE\xA4\x92"  /* U+E912 <- extension_off */
 #define AURIS_ICON_BAD_FIRMWARE       "\xEE\xA4\x93"  /* U+E913 <- release_alert */
+#define AURIS_ICON_UPDATING           "\xEE\xA4\x94"  /* U+E914 <- downloading */
 
 /* auris_icons_48 - 48px, 4bpp */
 LV_FONT_DECLARE(auris_icons_48);

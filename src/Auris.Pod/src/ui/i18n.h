@@ -17,6 +17,7 @@ typedef enum
     STR_NOT_RESPONDING,
     STR_NOT_PAIRED,
     STR_NO_AUDIO_DEVICE,
+    STR_UPDATING, // the updating screen (ui/updating_screen.h), two lines
 
     STR_DISPLAY,
     STR_BRIGHTNESS,

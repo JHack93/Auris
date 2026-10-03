@@ -135,6 +135,10 @@ typedef enum
     // from, so a touch means only "ask Service again". Routed through this ring like any other
     // touch rather than synthesized on Core 0, for the same reason injection is (see above).
     POD_INTENT_RESYNC_REQUEST = 4,
+    // Not a touch: Core 1 reporting that the updating screen is completely on the panel — rendered,
+    // and the last band's transfer finished (CLAUDE.md §10.2). Core 0 acks EnterLoader on it and
+    // reboots into the loader. Carried on this ring because it is the one Core 1 -> Core 0 path.
+    POD_INTENT_LOADER_READY = 5,
 } pod_intent_kind_t;
 
 // Core 1 -> Core 0: user-intent (here, simulated-interaction) semantic events — the same shape

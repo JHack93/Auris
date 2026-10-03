@@ -245,12 +245,24 @@ internal sealed class ServiceSimulator(PodDevice device)
         SendState("gen-A external");
     }
 
+    /// <summary>Answers every Handshake with HandshakeRejected instead of the post-handshake
+    /// state. Set from the command line (<c>--reject-handshake</c>).</summary>
+    public bool RejectHandshake { get; init; }
+
     /// <summary>Feeds every Pod-originated frame in. Returns nothing — anything this decides to
     /// say goes out on its own.</summary>
     public void OnPodFrame(ControlMessageId id, ReadOnlySpan<byte> frame)
     {
         switch (id)
         {
+            case ControlMessageId.Handshake when RejectHandshake:
+                // As Service does for an incompatible Pod (§16.2): no StateSync ever follows, so a
+                // Pod on a trial boot after an update never confirms itself (src/Auris.Pod/CLAUDE.md
+                // §10.5) - the way to test that an unconfirmed image falls back.
+                device.WriteFrame(ControlFrame.Encode(new HandshakeRejected { ExpectedProtocolVersion = ProtocolInfo.Version }));
+                Console.WriteLine($"  -> HandshakeRejected ExpectedProtocolVersion={ProtocolInfo.Version}  [--reject-handshake]");
+                break;
+
             case ControlMessageId.Handshake:
                 // Real Service sends the composite Paired/AudioAvailable state straight after the
                 // handshake (§6.5) — the Pod emits nothing at all until it arrives. Preceded by

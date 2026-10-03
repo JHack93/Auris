@@ -1,10 +1,11 @@
 // The Pod's flash map. One file, absolute addresses, no arithmetic on SDK constants.
 //
-// 16 MB (boards/waveshare_rp2350_touch_amoled_143.h), of which the firmware image currently
-// occupies ~27 KB:
+// 16 MB (boards/waveshare_rp2350_touch_amoled_143.h):
 //
-//   0x000000  +------------------------  firmware image, grows up
-//             |  ~27 KB today - bounded at 4 MB by the post-build check in CMakeLists.txt
+//   0x000000  +------------------------  partition table, 8 KB (pt.json beside CMakeLists.txt)
+//   0x002000  +------------------------  slot A, 2040 KB - an image, ~390 KB today
+//   0x200000  +------------------------  slot B, 2040 KB - the other image (CLAUDE.md §10)
+//   0x3FE000  +------------------------  unassigned, 8 KB
 //   0x400000  |
 //             |  ... slack, unassigned - can be given to either neighbour later ...
 //   0x800000  +------------------------  blob region, ~8 MB  (RESERVED, NOT BUILT)
@@ -16,6 +17,12 @@
 // moves if that constant is ever revised, and a settings region that moves is a silent factory
 // reset on update. These numbers are a contract with every Pod already in the field, so changing
 // one is a migration, not an edit.
+//
+// The slots (CLAUDE.md §10.1): the boot ROM runs whichever holds the newer confirmed image, mapped
+// at XIP_BASE, so one build runs from either; an update is written into the other one by Service,
+// through the boot ROM's loader, never by this firmware. Pods that predate the slots hold one image
+// at 0x0 instead, and move to this layout once, at their first update (§10.4). The table itself is
+// built from pt.json, which must agree with the numbers below.
 //
 // Why the blob region exists with nothing in it: reserving address space is free, choosing it
 // late is a migration. There is no confirmed blob today - fonts, string tables, themes and icons
@@ -33,7 +40,24 @@
 
 // Offsets are from the start of flash, which is what the hardware_flash API takes. The XIP
 // window (XIP_BASE) is only needed to READ them back, which is a plain pointer dereference.
+#define POD_FLASH_PARTITION_TABLE_OFFSET 0x000000u
+#define POD_FLASH_PARTITION_TABLE_BYTES  0x002000u
+
+#define POD_FLASH_SLOT_A_OFFSET 0x002000u
+#define POD_FLASH_SLOT_B_OFFSET 0x200000u
+#define POD_FLASH_SLOT_BYTES    0x1FE000u
+
+// Everything the image and its slots may occupy. Bounds the slots, and the blob region beyond it.
 #define POD_FLASH_IMAGE_LIMIT 0x400000u
+
+_Static_assert(POD_FLASH_SLOT_A_OFFSET == POD_FLASH_PARTITION_TABLE_OFFSET + POD_FLASH_PARTITION_TABLE_BYTES,
+               "slot A must start right after the partition table");
+_Static_assert(POD_FLASH_SLOT_A_OFFSET + POD_FLASH_SLOT_BYTES <= POD_FLASH_SLOT_B_OFFSET,
+               "slot A overruns slot B");
+_Static_assert(POD_FLASH_SLOT_B_OFFSET + POD_FLASH_SLOT_BYTES <= POD_FLASH_IMAGE_LIMIT,
+               "slot B overruns the image budget");
+_Static_assert(POD_FLASH_SLOT_A_OFFSET % FLASH_SECTOR_SIZE == 0 && POD_FLASH_SLOT_B_OFFSET % FLASH_SECTOR_SIZE == 0,
+               "slots must start on a sector boundary");
 
 #define POD_FLASH_BLOB_OFFSET 0x800000u
 #define POD_FLASH_BLOB_BYTES  0x7F0000u

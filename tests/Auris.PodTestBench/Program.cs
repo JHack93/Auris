@@ -49,7 +49,11 @@ Console.WriteLine($"Control channel: OUT 0x{device.ControlPipeOut:X2}, IN 0x{dev
 // faster than anyone can read them, so a dropped one has to break an equation rather than catch an
 // eye - see InvariantChecker.
 var checker = new InvariantChecker();
-var service = new ServiceSimulator(device) { Checker = checker };
+var service = new ServiceSimulator(device)
+{
+    Checker = checker,
+    RejectHandshake = args.Contains("--reject-handshake", StringComparer.OrdinalIgnoreCase),
+};
 
 var reader = new Thread(() => ReadLoop(device, service, checker)) { IsBackground = true, Name = "PodReader" };
 reader.Start();
@@ -210,6 +214,12 @@ while (true)
                 Send(device, new ServiceStopping());
                 break;
 
+            case "enter-loader":
+                // The Pod shows its updating screen, answers EnterLoaderAck and reboots into the
+                // boot ROM's loader (src/Auris.Pod/CLAUDE.md §10.2) - this bench loses it there.
+                Send(device, new EnterLoader());
+                break;
+
             default:
                 Console.WriteLine($"Unknown command '{parts[0]}'. Type 'help'.");
                 break;
@@ -237,6 +247,7 @@ static void PrintHelp()
           pod-name [name text]            remembered, sent now and ahead of every post-handshake sync (§16.7);
                                           no text = unnamed
           service-stopping
+          enter-loader                    updating screen, ack, reboot into the boot ROM's loader (§10.2)
           help
           exit
         Service behaviour (generators):

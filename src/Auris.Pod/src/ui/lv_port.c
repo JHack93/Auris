@@ -555,6 +555,8 @@ void lv_port_init(void (*beat)(void))
     }
 }
 
+static void apply_backlight(void);
+
 void lv_port_tick(void)
 {
 #ifdef POD_PERF_MONITOR
@@ -567,8 +569,22 @@ void lv_port_tick(void)
     // overlap — which leaves exactly one transfer outstanding when the handler returns.
     co5300_wait();
 
-    // The bus is idle now, and only now: a brightness command sent during a band would land in the
-    // middle of its pixel stream.
+    apply_backlight();
+}
+
+void lv_port_render_now(void)
+{
+    lv_refr_now(NULL);
+    // The last band is still on the bus when LVGL returns (flush_cb does not wait at exit), and a
+    // frame is not on the panel until it has gone out.
+    co5300_wait();
+    apply_backlight();
+}
+
+// Must run with the bus idle: a brightness command sent during a band would land in the middle of
+// its pixel stream.
+static void apply_backlight(void)
+{
     const pod_settings_values_t *s = pod_settings();
     int32_t user_bp = s_preview_bp;
     if (user_bp < 0)
