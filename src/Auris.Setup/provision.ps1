@@ -6,13 +6,14 @@
       provision.ps1 -Action Install   -ServiceExe <path> -InstallDir <path> [-MultiUser]
       provision.ps1 -Action Uninstall [-DeleteData]
       provision.ps1 -Action Stop
+      provision.ps1 -Action RemoveUserData
 
     Each step is idempotent: re-running Install over an existing installation (upgrade, repair) converges on the
     same end state rather than failing on "already exists".
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Install', 'Uninstall', 'Stop')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Install', 'Uninstall', 'Stop', 'RemoveUserData')][string]$Action,
     [string]$ServiceExe,
     [string]$InstallDir,
     [switch]$MultiUser,
@@ -121,6 +122,53 @@ function Clear-FirmwareStaging {
     }
 }
 
+function Remove-ConsoleUserData {
+    # Auris Nexus's data in the profile of the user at the console, for a clean install or an uninstall that deletes
+    # saved data. Not from here directly: this script runs elevated, and with Windows 11's Administrator Protection an
+    # elevated process does not see the user's real profile at all — a deletion from here reports success and removes
+    # nothing (found 2026-10-04). So it runs as that user, with their ordinary rights, through a one-off scheduled task,
+    # and is waited for. Other users' data is theirs and is left alone.
+    $user = (Get-CimInstance Win32_ComputerSystem).UserName
+    if (-not $user) {
+        Write-Output 'No user at the console; no user data removed'
+        return
+    }
+
+    # Nexus's own folder, retried while Nexus (just closed) or its WebView2 helpers still hold files; then Auris's
+    # parent folder only if that left it empty — a developer's Debug and dev folders live beside it.
+    $removal = @'
+$nexus = Join-Path $env:LOCALAPPDATA 'Auris\Nexus'
+for ($i = 0; $i -lt 15 -and (Test-Path -LiteralPath $nexus); $i++) {
+    Remove-Item -LiteralPath $nexus -Recurse -Force -ErrorAction SilentlyContinue
+    if (Test-Path -LiteralPath $nexus) { Start-Sleep -Seconds 1 }
+}
+$parent = Join-Path $env:LOCALAPPDATA 'Auris'
+if ((Test-Path -LiteralPath $parent) -and -not (Get-ChildItem -LiteralPath $parent -Force)) { Remove-Item -LiteralPath $parent -Force }
+if (Test-Path -LiteralPath $nexus) { exit 1 } else { exit 0 }
+'@
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($removal))
+    $taskName = "Auris user data removal $([guid]::NewGuid().ToString('N'))"
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand $encoded"
+    $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal | Out-Null
+    try {
+        Start-ScheduledTask -TaskName $taskName
+        $deadline = (Get-Date).AddSeconds(60)
+        do {
+            Start-Sleep -Milliseconds 500
+            $info = Get-ScheduledTaskInfo -TaskName $taskName
+        } while (((Get-ScheduledTask -TaskName $taskName).State -eq 'Running' -or $info.LastRunTime.Year -lt 2000) -and (Get-Date) -lt $deadline)
+
+        switch ($info.LastTaskResult) {
+            0 { Write-Output "Removed Auris Nexus's data for $user" }
+            default { Write-Output "Auris Nexus's data for $user was not fully removed (result $($info.LastTaskResult))" }
+        }
+    }
+    finally {
+        Unregister-ScheduledTask -TaskName $taskName -Confirm:$false
+    }
+}
+
 function Protect-InstallDirectory {
     # The install folder holds the service binary and the (elevated-at-uninstall) uninstaller, so a user who can
     # write there can run code as the service, or as the next admin who uninstalls. Program Files already
@@ -174,6 +222,9 @@ switch ($Action) {
     'Stop' {
         Stop-AurisService
     }
+    'RemoveUserData' {
+        Remove-ConsoleUserData
+    }
     'Install' {
         Stop-AurisService
         Clear-FirmwareStaging
@@ -189,7 +240,10 @@ switch ($Action) {
         Stop-AurisService
         if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { Invoke-Sc delete $ServiceName | Out-Null }
         if ([Diagnostics.EventLog]::SourceExists($ServiceName)) { Remove-EventLog -Source $ServiceName }
-        if ($DeleteData -and (Test-Path $DataRoot)) { Remove-Item -Recurse -Force $DataRoot }
+        if ($DeleteData) {
+            Remove-ConsoleUserData
+            if (Test-Path $DataRoot) { Remove-Item -Recurse -Force $DataRoot }
+        }
         else { Clear-FirmwareStaging }
     }
 }

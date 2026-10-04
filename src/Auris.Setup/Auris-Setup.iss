@@ -90,6 +90,8 @@ UninstallDisplayIcon={app}\Nexus\Auris.Nexus.exe
 ; Nexus is closed by hand in PrepareToInstall (the light variant's files are not in [Files], so the Restart
 ; Manager would not know about them); the service is stopped by provision.ps1.
 CloseApplications=no
+; Always a log in %TEMP% ("Setup Log <date> #NNN.txt"), so a failed or odd install can be diagnosed afterwards.
+SetupLogging=yes
 
 [Tasks]
 Name: desktopicon; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -249,6 +251,28 @@ end;
 function DataDir: String;
 begin
   Result := ExpandConstant('{commonappdata}\Auris');
+end;
+
+{ Deletes a folder, retrying for a few seconds: Nexus was only just closed, and it or its WebView2 helpers can hold
+  files open a moment longer — found 2026-10-04, when a single attempt deleted nothing at all, because DelTree gives up
+  at the first file it cannot remove. Logs the outcome; True when the folder is gone. }
+function DeleteFolderPatiently(const Folder: String): Boolean;
+var
+  Attempt: Integer;
+begin
+  Result := not DirExists(Folder);
+  Attempt := 0;
+  while not Result and (Attempt < 10) do
+  begin
+    if Attempt > 0 then Sleep(1000);
+    DelTree(Folder, True, True, True);
+    Result := not DirExists(Folder);
+    Attempt := Attempt + 1;
+  end;
+  if Result then
+    Log('Deleted ' + Folder + ' (attempts: ' + IntToStr(Attempt) + ')')
+  else
+    Log('Could not delete ' + Folder + ' after ' + IntToStr(Attempt) + ' attempts');
 end;
 
 { ---------- prerequisites (§6) ---------- }
@@ -783,8 +807,18 @@ begin
       PackCultures[N] := Culture;
       PackAssets[N] := Fields[3];
       PackHashes[N] := Lowercase(Fields[4]);
-      LanguagePage.Add(Fields[1] + ' (' + Culture + ')');
-      LanguagePage.Values[N] := Pos(';' + Culture + ';', PreviousLanguages) > 0;
+      if Culture = 'en' then
+      begin
+        { English is built into Nexus; its pack carries the newest English text, and is always installed. }
+        LanguagePage.Add(Fields[1] + ' (' + Culture + ') - always installed');
+        LanguagePage.Values[N] := True;
+        LanguagePage.CheckListBox.ItemEnabled[N] := False;
+      end
+      else
+      begin
+        LanguagePage.Add(Fields[1] + ' (' + Culture + ')');
+        LanguagePage.Values[N] := Pos(';' + Culture + ';', PreviousLanguages) > 0;
+      end;
     end;
   finally
     Fields.Free;
@@ -820,7 +854,17 @@ end;
 
 function IsPackSelected(const I: Integer): Boolean;
 begin
-  Result := LanguagePage.Values[I];
+  Result := LanguagePage.Values[I] or (PackCultures[I] = 'en');
+end;
+
+{ The page is worth showing only when there is a language to choose: English alone is always installed. }
+function HasOptionalPacks: Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 0 to GetArrayLength(PackCultures) - 1 do
+    if PackCultures[I] <> 'en' then Result := True;
 end;
 
 #if Light == "1"
@@ -939,7 +983,7 @@ begin
   else
     CleanPage := CreateInputOptionPage(wpWelcome, 'Saved data', 'An earlier Auris installation left its saved settings and Pod associations on this PC.',
       'Keep them unless you want to start over.', False, False);
-  CleanPage.Add('Delete saved data first (clean install)');
+  CleanPage.Add('Delete saved data first (clean install, including Auris Nexus''s settings for your account)');
   CleanPage.Values[0] := False;
 
   UserModePage := CreateInputOptionPage(wpSelectDir,
@@ -977,7 +1021,7 @@ begin
   LanguagePage := CreateInputOptionPage(UserModePage.ID,
 #endif
     'Languages', 'Auris Nexus is always available in English.',
-    'Also install these languages:', False, False);
+    'Languages to install:', False, False);
   ReadPreviousLanguages;
 end;
 
@@ -997,7 +1041,7 @@ begin
   if PageID = LanguagePage.ID then
   begin
     LoadPacks;
-    Result := IsRepair or (GetArrayLength(PackCultures) = 0);
+    Result := IsRepair or not HasOptionalPacks;
   end;
   { /QUICK is a Repair / upgrade that shows nothing it can avoid: only the access page, when GitHub needs a sign-in,
     and the progress. wpReady is not skipped but passed by itself (CurPageChanged), because the light installer
@@ -1104,13 +1148,16 @@ begin
     Provisioning recreates the data directory; the single/multi-user answer was read before, so a Repair keeps it. }
   if CleanPage.Values[0] and not QuickMode then
   begin
-    Log('Clean install: deleting ' + DataDir + ' and this user''s Auris Nexus settings');
-    if not DelTree(DataDir, True, True, True) then
+    { The machine-wide data here; this user's Auris Nexus data by provision.ps1, which removes it as that user —
+      an elevated installer does not see the user's real profile with Windows 11's Administrator Protection. }
+    Log('Clean install: deleting ' + DataDir);
+    if not DeleteFolderPatiently(DataDir) then
     begin
       Result := 'The saved data in ' + DataDir + ' could not be deleted.';
       Exit;
     end;
-    DelTree(ExpandConstant('{localappdata}\Auris\Nexus'), True, True, True);
+    if not RunProvision('-Action RemoveUserData', ErrorText) then
+      Log('Clean install: removing this user''s Auris Nexus data failed: ' + ErrorText);
   end;
 
 #if Light != "1"
@@ -1206,7 +1253,7 @@ begin
   UninstallDeleteData := (not UninstallSilent) and
     (MsgBox('Also delete Auris''s saved data?' + #13#10#13#10 +
       'This removes Pod associations and settings (' + ExpandConstant('{commonappdata}\Auris') + ') and ' +
-      'Auris Nexus''s own settings for your account. Keep them if you plan to reinstall.',
+      'Auris Nexus''s own settings and logs for your account. Keep them if you plan to reinstall.',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES);
 
   CloseNexus;
@@ -1223,6 +1270,5 @@ begin
       MsgBox('Removing Auris Service reported a problem:' + #13#10#13#10 + ErrorText, mbError, MB_OK);
   end;
 
-  if UninstallDeleteData then
-    DelTree(ExpandConstant('{localappdata}\Auris\Nexus'), True, True, True);
+  { provision.ps1 -DeleteData also removes Auris Nexus's data for the user at the console, as that user. }
 end;
