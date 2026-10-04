@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.7.0-beta.1"></a>
+
+## [0.7.0-beta.1] — 2026-10-04
+
 ### Added
 - Auris updates itself. Auris Nexus looks for a new version when it starts and tells you when there is one; **Update**
   installs it in one go, keeping your settings, Pods and how Auris is installed, and **Customize** opens the installer
@@ -27,10 +31,19 @@ still to come.
 - Setup can start over with a clean install: when saved settings and Pod associations are found, it offers to
   delete them first (off unless you tick it).
 
-### Changed
+- Uninstalling with "delete saved data", and a clean install, now also remove Auris Nexus's settings and logs for
+  your account.
+
+### Fixed
 - Downloaded Pod firmware no longer stays on disk after an update: Auris Nexus deletes it once the update has
   started, and clears anything an earlier run left behind. Setup also clears what is left there when it upgrades or
   uninstalls Auris.
+- Uninstalling with "delete saved data" left Auris Nexus's own settings behind on PCs with Windows 11's Administrator
+  Protection turned on.
+
+### Known issues
+- If Nexus loses its connection to Auris Service during a firmware update, the Firmware tab shows that the Pod is
+  updating but not how far along it is, until the next step of the update.
 
 <a id="v0.6.0-beta.1"></a>
 
@@ -174,7 +187,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.6.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.7.0-beta.1...HEAD
+[0.7.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.0-beta.1
 [0.6.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.6.0-beta.1
 [0.5.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.5.0-beta.1
 [0.4.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.4.0-beta.1
