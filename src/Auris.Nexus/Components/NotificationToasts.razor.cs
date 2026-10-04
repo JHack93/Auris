@@ -17,17 +17,20 @@ public partial class NotificationToasts
 
     /// <summary>
     /// Injected only to exist: the producers of notifications are created by being resolved, and this component is on
-    /// every main-window page, so it is what brings them to life (§5.9). The firmware one brings the firmware catalog
-    /// with it, which is what starts the check for updates (§11).
+    /// every main-window page, so it is what brings them to life (§5.9). The update checker itself starts with the app
+    /// (Program.cs), not here: it must check even when this window never shows.
     /// </summary>
     [Inject] private SourceHealthNotifier SourceHealth { get; set; } = default!;
 
     [Inject] private Firmware.FirmwareUpdateNotifier FirmwareUpdates { get; set; } = default!;
 
+    [Inject] private Updates.UpdateNotifier AppUpdates { get; set; } = default!;
+
     protected override void OnInitialized()
     {
         _ = SourceHealth;
         _ = FirmwareUpdates;
+        _ = AppUpdates;
         Subscribe(h => Notifications.Changed += h, h => Notifications.Changed -= h);
         Subscribe(h => Ui.Changed += h, h => Ui.Changed -= h);
     }

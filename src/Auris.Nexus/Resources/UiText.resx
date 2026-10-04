@@ -1104,4 +1104,85 @@
   <data name="Dev_FirmwareFileFilter" xml:space="preserve">
     <value>Pod firmware (*.uf2)</value>
   </data>
+  <data name="Notify_AppUpdateAvailable" xml:space="preserve">
+    <value>Auris {0} is available</value>
+  </data>
+  <data name="Notify_PackagesAvailable" xml:space="preserve">
+    <value>Language updates available: {0}</value>
+  </data>
+  <data name="Notify_Update" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="Update_Title" xml:space="preserve">
+    <value>Update Auris to {0}</value>
+  </data>
+  <data name="Update_Body" xml:space="preserve">
+    <value>Update keeps your settings, your Pods and how Auris is installed. Customize lets you change these first.</value>
+  </data>
+  <data name="Update_WhatsNew" xml:space="preserve">
+    <value>What&apos;s new</value>
+  </data>
+  <data name="Update_Downloading" xml:space="preserve">
+    <value>Downloading…</value>
+  </data>
+  <data name="Update_Starting" xml:space="preserve">
+    <value>Starting the installer…</value>
+  </data>
+  <data name="Update_Customize" xml:space="preserve">
+    <value>Customize</value>
+  </data>
+  <data name="Update_CustomizeHelp" xml:space="preserve">
+    <value>Open the installer to change the folder, users or languages</value>
+  </data>
+  <data name="Update_Install" xml:space="preserve">
+    <value>Update</value>
+  </data>
+  <data name="Update_Updating" xml:space="preserve">
+    <value>Updating…</value>
+  </data>
+  <data name="Update_ErrorDownload" xml:space="preserve">
+    <value>Couldn&apos;t download the update.</value>
+  </data>
+  <data name="Update_ErrorChecksum" xml:space="preserve">
+    <value>The download doesn&apos;t match its published checksum.</value>
+  </data>
+  <data name="Update_ErrorStart" xml:space="preserve">
+    <value>Couldn&apos;t start the installer.</value>
+  </data>
+  <data name="Update_ErrorPackages" xml:space="preserve">
+    <value>The languages were not updated.</value>
+  </data>
+  <data name="Info_Updates" xml:space="preserve">
+    <value>Updates</value>
+  </data>
+  <data name="Info_UpdateStatus" xml:space="preserve">
+    <value>Status</value>
+  </data>
+  <data name="Info_CheckNow" xml:space="preserve">
+    <value>Check now</value>
+  </data>
+  <data name="Info_AppUpdate" xml:space="preserve">
+    <value>New version</value>
+  </data>
+  <data name="Info_PackageUpdates" xml:space="preserve">
+    <value>Language updates</value>
+  </data>
+  <data name="Info_UpdateChecking" xml:space="preserve">
+    <value>Checking…</value>
+  </data>
+  <data name="Info_UpdateFailed" xml:space="preserve">
+    <value>Couldn&apos;t check</value>
+  </data>
+  <data name="Info_UpdateSignIn" xml:space="preserve">
+    <value>Sign in to GitHub to check</value>
+  </data>
+  <data name="Info_UpdateAvailable" xml:space="preserve">
+    <value>Update available</value>
+  </data>
+  <data name="Info_UpToDate" xml:space="preserve">
+    <value>Up to date · checked {0}</value>
+  </data>
+  <data name="Info_UpdateNotChecked" xml:space="preserve">
+    <value>Not checked yet</value>
+  </data>
 </root>

@@ -12,6 +12,16 @@ still to come.
 ## [Unreleased]
 
 ### Added
+- Auris updates itself. Auris Nexus looks for a new version when it starts and tells you when there is one; **Update**
+  installs it in one go, keeping your settings, Pods and how Auris is installed, and **Customize** opens the installer
+  if you want to change something first. Auris Service and Auris Nexus restart by themselves at the end.
+- Language updates without reinstalling: when a newer translation is published for a language you have, Nexus offers
+  it on its own.
+- Two new settings under General: how often to check for updates (every start, daily, weekly, monthly or never), and
+  whether to download an update as soon as it is found or only when you install it. The Info page shows where updates
+  stand and has a **Check now** button.
+- Checking for Pod firmware follows the same setting. Without an internet connection nothing is held up: Nexus tries
+  again once the connection is back.
 - Auris can be modified without downloading the installer again: Apps & Features now has a **Modify** button for
   Auris, and the Start menu folder a **Modify Auris** shortcut.
 - Setup can start over with a clean install: when saved settings and Pod associations are found, it offers to

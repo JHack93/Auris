@@ -116,9 +116,10 @@ public sealed class RestartCoordinator : IDisposable
     /// <summary>
     /// Starts a new Nexus with the same arguments and closes this one. The new process waits for this one to exit
     /// before taking the single-instance lock (<see cref="WaitForPreviousInstance"/>) — otherwise it would find the lock
-    /// still held, bring this dying instance forward, and exit.
+    /// still held, bring this dying instance forward, and exit. Also used after a packages update, whose packs Nexus
+    /// reads at startup.
     /// </summary>
-    private void RelaunchNexus()
+    public void RelaunchNexus(string reason = "to apply settings")
     {
         var path = Environment.ProcessPath ?? throw new InvalidOperationException("The Nexus executable path is unknown.");
         var arguments = WithoutRestartedFrom(Environment.GetCommandLineArgs().Skip(1).ToList());
@@ -131,7 +132,7 @@ public sealed class RestartCoordinator : IDisposable
             start.ArgumentList.Add(argument);
         }
 
-        logger.LogInformation("Restarting Auris Nexus to apply settings");
+        logger.LogInformation("Restarting Auris Nexus {Reason}", reason);
         Process.Start(start);
         Application.Current.Dispatcher.Invoke(() => Application.Current.Shutdown());
     }

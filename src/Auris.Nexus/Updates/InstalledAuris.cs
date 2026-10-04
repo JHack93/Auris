@@ -15,6 +15,12 @@ public sealed record InstalledAuris(string Location, string Variant)
     /// <summary>The copy of the installer Setup keeps for Modify, which also runs packages-only updates.</summary>
     public string CachedInstaller => Path.Combine(Location, "Setup", "Auris-Setup.exe");
 
+    /// <summary>
+    /// Packages are updated by the cached installer, which an installation made before 0.7.0 does not have: until its
+    /// first app update, it is offered no package updates.
+    /// </summary>
+    public bool CanUpdatePackages => File.Exists(CachedInstaller);
+
     public static InstalledAuris? Find() => Find(AppContext.BaseDirectory);
 
     public static InstalledAuris? Find(string nexusDirectory)

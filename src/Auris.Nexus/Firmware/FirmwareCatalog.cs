@@ -26,17 +26,19 @@ public sealed class FirmwareCatalog : IDisposable
 
     public UpdateCheckState CheckState => _updates.State;
 
-    public PodRelease? Latest => _updates.LatestPod;
+    /// <summary>The latest release known — this run's or the cache's — for showing what is available.</summary>
+    public PodRelease? Latest => _updates.KnownLatestPod;
 
     public string? Error => _updates.Error;
 
     /// <summary>
     /// The release to offer this Pod, or null. Offered when it is newer than the firmware the Pod reports; to a Pod
-    /// sitting in its loader whatever it reports, since nothing on it is running (Service §23.4).
+    /// sitting in its loader whatever it reports, since nothing on it is running (Service §23.4). Only once the release
+    /// was confirmed online this run (or the check failed and the cache is all there is).
     /// </summary>
     public PodRelease? OfferFor(PodInfo pod)
     {
-        var latest = Latest;
+        var latest = _updates.LatestPod;
         if (latest is null)
         {
             return null;

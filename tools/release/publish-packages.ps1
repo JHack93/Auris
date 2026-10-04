@@ -13,6 +13,9 @@
     Types known today, each from its folder under src/Auris.Nexus/Packages/:
       Languages\<culture>\  type `language`, asset Auris.Language-<culture>-c<contract>-v<version>.zip, contract =
                             Nexus's string contract.
+      Languages\en\         English: only pack.json is in the repo. Its strings.json is built here from
+                            src/Auris.Nexus/Resources/UiText.resx, the one place English is written, so an English
+                            fix ships as a pack (bump en\pack.json's version) without an app release.
 
     A package is published when its (type, id, contract, version) is not in the index yet. One already there with the
     same content is skipped; with different content it is refused — bump `version` in its pack.json. -Publish is
@@ -53,9 +56,18 @@ $published = @(if (Test-Path $indexPath) { ([IO.File]::ReadAllText($indexPath, $
 
 # --- 2. the repo's packages -------------------------------------------------------------------------------------
 $new = @()
+$resxPath = Join-Path $repoRoot 'src\Auris.Nexus\Resources\UiText.resx'
 foreach ($dir in Get-ChildItem (Join-Path $packagesRoot 'Languages') -Directory) {
     $manifest = [IO.File]::ReadAllText((Join-Path $dir.FullName 'pack.json'), $utf8) | ConvertFrom-Json
-    $null = [IO.File]::ReadAllText((Join-Path $dir.FullName 'strings.json'), $utf8) | ConvertFrom-Json
+    $stringsPath = Join-Path $dir.FullName 'strings.json'
+    if ($dir.Name -eq 'en') {
+        # English is built from the neutral resx, in its order, so it is exactly what a build carries.
+        $strings = [ordered]@{}
+        foreach ($data in ([xml][IO.File]::ReadAllText($resxPath, $utf8)).root.data) { $strings[$data.name] = $data.value }
+        $stringsPath = Join-Path $out 'en-strings.json'
+        [IO.File]::WriteAllText($stringsPath, (ConvertTo-Json -InputObject $strings -Depth 2), $utf8)
+    }
+    $null = [IO.File]::ReadAllText($stringsPath, $utf8) | ConvertFrom-Json
     if ($manifest.language -ne $dir.Name) { throw "$($dir.Name)\pack.json names language '$($manifest.language)'" }
     if ($manifest.type -and $manifest.type -ne 'language') { throw "$($dir.Name)\pack.json is a '$($manifest.type)' package" }
     if ([int]$manifest.contract -ne $contract) {
@@ -67,8 +79,9 @@ foreach ($dir in Get-ChildItem (Join-Path $packagesRoot 'Languages') -Directory)
     # Fixed timestamps, so the same content gives the same zip and a re-run is recognised as unchanged.
     $stage = Join-Path $out "stage\$($dir.Name)"
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
+    Copy-Item (Join-Path $dir.FullName 'pack.json') $stage
+    Copy-Item $stringsPath (Join-Path $stage 'strings.json')
     foreach ($file in 'pack.json', 'strings.json') {
-        Copy-Item (Join-Path $dir.FullName $file) $stage
         (Get-Item (Join-Path $stage $file)).LastWriteTimeUtc = [datetime]'2000-01-01'
     }
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip
@@ -87,7 +100,7 @@ foreach ($dir in Get-ChildItem (Join-Path $packagesRoot 'Languages') -Directory)
     $new += $asset
     Write-Host "  $asset (new)" -ForegroundColor Green
 }
-Remove-Item -Recurse -Force (Join-Path $out 'stage') -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force (Join-Path $out 'stage'), (Join-Path $out 'en-strings.json') -ErrorAction SilentlyContinue
 
 if ($new.Count -eq 0) { Write-Host 'Nothing new to publish.'; return }
 

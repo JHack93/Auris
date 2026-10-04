@@ -75,6 +75,10 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
         var client = Fixtures.Client(service);
         var state = new NexusState(client, NullLogger<NexusState>.Instance);
 
+        // An installation from 0.7.0 on: the installer copy that updates packages is there.
+        Directory.CreateDirectory(Path.Combine(_directory, "Setup"));
+        File.WriteAllBytes(Path.Combine(_directory, "Setup", "Auris-Setup.exe"), []);
+
         IReadOnlyList<LanguagePack> packs = installedItalian > 0
             ? [new LanguagePack(CultureInfo.GetCultureInfo("it"), "Italiano", 4, installedItalian, _directory)]
             : [];

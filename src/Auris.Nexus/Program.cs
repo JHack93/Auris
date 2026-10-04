@@ -133,6 +133,9 @@ public static class Program
             // loaded, which must happen even when Service cannot be reached — an update may be exactly what fixes that.
             services.GetRequiredService<Updates.UpdateChecker>();
 
+            // Likewise at once: it clears what earlier update downloads left behind.
+            services.GetRequiredService<Updates.UpdateInstaller>();
+
             // The same developer switch the headless harness takes, for a Service started with `dotnet run` that the
             // SCM has never heard of (README).
             services.GetRequiredService<StartupSequence>().SkipServiceStart = SkipServiceStart(args);

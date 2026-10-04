@@ -20,14 +20,14 @@
         <div class="kv-value grow">
             @switch (Catalog.CheckState)
             {
-                case UpdateCheckState.Ready when Catalog.Latest is { } latest:
+                case UpdateCheckState.Ready or UpdateCheckState.NotChecked when Catalog.Latest is { } latest:
                     <span class="version">@latest.Version</span>
                     @if (_upToDate)
                     {
                         <span class="muted-text"> · @T["Firmware_UpToDate"]</span>
                     }
                     break;
-                case UpdateCheckState.Ready:
+                case UpdateCheckState.Ready or UpdateCheckState.NotChecked:
                     <span>—</span>
                     break;
                 case UpdateCheckState.SignInRequired:

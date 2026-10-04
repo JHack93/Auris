@@ -1,6 +1,7 @@
 {
+  "type": "language",
   "language": "it",
   "nativeName": "Italiano",
   "contract": 4,
-  "version": 4
+  "version": 5
 }

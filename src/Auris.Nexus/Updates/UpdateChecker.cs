@@ -159,7 +159,22 @@ public sealed class UpdateChecker : IDisposable
         }
     }
 
-    /// <summary>The latest Pod firmware release of this channel, once confirmed this run (or the cached one, offline); else null.</summary>
+    /// <summary>
+    /// The latest Pod firmware release known, from this run's check or the cache: what a screen shows as "available".
+    /// Showing it is fine before it is confirmed; offering it is not (<see cref="LatestPod"/>).
+    /// </summary>
+    public PodRelease? KnownLatestPod
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return PodRelease.Latest(_data.Releases, _environment.DevChannel);
+            }
+        }
+    }
+
+    /// <summary>The latest Pod firmware release of this channel, once confirmed this run (or the cached one, offline); else null. What is offered.</summary>
     public PodRelease? LatestPod
     {
         get
@@ -359,7 +374,7 @@ public sealed class UpdateChecker : IDisposable
             : null;
 
     private IReadOnlyList<PackageUpdate> NewerPackages(UpdateCacheData data) =>
-        _environment.Installed is not null && data.Packages is { } index
+        _environment.Installed is { CanUpdatePackages: true } && data.Packages is { } index
             ? index.UpdatesFor(_environment.InstalledPacks(), _environment.StringContract)
             : [];
 

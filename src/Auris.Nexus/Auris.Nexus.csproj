@@ -79,9 +79,13 @@
   <!--
     §9: the language packs kept in the repo, copied beside the executable so a Debug run shows them. The release
     pipeline takes them back out of the Nexus zip: a pack ships on its own (src/Auris.Setup/CLAUDE.md §10).
+    Not English: its repo folder holds only pack.json, and tools/release/publish-packages.ps1 builds its strings from
+    UiText.resx — a Debug run shows the built-in English, which is the same text.
   -->
   <ItemGroup>
-    <None Include="Packages\**\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Packages\**\*.json" Exclude="Packages\Languages\en\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The Razor SDK also takes every .json as Content, which is copied on its own. -->
+    <Content Remove="Packages\Languages\en\**" />
   </ItemGroup>
   <!-- §5.8: the third-party licence texts the Info page shows, embedded so nothing is fetched to read them. -->
   <ItemGroup>

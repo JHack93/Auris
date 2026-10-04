@@ -1,0 +1,46 @@
+@inherits NexusComponentBase
+@using Auris.Nexus.Updates
+
+@*
+    §11: how to install an Auris update — Update (one click: same folder and choices, data kept) or Customize (the
+    installer's own wizard). Opened by the notification's Update or the Info page; hosted by the titlebar so it shows
+    wherever the user is. It stays up while the installer downloads and while Windows asks for elevation; Setup then
+    closes Nexus by itself.
+*@
+
+@if (_open && Checker.AppUpdate is { } release)
+{
+    var job = Installer.Job is { Kind: UpdateJobKind.App } j ? j : null;
+    var busy = job?.Stage is UpdateJobStage.Downloading or UpdateJobStage.Installing;
+    <div class="scrim" role="presentation" @onclick="CloseIfIdle">
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="update-prompt-title" @onclick:stopPropagation="true">
+            <h2 id="update-prompt-title">@T["Update_Title", release.Version.ToString()]</h2>
+            <p>@T["Update_Body"]</p>
+            <a class="link-inline" href="@Changelog(release)" target="_blank" rel="noopener">@T["Update_WhatsNew"]</a>
+
+            @switch (job?.Stage)
+            {
+                case UpdateJobStage.Downloading:
+                    <div class="row-sub mt-sm">@T["Update_Downloading"]</div>
+                    break;
+                case UpdateJobStage.Installing:
+                    <div class="row-sub mt-sm">@T["Update_Starting"]</div>
+                    break;
+                case UpdateJobStage.Failed:
+                    <div class="inline-note tone-danger mt-note">
+                        <Icon Name="IconName.Error" Size="13" />
+                        <span class="grow" title="@job.ErrorDetail">@T[job.ErrorKey ?? "Update_ErrorDownload"]</span>
+                    </div>
+                    break;
+            }
+
+            <div class="row-actions">
+                <button class="btn" @onclick="Close" disabled="@busy">@T["Common_Cancel"]</button>
+                <button class="btn" @onclick="() => InstallAsync(quick: false)" disabled="@busy" title="@T["Update_CustomizeHelp"]">
+                    @T["Update_Customize"]
+                </button>
+                <button class="btn primary" @onclick="() => InstallAsync(quick: true)" disabled="@busy">@T["Update_Install"]</button>
+            </div>
+        </div>
+    </div>
+}

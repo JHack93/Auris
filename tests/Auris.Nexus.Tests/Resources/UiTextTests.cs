@@ -97,7 +97,9 @@ public partial class UiTextTests
         var (usable, rejected) = LanguagePack.Scan(Path.Combine(NexusSourceRoot(), LanguagePack.RelativeDirectory));
         Assert.True(rejected.Count == 0, string.Join("; ", rejected));
 
-        foreach (var pack in usable)
+        // English's repo folder is only its manifest: publish-packages.ps1 builds its strings from this very resx.
+        Assert.Contains(usable, p => p.Culture.Name == "en");
+        foreach (var pack in usable.Where(p => p.Culture.Name != "en"))
         {
             var strings = pack.ReadStrings(out var problem);
             Assert.True(strings is not null, $"{pack.Culture.Name}: {problem}");
@@ -141,6 +143,36 @@ public partial class UiTextTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    /// <summary>
+    /// An English pack is shown over the built-in English — how an English fix ships without an app release — and the
+    /// built-in English still answers every key the pack lacks.
+    /// </summary>
+    [Fact]
+    public async Task AnEnglishPack_OverridesTheBuiltInText_WhichStaysTheFallback()
+    {
+        var directory = Directory.CreateTempSubdirectory("auris-nexus-lang-").FullName;
+        try
+        {
+            WritePack(directory, "en", """{ "Nav_Settings": "Preferences" }""");
+            var store = new LocalSettingsStore(Path.Combine(directory, "settings.json"),
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<LocalSettingsStore>.Instance);
+            using var language = new UiLanguageService(store);
+            var localizer = new UiTextLocalizer(language, Microsoft.Extensions.Logging.Abstractions.NullLogger<UiTextLocalizer>.Instance, directory);
+
+            await store.SetAsync(LocalSettingsCatalog.LanguageKey, "en");
+
+            Assert.Equal("Preferences", localizer["Nav_Settings"].Value);
+            Assert.Equal("Auris Nexus", localizer["App_Name"].Value);
+            Assert.Equal(["en"], UiLanguage.Installed(directory).Select(c => c.Name)); // listed once
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = null;
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     private static void WritePack(string directory, string culture, string strings)
     {
         var folder = Directory.CreateDirectory(Path.Combine(directory, culture)).FullName;

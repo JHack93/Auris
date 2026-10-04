@@ -4,6 +4,7 @@
 @using Auris.Nexus.Hosting
 @using Auris.Nexus.Resources
 @using Auris.Nexus.State
+@using Auris.Nexus.Updates
 
 @*
     §5.8. What an open-source desktop app is expected to say about itself: what it is, which version is running and
@@ -71,6 +72,56 @@
             </button>
         </div>
     </div>
+
+    @* §11: what is available and the way to it. Firmware is on each Pod's Firmware tab; this card is the PC side. *@
+    <div class="card mt-lg">
+        <div class="card-head"><h2>@T["Info_Updates"]</h2></div>
+        <div>
+            <div class="kv-row">
+                <div class="kv-label">@T["Info_UpdateStatus"]</div>
+                <div class="kv-value grow" title="@Checker.Error">@UpdateStatus</div>
+                <button class="icon-link" @onclick="CheckAsync" disabled="@(Checker.State == UpdateCheckState.Checking)"
+                        title="@T["Info_CheckNow"]" aria-label="@T["Info_CheckNow"]">
+                    <Icon Name="IconName.Rescan" Size="15" />
+                </button>
+            </div>
+            @if (Checker.AppUpdate is { } app)
+            {
+                <div class="kv-row">
+                    <div class="kv-label">@T["Info_AppUpdate"]</div>
+                    <div class="kv-value grow mono">@app.Version</div>
+                    <a class="icon-link" href="@($"{ProductInfo.Repository}/blob/main/CHANGELOG.md#v{app.Version}")" target="_blank" rel="noopener"
+                       title="@T["Update_WhatsNew"]" aria-label="@T["Update_WhatsNew"]">
+                        <Icon Name="IconName.OpenExternal" Size="15" />
+                    </a>
+                    <button class="btn primary" @onclick="Installer.RequestPrompt">@T["Notify_Update"]</button>
+                </div>
+            }
+            else if (Checker.PackageUpdates is { Count: > 0 } packages)
+            {
+                var job = Installer.Job is { Kind: UpdateJobKind.Packages } j ? j : null;
+                var busy = job?.Stage is UpdateJobStage.Downloading or UpdateJobStage.Installing;
+                <div class="kv-row">
+                    <div class="kv-label">@T["Info_PackageUpdates"]</div>
+                    <div class="kv-value grow">@string.Join(", ", packages.Select(p => p.Package.Name ?? p.Package.Id))</div>
+                    <button class="btn primary" @onclick="Installer.UpdatePackagesAsync" disabled="@busy">
+                        @(busy ? T["Update_Updating"] : T["Notify_Update"])
+                    </button>
+                </div>
+                @if (job is { Stage: UpdateJobStage.Failed })
+                {
+                    <div class="inline-note tone-danger mt-note">
+                        <Icon Name="IconName.Error" Size="13" />
+                        <span class="grow" title="@job.ErrorDetail">@T[job.ErrorKey ?? "Update_ErrorDownload"]</span>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+    @if (Checker.State == UpdateCheckState.SignInRequired)
+    {
+        <Auris.Nexus.Pages.PodTabs.GitHubSignIn />
+    }
 
     <div class="card mt-lg flush">
         <div class="card-head info-card-head"><h2>@T["Info_Links"]</h2></div>

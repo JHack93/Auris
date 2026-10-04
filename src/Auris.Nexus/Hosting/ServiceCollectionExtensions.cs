@@ -75,6 +75,17 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<NexusWindow>();
         services.AddSingleton<NexusShell>();
         services.AddSingleton<RestartCoordinator>();
+
+        // §11: installing updates starts Auris Setup and may restart Nexus, so it belongs to the windowed half.
+        services.AddSingleton(provider => new Updates.UpdateInstaller(
+            provider.GetRequiredService<Updates.UpdateChecker>(),
+            provider.GetRequiredService<Firmware.GitHubSource>(),
+            provider.GetRequiredService<LocalSettingsStore>(),
+            Updates.UpdateInstaller.ShellLaunchAsync,
+            () => provider.GetRequiredService<RestartCoordinator>().RelaunchNexus("to load the updated packages"),
+            Updates.UpdateInstaller.DefaultUpdatesRoot,
+            provider.GetRequiredService<ILogger<Updates.UpdateInstaller>>()));
+        services.AddSingleton<Updates.UpdateNotifier>();
 #if AURIS_DEV_TOOLS
         services.AddSingleton<TraceWindowHost>();
 #endif
