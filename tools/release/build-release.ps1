@@ -65,8 +65,8 @@ foreach ($component in 'Service', 'Nexus') {
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish Auris.$component failed" }
 }
 
-# Language packs ship on their own (src/Auris.Setup/CLAUDE.md §10), not in the Nexus zip.
-$repoPacks = Join-Path $stage 'Nexus\Languages'
+# Packages ship on their own (src/Auris.Setup/CLAUDE.md §10.1), not in the Nexus zip.
+$repoPacks = Join-Path $stage 'Nexus\Packages'
 if (Test-Path $repoPacks) { Remove-Item -Recurse -Force $repoPacks }
 
 # --- 3. zips ----------------------------------------------------------------------------------------------------
@@ -96,40 +96,40 @@ foreach ($p in $prereqs) {
     }
 }
 
-# --- 4b. language packs for the full installer (§10) ------------------------------------------------------------
+# --- 4b. language packs for the full installer (§10.1) ----------------------------------------------------------
 # The same pick the light installer makes at install time: per language, the newest published pack for this Nexus's
 # string contract. Only published packs ship: one still only in the repo is reported, not included.
 . (Join-Path $PSScriptRoot 'string-contract.ps1')
 $contract = Get-StringContract $repoRoot
-$languages = Join-Path $stage 'languages'
-New-Item -ItemType Directory -Force -Path $languages | Out-Null
-$packList = Join-Path $languages 'packs.tsv'
-$index = Join-Path $languages 'languages.json'
+$packages = Join-Path $stage 'packages'
+New-Item -ItemType Directory -Force -Path $packages | Out-Null
+$packList = Join-Path $packages 'packs.tsv'
+$index = Join-Path $packages 'packages.json'
 $ErrorActionPreference = 'Continue'
-& gh release download languages --repo $repo --pattern 'languages.json' --dir $languages *> $null
+& gh release download packages --repo $repo --pattern 'packages.json' --dir $packages *> $null
 $ErrorActionPreference = 'Stop'
 if (Test-Path $index) {
     & (Join-Path $repoRoot 'src\Auris.Setup\language-packs.ps1') -IndexPath $index -Contract $contract -OutFile $packList
     Remove-Item $index
 }
 else {
-    Write-Warning "No 'languages' release: the full installer offers English only"
+    Write-Warning "No 'packages' release: the full installer offers English only"
     [IO.File]::WriteAllText($packList, '', [Text.UTF8Encoding]::new($false))
 }
 $picked = @([IO.File]::ReadAllLines($packList) | Where-Object { $_ } | ForEach-Object {
     $f = $_ -split "`t"; [pscustomobject]@{ Culture = $f[0]; Version = [int]$f[2]; Asset = $f[3]; Sha = $f[4] } })
 foreach ($pack in $picked) {
-    & gh release download languages --repo $repo --pattern $pack.Asset --dir $languages
+    & gh release download packages --repo $repo --pattern $pack.Asset --dir $packages
     if ($LASTEXITCODE -ne 0) { throw "Downloading $($pack.Asset) failed" }
-    if ((Get-FileHash (Join-Path $languages $pack.Asset) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pack.Sha) {
+    if ((Get-FileHash (Join-Path $packages $pack.Asset) -Algorithm SHA256).Hash.ToLowerInvariant() -ne $pack.Sha) {
         throw "$($pack.Asset) does not match the index"
     }
 }
-foreach ($dir in Get-ChildItem (Join-Path $repoRoot 'src\Auris.Nexus\Languages') -Directory) {
+foreach ($dir in Get-ChildItem (Join-Path $repoRoot 'src\Auris.Nexus\Packages\Languages') -Directory) {
     $manifest = [IO.File]::ReadAllText((Join-Path $dir.FullName 'pack.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
     $shipped = $picked | Where-Object { $_.Culture -eq $dir.Name }
     if ([int]$manifest.contract -eq $contract -and (-not $shipped -or $shipped.Version -lt [int]$manifest.version)) {
-        Write-Warning "Language pack $($dir.Name) v$($manifest.version) is not published yet: run tools\release\publish-languages.ps1"
+        Write-Warning "Language pack $($dir.Name) v$($manifest.version) is not published yet: run tools\release\publish-packages.ps1"
     }
 }
 

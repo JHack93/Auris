@@ -91,10 +91,10 @@ public partial class UiTextTests
     public void EveryRepoPack_HasExactlyTheNeutralKeys_AndFitsThisBuild()
     {
         var neutral = ResxKeys();
-        var packs = Directory.GetDirectories(Path.Combine(NexusSourceRoot(), LanguagePack.FolderName));
+        var packs = Directory.GetDirectories(Path.Combine(NexusSourceRoot(), LanguagePack.RelativeDirectory));
         Assert.NotEmpty(packs);
 
-        var (usable, rejected) = LanguagePack.Scan(Path.Combine(NexusSourceRoot(), LanguagePack.FolderName));
+        var (usable, rejected) = LanguagePack.Scan(Path.Combine(NexusSourceRoot(), LanguagePack.RelativeDirectory));
         Assert.True(rejected.Count == 0, string.Join("; ", rejected));
 
         foreach (var pack in usable)

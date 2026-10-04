@@ -24,7 +24,7 @@ What exists, at a glance:
 | Pairing, one implementation called from both directions | `Pairing/` | §6 |
 | Trace terminal | `Dev/`, `Trace/` | §7.3 |
 | Theme tokens and shared CSS | `wwwroot/css/tokens.css`, `app.css` | §8 |
-| Keyed UI strings, English fallback, data language packs | `Resources/`, `Languages/` | §9 |
+| Keyed UI strings, English fallback, data language packs | `Resources/`, `Packages/Languages/` | §9 |
 
 ## Release variants
 
@@ -32,7 +32,7 @@ Same three configurations as Service: `Debug`, `Dev-Release` and `Release`. `AUR
 
 ## Language packs
 
-English is built in. Every other language is a data pack in `Languages/<culture>/` (`pack.json` + `strings.json`) that versions on its own. Auris Setup installs the chosen ones, and `tools/release/publish-languages.ps1` publishes them. See `CLAUDE.md` §9.
+English is built in. Every other language is a data pack in `Packages/Languages/<culture>/` (`pack.json` + `strings.json`) that versions on its own. Auris Setup installs the chosen ones, and `tools/release/publish-packages.ps1` publishes them. See `CLAUDE.md` §9.
 
 ## Running the app with simulated hardware
 

@@ -8,7 +8,7 @@ namespace Auris.Nexus.Settings;
 /// The UI language (src/Auris.Nexus/CLAUDE.md §9): which languages are installed, and which one this run uses.
 ///
 /// Installed means "a usable language pack is on disk" (<see cref="LanguagePack"/>): English is built in, every other
-/// language is a <c>Languages\&lt;culture&gt;\</c> folder next to the executable whose pack matches this build's
+/// language is a <c>Packages\Languages\&lt;culture&gt;\</c> folder next to the executable whose pack matches this build's
 /// <see cref="StringContract"/>. That is what Auris Setup installs (src/Auris.Setup/CLAUDE.md §10), so a new pack
 /// appears in the list with no change here.
 ///

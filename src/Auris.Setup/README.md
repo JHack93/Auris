@@ -37,7 +37,7 @@ Releases are built by scripts in `tools/release/`, run by hand. Outward-facing s
 
 ```
 tools\release\build-release.ps1            build both installers into artifacts\release\<version>\
-tools\release\publish-languages.ps1        build the language packs and their index into artifacts\languages\
+tools\release\publish-packages.ps1         build the packages (language packs) and their index into artifacts\packages\
 tools\release\build-pod-release.ps1 -Beta 1   Pod firmware (separate from Setup)
 ```
 

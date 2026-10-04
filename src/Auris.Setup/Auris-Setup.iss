@@ -27,6 +27,9 @@
 #define Tag "v" + AppVersion
 #define ServiceZip "Auris.Service-" + AppVersion + "-dev.zip"
 #define NexusZip "Auris.Nexus-" + AppVersion + "-dev.zip"
+; Optional packages (§10.1): the rolling release that holds them, and where language packs go under {app}\Nexus.
+#define PackagesTag "packages"
+#define LanguagePacksDir "Packages\Languages"
 
 #if Light == "1"
   #ifndef ServiceSha256
@@ -98,8 +101,8 @@ Source: "github-download.ps1"; Flags: dontcopy
 Source: "language-packs.ps1"; Flags: dontcopy
 #else
 ; Language packs picked at release-build time (§10): the list, and each pack's zip.
-Source: "{#PayloadDir}\languages\packs.tsv"; Flags: dontcopy
-Source: "{#PayloadDir}\languages\*.zip"; Flags: dontcopy skipifsourcedoesntexist
+Source: "{#PayloadDir}\packages\packs.tsv"; Flags: dontcopy
+Source: "{#PayloadDir}\packages\*.zip"; Flags: dontcopy skipifsourcedoesntexist
 Source: "{#PayloadDir}\Service\*"; DestDir: "{app}\Service"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PayloadDir}\Nexus\*"; DestDir: "{app}\Nexus"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#PayloadDir}\prereqs\windowsdesktop-runtime-win-x64.exe"; Flags: dontcopy
@@ -688,22 +691,30 @@ end;
 
 { ---------- language packs (§10) ---------- }
 
-{ The languages the installed Nexus has, before this run's upgrade wipes its folder. }
-procedure ReadPreviousLanguages;
+procedure AddPreviousLanguagesIn(const Folder: String);
 var
   FindRec: TFindRec;
 begin
-  PreviousLanguages := ';';
-  if InstalledDir = '' then Exit;
-  if FindFirst(InstalledDir + '\Nexus\Languages\*', FindRec) then
+  if FindFirst(Folder + '\*', FindRec) then
   try
     repeat
-      if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+      if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (FindRec.Name <> '.') and (FindRec.Name <> '..')
+         and (Pos(';' + Lowercase(FindRec.Name) + ';', PreviousLanguages) = 0) then
         PreviousLanguages := PreviousLanguages + Lowercase(FindRec.Name) + ';';
     until not FindNext(FindRec);
   finally
     FindClose(FindRec);
   end;
+end;
+
+{ The languages the installed Nexus has, before this run's upgrade wipes its folder: in Packages\Languages, or in
+  Languages for a Nexus up to 0.6.0, from before packages had a folder of their own. }
+procedure ReadPreviousLanguages;
+begin
+  PreviousLanguages := ';';
+  if InstalledDir = '' then Exit;
+  AddPreviousLanguagesIn(InstalledDir + '\Nexus\{#LanguagePacksDir}');
+  AddPreviousLanguagesIn(InstalledDir + '\Nexus\Languages');
   Log('Installed language packs: ' + PreviousLanguages);
 end;
 
@@ -754,9 +765,9 @@ begin
   PacksLoaded := True;
 #if Light == "1"
   ExtractTemporaryFile('language-packs.ps1');
-  if not DownloadAssets('languages', 'languages.json', ErrorText)
+  if not DownloadAssets('{#PackagesTag}', 'packages.json', ErrorText)
      or not RunPowerShell('-File "' + ExpandConstant('{tmp}\language-packs.ps1') + '" -IndexPath "' +
-       ExpandConstant('{tmp}\languages.json') + '" -Contract {#StringContract} -OutFile "' + ExpandConstant('{tmp}\packs.tsv') + '"', ErrorText) then
+       ExpandConstant('{tmp}\packages.json') + '" -Contract {#StringContract} -OutFile "' + ExpandConstant('{tmp}\packs.tsv') + '"', ErrorText) then
   begin
     Log('Language packs unavailable: ' + ErrorText);
     if not WizardSilent then
@@ -792,7 +803,7 @@ begin
       Assets := Assets + PackAssets[I];
     end;
   if Assets = '' then Exit;
-  Result := DownloadAssets('languages', Assets, ErrorText);
+  Result := DownloadAssets('{#PackagesTag}', Assets, ErrorText);
 end;
 #endif
 
@@ -812,8 +823,8 @@ begin
 #endif
     Zip := ExpandConstant('{tmp}\') + PackAssets[I];
     if GetSHA256OfFile(Zip) <> PackHashes[I] then
-      Failed := Failed + PackAssets[I] + ': does not match the language index' + #13#10
-    else if not ExtractZip(Zip, ExpandConstant('{app}\Nexus\Languages\') + PackCultures[I], ErrorText) then
+      Failed := Failed + PackAssets[I] + ': does not match the packages index' + #13#10
+    else if not ExtractZip(Zip, ExpandConstant('{app}\Nexus\{#LanguagePacksDir}\') + PackCultures[I], ErrorText) then
       Failed := Failed + PackAssets[I] + ': ' + ErrorText + #13#10
     else
       Log('Installed language pack ' + PackAssets[I]);

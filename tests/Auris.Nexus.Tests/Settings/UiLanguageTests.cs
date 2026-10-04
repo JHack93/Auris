@@ -44,6 +44,17 @@ public class UiLanguageTests : IDisposable
         Assert.Equal([English, Italian], UiLanguage.Installed(_directory));
         Assert.Equal(4, LanguagePack.Scan(_directory).Rejected.Count);
     }
+
+    [Fact]
+    public void AManifestThatNamesItsType_MustNameLanguage()
+    {
+        WritePack("it", StringContract.Current, type: "language");
+        WritePack("fr", StringContract.Current, type: "theme"); // another type's package, in the wrong folder
+
+        Assert.Equal([English, Italian], UiLanguage.Installed(_directory));
+        Assert.Contains("'theme' package", Assert.Single(LanguagePack.Scan(_directory).Rejected));
+    }
+
     [Fact]
     public void Installed_IsJustEnglish_WithNoPacks() =>
         Assert.Equal([English], UiLanguage.Installed(_directory));
@@ -61,11 +72,12 @@ public class UiLanguageTests : IDisposable
         Assert.Null(SettingOptionLabels.For(LocalSettingsCatalog.ThemeKey, "dark"));
     }
 
-    private void WritePack(string folder, int contract, string? language = null)
+    private void WritePack(string folder, int contract, string? language = null, string? type = null)
     {
         var directory = Directory.CreateDirectory(Path.Combine(_directory, folder)).FullName;
+        var typeProperty = type is null ? "" : $"\"type\": \"{type}\", ";
         File.WriteAllText(Path.Combine(directory, LanguagePack.ManifestFileName),
-            $$"""{ "language": "{{language ?? folder}}", "nativeName": "x", "contract": {{contract}}, "version": 1 }""");
+            $$"""{ {{typeProperty}}"language": "{{language ?? folder}}", "nativeName": "x", "contract": {{contract}}, "version": 1 }""");
         File.WriteAllText(Path.Combine(directory, LanguagePack.StringsFileName), "{}");
     }
 
