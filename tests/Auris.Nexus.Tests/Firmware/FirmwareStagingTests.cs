@@ -45,4 +45,41 @@ public class FirmwareStagingTests
     [Fact]
     public void TheFolder_IsInsideTheServicesDataDirectory() =>
         Assert.Equal(Path.Combine(@"C:\ProgramData\Auris", "firmware"), FirmwareStaging.Folder(@"C:\ProgramData\Auris"));
+
+    [Fact]
+    public void StagedNames_AreUnique_AndShareOneStem()
+    {
+        var (partial, image) = FirmwareStaging.NewPaths(@"C:\staging");
+        var (otherPartial, _) = FirmwareStaging.NewPaths(@"C:\staging");
+
+        Assert.Equal(@"C:\staging", Path.GetDirectoryName(image));
+        Assert.Equal(".part", Path.GetExtension(partial));
+        Assert.Equal(".uf2", Path.GetExtension(image));
+        Assert.Equal(Path.GetFileNameWithoutExtension(partial), Path.GetFileNameWithoutExtension(image));
+        Assert.NotEqual(partial, otherPartial);
+    }
+
+    [Fact]
+    public void TheSweep_RemovesLeftovers_AndSkipsAFileItCannotDelete()
+    {
+        var folder = Directory.CreateTempSubdirectory("auris-staging-").FullName;
+        try
+        {
+            var (partial, image) = FirmwareStaging.NewPaths(folder);
+            File.WriteAllText(partial, "interrupted");
+            File.WriteAllText(image, "left behind");
+            var locked = Path.Combine(folder, "in-use.uf2");
+
+            using (File.Open(locked, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.Equal(2, FirmwareStaging.Sweep(folder));
+            }
+
+            Assert.Equal([locked], Directory.GetFiles(folder));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

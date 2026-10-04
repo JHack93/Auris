@@ -30,7 +30,7 @@ public sealed record FirmwareJob(FirmwareJobStage Stage, string Version, string?
 /// update the Pod. From Service's answer on, the update reports itself (<c>firmware-update-changed</c>, the Pod's
 /// status) and this class has nothing left to track. Nexus never touches the Pod (root §5.1).
 /// </summary>
-public sealed class FirmwareUpdateCoordinator
+public sealed class FirmwareUpdateCoordinator : IDisposable
 {
     private readonly NexusClient _client;
     private readonly NexusState _state;
@@ -39,6 +39,7 @@ public sealed class FirmwareUpdateCoordinator
     private readonly ILogger<FirmwareUpdateCoordinator> _logger;
     private readonly Lock _gate = new();
     private readonly Dictionary<string, FirmwareJob> _jobs = new(StringComparer.OrdinalIgnoreCase);
+    private Task? _sweep;
 
     public FirmwareUpdateCoordinator(
         NexusClient client,
@@ -52,6 +53,9 @@ public sealed class FirmwareUpdateCoordinator
         _catalog = catalog;
         _github = github;
         _logger = logger;
+
+        _state.Changed += OnStateChanged;
+        OnStateChanged();
     }
 
     public event Action? Changed;
@@ -83,11 +87,12 @@ public sealed class FirmwareUpdateCoordinator
             return;
         }
 
+        string? partial = null;
+        string? target = null;
         try
         {
             var folder = await StagingFolderAsync();
-            var target = Path.Combine(folder, release.Image.Name);
-            var partial = target + ".part";
+            (partial, target) = FirmwareStaging.NewPaths(folder);
 
             using var sums = new MemoryStream();
             await _github.DownloadAsync(release.Sums, sums);
@@ -98,7 +103,8 @@ public sealed class FirmwareUpdateCoordinator
 
             Set(serial, new FirmwareJob(FirmwareJobStage.Verifying, release.Version.ToString()));
             await FirmwareStaging.VerifyAsync(partial, System.Text.Encoding.UTF8.GetString(sums.ToArray()), release.Image.Name);
-            File.Move(partial, target, overwrite: true);
+            File.Move(partial, target);
+            _logger.LogInformation("Staged {Image} for Pod {Serial} as {Path}", release.Image.Name, serial, target);
 
             await StartAsync(serial, target, release.Version.ToString());
         }
@@ -117,6 +123,12 @@ public sealed class FirmwareUpdateCoordinator
         catch (Exception ex) when (ex is NexusCommandException or NexusConnectionLostException or InvalidOperationException)
         {
             Fail(serial, release.Version.ToString(), "Firmware_ErrorRefused", (ex as NexusCommandException)?.ServiceMessage ?? ex.Message);
+        }
+        finally
+        {
+            // Service has read the image by the time it answers, accepted or not, so nothing needs it any more.
+            DeleteStaged(partial);
+            DeleteStaged(target);
         }
     }
 
@@ -143,10 +155,12 @@ public sealed class FirmwareUpdateCoordinator
             return;
         }
 
+        string? target = null;
         try
         {
-            var target = Path.Combine(await StagingFolderAsync(), "local-" + Path.GetFileName(path));
-            File.Copy(path, target, overwrite: true);
+            (_, target) = FirmwareStaging.NewPaths(await StagingFolderAsync());
+            File.Copy(path, target);
+            _logger.LogInformation("Staged {Source} for Pod {Serial} as {Path}", path, serial, target);
             await StartAsync(serial, target, version);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -156,6 +170,10 @@ public sealed class FirmwareUpdateCoordinator
         catch (Exception ex) when (ex is NexusCommandException or NexusConnectionLostException or InvalidOperationException)
         {
             Fail(serial, version, "Firmware_ErrorRefused", (ex as NexusCommandException)?.ServiceMessage ?? ex.Message);
+        }
+        finally
+        {
+            DeleteStaged(target);
         }
     }
 #endif
@@ -199,13 +217,86 @@ public sealed class FirmwareUpdateCoordinator
         Remove(serial);
     }
 
-    /// <summary>The data directory of the Service Nexus is connected to, which is what makes the folder follow the connection.</summary>
+    /// <summary>
+    /// The folder to stage into, once this run's sweep is over — so the sweep can never take a file staged by an
+    /// update started the moment Nexus connected.
+    /// </summary>
     private async Task<string> StagingFolderAsync()
+    {
+        Task? sweep;
+        lock (_gate)
+        {
+            sweep = _sweep;
+        }
+
+        if (sweep is not null)
+        {
+            await sweep;
+        }
+
+        return await FolderAsync();
+    }
+
+    /// <summary>The data directory of the Service Nexus is connected to, which is what makes the folder follow the connection.</summary>
+    private async Task<string> FolderAsync()
     {
         var environment = await _client.DescribeEnvironmentAsync();
         var folder = FirmwareStaging.Folder(environment.DataDirectory);
         Directory.CreateDirectory(folder);
         return folder;
+    }
+
+    /// <summary>
+    /// Once per run, on the first connection to Service: clears what an earlier run left in the staging folder — a
+    /// download interrupted by a crash, or anything from before staged files were deleted after use. It runs before
+    /// this run can have staged anything, and the folder's ACL keeps it to this user's own files.
+    /// </summary>
+    private void OnStateChanged()
+    {
+        if (_state.ConnectionState != NexusConnectionState.Connected)
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _sweep ??= Task.Run(SweepAsync);
+        }
+    }
+
+    private async Task SweepAsync()
+    {
+        try
+        {
+            var removed = FirmwareStaging.Sweep(await FolderAsync());
+            if (removed > 0)
+            {
+                _logger.LogInformation("Removed {Count} leftover file(s) from the firmware staging folder", removed);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NexusCommandException or NexusConnectionLostException or InvalidOperationException)
+        {
+            // Never fatal, and never passed on to the update that waits for it: the next run tries again.
+            _logger.LogWarning(ex, "Couldn't clear the firmware staging folder");
+        }
+    }
+
+    private void DeleteStaged(string? path)
+    {
+        if (path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Left for the next run's sweep.
+            _logger.LogWarning(ex, "Couldn't delete staged firmware {Path}", path);
+        }
     }
 
     /// <summary>One update per Pod at a time: a second press while one is being prepared does nothing.</summary>
@@ -240,6 +331,8 @@ public sealed class FirmwareUpdateCoordinator
 
         Changed?.Invoke();
     }
+
+    public void Dispose() => _state.Changed -= OnStateChanged;
 
     private void Remove(string serial)
     {

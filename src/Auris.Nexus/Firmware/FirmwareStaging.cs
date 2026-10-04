@@ -19,6 +19,41 @@ public static class FirmwareStaging
     public static string Folder(string serviceDataDirectory) => Path.Combine(serviceDataDirectory, FolderName);
 
     /// <summary>
+    /// A fresh, unique pair of names for one staged image: <c>{guid}.part</c> while downloading, <c>{guid}.uf2</c> once
+    /// verified. Unique names mean two updates never share a file and a leftover is never mistaken for the current one;
+    /// which release a file holds is in the log, not its name.
+    /// </summary>
+    public static (string Partial, string Image) NewPaths(string folder)
+    {
+        var name = Path.Combine(folder, Guid.NewGuid().ToString("N"));
+        return (name + ".part", name + ".uf2");
+    }
+
+    /// <summary>
+    /// Deletes every file in the staging folder that can be deleted, and returns how many went. Nothing in it outlives
+    /// the update it was staged for, so whatever is still there is a leftover; another user's file is protected by the
+    /// folder's ACL, and is skipped.
+    /// </summary>
+    public static int Sweep(string folder)
+    {
+        var removed = 0;
+        foreach (var file in Directory.EnumerateFiles(folder))
+        {
+            try
+            {
+                File.Delete(file);
+                removed++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Someone else's, or in use.
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>
     /// The SHA-256 a release's <c>SHA256SUMS.txt</c> publishes for <paramref name="fileName"/> (the <c>sha256sum</c>
     /// format build-pod-release.ps1 writes: hex, two spaces, name), or null when it lists no such file.
     /// </summary>

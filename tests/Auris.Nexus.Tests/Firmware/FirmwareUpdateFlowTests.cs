@@ -52,7 +52,7 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
 
         _disposables.Add(service);
         _disposables.Add(client);
-        _disposablesSync.AddRange([state, source, catalog, notifier]);
+        _disposablesSync.AddRange([state, source, catalog, coordinator, notifier]);
 
         await client.ConnectAsync();
         await catalog.CheckAsync();
@@ -96,20 +96,50 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task Update_StagesTheVerifiedImage_InTheServicesDataDirectory_AndAsksServiceToInstallIt()
+    public async Task Update_StagesTheVerifiedImage_AsksServiceToInstallIt_ThenDeletesIt()
     {
+        var folder = Path.Combine(_dataDirectory, "firmware");
+        string[] stagedWhenAsked = [];
+        byte[]? contentWhenAsked = null;
         var rig = await StartAsync(Published(), Pod("0.6.0"));
+        rig.Service.On("update-firmware", line =>
+        {
+            // What Service would read while answering.
+            stagedWhenAsked = Directory.GetFiles(folder);
+            contentWhenAsked = File.ReadAllBytes(stagedWhenAsked.Single());
+            return new FirmwareUpdateInfo("POD-1", FirmwareUpdatePhase.EnteringLoader, "0.7.0", null, null);
+        });
 
         await rig.Coordinator.UpdateAsync("POD-1");
 
-        var staged = Path.Combine(_dataDirectory, "firmware", ImageName);
-        Assert.Equal(Image, await File.ReadAllBytesAsync(staged));
-        Assert.False(File.Exists(staged + ".part"));
+        var staged = Assert.Single(stagedWhenAsked);
+        Assert.Equal(".uf2", Path.GetExtension(staged));
+        Assert.True(Guid.TryParseExact(Path.GetFileNameWithoutExtension(staged), "N", out _));
+        Assert.Equal(Image, contentWhenAsked);
         Assert.Contains(rig.Service.Received, line =>
             line.StartsWith("update-firmware", StringComparison.Ordinal)
-            && line.Contains("--serial POD-1") && line.Contains("--version 0.7.0") && line.Contains(ImageName));
+            && line.Contains("--serial POD-1") && line.Contains("--version 0.7.0") && line.Contains(Path.GetFileName(staged)));
+        Assert.Empty(Directory.GetFiles(folder));
         Assert.Null(rig.Coordinator.JobFor("POD-1"));
         Assert.Equal(FirmwareUpdatePhase.EnteringLoader, rig.State.FindFirmwareUpdate("POD-1")?.Phase);
+    }
+
+    [Fact]
+    public async Task TheFirstConnection_SweepsLeftoversFromAnEarlierRun()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_dataDirectory, "firmware")).FullName;
+        File.WriteAllText(Path.Combine(folder, "0123.part"), "interrupted");
+        File.WriteAllText(Path.Combine(folder, "Auris.Pod-0.6.0-dev-beta.1.uf2"), "kept by an older Nexus");
+
+        await StartAsync(Published(), Pod("0.6.0"));
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (Directory.GetFiles(folder).Length > 0 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(20);
+        }
+
+        Assert.Empty(Directory.GetFiles(folder));
     }
 
     [Fact]
@@ -123,7 +153,7 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
         Assert.Equal(FirmwareJobStage.Failed, job?.Stage);
         Assert.Equal("Firmware_ErrorChecksum", job?.ErrorKey);
         Assert.DoesNotContain(rig.Service.Received, line => line.StartsWith("update-firmware", StringComparison.Ordinal));
-        Assert.False(File.Exists(Path.Combine(_dataDirectory, "firmware", ImageName)));
+        Assert.Empty(Directory.GetFiles(Path.Combine(_dataDirectory, "firmware")));
     }
 
     [Fact]

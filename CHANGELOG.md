@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+### Changed
+- Downloaded Pod firmware no longer stays on disk after an update: Auris Nexus deletes it once the update has
+  started, and clears anything an earlier run left behind.
+
 <a id="v0.6.0-beta.1"></a>
 
 ## [0.6.0-beta.1] — 2026-10-03
