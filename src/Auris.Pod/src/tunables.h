@@ -30,8 +30,8 @@ typedef struct
     // waiting on its own sliding timeout before it will say anything, so the Pod must wait it
     // out. A delivered ChangeEnd uses resync_grace_ms below instead (§2.8).
     //
-    // This must sit a notch above Service's change-timeout-ms (src/Auris.Service/CLAUDE.md
-    // §3.8.1): a lost ChangeEnd means Service only lifts echo suppression on that sliding
+    // This must sit a notch above Service's change-timeout-ms
+    // (docs/service/03-macro-architecture.md §3.8.1): a lost ChangeEnd means Service only lifts echo suppression on that sliding
     // timeout, so a Pod that asks sooner interrupts a Service that is correctly still quiet.
     //
     // That relationship is deliberately NOT computed here. The Pod does not hold a copy of

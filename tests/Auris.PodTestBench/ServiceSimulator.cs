@@ -257,7 +257,7 @@ internal sealed class ServiceSimulator(PodDevice device)
         {
             case ControlMessageId.Handshake when RejectHandshake:
                 // As Service does for an incompatible Pod (§16.2): no StateSync ever follows, so a
-                // Pod on a trial boot after an update never confirms itself (src/Auris.Pod/CLAUDE.md
+                // Pod on a trial boot after an update never confirms itself (docs/pod/10-firmware-update.md
                 // §10.5) - the way to test that an unconfirmed image falls back.
                 device.WriteFrame(ControlFrame.Encode(new HandshakeRejected { ExpectedProtocolVersion = ProtocolInfo.Version }));
                 Console.WriteLine($"  -> HandshakeRejected ExpectedProtocolVersion={ProtocolInfo.Version}  [--reject-handshake]");

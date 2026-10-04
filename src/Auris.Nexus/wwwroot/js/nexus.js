@@ -1,4 +1,4 @@
-// The only JavaScript in Auris Nexus, and deliberately the smallest possible amount of it: src/Auris.Nexus/CLAUDE.md
+// The only JavaScript in Auris Nexus, and deliberately the smallest possible amount of it: docs/nexus/02-stack.md
 // §2 chose Blazor Hybrid precisely to avoid a JS translation layer, so nothing here does UI work. What is left is
 // the few things a Blazor component genuinely cannot reach on its own — the OS theme preference, the scroll
 // position of a live log, whether the pointer is still over the page, and a tab strip's chevrons and drag-scrolling. (Window dragging used to live here too; the WPF host does it natively, §3.5.)

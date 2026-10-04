@@ -5,7 +5,7 @@
     <RootNamespace>Auris.Service</RootNamespace>
     <AssemblyName>Auris.Service</AssemblyName>
     <OutputType>Exe</OutputType>
-    <!-- Required by CsWin32-generated interop (src/Auris.Service/CLAUDE.md §2). -->
+    <!-- Required by CsWin32-generated interop (src/Auris.Service/CLAUDE.md). -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
