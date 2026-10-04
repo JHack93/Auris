@@ -1,6 +1,6 @@
 # Auris Nexus — Index
 
-The configuration/monitoring GUI: a Blazor Hybrid desktop app (WPF host, .NET 10) that is a **pure client of Auris Service's single named pipe**. It has no logic of its own beyond presentation and client-side orchestration of existing pipe commands, and never touches Core Audio, USB or `state.json` — not even to read ([root §4.2/§5.1](../../CLAUDE.md)). This index owns nothing by itself; chapters live in `docs/nexus/`, one per section number (numbers are stable citation IDs).
+The configuration/monitoring GUI: a Blazor Hybrid desktop app (WPF host, .NET 10) that is a **pure client of Auris Service's single named pipe**. It has no logic of its own beyond presentation and client-side orchestration of existing pipe commands, and never touches Core Audio, USB or `state.json` — not even to read ([root §4.2/§5.1](../../CLAUDE.md)). This index owns nothing by itself; chapters live in `docs/nexus/`, one per section number (numbers are stable citation IDs; §1 Purpose and Scope is this paragraph).
 
 Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). Wire contracts it consumes: [service §5](../../docs/service/05-command-surface.md) (framing) and [§15.4](../../docs/service/15-implementation.md) (command catalog).
 

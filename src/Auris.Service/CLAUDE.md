@@ -1,6 +1,6 @@
 # Auris Service — Index
 
-The brain of the ecosystem: a .NET 10 Windows Service (Generic Host + `UseWindowsService()`, each subsystem a `BackgroundService`) that owns all real state — Pods over WinUSB, audio endpoints over Core Audio, associations in `%ProgramData%\Auris\state.json` — and exposes everything through one named pipe. Core Audio and WinUSB interop via CsWin32; no third-party USB library. Chapters live in `docs/service/`, one per section number (numbers are stable citation IDs; §1, §2 and §13 were folded into this index and §5).
+The brain of the ecosystem: a .NET 10 Windows Service (Generic Host + `UseWindowsService()`, each subsystem a `BackgroundService`) that owns all real state — Pods over WinUSB, audio endpoints over Core Audio, associations in `%ProgramData%\Auris\state.json` — and exposes everything through one named pipe. Core Audio and WinUSB interop via CsWin32; no third-party USB library. Chapters live in `docs/service/`, one per section number (numbers are stable citation IDs; §1, §2 and §13 were folded into this index and §5; §22.3 is retired).
 
 Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md), especially no polling, single source of truth and the single command surface.
 

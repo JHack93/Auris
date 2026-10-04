@@ -2,7 +2,7 @@
 
 Installs, upgrades and uninstalls Auris Service and Auris Nexus on a Windows PC, performs every one-time administrator-only provisioning step they assume, and owns the **release pipeline** for the PC software (installers and release assets are versioned and named together). Inno Setup 6 script plus PowerShell helpers in this folder; release scripts in `tools/release/`. Pod firmware is **not** installed by Setup; it has its own releases ([pod §7.1](../../docs/pod/07-toolchain-build.md)).
 
-Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). Chapters live in `docs/setup/`, one per section number; numbers are stable citation IDs.
+Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). Chapters live in `docs/setup/`, one per section number; numbers are stable citation IDs (§1 Purpose and Scope is the paragraph above; §10.1 has its own file, see [root §8](../../CLAUDE.md)).
 
 ## Rules that always apply here
 

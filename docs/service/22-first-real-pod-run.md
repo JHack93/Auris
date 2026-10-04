@@ -32,7 +32,11 @@ Interrupt IN worked on WinUSB's default pipe policies (`ALLOW_PARTIAL_READS` def
 
 What this run could not reach is in [§14](14-open-items.md) (the vetoed query-remove branch, the shutdown hints).
 
-## 22.3 WinUSB P/Invoke traps (2026-09-18)
+## 22.3 Retired
+
+Held "Still not verified" until 2026-10-04; its remaining items moved to [§14](14-open-items.md). The number is not reused.
+
+## 22.4 WinUSB P/Invoke traps (2026-09-18)
 
 Found by running `tests/Auris.PodTestBench/` against real hardware; both compiled cleanly and neither is catchable without a device:
 

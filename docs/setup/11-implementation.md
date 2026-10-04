@@ -27,12 +27,12 @@ Built 2026-09-22; full installer verified on the user's PC through install, upgr
 - The folder is **Auris's alone**: the wizard refuses a drive root and a non-empty folder that is not the previous Auris installation (upgrade wipes `Service\`/`Nexus\` in it). Interactive only: `/SILENT` skips the check.
 - **Permissions are enforced wherever it is**: if Everyone, Authenticated Users, Interactive, Users or Creator Owner can write the folder, `provision.ps1` replaces its ACL with Program Files' shape (SYSTEM and Administrators full; Users and ALL APPLICATION PACKAGES read/execute) and resets everything under it to inherit. A folder already safe (the real Program Files) is left as inherited. The folder holds the service binary *and* the uninstaller an admin later runs elevated, so a writable one is a privilege-escalation path. Found on the user's machine: `<ProgramFiles>` is a hand-made mirror that inherits `D:\`'s ACL (Authenticated Users *Modify*).
 - **Upgrade into a different folder** removes the old copy (`Service\`, `Nexus\`, `Setup\`, old uninstaller files, then the folder if empty) — only after `provision.ps1` has re-pointed the service, so a failed provisioning leaves the old working copy alone.
-- **The previous folder comes only from this AppId's own uninstall entry** (`InstallLocation`), read once at startup, empty when there is no entry. Never `WizardForm.PrevAppDir`: on a fresh reinstall it held `C:\Program Files\Auris`, and the cleanup targeted a folder Auris never owned (2026-09-22, nothing lost).
+- **The previous folder comes only from this AppId's own uninstall entry** (`InstallLocation`), read once at startup, empty when there is no entry. Never `WizardForm.PrevAppDir`: on a fresh reinstall it held `C:\Program Files\Auris`, and the cleanup targeted a folder Auris never owned (2026-09-22, nothing lost; on another machine it could have deleted `Service\`, `Nexus\`, `Setup\` and `unins*` from someone else's folder).
 
 ## Maintenance page and modes
 
 Inno has no MSI-style maintenance mode; when this AppId's uninstall entry exists, the first page offers:
-- **Repair / Upgrade / Downgrade** (label from a SemVer 2.0 comparison): same folder, single/multi-user page **skipped** (current answer kept). A downgrade is warned about (Yes/No, default No), not blocked.
+- **Repair / Upgrade / Downgrade** (label from a SemVer 2.0 comparison): same folder, single/multi-user page **skipped** (current answer kept). A downgrade is warned about (Yes/No, default No), not blocked: during beta, going back to test something is legitimate.
 - **Change**: folder page (a move is cleaned up as above) and the single/multi-user page, pre-set to the current answer.
 - **Uninstall**: starts the installed uninstaller (with its own delete-data question) and closes Setup.
 

@@ -2,7 +2,7 @@
 
 **§2 Overview.** Auris lets the user mute/unmute and set the volume of any audio device — especially **microphones**, which lack media keys — from a custom round touch device, the **Auris Pod** (Waveshare RP2350 Touch AMOLED 1.43"), paired with a Windows PC. Behaviour is identical for input and output devices. The Pod must enumerate as a **USB vendor-class plug-and-play device with no manual driver install**.
 
-This file is the index and the rulebook: rules that apply to every task are written here in full; everything else lives in chapter files, listed below with when to read them. Every component has its own `CLAUDE.md` index built the same way. Section numbers (`§N`, `§N.M`) are stable citation IDs across all documents.
+This file is the index and the rulebook: rules that apply to every task are written here in full; everything else lives in chapter files, listed below with when to read them. Every component has its own `CLAUDE.md` index built the same way. Section numbers (`§N`, `§N.M`) are stable citation IDs across all documents; §1 (purpose and scope) is this paragraph.
 
 ## 3. Components
 
@@ -52,7 +52,7 @@ Non-negotiable defaults for every component; a component document may add detail
 
 ## 8. Documentation Conventions (always apply)
 
-- **Structure.** This file and each component's `CLAUDE.md` are indexes: general information, the rules that always apply, and one row per chapter saying when to read it and when to skip it. Chapters live in `docs/root/` and `docs/<component>/` (`service`, `pod`, `nexus`, `setup`), **one file per numbered section**, named `NN-slug.md`, whose first heading is `# N. Title` (subsections `## N.M`). A new chapter gets a new number and a row in its index; a published number is never reused or renumbered.
+- **Structure.** This file and each component's `CLAUDE.md` are indexes: general information, the rules that always apply, and one row per chapter saying when to read it and when to skip it. Chapters live in `docs/root/` and `docs/<component>/` (`service`, `pod`, `nexus`, `setup`), **one file per numbered section**, named `NN-slug.md`, whose first heading is `# N. Title` (subsections `## N.M`). A new chapter gets a new number and a row in its index; a published number is never reused or renumbered — a section that goes away is folded into the index or marked retired, and the index says which. One exception to the file naming: Setup's §10.1 (language packs) has its own file, `docs/setup/10.1-language-packs.md`, because it outgrew its parent and is cited from scripts by that path.
 - **Read only what the task needs.** Go from an index to the one chapter its table points at. In a large chapter (over ~20 KB, e.g. pod §2, pod §4, service §3), grep for the `## N.M` heading you need and read just that range by offset rather than the whole file; widen only if the subsection points elsewhere.
 - **Citations** name the file and the section, in prose as `docs/service/16-pod-protocol.md §16.2` or `src/Auris.Service/CLAUDE.md` for an index; inside docs as a relative link (`[service §16.2](../service/16-pod-protocol.md)`). **Code comments cite the chapter file** the same way. Always say *why* the reader should follow a reference; never restate the referenced content.
 - **Ownership.** Root chapters state cross-cutting contracts only; a component chapter states its own implementation and cites the root for contracts. Sibling components may cite each other directly when a contract is bilateral (the USB protocol).
@@ -61,6 +61,8 @@ Non-negotiable defaults for every component; a component document may add detail
 - **`docs/clipboard/`** holds temporary notes for **open** work only (`/clipboard` command). When a topic closes, its findings move into the owning chapter and the file is deleted; git history keeps the old text.
 
 ## 10. Coding Conventions (always apply)
+
+A component document may add rules of its own (e.g. Nexus's component and CSS rules, [nexus §8.10](docs/nexus/08-theming.md)), never contradict these. They apply to new code; existing code that predates them is brought in line when it is touched or in a dedicated pass.
 
 **10.1 Code**
 - **Code and code comments are always in English**, whatever language the conversation is in.
@@ -79,11 +81,12 @@ Non-negotiable defaults for every component; a component document may add detail
 - **Plan before non-trivial work** (multi-file, architecturally ambiguous, or behaviour not fully specified): what changes, which files, what is risky; wait for a go-ahead. Small, clearly scoped fixes are just done. A go-ahead on a plan that lists a commit authorises that commit.
 - **Stop and ask** when an ambiguity would meaningfully change the implementation; not for what the code or context answers.
 - **Always say how the work was verified** — what was built, which tests ran, what was reproduced by hand. Verify on real data and run scripts the way their caller does before shipping. Give the user run-ready commands; drive hardware tests yourself and ask only for physical actions.
+- **Test rigour follows what the code is**: protocol and state handling warrant more than a label; when the right level is not obvious, ask.
 
 **10.4 Git**
 - **Never commit or push without an explicit instruction** for that change. Stage and prepare, then wait.
 - **Conventional Commits** with a component scope (`fix(nexus):`, `feat(pod):`, `docs:`): short imperative summary, body when useful, message via file (see above).
-- **A user-visible change carries its changelog entry in the same commit**: `## [Unreleased]` in `CHANGELOG.md` (Service, Nexus, Setup) or `src/Auris.Pod/CHANGELOG.md` (firmware), written for users. Docs-, test- and refactor-only commits need none.
+- **A user-visible change carries its changelog entry in the same commit**: `## [Unreleased]` in `CHANGELOG.md` (Service, Nexus, Setup) or `src/Auris.Pod/CHANGELOG.md` (firmware), written for users. Docs-, test- and refactor-only commits need none. The release notes are built from these sections, so an entry left for later is missing from the release.
 - **Publishing a release is outward-facing**: only on the user's explicit go-ahead.
 - **Branching**: `main` plus short feature branches when useful; direct commits to `main` are fine; pull requests not required.
 
