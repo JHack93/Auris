@@ -111,6 +111,16 @@ function Initialize-FirmwareStaging {
     if ($LASTEXITCODE -ne 0) { throw "icacls on $staging failed ($LASTEXITCODE)" }
 }
 
+function Clear-FirmwareStaging {
+    # Nothing in firmware\ outlives the update it was staged for, and Service is stopped here, so no update is under
+    # way: whatever is left (another user's file, a crashed Nexus's download) is of no use. Auris Nexus can only clear
+    # its own user's files; this runs as an administrator and clears them all.
+    $staging = Join-Path $DataRoot 'firmware'
+    if (Test-Path $staging) {
+        Get-ChildItem -LiteralPath $staging -Force | Remove-Item -Recurse -Force
+    }
+}
+
 function Protect-InstallDirectory {
     # The install folder holds the service binary and the (elevated-at-uninstall) uninstaller, so a user who can
     # write there can run code as the service, or as the next admin who uninstalls. Program Files already
@@ -166,6 +176,7 @@ switch ($Action) {
     }
     'Install' {
         Stop-AurisService
+        Clear-FirmwareStaging
         Protect-InstallDirectory
         Install-AurisService
         Grant-ServiceControlToInteractiveUsers
@@ -179,5 +190,6 @@ switch ($Action) {
         if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { Invoke-Sc delete $ServiceName | Out-Null }
         if ([Diagnostics.EventLog]::SourceExists($ServiceName)) { Remove-EventLog -Source $ServiceName }
         if ($DeleteData -and (Test-Path $DataRoot)) { Remove-Item -Recurse -Force $DataRoot }
+        else { Clear-FirmwareStaging }
     }
 }

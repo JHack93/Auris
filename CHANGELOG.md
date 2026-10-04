@@ -11,9 +11,16 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- Auris can be modified without downloading the installer again: Apps & Features now has a **Modify** button for
+  Auris, and the Start menu folder a **Modify Auris** shortcut.
+- Setup can start over with a clean install: when saved settings and Pod associations are found, it offers to
+  delete them first (off unless you tick it).
+
 ### Changed
 - Downloaded Pod firmware no longer stays on disk after an update: Auris Nexus deletes it once the update has
-  started, and clears anything an earlier run left behind.
+  started, and clears anything an earlier run left behind. Setup also clears what is left there when it upgrades or
+  uninstalls Auris.
 
 <a id="v0.6.0-beta.1"></a>
 

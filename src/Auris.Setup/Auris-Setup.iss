@@ -30,6 +30,14 @@
 ; Optional packages (§10.1): the rolling release that holds them, and where language packs go under {app}\Nexus.
 #define PackagesTag "packages"
 #define LanguagePacksDir "Packages\Languages"
+; Which installer this is, recorded in the uninstall entry so Auris Nexus updates with the same variant, and the name
+; of the copy kept for Modify (§11, package cache).
+#if Light == "1"
+  #define Variant "light"
+#else
+  #define Variant "full"
+#endif
+#define CachedSetup "Auris-Setup.exe"
 
 #if Light == "1"
   #ifndef ServiceSha256
@@ -96,6 +104,7 @@ Type: files; Name: "{autoprograms}\Auris Nexus.lnk"
 
 [Files]
 Source: "provision.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion
+Source: "install-packages.ps1"; Flags: dontcopy
 #if Light == "1"
 Source: "github-download.ps1"; Flags: dontcopy
 Source: "language-packs.ps1"; Flags: dontcopy
@@ -113,17 +122,21 @@ Source: "{#PayloadDir}\prereqs\MicrosoftEdgeWebview2Setup.exe"; Flags: dontcopy
 ; The light variant extracts these outside [Files], so the uninstaller has no record of them.
 Type: filesandordirs; Name: "{app}\Service"
 Type: filesandordirs; Name: "{app}\Nexus"
+; The cached installer is copied by code, not [Files].
+Type: filesandordirs; Name: "{app}\Setup"
 
 [Icons]
 Name: "{group}\Auris Nexus"; Filename: "{app}\Nexus\Auris.Nexus.exe"
+Name: "{group}\Modify Auris"; Filename: "{app}\Setup\{#CachedSetup}"
 Name: "{group}\{cm:UninstallProgram,Auris}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Auris Nexus"; Filename: "{app}\Nexus\Auris.Nexus.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Nexus\Auris.Nexus.exe"; Description: "{cm:LaunchProgram,Auris Nexus}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+Filename: "{app}\Nexus\Auris.Nexus.exe"; Description: "{cm:LaunchProgram,Auris Nexus}"; Flags: postinstall nowait skipifsilent runasoriginaluser; Check: not IsQuick
 
 [Code]
 const
+  BM_CLICK = $00F5;
   NexusExe = 'Auris.Nexus.exe';
   ProvisionScript = 'provision.ps1';
   DotNetInstaller = 'windowsdesktop-runtime-win-x64.exe';
@@ -145,6 +158,10 @@ var
   UserModePage: TInputOptionWizardPage;
   NeedDotNet, NeedWebView2: Boolean;
   UninstallDeleteData: Boolean;
+  { /QUICK (§11): Auris Nexus's one-click update — an upgrade that asks nothing, unless GitHub access does. }
+  QuickMode: Boolean;
+  { Clean install: offered when saved data exists, off by default; the data goes before provisioning recreates it. }
+  CleanPage: TInputOptionWizardPage;
   { Language packs (§10): the page, what can be installed (parallel arrays, one entry per language), and the
     languages the existing installation has, as ";it;fr;". }
   LanguagePage: TInputOptionWizardPage;
@@ -212,6 +229,26 @@ begin
     Sleep(2000);
     Exec('taskkill.exe', '/F /IM ' + NexusExe, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
+end;
+
+{ A bare command-line switch such as /QUICK; the param constant only reads /NAME=value. }
+function HasSwitch(const Name: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/' + Name) = 0 then Result := True;
+end;
+
+function IsQuick: Boolean;
+begin
+  Result := QuickMode;
+end;
+
+function DataDir: String;
+begin
+  Result := ExpandConstant('{commonappdata}\Auris');
 end;
 
 { ---------- prerequisites (§6) ---------- }
@@ -833,6 +870,44 @@ begin
     MsgBox('Some language packs could not be installed; Auris Nexus shows English instead:' + #13#10#13#10 + Failed, mbError, MB_OK);
 end;
 
+{ ---------- packages-only update (§10.1) ---------- }
+
+{ /PACKAGES=<folder>: Auris Nexus downloaded packages.json and the packs it wants there; install-packages.ps1 checks
+  everything in it and updates the installed packs, and Setup ends without touching anything else. Run by the copy
+  of Setup kept in the installation's Setup folder, so its string contract is the installed Nexus's. Nexus reads the outcome from the
+  packs on disk; this only logs (/LOG). }
+procedure InstallPackagesOnly(const Source: String);
+var
+  Location, ErrorText: String;
+begin
+  if not RegQueryStringValue(HKLM64, UninstallKey, 'InstallLocation', Location) then
+  begin
+    Log('Packages update: Auris is not installed');
+    Exit;
+  end;
+  ExtractTemporaryFile('install-packages.ps1');
+  if RunPowerShell('-File "' + ExpandConstant('{tmp}\install-packages.ps1') + '" -Source "' + RemoveBackslash(Source) +
+       '" -NexusDir "' + AddBackslash(RemoveBackslashUnlessRoot(Location)) + 'Nexus" -Contract {#StringContract}', ErrorText) then
+    Log('Packages update done')
+  else
+    Log('Packages update failed: ' + ErrorText);
+end;
+
+function InitializeSetup: Boolean;
+var
+  Source: String;
+begin
+  Source := ExpandConstant('{param:PACKAGES|}');
+  if Source <> '' then
+  begin
+    InstallPackagesOnly(Source);
+    Result := False;
+    Exit;
+  end;
+  QuickMode := HasSwitch('QUICK');
+  Result := True;
+end;
+
 { ---------- wizard ---------- }
 
 procedure InitializeWizard;
@@ -856,6 +931,16 @@ begin
     InstalledVersion := '';
     InstalledDir := '';
   end;
+
+  { Right at the start, as many installers do: before anything else is asked. }
+  if IsInstalled then
+    CleanPage := CreateInputOptionPage(MaintenancePage.ID, 'Saved data', 'Auris has saved settings and Pod associations on this PC.',
+      'Keep them unless you want to start over.', False, False)
+  else
+    CleanPage := CreateInputOptionPage(wpWelcome, 'Saved data', 'An earlier Auris installation left its saved settings and Pod associations on this PC.',
+      'Keep them unless you want to start over.', False, False);
+  CleanPage.Add('Delete saved data first (clean install)');
+  CleanPage.Values[0] := False;
 
   UserModePage := CreateInputOptionPage(wpSelectDir,
     'Who uses this PC?', 'Decides which Windows sessions may control Auris.',
@@ -900,6 +985,7 @@ function ShouldSkipPage(PageID: Integer): Boolean;
 begin
   { Repair / upgrade keeps both folders and the single/multi-user answer; Change is what shows them. }
   Result := IsRepair and ((PageID = wpSelectDir) or (PageID = wpSelectProgramGroup) or (PageID = UserModePage.ID));
+  if PageID = CleanPage.ID then Result := QuickMode or not DirExists(DataDir);
 #if Light == "1"
   if PageID = AccessPage.ID then
   begin
@@ -913,6 +999,20 @@ begin
     LoadPacks;
     Result := IsRepair or (GetArrayLength(PackCultures) = 0);
   end;
+  { /QUICK is a Repair / upgrade that shows nothing it can avoid: only the access page, when GitHub needs a sign-in,
+    and the progress. wpReady is not skipped but passed by itself (CurPageChanged), because the light installer
+    downloads on leaving it. }
+  { The Tasks page (desktop icon) is skipped too: Inno keeps the previous installation's answer. }
+  if QuickMode and ((PageID = wpWelcome) or (PageID = wpSelectTasks) or (PageID = wpFinished)
+     or (IsInstalled and (PageID = MaintenancePage.ID))) then
+    Result := True;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  { Posted, not called: a click run from inside CurPageChanged comes before the page is live and is ignored. }
+  if QuickMode and (CurPageID = wpReady) then
+    PostMessage(WizardForm.NextButton.Handle, BM_CLICK, 0, 0);
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -1000,6 +1100,19 @@ begin
     Exit;
   end;
 
+  { Clean install: what the uninstaller's "delete saved data" removes, with Service stopped so nothing is open.
+    Provisioning recreates the data directory; the single/multi-user answer was read before, so a Repair keeps it. }
+  if CleanPage.Values[0] and not QuickMode then
+  begin
+    Log('Clean install: deleting ' + DataDir + ' and this user''s Auris Nexus settings');
+    if not DelTree(DataDir, True, True, True) then
+    begin
+      Result := 'The saved data in ' + DataDir + ' could not be deleted.';
+      Exit;
+    end;
+    DelTree(ExpandConstant('{localappdata}\Auris\Nexus'), True, True, True);
+  end;
+
 #if Light != "1"
   NeedDotNet := not IsDotNet10Installed;
   NeedWebView2 := not IsWebView2Installed;
@@ -1015,11 +1128,46 @@ begin
     Result := RunPrerequisite(ExpandConstant('{tmp}\') + WebView2Installer, '/silent /install', 'WebView2 Runtime');
 end;
 
+{ The package cache: this installer, kept as Setup\Auris-Setup.exe in the installation so Apps & Features' Modify and the Start
+  menu's "Modify Auris" work without downloading it again. Whichever variant ran is kept, so a light installation
+  stays one that needs the internet to modify, and a full one does not. Not when it is that copy running. }
+procedure CacheInstaller;
+var
+  Target: String;
+begin
+  Target := ExpandConstant('{app}\Setup\{#CachedSetup}');
+  if SamePath(ExpandConstant('{srcexe}'), Target) then Exit;
+  if FileCopy(ExpandConstant('{srcexe}'), Target, False) then
+    Log('Kept this installer as ' + Target)
+  else
+    Log('Could not keep this installer as ' + Target);
+end;
+
+{ After Inno has written its uninstall entry. The variant tells Auris Nexus which installer to download for an
+  update (§11); ModifyPath and NoModify=0 are what give Apps & Features a Modify button. }
+procedure WriteUninstallEntryExtras;
+begin
+  RegWriteStringValue(HKLM64, UninstallKey, 'AurisInstallerVariant', '{#Variant}');
+  RegWriteStringValue(HKLM64, UninstallKey, 'ModifyPath', '"' + ExpandConstant('{app}\Setup\{#CachedSetup}') + '"');
+  RegWriteDWordValue(HKLM64, UninstallKey, 'NoModify', 0);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   Arguments, ErrorText: String;
+  ResultCode: Integer;
 begin
+  if CurStep = ssDone then
+  begin
+    { /QUICK skips the Finished page and its launch checkbox; Nexus comes back on its own, as the user who ran it. }
+    if QuickMode then
+      ExecAsOriginalUser(ExpandConstant('{app}\Nexus\') + NexusExe, '', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+    Exit;
+  end;
   if CurStep <> ssPostInstall then Exit;
+
+  CacheInstaller;
+  WriteUninstallEntryExtras;
 
 #if Light == "1"
   if not ExtractZip(ExpandConstant('{tmp}\{#ServiceZip}'), ExpandConstant('{app}\Service'), ErrorText)

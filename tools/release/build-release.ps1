@@ -5,6 +5,10 @@
       tools\release\build-release.ps1 -Publish     ...then create the GitHub pre-release with gh
       tools\release\build-release.ps1 -Replace     ...or rebuild an EXISTING release in place: every asset
                                                    replaced, its tag moved to HEAD (force-pushed)
+      tools\release\build-release.ps1 -LocalVersion 0.7.0-beta.90
+                                                   local test build under another version: no changelog or tag
+                                                   checks, never published. Its light installer looks for a
+                                                   release of that version, so only the full one is usable
 
     The version comes from Directory.Build.props and nowhere else. -Publish and -Replace are outward-facing: they
     change GitHub, so they are only run on the user's explicit go-ahead. -Replace exists for a release found
@@ -14,6 +18,9 @@
 param(
     [switch]$Publish,
     [switch]$Replace,
+    # A test build, e.g. two versions to upgrade between: overrides Directory.Build.props' version for this build
+    # only (the binaries carry it too), and skips everything a real release must have.
+    [string]$LocalVersion,
     # The GitHub App used for the light installer's browser sign-in (§7). A Client ID is public by design (device
     # flow uses no secret); pass '' to build a light installer without the browser option.
     [string]$GitHubClientId = 'Iv23liL7t34JiPPi6y2G',
@@ -28,11 +35,19 @@ $iscc = '<ProgramFiles>\Inno Setup 6\ISCC.exe'
 
 # --- 1. version -------------------------------------------------------------------------------------------------
 $version = ([xml](Get-Content -Raw (Join-Path $repoRoot 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+if ($LocalVersion) {
+    if ($Publish -or $Replace) { throw '-LocalVersion builds are never published' }
+    $version = $LocalVersion
+}
 if ($version -notmatch '^(\d+)\.(\d+)\.(\d+)-beta\.\d+$') { throw "Version '$version' is not of the form X.Y.Z-beta.N (§2)" }
 $numericVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
 $tag = "v$version"
-Write-Host "Auris $version ($tag)" -ForegroundColor Cyan
+Write-Host "Auris $version ($tag)$(if ($LocalVersion) { ' - local test build' })" -ForegroundColor Cyan
 
+if ($LocalVersion) {
+    $exists = $false
+}
+else {
 # The release notes are this version's CHANGELOG.md section, checked before anything is built so a release can never
 # go out without one. The fixed line after it is what every release has to say about installing.
 . (Join-Path $PSScriptRoot 'changelog.ps1')
@@ -51,6 +66,7 @@ $ErrorActionPreference = 'Stop'
 if ($Publish -and $Replace) { throw '-Publish and -Replace are exclusive' }
 if ($exists -and -not $Replace) { throw "Release $tag already exists on GitHub; bump Version in Directory.Build.props, or -Replace it" }
 if ($Replace -and -not $exists) { throw "Release $tag does not exist; nothing to replace (use -Publish)" }
+}
 
 $out = Join-Path $repoRoot "artifacts\release\$version"
 $stage = Join-Path $out 'stage'
@@ -61,7 +77,7 @@ New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage 'prereqs') |
 foreach ($component in 'Service', 'Nexus') {
     Write-Host "Publishing Auris.$component (Dev-Release)..."
     & dotnet publish (Join-Path $repoRoot "src\Auris.$component") -c Dev-Release -r win-x64 --self-contained false `
-        -o (Join-Path $stage $component) --nologo -v q
+        -o (Join-Path $stage $component) --nologo -v q -p:Version=$version
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish Auris.$component failed" }
 }
 
@@ -160,7 +176,8 @@ $assets | ForEach-Object { '  {0,-45} {1,8:N1} MB' -f $_.Name, ($_.Length / 1MB)
 # --- 8. publish -------------------------------------------------------------------------------------------------
 if (-not ($Publish -or $Replace)) {
     Write-Host ''
-    Write-Host 'Not published. Re-run with -Publish to create the GitHub pre-release (or -Replace to rebuild an existing one).'
+    if ($LocalVersion) { Write-Host 'Local test build: not publishable.' }
+    else { Write-Host 'Not published. Re-run with -Publish to create the GitHub pre-release (or -Replace to rebuild an existing one).' }
     return
 }
 
