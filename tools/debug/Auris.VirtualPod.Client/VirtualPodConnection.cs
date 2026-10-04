@@ -6,7 +6,7 @@ using Auris.Contracts.Protocol;
 namespace Auris.VirtualPod.Client;
 
 /// <summary>
-/// One Virtual Pod's connection to Auris Service's debug bridge (src/Auris.Service/CLAUDE.md §9). Sends the preamble on
+/// One Virtual Pod's connection to Auris Service's debug bridge (docs/service/09-debug-bridge.md §9). Sends the preamble on
 /// connect, then exposes the raw control channel: every inbound frame is delivered as-is, every outbound frame is exactly
 /// what the caller asked for. Nothing is ever sent automatically.
 /// </summary>

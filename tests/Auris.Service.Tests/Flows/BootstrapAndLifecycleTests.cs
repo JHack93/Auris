@@ -6,7 +6,7 @@ using Auris.Service.Tests.Infrastructure;
 
 namespace Auris.Service.Tests.Flows;
 
-/// <summary>src/Auris.Service/CLAUDE.md §6 (entity lifecycle), §7 (startup), §8 (shutdown).</summary>
+/// <summary>docs/service/06-entity-lifecycle.md §6 (entity lifecycle), §7 (startup), §8 (shutdown).</summary>
 public class BootstrapAndLifecycleTests
 {
     [Fact]

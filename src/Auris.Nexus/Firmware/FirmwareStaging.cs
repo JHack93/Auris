@@ -6,7 +6,7 @@ namespace Auris.Nexus.Firmware;
 public sealed class FirmwareChecksumException(string message) : Exception(message);
 
 /// <summary>
-/// Where Nexus puts a firmware image for Service to read (src/Auris.Nexus/CLAUDE.md §11): a path, never a blob over the
+/// Where Nexus puts a firmware image for Service to read (docs/nexus/11-updates.md §11): a path, never a blob over the
 /// pipe. The folder is <c>firmware\</c> inside the data directory of the Service Nexus is connected to — as
 /// <c>describe-environment</c> reports it — so it follows the connection target: <c>%ProgramData%\Auris\firmware</c> for
 /// an installed Service, whose ACL Auris Setup provisions, and the development data directory for a Service under

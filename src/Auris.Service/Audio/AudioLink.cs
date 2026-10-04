@@ -8,7 +8,7 @@ public interface IAudioStateObserver
 }
 
 /// <summary>
-/// Manipulation of, and live subscription to, one paired audio endpoint (src/Auris.Service/CLAUDE.md §3.5). Identified by
+/// Manipulation of, and live subscription to, one paired audio endpoint (docs/service/03-macro-architecture.md §3.5). Identified by
 /// the Service-generated audio ID (§17.1); the raw Core Audio endpoint it currently resolves to is supplied at each
 /// activation, since it can change across reconnects. The subscription is active only while its AurisPair is fully
 /// operational (§6.4). Used exclusively from its AurisPair's mailbox loop, so it carries no synchronization of its own.

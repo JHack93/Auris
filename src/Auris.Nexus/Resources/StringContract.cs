@@ -1,7 +1,7 @@
 namespace Auris.Nexus.Resources;
 
 /// <summary>
-/// What the UI's string keys mean (src/Auris.Nexus/CLAUDE.md §9). A language pack declares the contract it was
+/// What the UI's string keys mean (docs/nexus/09-localization.md §9). A language pack declares the contract it was
 /// written for, and is loaded only when it matches — by Nexus, and by Auris Setup when it picks which pack to install.
 /// </summary>
 /// <remarks>

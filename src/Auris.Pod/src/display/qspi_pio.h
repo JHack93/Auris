@@ -1,4 +1,4 @@
-// PIO+DMA transmit path for the CO5300 panel's QSPI bus (Pod CLAUDE.md §4.1).
+// PIO+DMA transmit path for the CO5300 panel's QSPI bus (docs/pod/04-display-rendering.md §4.1).
 //
 // Moves bytes and nothing else — it knows no panel registers, no geometry, no colours. co5300.c
 // sits on top and owns all of that.

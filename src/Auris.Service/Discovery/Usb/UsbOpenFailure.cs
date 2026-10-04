@@ -4,7 +4,7 @@ using Windows.Win32.Foundation;
 namespace Auris.Service.Discovery.Usb;
 
 /// <summary>
-/// Tells "another process holds this device" apart from a real open failure (src/Auris.Service/CLAUDE.md §3.2). WinUSB
+/// Tells "another process holds this device" apart from a real open failure (docs/service/03-macro-architecture.md §3.2). WinUSB
 /// grants one handle at a time, so a second opener gets <c>ERROR_ACCESS_DENIED</c> from <c>CreateFile</c> —
 /// <c>ERROR_SHARING_VIOLATION</c> is accepted too, since it means the same thing through a different share mode. In
 /// practice this is a development Service meeting a Pod the installed Service already owns.

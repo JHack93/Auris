@@ -5,11 +5,11 @@ using Auris.Nexus.Resources;
 namespace Auris.Nexus.Settings;
 
 /// <summary>
-/// The UI language (src/Auris.Nexus/CLAUDE.md §9): which languages are installed, and which one this run uses.
+/// The UI language (docs/nexus/09-localization.md §9): which languages are installed, and which one this run uses.
 ///
 /// Installed means "a usable language pack is on disk" (<see cref="LanguagePack"/>): English is built in, every other
 /// language is a <c>Packages\Languages\&lt;culture&gt;\</c> folder next to the executable whose pack matches this build's
-/// <see cref="StringContract"/>. That is what Auris Setup installs (src/Auris.Setup/CLAUDE.md §10), so a new pack
+/// <see cref="StringContract"/>. That is what Auris Setup installs (docs/setup/10.1-language-packs.md §10.1), so a new pack
 /// appears in the list with no change here.
 ///
 /// The choice is first applied on the main thread before any window exists; a change after that is applied live by

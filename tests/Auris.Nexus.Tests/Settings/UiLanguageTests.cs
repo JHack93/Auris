@@ -5,7 +5,7 @@ using Auris.Nexus.Settings;
 namespace Auris.Nexus.Tests.Settings;
 
 /// <summary>
-/// The UI language (src/Auris.Nexus/CLAUDE.md §9): installed means a language pack on disk that fits this build, and whatever is
+/// The UI language (docs/nexus/09-localization.md §9): installed means a language pack on disk that fits this build, and whatever is
 /// chosen — or whatever Windows speaks — resolves to an installed language, English when nothing else fits.
 /// </summary>
 public class UiLanguageTests : IDisposable

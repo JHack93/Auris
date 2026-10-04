@@ -3,7 +3,7 @@ using Auris.Contracts.Protocol;
 
 namespace Auris.Service.Tests.Protocol;
 
-/// <summary>src/Auris.Service/CLAUDE.md §16.1/§16.2 — the v1 wire format.</summary>
+/// <summary>docs/service/16-pod-protocol.md §16.1/§16.2 — the v1 wire format.</summary>
 public class ControlFrameTests
 {
     public static TheoryData<ControlMessageId, int> FrameSizes => new()

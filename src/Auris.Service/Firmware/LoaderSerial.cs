@@ -1,7 +1,7 @@
 namespace Auris.Service.Firmware;
 
 /// <summary>
-/// The Pod serial a boot ROM loader reports, from its device instance IDs (src/Auris.Service/CLAUDE.md §23.2). The
+/// The Pod serial a boot ROM loader reports, from its device instance IDs (docs/service/23-pod-firmware-update.md §23.2). The
 /// loader keeps the Pod's own USB serial (the chip's unique ID). Entered by the firmware it is a single-interface device,
 /// <c>USB\VID_2E8A&amp;PID_000F\&lt;serial&gt;</c>; entered by the button it is composite, its PICOBOOT interface is
 /// <c>USB\VID_2E8A&amp;PID_000F&amp;MI_01\&lt;instance&gt;</c>, and the serial is on the parent device.
@@ -31,7 +31,7 @@ public static class LoaderSerial
 
         var serial = device[(LoaderDevicePrefix.Length + 1)..];
 
-        // A serial never contains '&' (src/Auris.Service/CLAUDE.md §17.3); an instance ID Windows made up does.
+        // A serial never contains '&' (docs/service/17-audio-endpoint-identity.md §17.3); an instance ID Windows made up does.
         return serial.Length == 0 || serial.Contains('&') || serial.Contains('\\') ? null : serial;
     }
 }

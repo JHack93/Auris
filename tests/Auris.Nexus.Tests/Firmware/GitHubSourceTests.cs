@@ -3,7 +3,7 @@ using System.Text;
 namespace Auris.Nexus.Tests.Firmware;
 
 /// <summary>
-/// src/Auris.Nexus/CLAUDE.md §11, src/Auris.Setup/CLAUDE.md §7: credentials in order — anonymous, then gh's own login,
+/// docs/nexus/11-updates.md §11, docs/setup/07-light-installer.md §7: credentials in order — anonymous, then gh's own login,
 /// then the user — and a token that never travels to the storage host an asset redirects to.
 /// </summary>
 public class GitHubSourceTests

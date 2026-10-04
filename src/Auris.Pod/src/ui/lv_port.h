@@ -1,7 +1,7 @@
 // LVGL's binding to this board: display driver, draw buffers, tick source.
 //
 // Every lv_* call that is about the DISPLAY rather than about a widget lives in lv_port.c and
-// nowhere else. That is deliberate: CLAUDE.md §4.4 picks v8 for v1 while acknowledging v8 is
+// nowhere else. That is deliberate: docs/pod/04-display-rendering.md §4.4 picks v8 for v1 while acknowledging v8 is
 // end-of-life upstream, so a v9 port is deferred cost rather than avoided cost. Keeping the
 // driver-facing surface in one file means that port touches this file and the widgets, never
 // display/co5300.* or display/qspi_pio.* beneath it.

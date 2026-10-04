@@ -4,7 +4,7 @@ using Auris.Contracts.Protocol;
 using Auris.VirtualPod;
 using Auris.VirtualPod.Client;
 
-// Virtual Pod console (src/Auris.Service/CLAUDE.md §9.1).
+// Virtual Pod console (docs/service/09-debug-bridge.md §9.1).
 //   Auris.VirtualPod --serial <serial> [--pipe <service command pipe>] [--vid <hex>] [--pid <hex>]
 string? serial = null;
 var commandPipe = "Auris.Service.Dev";

@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Auris.Service.Pods;
 
 /// <summary>
-/// The overrides Service holds for one Pod's timing values (src/Auris.Service/CLAUDE.md §19, §18.2). Every field is
+/// The overrides Service holds for one Pod's timing values (docs/service/19-per-pod-overrides.md §19, docs/service/18-release-variants.md §18.2). Every field is
 /// nullable and normally null: the Pod's own compiled-in defaults are its configuration, and an override is the
 /// exception a developer deliberately saved for one unit. Persisted on the PC, keyed by serial, never on the Pod —
 /// so a Pod carried to another machine arrives with none of this and falls straight back to its own defaults.

@@ -5,7 +5,7 @@ using Auris.Nexus.Tests.Infrastructure;
 namespace Auris.Nexus.Tests.Resources;
 
 /// <summary>
-/// src/Auris.Nexus/CLAUDE.md §8.10's component and CSS rules, checked on the source the way <see cref="UiTextTests"/>
+/// docs/nexus/08-theming.md §8.10's component and CSS rules, checked on the source the way <see cref="UiTextTests"/>
 /// checks the keyed-strings rule: a rule nobody enforces drifts, and these three drifted all the way to 77 inline
 /// styles and ~340 pixel sizes before they were written down (backlog A2).
 /// </summary>

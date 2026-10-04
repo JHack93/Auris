@@ -2,7 +2,7 @@ using Auris.Nexus.State;
 
 namespace Auris.Nexus.Tests.State;
 
-/// <summary>src/Auris.Nexus/CLAUDE.md §5.9: events and conditions, and what dismissing, reading and resolving do to each.</summary>
+/// <summary>docs/nexus/05-screens.md §5.9: events and conditions, and what dismissing, reading and resolving do to each.</summary>
 public class NotificationCenterTests
 {
     private static readonly NotificationText Down = new("Notify_PodDiscoveryDown");

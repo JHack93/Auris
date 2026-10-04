@@ -7,7 +7,7 @@ using Serilog.Events;
 namespace Auris.Service.Tests.Hosting;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §11: the file log keeps writing through a busy day, and "days" of retention means days.
+/// docs/service/11-logging.md §11: the file log keeps writing through a busy day, and "days" of retention means days.
 /// Both used to be false — the size limit stopped the sink until midnight, and retention counted files.
 /// </summary>
 public class LogPipelineTests : IDisposable

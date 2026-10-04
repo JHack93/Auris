@@ -2,7 +2,7 @@
 //
 // This is firmware running on the RP2350. It is NOT a Windows driver: no INF, no signing, no
 // install step. Windows still binds its own in-box winusb.sys. "Class driver" is TinyUSB's term
-// for an endpoint handler inside the device stack (Pod CLAUDE.md §2.4).
+// for an endpoint handler inside the device stack (docs/pod/02-usb-transport.md §2.4).
 //
 // Why a custom one is needed: TinyUSB's stock vendor class keeps exactly ONE tx stream and ONE rx
 // stream per instance. Given four endpoints on a single interface, vendord_open() opens all four
@@ -49,7 +49,7 @@ static uint32_t s_tx_inflight_since_ms;
 CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_control_rx[EP_SIZE];
 
 // Data channel (Bulk). Enumerated and WinUSB-bound, but no application logic in v1
-// (Pod CLAUDE.md §2.3). Its OUT endpoint is armed anyway, so a host write completes and is
+// (docs/pod/02-usb-transport.md §2.3). Its OUT endpoint is armed anyway, so a host write completes and is
 // discarded rather than stalling or timing out; nothing is ever sent on its IN endpoint.
 CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_data_rx[EP_SIZE];
 
@@ -92,7 +92,7 @@ bool auris_link_send(const void *frame, uint16_t len)
 
     // Drop the NEWEST frame when the queue is full, not the oldest: everything already queued has
     // been accepted and may be a bracket boundary other frames depend on. A dropped ChangeEnd is
-    // recovered by Service's change-timeout (src/Auris.Service/CLAUDE.md §16.3); a dropped
+    // recovered by Service's change-timeout (docs/service/16-pod-protocol.md §16.3); a dropped
     // ChangeStart would leave later deltas unbracketed, which is worse.
     if (s_tx_count >= TX_QUEUE_DEPTH)
     {
@@ -186,7 +186,7 @@ static void auris_reset(uint8_t rhport)
 {
     (void)rhport;
     // Queued frames describe a link that no longer exists. Service re-initiates with
-    // HandshakeRequest on the next enumeration (src/Auris.Service/CLAUDE.md §16.2), so anything
+    // HandshakeRequest on the next enumeration (docs/service/16-pod-protocol.md §16.2), so anything
     // still pending here would only arrive as stale traffic against a fresh session.
     link_reset_transport();
 }

@@ -1,6 +1,6 @@
 // The render benchmark: a fixed set of scripted scenarios, each rendered frame by frame and timed,
 // so that a rendering change can be compared against the last one on identical work
-// (docs/clipboard/pod-execution-optimization.md, "Rendering speed-up backlog").
+// (docs/pod/06-execution-budget.md §6.6, which also records every result).
 //
 // Dev builds only (POD_DEV_TOOLS). Started from the settings panel; always runs from the main
 // screen, held in a fixed state, and ends on the summary page.

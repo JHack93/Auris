@@ -1,5 +1,5 @@
 <#
-    Builds one Auris Pod firmware beta release (src/Auris.Pod/CLAUDE.md §7.1):
+    Builds one Auris Pod firmware beta release (docs/pod/07-toolchain-build.md §7.1):
 
       tools\release\build-pod-release.ps1 -Beta 1            build into artifacts\pod-release\<version>-beta.<n>\
       tools\release\build-pod-release.ps1 -Beta 1 -Publish   ...then create the GitHub pre-release with gh
@@ -8,7 +8,7 @@
     The firmware version comes from src/Auris.Pod/src/pod_version.h and nowhere else; it is what the Pod reports in
     its Handshake and carries no pre-release marker. "beta.N" exists only on GitHub, in the tag
     (pod-v<version>-beta.<N>) and the file name, to tell successive builds of one version apart. The pod- prefix
-    keeps these tags apart from the app's v<version> ones (src/Auris.Setup/CLAUDE.md §2).
+    keeps these tags apart from the app's v<version> ones (docs/setup/02-versioning.md §2).
 
     Always a clean Release build in its own folder: a developer's src/Auris.Pod/build is never used or touched.
     -Publish and -Replace are outward-facing: run only on the user's explicit go-ahead.
@@ -29,14 +29,14 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $repo = 'JHack93/Auris'
 $podRoot = Join-Path $repoRoot 'src\Auris.Pod'
-# Toolchain locations: src/Auris.Pod/CLAUDE.md §7. The same layout under <ProgramFiles> on the main dev machine and
+# Toolchain locations: docs/pod/07-toolchain-build.md §7. The same layout under <ProgramFiles> on the main dev machine and
 # under <ProgramFiles> on one without a D: software drive; the first that exists wins.
 function Find-Tool([string]$relative) {
     foreach ($root in '<ProgramFiles>', '<ProgramFiles>') {
         $path = Join-Path $root $relative
         if (Test-Path $path) { return $path }
     }
-    throw "$relative not found under <ProgramFiles> or <ProgramFiles> (src/Auris.Pod/CLAUDE.md §7)"
+    throw "$relative not found under <ProgramFiles> or <ProgramFiles> (docs/pod/07-toolchain-build.md §7)"
 }
 $vcvars = Find-Tool 'Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat'
 $armBin = Find-Tool 'xpack-arm-none-eabi-gcc-15.2.1-1.1\bin'
@@ -84,7 +84,7 @@ New-Item -ItemType Directory -Force -Path $build | Out-Null
 
 # --- 2. build ---------------------------------------------------------------------------------------------------
 # A real multi-line script, not one cmd /c line: %PATH% on a single line expands before vcvarsall's additions
-# (src/Auris.Pod/CLAUDE.md §7).
+# (docs/pod/07-toolchain-build.md §7).
 $script = Join-Path $out 'build.cmd'
 [IO.File]::WriteAllText($script, @"
 @echo off

@@ -1,0 +1,57 @@
+# 6. Execution & Resource Budget
+
+On this resource-constrained MCU, **performance and footprint come first and abstraction is earned** ([root §10.1](../../CLAUDE.md)). The rule for every optimisation: **measure first, one variable at a time** (render benchmark, §6.6), and keep only what the numbers support. Rendering is CPU-bound on Core 1, never bus-bound.
+
+## 6.1 Code placement (XIP vs SRAM)
+
+RP2350 executes from external QSPI flash via XIP with a cache in front; a miss stalls the CPU. **All of LVGL's code runs from SRAM** (2026-09-28), plus `src/ui/lv_port.c` and the panel driver (`co5300.c`, `qspi_pio.c`) — ~170 KB, leaving ~164 KB of RAM free before the rotation buffers (~119 KB after). Placed by an override of one pico-sdk linker include, `linker/default_text_excludes.incl`, never by editing LVGL. Fonts and other read-only data stay in flash; other code (TinyUSB, protocol, UI callbacks) stays XIP.
+
+Why the whole library and not only the draw loops: moving only the blend/mask/rect/arc/letter/font loops (35.7 KB) gained 31–59%, but left identical code moving by 6–14% between builds depending on where the rest landed in flash. LVGL's per-frame logic (object-tree walk, style lookup, refresh) cost about as much from flash as the draw loops; moving it all gained another ~30% and **removed the build-to-build swing** (a 64-byte-alignment rebuild then stayed within 1.4%). So with no LVGL code in flash, a difference beyond ~2% between builds is real. Function alignment buys nothing. The panel driver's move measured no gain (its flush path never left the cache) and is kept on purpose as cache relief for the code still in flash. The earlier premise "SRAM is the scarcer resource" was checked against the planned Bulk features (tunables, firmware update), which need well under 20 KB between them.
+
+## 6.2 Compiler/linker defaults
+
+`-O2` default (Release); `-Os` only if flash ever binds (it does not); `-O3`/`-Ofast` only for isolated, measured hot loops (`-Ofast` relaxes IEEE semantics). LTO on. `--gc-sections`/`-ffunction-sections`/`-fdata-sections` on — confirm unused LVGL widgets and TinyUSB classes are really stripped rather than assume it. Debug is `-O0` ([§7.2](07-toolchain-build.md)).
+
+## 6.3 PIO/DMA headroom and SRAM banks
+
+RP2350 has 12 PIO state machines (3 blocks × 4); the display uses one. The 11 others are headroom, not a reason to invent a use. DMA is used for the display flush with the "kick a transfer, get an IRQ, never busy-wait" pattern — extend that to any future bandwidth-heavy need rather than adding blocking transfers.
+
+**SRAM-bank striping cannot be designed around** (settled 2026-09-20). `SRAM_STRIPED_BASE` is `0x20000000` and `SRAM_STRIPED_END` `0x20080000`: the whole 512 KB of banks 0–7 exists *only* as the striped alias, consecutive words in consecutive banks (RP2040's non-interleaved alias at `0x21000000` is not carried forward). Any allocation bigger than a word spans all eight banks; no placement attribute changes that. The two individually addressable banks are SRAM8/SRAM9 (`0x20080000`/`0x20081000`, 4 KB each), already the SDK's `__scratch_x`/`__scratch_y`. And there is no lock to avoid: bank arbitration is combinational logic, stalling a master only when two hit the *same* bank in the *same* cycle; striping is the mitigation, and dedicating a bank to the display DMA would make its contention worse.
+
+## 6.4 Memory budget
+
+520 KB SRAM total, no PSRAM, for both cores' stacks, draw buffers, LVGL's heap, the code moved to RAM (§6.1), USB buffers and all state. `LV_MEM_SIZE` is 72 KB provisionally ([§4.11](04-display-rendering.md)); measured use 14% with the settings panel built, 29% with the Info page open, 2% fragmentation — it could drop by ~40 KB while keeping twice the peak, left as is while RAM is not short. Favour static/pool allocation over `malloc` outside LVGL's arena (fixed object counts, a device meant to run indefinitely). Flash: 16 MB part ([§9.3](09-runtime-tunables.md)), image bounded to one 2040 KB slot ([§10.4](10-firmware-update.md)), today ~18% of it.
+
+## 6.5 FPU vs. fixed-point
+
+The Cortex-M33 has a hardware single-precision FPU, so LVGL's `float` easing and arc math are not the problem they would be on an M0. No pre-emptive fixed-point conversion without a profiler pointing at a specific hot loop.
+
+## 6.6 Profiling and the render benchmark
+
+**The render benchmark** (built 2026-09-28) is the measuring stick for rendering work: Settings panel → BENCH → Start, in Debug and Dev-Release builds only ([§7.2](07-toolchain-build.md)). It holds the main screen in a fixed state, ignores touch, and forces every frame of six scripted scenarios — panel slide (59 frames, ~120k px each), the same at 90°, page slide over the main screen (59, ~113k), arc sweep 0→100→0 (99, ~4k), full redraw (30, ~217k), page over the open panel — timing each with `time_us_32` and splitting it into drawing, bus wait and rotation from counters in `lv_port.c`. The summary page shows per scenario frame count, pixels per frame, average/95th/best/worst and the split, plus build, clock and whether Service was connected. Code: `src/ui/render_bench.c`. **The test is frozen** — scenarios and layout change only on the user's explicit request, so every result stays comparable. Every frame is forced, so figures are the *cost* of a frame, not a frame rate. Record each attempt as a new row, one change at a time, on a Dev-Release.
+
+**Results** (average ms per frame; Dev-Release, Service connected, 2026-09-28):
+
+| Step | Panel slide | Panel 90° | Page slide | Arc | Full redraw | Page over panel |
+|---|---|---|---|---|---|---|
+| Baseline, 150 MHz, LVGL in flash | 49.7 | 59.2 (rotate 8.2) | 87.5 | 8.1 | 94.7 | 90.6 |
+| Draw loops in SRAM | 32.2 | 41.0 | 45.8 | 3.3 | 43.9 | 54.0 |
+| **All of LVGL in SRAM** | 21.3 | 29.6 (rotate 7.5) | 31.9 | 2.5 | 30.9 | 36.8 |
+| + 200 MHz, 1.15 V, bus 50 MHz | 16.8 | 26.3 (bus 4.4) | 26.7 | 2.1 | 24.6 | 30.4 |
+| + 220 MHz (current dev clock), bus 55 MHz | 15.2 | 24.0 (bus 4.0) | 24.3 | 1.9 | 22.4 | 27.7 |
+| + one transfer per rotated band | | 20.0 (bus 0.7) | | | | |
+| **+ 2×2 block transpose (current)** | 15.2 | **17.1** (rotate 2.0) | 24.3 | 1.9 | 22.4 | 27.7 |
+
+What the numbers established:
+- **The bus is never the limit at 0°** (≤0.6 ms a frame at 150 MHz); drawing on Core 1 is. Drawing ran at ~0.5 µs per pixel at baseline.
+- **Drawing scales with the clock** (−25% for 150 → 200 MHz on the panel slide, arc, redraw); the two text-heavy page scenarios gained less (−17%), plausibly because font data is still read from flash, whose clock the boot ROM fixes — not measured.
+- **Rotation** cost ~8 ms a frame because the first transpose went through 4 KB buffers in chunks, each waiting on the previous transfer; at higher clocks the bus wait showed (4.4 ms). Band-sized buffers (2 × 26 KB) sent each rotated band as one transfer, overlapped with drawing again; a 2×2 block transpose with 32-bit accesses cut the transpose 61%. Rotation now costs ~2 ms a frame.
+- **Temperature**: idle die ~36 °C at 150 MHz (≈13 °C over a 23 °C room), the benchmark adds only ~2 °C; 200 MHz at 1.15 V adds ~2 °C idle (the voltage step, not the clock); 220 MHz peaks 40.4 °C. Heat is dominated by the Pod being on (panel included), not rendering.
+- **Dropped**: snapshotting the settings panel into an image (`lv_snapshot`) — a full-screen disc is 434 KB as RGB565, ~650 KB with alpha, against ~117 KB free. Replaced by a design change: a page hides the panel while open ([§4.11](04-display-rendering.md)).
+- **Still untried**: LVGL 9's faster renderer (most expensive, last; [§4.4](04-display-rendering.md)). An ESP32-S3 port was discussed (same partial rendering, estimated 1.5–2.5× faster rasterisation, no guaranteed steady frame rate); an ESP32-P4 is out (only large non-OLED round panels).
+
+**Chip temperature** (dev builds, `src/temp_monitor.c`). Core 0 owns the ADC: free-running on the on-die sensor from boot, one sample a second (an average of 32 conversions), keeping a 5-minute average (running sum) and peak (monotonic queue) and the peak since boot, published to Core 1 through a seqlock mailbox. The benchmark reads its own average of 8 conversions per frame, outside the timed part, from the result register (either core may read it without touching the ADC's configuration). Uncalibrated: expect a fixed per-unit offset of a few °C — compare runs, not absolutes.
+
+**Info page diagnostics** (dev builds): five translated cards below the Info rows, read once a second and **only while the page is open** — *Processor* (CPU clock measured by the frequency counter, core voltage as the regulator setting, uptime, last reset), *Clocks* (USB measured; flash = clk_sys over the boot ROM's divider, 3 → 73.3 MHz at 220; display bus), *Memory* (LVGL heap use and fragmentation, Core 1's stack peak, [§3.4](03-multicore.md)), *Chip temperature*, *USB bus* (last bus event and how long ago; counts of mounts, unmounts, suspends, resumes, [§2.7](02-usb-transport.md)). Readings are `src/chip_info.c`. A measured clock more than 1% off its setting, and a reset by our own watchdog, show amber. Two traps found on hardware: **the refresh timer must be deleted with the diagnostics section itself**, not with one of its cards (on 2026-10-01 adding a card detached it, the timer outlived the page, wrote into freed labels and rebooted the Pod); and **the last-reset cause must be captured first thing in `main()`**, because `watchdog_enable` writes the marker the SDK uses to tell our watchdog from the boot ROM's restarts (which also go through the watchdog after every `.uf2` copy) — read later, every run looked like a watchdog reset.
+
+**For hot-path measurement** use the Cortex-M33's DWT cycle counter rather than guessing from code. Logging without disrupting timing is UART or RTT through a probe, never `printf` over USB CDC — the real descriptor set has no CDC interface ([§2](02-usb-transport.md), [§7.2](07-toolchain-build.md)).

@@ -4,7 +4,7 @@ namespace Auris.Service.Hosting;
 
 /// <summary>
 /// Static deployment configuration bound from appsettings.json section <c>Auris</c>.
-/// Distinct from runtime-changeable service settings owned by Settings Manager (src/Auris.Service/CLAUDE.md §3.8).
+/// Distinct from runtime-changeable service settings owned by Settings Manager (docs/service/03-macro-architecture.md §3.8).
 /// </summary>
 public sealed class AurisOptions
 {
@@ -38,7 +38,7 @@ public sealed class AurisOptions
 
     public sealed class PodOptions
     {
-        /// <summary>Handshake timeout assigned to real WinUSB transports (src/Auris.Service/CLAUDE.md §16.2).</summary>
+        /// <summary>Handshake timeout assigned to real WinUSB transports (docs/service/16-pod-protocol.md §16.2).</summary>
         public TimeSpan HandshakeTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
         /// <summary>
@@ -58,7 +58,7 @@ public sealed class AurisOptions
     }
 
     /// <summary>
-    /// Debug bridge (src/Auris.Service/CLAUDE.md §9). Only honored by AURIS_DEBUG_BRIDGE builds; a Release binary
+    /// Debug bridge (docs/service/09-debug-bridge.md §9). Only honored by AURIS_DEBUG_BRIDGE builds; a Release binary
     /// does not contain the bridge at all and only logs that the setting is ignored.
     /// </summary>
     public sealed class DebugBridgeOptions

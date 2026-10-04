@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Auris.Service.Tests.Flows;
 
-/// <summary>src/Auris.Service/CLAUDE.md §3.8 (settings), §3.9–§3.11 and §5 (pipe surface), over a real named pipe.</summary>
+/// <summary>docs/service/03-macro-architecture.md §3.8 (settings), §3.9–§3.11 and §5 (pipe surface), over a real named pipe.</summary>
 public class PipeAndSettingsTests
 {
     [Fact]

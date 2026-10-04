@@ -47,7 +47,7 @@ Auris/
     └── release/            builds and publishes GitHub releases
 ```
 
-`CLAUDE.md` at the root defines the architecture and the contracts between components. Each component has its own `CLAUDE.md` with the implementation detail.
+`CLAUDE.md` at the root is the index to the architecture, the contracts between components and the rules that always apply; each component has its own `CLAUDE.md` index. The chapters themselves live in `docs/` (`docs/root/`, `docs/<component>/`).
 
 ## Development order
 
@@ -60,7 +60,7 @@ Auris/
 
 - .NET side: `dotnet build Auris.slnx` (must stay at zero warnings) and `dotnet test Auris.slnx`. Pass `-c Release`, `-c Dev-Release` or `-c Debug`.
 - Firmware: see [src/Auris.Pod/README.md](src/Auris.Pod/README.md).
-- Releases: `tools/release/` (see `src/Auris.Setup/CLAUDE.md` §8 and `src/Auris.Pod/CLAUDE.md` §7.1).
+- Releases: `tools/release/` (see [setup §8](docs/setup/08-release-pipeline.md) and [pod §7.1](docs/pod/07-toolchain-build.md)).
 
 ## Reference material
 

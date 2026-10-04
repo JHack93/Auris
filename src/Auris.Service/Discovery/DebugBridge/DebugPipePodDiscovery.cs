@@ -13,7 +13,7 @@ using Microsoft.Extensions.Options;
 namespace Auris.Service.Discovery.DebugBridge;
 
 /// <summary>
-/// Debug-bridge discovery source (src/Auris.Service/CLAUDE.md §9): each connection on the dedicated message-mode pipe is
+/// Debug-bridge discovery source (docs/service/09-debug-bridge.md §9): each connection on the dedicated message-mode pipe is
 /// one Virtual Pod. The connection's preamble plays the role of the USB descriptor — read, validated with the same
 /// <see cref="PodIdentityPolicy"/> as real hardware, and stripped before PodLink ever sees the transport. Compiled only
 /// into AURIS_DEBUG_BRIDGE builds (§10.3): a Release binary contains none of this.

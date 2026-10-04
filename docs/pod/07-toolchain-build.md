@@ -1,0 +1,65 @@
+# 7. Toolchain & Build Environment
+
+Verified working end-to-end (configure *and* build, not just configure) as of 2026-09-15, across every debug brick built since. [root §7](../../CLAUDE.md)'s `D:\` install-location constraint applies; this is the Pod-specific detail that constraint defers here.
+
+- **pico-sdk 2.3.1** at `<ProgramFiles>\RaspberryPi\pico-sdk`; **picotool 2.3.1** at `<ProgramFiles>\RaspberryPi\picotool-2.3.1` (its CMake package hardcodes the binary path as a sibling unversioned `picotool\` folder — fixed by copying `picotool.exe` there); **ARM GNU Toolchain 15.2.1** (xPack) at `<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1`, validated against pico-sdk 2.3.1 from a real from-scratch build.
+- **Second dev machine (work PC, set up 2026-10-02), no D: software drive**: the same versions under `<ProgramFiles>` instead — `xpack-arm-none-eabi-gcc-15.2.1-1.1`, `RaspberryPi\pico-sdk` (2.3.1, cloned with submodules), `RaspberryPi\picotool-2.3.1` plus the sibling `picotool\` copy; Visual Studio 2026 Community at `<ProgramFiles>\Microsoft Visual Studio\18\Community`, the Windows 11 SDK 10.0.26100 at its default `<WindowsKits>\10`, CMake 4.4.3 and Ninja 1.13.2 from winget. User environment variables `PICO_SDK_PATH` and `picotool_DIR` point at the C: copies, overriding `CMakeLists.txt`'s D: fallback; `tools/release/build-pod-release.ps1` looks under D: first, then C:. A Release build of the real project was verified there the same day.
+- The Windows SDK (for `rc.exe`, needed by pico-sdk's host-side `pioasm`/`elf2uf2` tools) lives at `<WindowsKits>\10\`, not the default `C:\...` location — already installed, no new install needed.
+- **Any RP2350/pico-sdk CMake build on this machine needs a real Developer Command Prompt environment (`vcvarsall.bat`)**, not just `cl.exe` on `PATH` — `vcvarsall.bat` wires up `rc.exe`/`link.exe`/`INCLUDE`/`LIB` for the *host*-side tools pico-sdk builds for itself (`pioasm`, `elf2uf2` — these run on the PC, a separate requirement from the ARM cross-compiler). Must run as a real multi-line script, not a one-line `cmd /c "A && B && C"` — `%PATH%` inside a single command line expands once, up front, silently discarding `vcvarsall.bat`'s additions if the ARM toolchain is layered on in the same line:
+
+  ```bat
+  @echo off
+  call "<ProgramFiles>\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat" x64
+  set PATH=<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1\bin;<ProgramFiles>\RaspberryPi\picotool-2.3.1;%PATH%
+  cmake -G Ninja -S "<project dir>" -B "<project dir>\build"
+  cmake --build "<project dir>\build"
+  ```
+
+- **Reading the vendor PDFs on this machine**: pdftotext/pdftoppm are not installed; pypdf works (it is how the panel's native 60 Hz refresh was confirmed from `AMOLED Display datasheet.pdf`). Reference material lives outside the repo at `<reference folder>` ([root §6](../root/06-repository-structure.md)).
+- Flashing: BOOTSEL drag-and-drop (`.uf2`) throughout — no SWD probe, no UART wiring exists yet (user's call, revisit only if bring-up genuinely gets stuck without it; [§3.5](03-multicore.md) already flags this blocks proper dual-core SWD debugging).
+- Repo convention: throwaway hardware-bring-up "bricks" live under `tools/debug/`, one folder per topic, each a standalone CMake target with its own `README.md` stating what it proves and its pass/fail criteria while the question is open. Once its finding is written into the owning chapter, the brick may be deleted — but **keep a working reference implementation where the knowledge is arithmetic or byte-level** ([§2](02-usb-transport.md): the USB knowledge was lost once because a working brick was deleted after its prose write-up). Throwaway bricks are not reverted or cleaned up unless asked.
+- **LVGL 8.4.0 is vendored in-repo** at `src/Auris.Pod/lib/lvgl/` ([§4.4](04-display-rendering.md), and `lib/lvgl/README.auris.md` for provenance). Upstream's own CMake is not used; `CMakeLists.txt` builds the same file list minus the examples and demos targets, which fail on the now-empty globs. No other new toolchain requirement — the icon-font pipeline's Node and `fonttools` (`tools/icon-gen/README.md`) are developer tools, not build dependencies, since generated output is committed.
+- **The real project** lives at `src/Auris.Pod/` (not a brick — this one stays). Its USB layer was rebuilt against [§2](02-usb-transport.md) on 2026-09-18 (`src/usb_descriptors.c`, `src/auris_link.c`, `src/control_link.c`, `src/pod_version.h`); the [§3](03-multicore.md) multicore code predates that and was kept. It builds, and the emitted descriptor bytes were checked in the linked binary with `arm-none-eabi-objdump` rather than trusted to the static assert — the previous defect was precisely a set of inner lengths that compensated each other so the total-size assert passed. **Confirmed on hardware 2026-09-18** (enumeration, WinUSB binding, four pipes, handshake and bracketed traffic both directions). The display layer was added 2026-09-19 (`src/display/`, `src/ui/` — [§4.9](04-display-rendering.md)), LVGL and touch 2026-09-20 ([§4.10](04-display-rendering.md), [§5](05-touch-interaction.md)), all hardware-confirmed. The storage layer was added and hardware-validated 2026-09-20 (`src/storage/`, `src/pod_settings.*`, `boards/`, `cmake/check_image_bounds.cmake` — [§9.3](09-runtime-tunables.md) through [§9.5](09-runtime-tunables.md)), including persistence across a power cycle and a firmware update. Its temporary harnesses have been deleted. The interaction simulator that stood in for them was removed on 2026-09-19 when the duplex campaign closed (`src/core1/core1_main.c` is what remains: screen tick, watchdog beat, injection replay). Protocol types (`generated/auris_protocol.h`) are generated by `tools/protocol-gen/`, not hand-written ([root §5.4](../root/05-interoperability.md)) — see that tool's own `README.md`. A standalone WinUSB test bench to drive/observe real hardware lives at `tests/Auris.PodTestBench/`.
+
+## 7.1 Beta Releases (added 2026-09-25)
+
+Firmware is released on GitHub on its own, apart from the PC-side release ([setup §1](../../src/Auris.Setup/CLAUDE.md)–[§2](../setup/02-versioning.md)):
+
+- **Version**: `src/pod_version.h` is the one source, and it stays a plain `Major.Minor.Patch` — it is what the Pod reports in its `Handshake`, whose three bytes carry no pre-release marker ([service §16.2](../service/16-pod-protocol.md)). "beta.N" exists **only on GitHub**, to tell successive builds of one version apart.
+- **Release**: tag `pod-v<version>-beta.<N>` (the prefix keeps it apart from the app's `v<version>` tags), pre-release, with `Auris.Pod-<version>-beta.<N>.uf2` and `SHA256SUMS.txt`. Flashed by BOOTSEL drag-and-drop, as in development.
+- **Dev-Release**: `-Dev` builds the same with the developer tools compiled in (§7.2), tagged
+  `pod-v<version>-dev-beta.<N>`.
+- **Changelog (2026-09-29)**: `CHANGELOG.md` beside this file, one section per firmware version, naming the GitHub
+  release that ships it; written for users. The release script takes the version's section as the release notes and
+  refuses to build without one ([setup §8](../setup/08-release-pipeline.md)).
+- **Build**: `tools/release/build-pod-release.ps1 -Beta <N>` — a clean Release build in `artifacts/pod-release/<label>/` (the developer's `build/` is never used), with the §7 toolchain setup and its log kept beside the image. `-Publish` creates the release from pushed, clean `HEAD`; `-Replace` rebuilds an existing one in place. Refuses a tag that already exists. Outward-facing, so run only on the user's go-ahead, after the built image has been flashed and checked.
+
+## 7.2 Build Variants (added 2026-09-28)
+
+Three builds, mirroring the PC side's ([service §18.3](../service/18-release-variants.md)):
+
+| Build | Optimisation | Developer tools | Clock | Where |
+|---|---|---|---|---|
+| **Debug** | `-O0` | in | 220 MHz | `src/Auris.Pod/build/`, the default for an unconfigured folder |
+| **Dev-Release** | Release | in | 220 MHz | `src/Auris.Pod/build-devrel/` locally; `build-pod-release.ps1 -Dev` when published |
+| **Release** | Release | **compiled out** | 150 MHz | `build-pod-release.ps1`, in `artifacts/pod-release/` |
+
+- **Clock (2026-09-28)**: `POD_SYS_CLK_MHZ`, project-wide, with the PLL and voltage it implies in the board
+  header (`boards/waveshare_rp2350_touch_amoled_143.h`). **Only dev builds run above the RP2350's rated
+  150 MHz** (user's decision): 220 MHz at 1.15 V (200 MHz also defined); CMake refuses anything but 150 for a
+  normal release, and the release script passes it explicitly. The display bus divider is always a whole
+  number, rounded up, so the bus is 55 MHz at 220 (75 at 150). Measured: frames about 28% faster than at
+  150 MHz, benchmark peak +1.9 °C. Stability over long use is being watched; if it ever falters, 1.20 V is the
+  next regulator step. Measurements: [§6.6](06-execution-budget.md).
+
+- **`POD_DEV_TOOLS`** is the one switch: on by default in Debug, off otherwise; the release script always passes
+  it explicitly, so a stale cache never decides it. With it off, no developer code is linked (checked with
+  `nm`). Today it carries the render benchmark ([§6.6](06-execution-budget.md)); the dev-tools panel ([§4.9](04-display-rendering.md)) belongs behind it too.
+- **Debug is `-O0`, not pico-sdk's `-Og`, and pico-sdk's Release default is overridden** — an unconfigured
+  folder used to come out as Release silently. `-O0` pays off only with a debugger, and there is no SWD probe
+  yet (§7), so **hardware tests and benchmarks run on the Dev-Release** until one exists (user, 2026-09-28).
+  Debug is kept building for then; `-Og` or per-file `-O0` are the fallbacks if `-O0` proves too slow for some
+  timing.
+- **No debug channel over USB**, considered and declined the same day: a separate interface would make the
+  device composite in Debug only ([§2.1](02-usb-transport.md)), and logging on the Bulk pair bends [§2.3](02-usb-transport.md)'s exclusivity. RTT through a
+  probe is the intended path when there is one ([§6.6](06-execution-budget.md)).

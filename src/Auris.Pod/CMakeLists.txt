@@ -1,4 +1,4 @@
-﻿# Auris Pod firmware. Toolchain confirmed working end-to-end (Pod CLAUDE.md Â§7):
+﻿# Auris Pod firmware. Toolchain confirmed working end-to-end (docs/pod/07-toolchain-build.md §7):
 # pico-sdk 2.3.1, picotool 2.3.1, ARM GNU Toolchain 15.2.1 (xPack), all under D:\.
 # Board: WaveShare RP2350 Touch AMOLED 1.43". Declared as pico2 until 2026-09-20, copying the
 # vendor's own top-level CMakeLists.txt - which is wrong about the flash size, harmlessly for
@@ -8,14 +8,14 @@ set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards)
 set(PICO_BOARD waveshare_rp2350_touch_amoled_143 CACHE STRING "Board type")
 
 # Falls back to the confirmed dev-machine install if PICO_SDK_PATH isn't set in the
-# environment (Pod CLAUDE.md Â§7); an explicit env var or -DPICO_SDK_PATH= still wins.
+# environment (docs/pod/07-toolchain-build.md §7); an explicit env var or -DPICO_SDK_PATH= still wins.
 if (NOT DEFINED ENV{PICO_SDK_PATH} AND NOT DEFINED PICO_SDK_PATH)
     set(PICO_SDK_PATH "<ProgramFiles>/RaspberryPi/pico-sdk")
 endif ()
 
 cmake_minimum_required(VERSION 3.13)
 
-# Three builds, mirroring the PC side's (src/Auris.Service/CLAUDE.md §18.3):
+# Three builds, mirroring the PC side's (docs/service/18-release-variants.md §18.3):
 #
 #   Debug        unoptimised (-O0), developer tools ON    - a developer's local build, the default here
 #   Dev-Release  optimised,         developer tools ON    - tools/release/build-pod-release.ps1 -Dev
@@ -46,11 +46,11 @@ endif ()
 pico_sdk_init()
 
 if (NOT TARGET tinyusb_device)
-    message(FATAL_ERROR "TinyUSB device support not available for this pico-sdk build â€” Auris Pod needs it (root CLAUDE.md Â§2/Â§5.3).")
+    message(FATAL_ERROR "TinyUSB device support not available for this pico-sdk build — Auris Pod needs it (root CLAUDE.md §2, docs/root/05-interoperability.md §5.3).")
 endif ()
 
 # Developer tools: the render benchmark and the chip-temperature readout today, the dev-tools panel
-# later (CLAUDE.md §4.9). On by default in Debug only; a Dev-Release is a Release with this turned
+# later (docs/pod/04-display-rendering.md §4.9). On by default in Debug only; a Dev-Release is a Release with this turned
 # on (see the table at the top). The release script passes it explicitly either way, so a stale
 # cache can never decide it. Decided here, before any target, because the clock below follows it.
 if (CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -111,7 +111,7 @@ add_executable(auris_pod
     src/ui/auris_text_18.c
 )
 
-# LVGL 8.4.0, vendored at lib/lvgl (CLAUDE.md §4.4 for the v8-over-v9 decision, lib/lvgl/README.auris.md
+# LVGL 8.4.0, vendored at lib/lvgl (docs/pod/04-display-rendering.md §4.4 for the v8-over-v9 decision, lib/lvgl/README.auris.md
 # for provenance and what was trimmed). Upstream's own CMakeLists is not used: it builds targets for
 # the examples and demos folders this copy deliberately does not carry, so it would fail on an empty
 # glob. This is the same file list it would produce, minus those.
@@ -148,10 +148,10 @@ endif ()
 
 # The LVGL-free debug screen (src/ui/text_panel.c, src/ui/font6x7.c, src/ui/debug_screen.c) is
 # deliberately NOT built. It is kept in the tree as the fallback for diagnosing the display layer
-# itself without LVGL in the picture — see CLAUDE.md §4.9. Its ~37 KB of band buffers were the
+# itself without LVGL in the picture — see docs/pod/04-display-rendering.md §4.9. Its ~37 KB of band buffers were the
 # reason to stop compiling it rather than leave it dormant; LVGL's own draw buffers replace them.
 
-# The panel's QSPI bus is a PIO program, not a hardware peripheral (Pod CLAUDE.md Â§4.1). The
+# The panel's QSPI bus is a PIO program, not a hardware peripheral (docs/pod/04-display-rendering.md §4.1). The
 # assembled header lands in the build tree, which is why that is on the include path below.
 pico_generate_pio_header(auris_pod ${CMAKE_CURRENT_LIST_DIR}/src/display/qspi_pio.pio)
 
@@ -161,9 +161,9 @@ target_include_directories(auris_pod PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}
 )
 
-# No stdio over USB (pico_enable_stdio_usb) â€” the real descriptor set is vendor-class
-# only (Pod CLAUDE.md Â§2), no CDC interface exists to carry it (Â§6.6). No UART wired
-# up yet either (Â§7). On-device observability is the debug SCREEN (src/ui/debug_screen.h),
+# No stdio over USB (pico_enable_stdio_usb) — the real descriptor set is vendor-class
+# only (docs/pod/02-usb-transport.md §2), no CDC interface exists to carry it (§6.6). No UART wired
+# up yet either (§7). On-device observability is the debug SCREEN (src/ui/debug_screen.h),
 # which is deliberately not a USB channel: a channel over USB goes dark in the one case
 # that most needs watching, the host being gone. The WinUSB test bench
 # (tests/Auris.PodTestBench) remains the host-side half.
@@ -174,7 +174,7 @@ target_link_libraries(auris_pod PRIVATE
     pico_stdlib
     pico_multicore
     pico_unique_id
-    # rom_reset_usb_boot, for entering the loader on EnterLoader (CLAUDE.md §10.2).
+    # rom_reset_usb_boot, for entering the loader on EnterLoader (docs/pod/10-firmware-update.md §10.2).
     pico_bootrom
     tinyusb_device
     hardware_pio
@@ -192,21 +192,21 @@ target_link_libraries(auris_pod PRIVATE
 # overridden piece of the SDK's modular linker script, not a copy of the whole script.
 pico_add_linker_script_override_path(auris_pod ${CMAKE_CURRENT_LIST_DIR}/linker GLOB_FILES)
 
-# Core 1's stack: all of LVGL, the UI and touch run on it (CLAUDE.md §3.4). The SDK default is 2 KB,
+# Core 1's stack: all of LVGL, the UI and touch run on it (docs/pod/03-multicore.md §3.4). The SDK default is 2 KB,
 # which the Info page's refresh overran on 2026-10-01: the SDK sets MSPLIM at the stack's bottom, so
 # an overrun is a fault, and a faulted core reads as a watchdog reset. 4 KB is the whole SCRATCH_X
 # bank the stack already lives in, so it costs no RAM. The Info page shows the measured peak in dev
 # builds (chip_info.h); a stack that needs more moves to main RAM, sized from that figure.
 target_compile_definitions(auris_pod PRIVATE PICO_CORE1_STACK_SIZE=0x1000)
 
-# A try-before-you-buy image (CLAUDE.md §10.5): after an update the boot ROM gives it one trial
+# A try-before-you-buy image (docs/pod/10-firmware-update.md §10.5): after an update the boot ROM gives it one trial
 # boot, and it keeps itself only by confirming (src/pod_image.h), so an image that never
 # works falls back to the previous slot on its own.
 target_compile_definitions(auris_pod PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
 
 # The firmware version as standard binary info, read from src/pod_version.h - still its only
 # source. Auris Service reads it from a staged UF2 to check it is the version it was asked to
-# install (src/Auris.Service/CLAUDE.md §23.5); picotool shows it too.
+# install (docs/service/23-pod-firmware-update.md §23.5); picotool shows it too.
 file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/src/pod_version.h POD_VERSION_LINES REGEX "#define AURIS_POD_FIRMWARE_(MAJOR|MINOR|PATCH) ")
 foreach (part MAJOR MINOR PATCH)
     string(REGEX MATCH "AURIS_POD_FIRMWARE_${part} ([0-9]+)" _ "${POD_VERSION_LINES}")
@@ -220,7 +220,7 @@ pico_set_program_version(auris_pod "${POD_VERSION_MAJOR}.${POD_VERSION_MINOR}.${
 
 pico_add_extra_outputs(auris_pod)
 
-# The A/B partition table (CLAUDE.md §10.4, src/storage/flash_layout.h), built from pt.json beside
+# The A/B partition table (docs/pod/10-firmware-update.md §10.4, src/storage/flash_layout.h), built from pt.json beside
 # this file: pt.bin is the 8 KB Service writes at 0x0 when it moves a Pod onto the slots, pt.uf2
 # the same for a manual install. Built with the image so the two always come from one commit.
 add_custom_command(TARGET auris_pod POST_BUILD

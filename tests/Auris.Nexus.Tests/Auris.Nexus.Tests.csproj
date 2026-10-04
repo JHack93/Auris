@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Must be at least Auris.Nexus's own target (src/Auris.Nexus/CLAUDE.md §2). -->
+    <!-- Must be at least Auris.Nexus's own target (docs/nexus/02-stack.md §2). -->
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <IsPackable>false</IsPackable>
   </PropertyGroup>

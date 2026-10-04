@@ -18,7 +18,7 @@ public sealed record PackageEntry(
 public sealed record PackageUpdate(PackageEntry Package, int InstalledVersion);
 
 /// <summary>
-/// <c>packages.json</c>, the index of the rolling <c>packages</c> release (src/Auris.Setup/CLAUDE.md §10.1):
+/// <c>packages.json</c>, the index of the rolling <c>packages</c> release (docs/setup/10.1-language-packs.md §10.1):
 /// <c>{ format: 1, packages: [ { type, id, name, contract, version, asset, sha256 } ] }</c>.
 /// </summary>
 public sealed record PackageIndex(IReadOnlyList<PackageEntry> Packages)

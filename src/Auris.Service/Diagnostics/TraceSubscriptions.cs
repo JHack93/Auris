@@ -4,7 +4,7 @@ using Auris.Contracts.Pipe;
 namespace Auris.Service.Diagnostics;
 
 /// <summary>
-/// Who is tracing what, and at which level (src/Auris.Service/CLAUDE.md §20.4).
+/// Who is tracing what, and at which level (docs/service/20-trace-stream.md §20.4).
 ///
 /// Subscriptions live here, keyed by session and serial, rather than on the AurisPair instance — pairs are destroyed
 /// and rebuilt by <c>pair</c>/<c>unpair</c>/<c>forget</c>, and a subscription held on the instance would go dark

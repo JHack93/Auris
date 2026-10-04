@@ -16,7 +16,7 @@ using Windows.Win32.UI.Shell.PropertiesSystem;
 namespace Auris.Service.Discovery.CoreAudio;
 
 /// <summary>
-/// MMDevice API and Configuration Manager access behind <see cref="ICoreAudioSystem"/> (src/Auris.Service/CLAUDE.md §3.3,
+/// MMDevice API and Configuration Manager access behind <see cref="ICoreAudioSystem"/> (docs/service/03-macro-architecture.md §3.3,
 /// §3.5, §17). COM objects are created in, and used from, the multithreaded apartment: every thread that touches them is
 /// a thread-pool thread (MTA by default in .NET) and a Windows Service has no message pump an STA would need.
 /// </summary>

@@ -10,7 +10,7 @@ using Windows.Win32;
 
 namespace Auris.Service.Pipe;
 
-/// <summary>Creates server instances of the single command pipe with an explicit DACL (src/Auris.Service/CLAUDE.md §10.1).</summary>
+/// <summary>Creates server instances of the single command pipe with an explicit DACL (docs/service/10-security.md §10.1).</summary>
 public sealed class PipeServerFactory(IOptions<AurisOptions> options)
 {
     private int _instancesCreated;

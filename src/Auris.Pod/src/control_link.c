@@ -25,7 +25,7 @@
 //
 // One Interrupt transfer carries one or more WHOLE frames; a frame never spans two transfers.
 // USB preserves transfer boundaries end to end, and every frame in the catalog is at most 26
-// bytes against a 64-byte max packet (src/Auris.Service/CLAUDE.md §16.1), so a frame physically
+// bytes against a 64-byte max packet (docs/service/16-pod-protocol.md §16.1), so a frame physically
 // cannot be split. Nothing is therefore buffered across transfers: a malformed transfer is
 // dropped whole and the next one starts clean, which makes a persistent desync structurally
 // impossible rather than something to recover from.
@@ -138,7 +138,7 @@ static bool send_frame(uint8_t id, const void *payload, uint16_t payload_size)
     }
 
     // Never padded to the max transfer size — always exactly header + payload
-    // (src/Auris.Service/CLAUDE.md §16.1).
+    // (docs/service/16-pod-protocol.md §16.1).
     return auris_link_send(frame, (uint16_t)(AURIS_FRAME_HEADER_SIZE + payload_size));
 }
 
@@ -183,7 +183,7 @@ static bool s2p_payload_size(uint8_t id, uint16_t *out_size)
 // Hands an injected intent to Core 1, which replays it through the same path real touch uses.
 // Dropped when the Pod isn't controllable: a Pod that is orphaned, has no present audio
 // endpoint, or hasn't been told where it stands yet must not emit intent, and injection is not
-// a way around that rule (src/Auris.Service/CLAUDE.md §6.2/§6.5).
+// a way around that rule (docs/service/06-entity-lifecycle.md §6.2/§6.5).
 static void push_injection(const pod_state_t *state, pod_inject_kind_t kind, uint16_t value)
 {
     if (!pod_state_is_controllable(state))
@@ -219,9 +219,9 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
 
     switch (id)
     {
-    // Firmware update (CLAUDE.md §10.2). Handled in every link state, REJECTED included: an
+    // Firmware update (docs/pod/10-firmware-update.md §10.2). Handled in every link state, REJECTED included: an
     // incompatible Pod is precisely one Service needs to update, which is why the message is
-    // pinned and never depends on the session's protocol_version (root CLAUDE.md §5.7).
+    // pinned and never depends on the session's protocol_version (docs/root/05-interoperability.md §5.7).
     case AURIS_MSG_ENTER_LOADER:
         // Close a gesture on the wire, as enter_unanswered does, so Service's bracket state is not
         // left open for the few milliseconds before the Pod leaves the bus.
@@ -273,7 +273,7 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         s_swallow_until_change_start = true;
         resync_disarm();
 
-        // Service always initiates; Pod only ever answers (src/Auris.Service/CLAUDE.md §16.2).
+        // Service always initiates; Pod only ever answers (docs/service/16-pod-protocol.md §16.2).
         auris_handshake_t reply = {
             .protocol_version = AURIS_PROTOCOL_VERSION,
             .firmware_version = {.major = AURIS_POD_FIRMWARE_MAJOR,
@@ -305,7 +305,7 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         }
 
         // Mid-gesture. Service suppresses its echo for the duration of a bracket
-        // (src/Auris.Service/CLAUDE.md §3.6), but it cannot suppress a frame it dispatched a
+        // (docs/service/03-macro-architecture.md §3.6), but it cannot suppress a frame it dispatched a
         // moment before the ChangeStart reached it — the decision and the in-flight frame are
         // separated by the link itself, so that window cannot be closed from the Service side at
         // all. The Pod therefore enforces this rather than trusting it, which also covers a
@@ -330,12 +330,12 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         break;
     }
 
-    // SetVolume/SetMute are the debug-injection pair (src/Auris.Service/CLAUDE.md §16.1): they
+    // SetVolume/SetMute are the debug-injection pair (docs/service/16-pod-protocol.md §16.1): they
     // mean "act as though the user just did this on the display", not "here is new truth". Real
     // audio-endpoint changes always reach the Pod as a whole StateSync and never as one of
     // these. So they must NOT write the mirror — they produce a full outbound bracket, and the
     // value stays provisional until a StateSync confirms it, exactly like a real touch
-    // (root CLAUDE.md §5.1). Answering them on Core 0 would be shorter and would bypass both
+    // (docs/root/05-interoperability.md §5.1). Answering them on Core 0 would be shorter and would bypass both
     // the intent ring and the widget that has to move; see ipc/events.h.
     case AURIS_MSG_SET_VOLUME:
     {
@@ -354,7 +354,7 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
     }
 
     case AURIS_MSG_HANDSHAKE_REJECTED:
-        // No UI to reflect "incompatible firmware" onto yet (Pod CLAUDE.md §4.5/§8, open) — stop
+        // No UI to reflect "incompatible firmware" onto yet (docs/pod/04-display-rendering.md §4.5, docs/pod/08-open-product-decisions.md §8, open) — stop
         // the simulated interaction traffic until a fresh HandshakeRequest re-arms the link.
         pod_state_set_link(state, POD_LINK_REJECTED);
         break;
@@ -441,7 +441,7 @@ void control_link_init(pod_state_t *state)
 // Closes an open gesture on the Pod's side only, and swallows what Core 1 still sends of it. No
 // ChangeEnd: nothing can be queued while the bus is suspended or before a new session's handshake
 // (tud_ready() is false), and Service closes its own side on change-timeout-ms, as for any lost
-// ChangeEnd (src/Auris.Service/CLAUDE.md §16.3).
+// ChangeEnd (docs/service/16-pod-protocol.md §16.3).
 static void abandon_gesture(void)
 {
     if (s_bracket_open)
@@ -508,7 +508,7 @@ void tud_umount_cb(void)
 }
 
 // Lazy detection of a Service that was killed without sending ServiceStopping
-// (src/Auris.Service/CLAUDE.md §16.5). It rides entirely on traffic the Pod was sending anyway:
+// (docs/service/16-pod-protocol.md §16.5). It rides entirely on traffic the Pod was sending anyway:
 // when no host read is pending there is no IN token, so the frame never completes. The accepted
 // trade is that an untouched Pod cannot notice at all — there is no periodic Service->Pod
 // traffic anywhere in this design (root CLAUDE.md §4.1), so the state is only guaranteed fresh
@@ -531,7 +531,7 @@ static void check_service_alive(pod_state_t *state)
 
     // Everything queued was addressed to a Service that is gone. Dropping it now is what keeps
     // the queue from filling with frames nobody will ever read — the backlog that cost a
-    // Handshake reply on 2026-09-18 (Pod CLAUDE.md §2.4).
+    // Handshake reply on 2026-09-18 (docs/pod/02-usb-transport.md §2.4).
     auris_link_flush_tx();
     pod_state_set_link(state, POD_LINK_SERVICE_UNAVAILABLE);
 }
@@ -563,10 +563,10 @@ static void enter_unanswered(pod_state_t *state)
     send_frame(AURIS_MSG_RESYNC_REQUEST, NULL, 0);
 }
 
-// The last step of EnterLoader (CLAUDE.md §10.2), once Core 1 reports the updating screen fully on
+// The last step of EnterLoader (docs/pod/10-firmware-update.md §10.2), once Core 1 reports the updating screen fully on
 // the panel: ack, let the ack reach the host, reboot into the boot ROM's USB loader. Never returns.
 //
-// The ack is what starts Service's update state (src/Auris.Service/CLAUDE.md §23.1), so it is given
+// The ack is what starts Service's update state (docs/service/23-pod-firmware-update.md §23.1), so it is given
 // the chance to be delivered — the transfer completing means the host took it (see resync_phase_t).
 // The wait is bounded by the stall timeout, which already means "how long a frame may sit in flight
 // before nobody is reading it": a Service that stopped reading gets no ack and no wait, and the Pod

@@ -4,7 +4,7 @@ using Auris.VirtualPod.Client;
 namespace Auris.VirtualPod;
 
 /// <summary>
-/// The console form of Virtual Pod (src/Auris.Service/CLAUDE.md §9): a thin protocol surface, not a Pod emulator. Every
+/// The console form of Virtual Pod (docs/service/09-debug-bridge.md §9): a thin protocol surface, not a Pod emulator. Every
 /// outgoing frame is the direct result of a typed command; every inbound frame is printed and never reacted to.
 /// </summary>
 public sealed class VirtualPodRepl(VirtualPodConnection connection, TextReader input, TextWriter output)

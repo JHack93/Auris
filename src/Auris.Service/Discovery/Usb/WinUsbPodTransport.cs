@@ -9,7 +9,7 @@ using Windows.Win32.Foundation;
 namespace Auris.Service.Discovery.Usb;
 
 /// <summary>
-/// Control channel over the Pod's Interrupt IN/OUT endpoints (root CLAUDE.md §5.3). Truly asynchronous: the device handle
+/// Control channel over the Pod's Interrupt IN/OUT endpoints (docs/root/05-interoperability.md §5.3). Truly asynchronous: the device handle
 /// is opened overlapped and bound to the thread pool's completion port, so no thread is ever blocked on USB I/O (§4.2).
 /// Designed for one concurrent reader and one concurrent writer, which is how PodLink uses it.
 /// </summary>

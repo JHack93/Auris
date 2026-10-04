@@ -4,7 +4,7 @@ using Auris.Nexus.Firmware;
 namespace Auris.Nexus.Updates;
 
 /// <summary>
-/// A release of the Auris PC software (Service + Nexus + Setup, one version — src/Auris.Setup/CLAUDE.md §2–§3) that
+/// A release of the Auris PC software (Service + Nexus + Setup, one version — docs/setup/02-versioning.md §2, docs/setup/03-release-layout.md §3) that
 /// this installation can update to: its tag (<c>v0.7.0-beta.1</c>), its version, the installer of the variant this
 /// installation was made with, and the checksums the installer is verified against.
 /// </summary>
@@ -17,7 +17,7 @@ public sealed record AppRelease(string Tag, SemanticVersion Version, string Page
 
     /// <summary>
     /// The newest release whose installer exists for <paramref name="variant"/> on this channel: a Dev-Release Nexus
-    /// takes the <c>-dev</c> installers (every beta), a normal one the unmarked ones (src/Auris.Setup/CLAUDE.md §2).
+    /// takes the <c>-dev</c> installers (every beta), a normal one the unmarked ones (docs/setup/02-versioning.md §2).
     /// Drafts, other tags (<c>pod-v…</c>, <c>packages</c>, <c>languages</c>) and a release missing that installer or its
     /// checksums are not candidates.
     /// </summary>

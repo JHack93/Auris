@@ -1,4 +1,4 @@
-// USB transport for Auris Pod's one vendor-class interface (Pod CLAUDE.md §2.1/§2.4).
+// USB transport for Auris Pod's one vendor-class interface (docs/pod/02-usb-transport.md §2.1/§2.4).
 //
 // Owns the four endpoints and nothing above them: it moves bytes, and knows nothing about the
 // control-channel message catalog. control_link.c sits on top and owns the protocol.
@@ -30,7 +30,7 @@ void auris_link_flush_tx(void);
 // 0 when nothing is in flight. When no host read is pending, WinUSB posts no IN token, so a
 // frame handed to the endpoint simply never completes — which is the only signal a Pod gets
 // that Service was killed without sending ServiceStopping
-// (src/Auris.Service/CLAUDE.md §16.5's lazy failure detection). Read from Core 0 only.
+// (docs/service/16-pod-protocol.md §16.5's lazy failure detection). Read from Core 0 only.
 uint32_t auris_link_tx_stall_ms(void);
 
 // Restarts the stall clock without touching the queue. For a bus resume: a frame in flight when
@@ -51,7 +51,7 @@ uint8_t auris_link_tx_pending(void);
 
 // Frames dropped because the TX queue was full, since boot. Non-zero means the Control channel
 // was offered traffic faster than a 1 ms Interrupt endpoint could carry it — worth surfacing
-// rather than losing silently (Pod CLAUDE.md §3.5's ring-overflow question, transport side).
+// rather than losing silently (docs/pod/03-multicore.md §3.5's ring-overflow question, transport side).
 uint32_t auris_link_tx_dropped(void);
 
 // The same count, but only for the current session — zeroed by

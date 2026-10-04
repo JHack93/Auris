@@ -1,5 +1,5 @@
-﻿// Auris Pod firmware entry point â€” Core 0 = I/O (USB + protocol), Core 1 = render/interaction
-// (Pod CLAUDE.md Â§3.2). Core 1 runs the debug screen and replays host
+﻿// Auris Pod firmware entry point — Core 0 = I/O (USB + protocol), Core 1 = render/interaction
+// (docs/pod/03-multicore.md §3.2). Core 1 runs the debug screen and replays host
 // injections (core1/core1_main.h); touch and LVGL are not written yet. The self-driving
 // interaction simulator that stood in for them - long enough to verify the whole
 // USB/multicore/protocol path end to end - was removed when the duplex campaign closed.
@@ -46,7 +46,7 @@ int main(void)
     chip_info_paint_core1_stack();
 #endif
 
-    // Core 1 (render/interaction) up first, per the boot order in Pod CLAUDE.md Â§3.4.
+    // Core 1 (render/interaction) up first, per the boot order in docs/pod/03-multicore.md §3.4.
     multicore_launch_core1(core1_main_entry);
 
     // Before tud_init(): inbound frames are delivered as transfers complete, and the first one
@@ -72,7 +72,7 @@ int main(void)
 #endif
 
     // Genuinely interrupt-driven, not a copy-pasted tud_task()-in-a-tight-loop (Pod CLAUDE.md
-    // Â§2.5): sleep until the USB IRQ, the intent ring's doorbell IRQ, or the watchdog nudge
+    // §2.5): sleep until the USB IRQ, the intent ring's doorbell IRQ, or the watchdog nudge
     // alarm wakes this core, then service whatever's actually pending.
     while (true)
     {

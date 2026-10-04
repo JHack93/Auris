@@ -1,6 +1,6 @@
 namespace Auris.Service.Commands;
 
-/// <summary>How a declared option's value is validated (src/Auris.Service/CLAUDE.md §5).</summary>
+/// <summary>How a declared option's value is validated (docs/service/05-command-surface.md §5).</summary>
 public enum CommandOptionType
 {
     /// <summary>Any text, including empty (an explicit "" clears a value where the command allows it).</summary>
@@ -20,7 +20,7 @@ public enum CommandOptionType
 }
 
 /// <summary>
-/// One option a command accepts (src/Auris.Service/CLAUDE.md §5: "declared option schema per command"). The router
+/// One option a command accepts (docs/service/05-command-surface.md §5: "declared option schema per command"). The router
 /// validates every incoming command against its definition's options before the handler ever runs — see
 /// <see cref="CommandOptionValidator"/>.
 /// </summary>

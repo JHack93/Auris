@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Service.Pipe;
 
 /// <summary>
-/// Pure accept loop on the single command pipe (src/Auris.Service/CLAUDE.md §3.9). Accepts immediately at
+/// Pure accept loop on the single command pipe (docs/service/03-macro-architecture.md §3.9). Accepts immediately at
 /// startup — the Command Router answers "initializing" until bootstrap completes (§7 step 5). Registered
 /// before the Orchestrator so the host stops it after the Orchestrator's final broadcast (§8 step 5).
 /// </summary>

@@ -7,7 +7,7 @@ using Auris.Service.Commands;
 namespace Auris.Service.Pipe;
 
 /// <summary>
-/// Human-readable output for manual PowerShell use (src/Auris.Service/CLAUDE.md §5). First line is <c>OK</c> or
+/// Human-readable output for manual PowerShell use (docs/service/05-command-surface.md §5). First line is <c>OK</c> or
 /// <c>ERROR &lt;status&gt;</c>; each record is a block of <c>key: value</c> lines; an empty line terminates the response.
 /// </summary>
 public static class TextResponseFormatter

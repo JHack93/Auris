@@ -6,7 +6,7 @@ using Microsoft.Web.WebView2.Core;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// Builds the BlazorWebView every Nexus window hosts (src/Auris.Nexus/CLAUDE.md §2, §3.5). All of them share the one
+/// Builds the BlazorWebView every Nexus window hosts (docs/nexus/02-stack.md §2, docs/nexus/03-lifecycle.md §3.5). All of them share the one
 /// application service provider, so a second window is a second view over the same client, state and trace buffer —
 /// never a second copy of them. Each gets the same WebView2 policy the moment WebView2 exists.
 /// </summary>

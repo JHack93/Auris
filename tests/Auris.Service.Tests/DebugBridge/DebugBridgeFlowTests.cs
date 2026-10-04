@@ -13,7 +13,7 @@ using Auris.VirtualPod.Client;
 namespace Auris.Service.Tests.DebugBridge;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §9, §9.1, §10.3 — Auris Service driven by Virtual Pods over the real debug pipe: real preamble,
+/// docs/service/09-debug-bridge.md §9/§9.1, docs/service/10-security.md §10.3 — Auris Service driven by Virtual Pods over the real debug pipe: real preamble,
 /// real message-mode framing, real frame encode/decode on both ends. Audio stays simulated.
 /// </summary>
 public class DebugBridgeFlowTests

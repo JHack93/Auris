@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Service.Persistence;
 
 /// <summary>
-/// <c>state.json</c> schema version (src/Auris.Service/CLAUDE.md §3.7): a minor bump is additive and read leniently, a
+/// <c>state.json</c> schema version (docs/service/03-macro-architecture.md §3.7): a minor bump is additive and read leniently, a
 /// major bump is breaking and migrated by the installer, never by Service's own startup.
 /// </summary>
 [JsonConverter(typeof(SchemaVersionJsonConverter))]
@@ -52,7 +52,7 @@ internal sealed class SchemaVersionJsonConverter : JsonConverter<SchemaVersion>
 
 /// <summary>
 /// Contents of <c>state.json</c>: associations, custom names and audio identity snapshots — never live volume/mute
-/// (src/Auris.Service/CLAUDE.md §3.7, §17.1).
+/// (docs/service/03-macro-architecture.md §3.7, docs/service/17-audio-endpoint-identity.md §17.1).
 /// </summary>
 public sealed record PersistedState(SchemaVersion SchemaVersion, IReadOnlyList<PersistedPod> Pods, IReadOnlyList<PersistedAudio> Audios)
 {

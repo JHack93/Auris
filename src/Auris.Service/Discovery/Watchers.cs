@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Service.Discovery;
 
 /// <summary>
-/// USB Watcher role (src/Auris.Service/CLAUDE.md §3.2), generalized over every registered
+/// USB Watcher role (docs/service/03-macro-architecture.md §3.2), generalized over every registered
 /// <see cref="IPodDiscoverySource"/> (§9). Pure discovery: Watcher → Orchestrator, nothing else.
 /// </summary>
 public sealed class PodWatcher(

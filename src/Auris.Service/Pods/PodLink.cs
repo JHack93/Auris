@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Service.Pods;
 
 /// <summary>
-/// Live link to one known Pod (src/Auris.Service/CLAUDE.md §3.4). Exactly one implementation regardless of
+/// Live link to one known Pod (docs/service/03-macro-architecture.md §3.4). Exactly one implementation regardless of
 /// transport. Survives disconnect/reconnect: a transport is attached per physical session, so AurisPair
 /// references stay stable. Attach/Detach are called only from the Orchestrator's thread; the session loop
 /// owns protocol state and reports it back as immutable <see cref="PodSessionChanged"/> messages.
@@ -91,7 +91,7 @@ public sealed class PodLink : IAsyncDisposable
 
     /// <summary>
     /// Re-sends <see cref="HandshakeRequest"/> on the transport already attached, as if the Pod had just arrived
-    /// (src/Auris.Service/CLAUDE.md §16.2, `reconnect-pod`): the way to recover a Pod that concluded Service was gone
+    /// (docs/service/16-pod-protocol.md §16.2, `reconnect-pod`): the way to recover a Pod that concluded Service was gone
     /// while this side still sees a healthy link, short of a replug. The session goes back to Handshaking and is not
     /// live until the Pod answers, so everything a fresh session sends on becoming live is sent again. False when
     /// nothing is attached. Orchestrator thread only.
@@ -99,7 +99,7 @@ public sealed class PodLink : IAsyncDisposable
     public bool RestartHandshake() => Volatile.Read(ref _session) is { } session && session.RestartHandshake();
 
     /// <summary>
-    /// Queues <see cref="EnterLoader"/> (src/Auris.Service/CLAUDE.md §23.1): the Pod shows its updating screen, answers
+    /// Queues <see cref="EnterLoader"/> (docs/service/23-pod-firmware-update.md §23.1): the Pod shows its updating screen, answers
     /// <see cref="EnterLoaderAck"/> — reported as <see cref="PodLoaderAcknowledged"/> — and reboots into its loader.
     /// Pinned, so it goes out whatever protocol version the session negotiated, an incompatible one included (root
     /// §5.7); it needs only a Handshake to have arrived, so the Pod is known to be listening. Safe from any thread.
@@ -185,7 +185,7 @@ public sealed class PodLink : IAsyncDisposable
 
         /// <summary>
         /// The same opening <see cref="RunAsync"/> makes, on a session already running. The Pod treats every
-        /// HandshakeRequest as a session boundary (src/Auris.Pod/CLAUDE.md §2.7), so this side forgets the previous
+        /// HandshakeRequest as a session boundary (docs/pod/02-usb-transport.md §2.7), so this side forgets the previous
         /// handshake before asking: until the answer, nothing is sent to the Pod but the pinned handshake messages
         /// (<see cref="TrySend{T}"/> checks compatibility) and whatever it still sends from the old session is dropped as
         /// arriving before the Handshake (§16.2) — exactly what a fresh session does with a dead one's leftovers.
@@ -467,7 +467,7 @@ public sealed class PodLink : IAsyncDisposable
     }
 }
 
-/// <summary>The single isolated compatibility policy step (root CLAUDE.md §5.6). Today: exact match only.</summary>
+/// <summary>The single isolated compatibility policy step (docs/root/05-interoperability.md §5.6). Today: exact match only.</summary>
 public static class PodCompatibilityPolicy
 {
     public static bool IsCompatible(ushort podProtocolVersion) => podProtocolVersion == ProtocolInfo.Version;

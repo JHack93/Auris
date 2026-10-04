@@ -1,7 +1,7 @@
 <Project>
 
   <!--
-    The three build configurations (src/Auris.Service/CLAUDE.md §18.3) and the two independent compile gates they
+    The three build configurations (docs/service/18-release-variants.md §18.3) and the two independent compile gates they
     turn on. Evaluated here, after the project body, so $(Configuration) is already final.
 
     Debug        bring-up: everything, including the debug bridge and its Virtual Pod transport.

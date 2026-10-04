@@ -5,7 +5,7 @@ using Auris.Contracts.Protocol;
 namespace Auris.Contracts.DebugBridge;
 
 /// <summary>
-/// The debug bridge's own framing around the control channel (src/Auris.Service/CLAUDE.md §9). Not part of the
+/// The debug bridge's own framing around the control channel (docs/service/09-debug-bridge.md §9). Not part of the
 /// control-channel catalog: the preamble is the debug-pipe analog of the USB descriptor read at real hardware arrival,
 /// and PodLink never sees it. Shared here only so Auris Service and Virtual Pod cannot drift apart.
 /// </summary>
@@ -17,7 +17,7 @@ public static class DebugBridgeProtocol
     /// </summary>
     public const string PipeNameSuffix = ".VirtualPod";
 
-    // Preamble layout (PROVISIONAL — byte layout not yet agreed, see src/Auris.Service/CLAUDE.md §15.3):
+    // Preamble layout (PROVISIONAL — byte layout not yet agreed, see docs/service/15-implementation.md §15.3):
     //   VendorId:u16 LE | ProductId:u16 LE | SerialLength:u8 | Serial: SerialLength bytes UTF-8
     // sent as the first message on the message-mode pipe, before any control-channel frame.
     private const int FixedPreambleSize = sizeof(ushort) + sizeof(ushort) + sizeof(byte);

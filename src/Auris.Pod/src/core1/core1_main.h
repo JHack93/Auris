@@ -1,4 +1,4 @@
-// Core 1: the render/interaction core (Pod CLAUDE.md §3.2). Today it runs the debug screen, beats
+// Core 1: the render/interaction core (docs/pod/03-multicore.md §3.2). Today it runs the debug screen, beats
 // for the shared watchdog, and replays host injections as real brackets; the touch + LVGL UI it is
 // being kept clear for is not written yet. The self-driving interaction simulator that occupied it
 // through the bring-up and duplex campaigns was removed once that campaign closed — see the top of

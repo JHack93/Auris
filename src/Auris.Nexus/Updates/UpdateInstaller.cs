@@ -34,7 +34,7 @@ public sealed record UpdateJob(UpdateJobKind Kind, UpdateJobStage Stage, string 
 public delegate Task<int?> InstallerLauncher(string path, string arguments, bool wait);
 
 /// <summary>
-/// Nexus's part of installing an update (src/Auris.Nexus/CLAUDE.md §11). Nexus never installs anything itself: it
+/// Nexus's part of installing an update (docs/nexus/11-updates.md §11). Nexus never installs anything itself: it
 /// downloads what Auris Setup needs, checks it, and starts Setup, which asks Windows for elevation (one UAC prompt).
 /// <list type="bullet">
 /// <item><b>App</b>: the installer of the variant this installation was made with, from the new release, checked against

@@ -6,7 +6,7 @@ using Auris.Service.Tests.Infrastructure;
 
 namespace Auris.Service.Tests.Pods;
 
-/// <summary>src/Auris.Service/CLAUDE.md §16.7 — when the Pod is told its own name.</summary>
+/// <summary>docs/service/16-pod-protocol.md §16.7 — when the Pod is told its own name.</summary>
 public class PodNameTests
 {
     private static string NameOf(in PodName message) => PodNameText.ToString(in message.Name);

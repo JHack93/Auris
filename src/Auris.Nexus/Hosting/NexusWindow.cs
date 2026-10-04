@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// The custom titlebar's other half (src/Auris.Nexus/CLAUDE.md §3.5): with the caption hidden, minimise, maximise,
+/// The custom titlebar's other half (docs/nexus/03-lifecycle.md §3.5): with the caption hidden, minimise, maximise,
 /// close and dragging are this app's controls, and a Razor component cannot reach the OS window on its own. Everything
 /// the titlebar does to the main window goes through here.
 ///

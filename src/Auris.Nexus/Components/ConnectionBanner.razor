@@ -3,8 +3,8 @@
 @using Auris.Nexus.Client
 
 @*
-    §13's open item — "what a screen actually shows while Nexus is reconnecting or has given up" — answered, and
-    answered with a banner rather than a blocking screen.
+    What a screen shows while Nexus is reconnecting or has given up (docs/nexus/04-communication.md §4):
+    a banner rather than a blocking screen.
 
     The reasoning matters more than the markup. The reconnect loop never gives up (§4): after twelve attempts the
     state goes Disconnected so the UI can say so, and attempts continue at the capped delay until Service comes

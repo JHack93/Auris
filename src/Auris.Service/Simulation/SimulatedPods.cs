@@ -45,7 +45,7 @@ internal sealed class InMemoryPodTransport(ChannelReader<byte[]> fromDevice, Cha
 /// <summary>
 /// Device-side stand-in for Auris Pod firmware, for fast in-process tests. Optionally answers the handshake, records
 /// every frame it receives, and emits touch events only when a test or developer calls the touch methods — never in
-/// reaction to a StateSync (the hard invariant of src/Auris.Service/CLAUDE.md §3.6).
+/// reaction to a StateSync (the hard invariant of docs/service/03-macro-architecture.md §3.6).
 /// </summary>
 public sealed class SimulatedPodDevice
 {

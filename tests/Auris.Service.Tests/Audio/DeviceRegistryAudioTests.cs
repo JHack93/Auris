@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Auris.Service.Tests.Audio;
 
-/// <summary>src/Auris.Service/CLAUDE.md §17 as Device Registry applies it: binding, reconciliation, snapshot refresh.</summary>
+/// <summary>docs/service/17-audio-endpoint-identity.md §17 as Device Registry applies it: binding, reconciliation, snapshot refresh.</summary>
 public class DeviceRegistryAudioTests
 {
     private const string CamSerial = @"USB\VID_046D&PID_0893\F2A37825";

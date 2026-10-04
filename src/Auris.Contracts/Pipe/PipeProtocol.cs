@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 namespace Auris.Contracts.Pipe;
 
 /// <summary>
-/// Shape of the single Auris Service named pipe (root CLAUDE.md §5.2, src/Auris.Service/CLAUDE.md §5).
+/// Shape of the single Auris Service named pipe (docs/root/05-interoperability.md §5.2, docs/service/05-command-surface.md §5).
 /// Newline-delimited; in JSON mode every line is one envelope discriminated by <c>type</c>.
 /// </summary>
 public static class PipeProtocol
@@ -14,12 +14,12 @@ public static class PipeProtocol
     /// <summary>
     /// The pipe a Development-environment Service listens on (<c>appsettings.Development.json</c>) — distinct from
     /// <see cref="DefaultPipeName"/> so a Service and Nexus under development run beside an installed release instead
-    /// of colliding with it (src/Auris.Service/CLAUDE.md §7, src/Auris.Nexus/CLAUDE.md §3.6). A Debug Nexus connects
+    /// of colliding with it (docs/service/07-startup.md §7, docs/nexus/03-lifecycle.md §3.6). A Debug Nexus connects
     /// here by default. Defined once, here, so the two sides cannot drift apart.
     /// </summary>
     public const string DevelopmentPipeName = "Auris.Service.Dev";
 
-    /// <summary>Upper bound for a single inbound line, in bytes (src/Auris.Service/CLAUDE.md §10.4).</summary>
+    /// <summary>Upper bound for a single inbound line, in bytes (docs/service/10-security.md §10.4).</summary>
     public const int MaxLineBytes = 8192;
 
     public static JsonSerializerOptions JsonOptions { get; } = CreateJsonOptions();
@@ -89,7 +89,7 @@ public static class PipeEventNames
     public const string PodRemoved = "pod-removed";
 
     /// <summary>
-    /// One AurisPair's live state changed (src/Auris.Service/CLAUDE.md §21). Pair state used to be readable only by
+    /// One AurisPair's live state changed (docs/service/21-pipe-surface-audit.md §21). Pair state used to be readable only by
     /// asking for it, which made a client poll for the one thing root §4.1 forbids polling for.
     /// </summary>
     public const string PairChanged = "pair-changed";
@@ -104,13 +104,13 @@ public static class PipeEventNames
     public const string SourceHealthChanged = "source-health-changed";
 
     /// <summary>
-    /// A Pod firmware update moved (src/Auris.Service/CLAUDE.md §23): a phase change, or progress while writing and
+    /// A Pod firmware update moved (docs/service/23-pod-firmware-update.md §23): a phase change, or progress while writing and
     /// verifying. Carries a <see cref="FirmwareUpdateInfo"/>; the last one of an update is Done, Failed or Cancelled.
     /// </summary>
     public const string FirmwareUpdateChanged = "firmware-update-changed";
 
     /// <summary>
-    /// One frame or decision an AurisPair handled (src/Auris.Service/CLAUDE.md §20). Dev builds only, and only to a
+    /// One frame or decision an AurisPair handled (docs/service/20-trace-stream.md §20). Dev builds only, and only to a
     /// session that asked for level <c>frames</c>.
     /// </summary>
     public const string TraceFrame = "trace-frame";

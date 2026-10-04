@@ -25,7 +25,7 @@ public sealed record PairCommand(PairCommandKind Kind, float Volume = 0, bool Mu
 public readonly record struct AudioIdentity(string Alias, AudioFlow Flow);
 
 /// <summary>
-/// Wiring between one PodLink and one AudioLink (src/Auris.Service/CLAUDE.md §3.6). Owns the direct hot-path
+/// Wiring between one PodLink and one AudioLink (docs/service/03-macro-architecture.md §3.6). Owns the direct hot-path
 /// actuation channel, the composite StateSync derivation (§6.5), AudioName (§16.4) and echo suppression during
 /// Pod-driven changes (§3.6).
 /// All state below is owned by the single mailbox loop; public methods only enqueue.
@@ -360,7 +360,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         // flight — a drag's remaining deltas, or the ChangeEnd closing a bracket this pair never saw opened. Actuating
         // those on the new endpoint would apply the user's intent for one card to another. Swallow until the Pod shows a
         // bracket boundary: a ChangeStart (a genuinely new gesture, honoured from here on) or a ChangeEnd (the Pod's own
-        // force-close of the old one, per src/Auris.Pod/CLAUDE.md §2.7, which is residue and dropped with the rest).
+        // force-close of the old one, per docs/pod/02-usb-transport.md §2.7, which is residue and dropped with the rest).
         if (_swallowingStaleInput)
         {
             if (input.Kind is not (PodInputKind.ChangeStart or PodInputKind.ChangeEnd))

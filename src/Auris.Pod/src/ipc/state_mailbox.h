@@ -1,6 +1,6 @@
 // Core 0 -> Core 1 state mirror: a single-slot, latest-wins mailbox, NOT a queue.
 //
-// Why not the ring it used to share with injected intent (Pod CLAUDE.md §3.3/§3.5): an
+// Why not the ring it used to share with injected intent (docs/pod/03-multicore.md §3.3/§3.5): an
 // unconsumed older snapshot has no value, only the newest one does. Carried on a ring, a burst
 // of StateSync messages longer than the ring is deep — Core 1 drains only on its tick, and not
 // at all while a bracket is running — overflows, and dropping the *newest* means the final,

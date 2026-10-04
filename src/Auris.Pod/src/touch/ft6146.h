@@ -1,4 +1,4 @@
-// FT6146 capacitive touch controller, I2C1 at 0x38 (CLAUDE.md §5.1).
+// FT6146 capacitive touch controller, I2C1 at 0x38 (docs/pod/05-touch-interaction.md §5.1).
 //
 // Single-touch only — FT6146_LCD_TOUCH_MAX_POINTS is 1 in the vendor BSP even though its touch
 // struct has room for five. No pinch or rotate is physically possible on this panel, so every

@@ -6,7 +6,7 @@ using Auris.Service.Tests.Infrastructure;
 namespace Auris.Service.Tests.Flows;
 
 /// <summary>
-/// `reconnect-pod` (src/Auris.Service/CLAUDE.md §14, §16.2): a HandshakeRequest re-sent on the transport already
+/// `reconnect-pod` (docs/service/14-open-items.md §14, docs/service/16-pod-protocol.md §16.2): a HandshakeRequest re-sent on the transport already
 /// attached, so a Pod that concluded Service was gone can be brought back without a replug.
 /// </summary>
 public class ReconnectPodTests

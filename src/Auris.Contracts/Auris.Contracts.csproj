@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    Shared between Auris Service and Auris Nexus (root CLAUDE.md §5.2) and home of the
-    generated Pod<->Service control-channel types (root CLAUDE.md §5.4).
+    Shared between Auris Service and Auris Nexus (docs/root/05-interoperability.md §5.2) and home of the
+    generated Pod<->Service control-channel types (docs/root/05-interoperability.md §5.4).
     Deliberately platform-neutral (no -windows TFM) and dependency-free.
   -->
   <PropertyGroup>

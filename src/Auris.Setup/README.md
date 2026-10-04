@@ -41,8 +41,8 @@ tools\release\publish-packages.ps1         build the packages (language packs) a
 tools\release\build-pod-release.ps1 -Beta 1   Pod firmware (separate from Setup)
 ```
 
-The version comes from `Directory.Build.props`. You need Inno Setup 6 (`<ProgramFiles>\Inno Setup 6\ISCC.exe`) and the `gh` CLI for publishing. Prerequisite installers are downloaded at build time and refused unless Microsoft has signed them. Builds are not code-signed during beta (`CLAUDE.md` §9).
+The version comes from `Directory.Build.props`. You need Inno Setup 6 (`<ProgramFiles>\Inno Setup 6\ISCC.exe`) and the `gh` CLI for publishing. Prerequisite installers are downloaded at build time and refused unless Microsoft has signed them. Builds are not code-signed during beta ([setup §9](../../docs/setup/09-code-signing.md)).
 
 ## Status
 
-The full installer is verified on the author's PC through install, upgrade, repair, change of folder and uninstall (with and without data deletion), and the light installer on published releases through all three access paths: the `gh` CLI's login, browser sign-in and a pasted token. Not yet verified: a full install on a machine without the Desktop Runtime. Still open: the `state.json` migration flow on upgrade, and a normal (non-Dev) installer variant. See `CLAUDE.md` §10 and §11.
+The full installer is verified on the author's PC through install, upgrade, repair, change of folder and uninstall (with and without data deletion), and the light installer on published releases through all three access paths: the `gh` CLI's login, browser sign-in and a pasted token. Not yet verified: a full install on a machine without the Desktop Runtime. Still open: the `state.json` migration flow on upgrade, and a normal (non-Dev) installer variant. See [setup §10](../../docs/setup/10-open-items.md) and [§11](../../docs/setup/11-implementation.md).

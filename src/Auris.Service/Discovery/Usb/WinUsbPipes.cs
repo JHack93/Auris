@@ -9,7 +9,7 @@ namespace Auris.Service.Discovery.Usb;
 /// <summary>
 /// Exactly the native calls <see cref="WinUsbPodTransport"/> makes on a Pod's control pipes, and nothing more. A seam so
 /// the transport's overlapped completion, cancellation and close-drain logic can be driven by tests in any order —
-/// including orderings hardware cannot be made to produce (src/Auris.Service/CLAUDE.md §3.2).
+/// including orderings hardware cannot be made to produce (docs/service/03-macro-architecture.md §3.2).
 /// </summary>
 internal unsafe interface IWinUsbPipes
 {

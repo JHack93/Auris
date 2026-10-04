@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Auris.Nexus.Settings;
 
 /// <summary>
-/// The UI language this run is showing (src/Auris.Nexus/CLAUDE.md §9), applied live: it follows
+/// The UI language this run is showing (docs/nexus/09-localization.md §9), applied live: it follows
 /// <see cref="LocalSettingsCatalog.LanguageKey"/> the moment the setting is saved.
 ///
 /// The language is held here rather than in <see cref="CultureInfo.CurrentUICulture"/>, which .NET keeps per async

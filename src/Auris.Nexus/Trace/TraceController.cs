@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Trace;
 
 /// <summary>
-/// Owns the trace subscription and the log it fills (src/Auris.Nexus/CLAUDE.md §7.3). A singleton, and the
+/// Owns the trace subscription and the log it fills (docs/nexus/07-release-variants.md §7.3). A singleton, and the
 /// subscription lives on the pipe connection rather than on any one component, which is what lets the docked panel
 /// keep receiving while the user works on an unrelated page, and lets the panel move between dock states without a
 /// re-subscribe-from-scratch flicker.

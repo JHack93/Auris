@@ -6,7 +6,7 @@ using Auris.Service.Tests.Infrastructure;
 
 namespace Auris.Service.Tests.Flows;
 
-/// <summary>src/Auris.Service/CLAUDE.md §3.4–§3.6 (links and pairs), §4 (arbitration), §6.2–§6.5 (states).</summary>
+/// <summary>docs/service/03-macro-architecture.md §3.4–§3.6 (links and pairs), §4 (arbitration), §6.2–§6.5 (states).</summary>
 public class PairingFlowTests
 {
     private static async Task<(AurisTestHost Host, SimulatedPodDevice Pod, SimulatedAudioEndpoint Mic)> StartPairedAsync(float volume = 0.5f)

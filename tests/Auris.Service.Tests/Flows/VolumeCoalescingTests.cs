@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Auris.Service.Tests.Flows;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §3.6, §4 — a backlog of Pod volume values collapses to the newest instead of being replayed
+/// docs/service/03-macro-architecture.md §3.6, docs/service/04-concurrency.md §4 — a backlog of Pod volume values collapses to the newest instead of being replayed
 /// onto the endpoint one by one. The backlog is built by holding the endpoint's writes, as a stalled Core Audio call would.
 /// </summary>
 public class VolumeCoalescingTests

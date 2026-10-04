@@ -17,7 +17,7 @@ public static class ProtocolInfo
     public const ushort Version = 3;
 
     /// <summary>
-    /// Declared maximum control-channel frame size (src/Auris.Service/CLAUDE.md §16.1). Frames are never padded to it:
+    /// Declared maximum control-channel frame size (docs/service/16-pod-protocol.md §16.1). Frames are never padded to it:
     /// a transfer is always exactly <see cref="HeaderSize"/> + sizeof(payload) bytes.
     /// </summary>
     public const int MaxFrameSize = 64;
@@ -56,7 +56,7 @@ public enum ControlMessageId : byte
     EnterLoaderAck = 0x87, // pinned (§16.2)
 }
 
-/// <summary>src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.</summary>
+/// <summary>docs/service/06-entity-lifecycle.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.</summary>
 [Flags]
 public enum StateSyncFlags : byte
 {

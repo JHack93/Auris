@@ -24,7 +24,7 @@ if (WindowsServiceHelpers.IsWindowsService())
     builder.Services.Replace(ServiceDescriptor.Singleton<IShutdownCheckpoint>(sp => sp.GetRequiredService<AurisServiceLifetime>()));
 }
 
-// Logging (src/Auris.Service/CLAUDE.md §11): Microsoft.Extensions.Logging at call sites, Serilog behind it.
+// Logging (docs/service/11-logging.md §11): Microsoft.Extensions.Logging at call sites, Serilog behind it.
 // Console/file levels follow log-verbosity; the Event Log sink follows event-log-verbosity and is only added
 // when its source is already registered (skipped, not a startup failure, until Auris Setup registers it).
 var paths = new AurisPaths(builder.Configuration[$"{AurisOptions.SectionName}:{nameof(AurisOptions.DataDirectory)}"]);

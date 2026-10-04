@@ -1,4 +1,4 @@
-// The Pod's colours as semantic tokens (CLAUDE.md §4.5), shared by every screen so a colour means
+// The Pod's colours as semantic tokens (docs/pod/04-display-rendering.md §4.5), shared by every screen so a colour means
 // the same thing wherever it appears.
 //
 // Two palettes that never share a screen: themed colours (AURIS_COLOR_*) for the operational view

@@ -2,7 +2,7 @@ using Microsoft.Extensions.Options;
 
 namespace Auris.Service.Hosting;
 
-/// <summary>File-system layout under <c>%ProgramData%\Auris</c> (root CLAUDE.md §4.4, src/Auris.Service/CLAUDE.md §10.5).</summary>
+/// <summary>File-system layout under <c>%ProgramData%\Auris</c> (root CLAUDE.md §4.4, docs/service/10-security.md §10.5).</summary>
 public sealed class AurisPaths
 {
     public AurisPaths(IOptions<AurisOptions> options)

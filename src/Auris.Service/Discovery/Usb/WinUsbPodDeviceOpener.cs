@@ -12,7 +12,7 @@ namespace Auris.Service.Discovery.Usb;
 
 /// <summary>
 /// Opens a WinUSB device interface and reads its identity from the device and serial-number string descriptors — the
-/// only place a real Pod's serial comes from, since <c>Handshake</c> does not carry it (src/Auris.Service/CLAUDE.md §16.2).
+/// only place a real Pod's serial comes from, since <c>Handshake</c> does not carry it (docs/service/16-pod-protocol.md §16.2).
 /// </summary>
 [SupportedOSPlatform("windows8.0")] // CM_Register_Notification on the device handle (§3.2); DI registers this behind the same guard as the monitor
 internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logger, ISettingsManager? serviceSettings = null) : IUsbPodDeviceOpener

@@ -8,7 +8,7 @@ using Windows.Win32.Foundation;
 namespace Auris.Service.Discovery.Usb;
 
 /// <summary>
-/// A <c>CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE</c> registration on one open device handle (src/Auris.Service/CLAUDE.md §3.2).
+/// A <c>CM_NOTIFY_FILTER_TYPE_DEVICEHANDLE</c> registration on one open device handle (docs/service/03-macro-architecture.md §3.2).
 ///
 /// Separate from <see cref="CmDeviceInterfaceMonitor"/>, which watches the interface *class* and reports arrivals and
 /// removals for every Pod. This one watches a single handle we hold, and exists for the question only the handle's

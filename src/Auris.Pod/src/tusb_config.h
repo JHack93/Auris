@@ -2,8 +2,8 @@
 //
 // CFG_TUSB_MCU / CFG_TUSB_OS are injected automatically by pico-sdk's tinyusb.cmake when
 // linking the `tinyusb_device` target (confirmed: lib/tinyusb/hw/bsp/rp2040/family.cmake) —
-// not defined here. Vendor-class only: no CDC/HID/MSC/MIDI (root CLAUDE.md §4.3/§5.3,
-// Pod CLAUDE.md §2 — no manual driver install means no standard USB class either).
+// not defined here. Vendor-class only: no CDC/HID/MSC/MIDI (root CLAUDE.md §4.3, docs/root/05-interoperability.md §5.3,
+// docs/pod/02-usb-transport.md §2 — no manual driver install means no standard USB class either).
 
 #ifndef _TUSB_CONFIG_H_
 #define _TUSB_CONFIG_H_
@@ -17,7 +17,7 @@ extern "C" {
 #endif
 
 #ifndef BOARD_TUD_MAX_SPEED
-// RP2350's on-chip USB PHY is Full Speed only (Pod CLAUDE.md §2.3) — not a choice to make here.
+// RP2350's on-chip USB PHY is Full Speed only (docs/pod/02-usb-transport.md §2.3) — not a choice to make here.
 #define BOARD_TUD_MAX_SPEED OPT_MODE_FULL_SPEED
 #endif
 
@@ -52,7 +52,7 @@ extern "C" {
 // Stock vendor class DISABLED — Pod supplies its own class driver (src/auris_link.c). The stock
 // one keeps a single tx/rx stream per instance, so on a four-endpoint interface each additional
 // IN endpoint overwrites the previous one's stream and only the last pair stays reachable
-// (Pod CLAUDE.md §2.4). The MS OS 2.0 descriptor is still served with it compiled out: usbd.c
+// (docs/pod/02-usb-transport.md §2.4). The MS OS 2.0 descriptor is still served with it compiled out: usbd.c
 // routes every vendor control request to tud_vendor_control_xfer_cb at device level.
 #define CFG_TUD_VENDOR 0
 

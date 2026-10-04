@@ -12,7 +12,7 @@ public interface IEventBroadcaster
 
 /// <summary>
 /// Decides what a state change means for the outside world: which event to broadcast, and whether the
-/// persisted state must be saved (src/Auris.Service/CLAUDE.md §3.1). Orchestrator-thread only.
+/// persisted state must be saved (docs/service/03-macro-architecture.md §3.1). Orchestrator-thread only.
 /// </summary>
 public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager persistence, IEventBroadcaster broadcaster, ILogger<EventPublisher> logger)
 {

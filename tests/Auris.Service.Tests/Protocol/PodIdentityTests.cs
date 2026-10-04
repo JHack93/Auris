@@ -3,7 +3,7 @@ using Auris.Contracts.Protocol;
 
 namespace Auris.Service.Tests.Protocol;
 
-/// <summary>src/Auris.Service/CLAUDE.md §9 — the shared identity check and the debug-bridge preamble.</summary>
+/// <summary>docs/service/09-debug-bridge.md §9 — the shared identity check and the debug-bridge preamble.</summary>
 public class PodIdentityTests
 {
     private static PodIdentity Auris(string serial) => new(PodIdentityPolicy.VendorId, PodIdentityPolicy.ProductId, serial);

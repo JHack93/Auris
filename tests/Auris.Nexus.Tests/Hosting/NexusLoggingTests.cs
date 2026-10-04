@@ -7,7 +7,7 @@ using Serilog.Events;
 namespace Auris.Nexus.Tests.Hosting;
 
 /// <summary>
-/// src/Auris.Nexus/CLAUDE.md §10: Nexus's own log file, and the ways a log can go quiet that it is built not to.
+/// docs/nexus/10-settings-logs.md §10: Nexus's own log file, and the ways a log can go quiet that it is built not to.
 /// Serilog's <c>Log.Logger</c> is process-global, so these run one at a time.
 /// </summary>
 [Collection(SerilogGlobal.Name)]

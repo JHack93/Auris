@@ -6,7 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Auris.Service.Tests.Flows;
 
-/// <summary>src/Auris.Service/CLAUDE.md §3.6 — echo suppression during Pod-driven changes.</summary>
+/// <summary>docs/service/03-macro-architecture.md §3.6 — echo suppression during Pod-driven changes.</summary>
 public class EchoSuppressionTests
 {
     private static readonly TimeSpan ChangeTimeout = TimeSpan.FromSeconds(1); // AurisTestHost seeds change-timeout-ms=1000 into settings.json

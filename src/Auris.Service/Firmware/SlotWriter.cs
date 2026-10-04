@@ -7,7 +7,7 @@ public readonly record struct WriteProgress(bool Verifying, int Percent);
 
 /// <summary>
 /// Puts a checked image into a Pod's flash through its loader, under the writer rules of
-/// src/Auris.Service/CLAUDE.md §23.3, and starts it as a trial. Every rule the loader does not enforce is enforced here:
+/// docs/service/23-pod-firmware-update.md §23.3, and starts it as a trial. Every rule the loader does not enforce is enforced here:
 /// <list type="bullet">
 /// <item>Only the planned slot is written — never the running one, the settings or the blob region — and only the
 /// sectors the image occupies; never a whole-chip erase.</item>

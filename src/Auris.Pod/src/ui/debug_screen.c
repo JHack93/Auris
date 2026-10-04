@@ -1,4 +1,4 @@
-﻿#include "ui/debug_screen.h"
+#include "ui/debug_screen.h"
 
 #include "pico/time.h"
 
@@ -6,14 +6,14 @@
 #include "ipc/diag_mailbox.h"
 #include "ipc/events.h"
 #include "ipc/state_mailbox.h"
-#include "pod_state.h" // pod_link_state_t â€” the snapshot carries it as a plain uint8_t
+#include "pod_state.h" // pod_link_state_t — the snapshot carries it as a plain uint8_t
 #include "ui/text_panel.h"
 
 #define LINE_CAP (TEXT_PANEL_COLS + 1)
 
 // The distinction the whole screen exists to make. Four of the five look-alike silent states are
 // link states and are named here; the fifth (orphaned/audio-unavailable) is the FLG row, and the
-// sixth case the campaign turned up â€” Service alive but never answering â€” is the SYN row. From
+// sixth case the campaign turned up — Service alive but never answering — is the SYN row. From
 // the host all of those are "the Pod went quiet"; here they are six different words.
 static const char *link_name(uint8_t link_state)
 {
@@ -115,13 +115,13 @@ void debug_screen_tick(void)
     char line[LINE_CAP];
     uint8_t n;
 
-    // 0 â€” link state.
+    // 0 — link state.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "LNK ");
     n = text_append_str(line, n, TEXT_PANEL_COLS, link_name(state.link_state));
     line[n] = '\0';
     text_panel_set_row(0, line, link_color(state.link_state));
 
-    // 1 â€” how far the Pod trusts its own mirror (Â§2.8). Independent of the row above on purpose:
+    // 1 — how far the Pod trusts its own mirror (§2.8). Independent of the row above on purpose:
     // the link can be perfectly healthy while this says UNANSWERED, and that pair of readings is
     // precisely the case that looks healthy from the host while every gesture is reverted.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "SYN ");
@@ -129,14 +129,14 @@ void debug_screen_tick(void)
     line[n] = '\0';
     text_panel_set_row(1, line, sync_color(state.sync_state));
 
-    // 2 â€” availability, and the row that separates three of the five look-alike states. It keys
+    // 2 — availability, and the row that separates three of the five look-alike states. It keys
     // on flags_known, NOT on flags being zero: between Handshake and the first StateSync the Pod
     // has been told nothing, which is a different fact from being told it is orphaned, and both
-    // carry flags == 0 (Â§6.5 of the Service doc).
+    // carry flags == 0 (docs/service/06-entity-lifecycle.md §6.5).
     //
     // Once told, the P/A/C digits are shown for every combination rather than being named, so
-    // "P0 A0" (orphaned) and "P1 A0" (paired, audio endpoint absent) stay visibly different â€”
-    // they are two separate rows of Â§6.2 and two separate reasons the Pod goes quiet.
+    // "P0 A0" (orphaned) and "P1 A0" (paired, audio endpoint absent) stay visibly different —
+    // they are two separate rows of §6.2 and two separate reasons the Pod goes quiet.
     if (!state.flags_known)
     {
         text_panel_set_row(2, "FLG NOT TOLD", TEXT_AMBER);
@@ -155,8 +155,8 @@ void debug_screen_tick(void)
         text_panel_set_row(2, line, state.controllable ? TEXT_GREEN : TEXT_RED);
     }
 
-    // 3 â€” the CONFIRMED values, never the provisional ones. Core 1's displayed value lives with
-    // the simulator; showing it here would re-merge the two numbers Â§2.8 exists to keep apart.
+    // 3 — the CONFIRMED values, never the provisional ones. Core 1's displayed value lives with
+    // the simulator; showing it here would re-merge the two numbers §2.8 exists to keep apart.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "VOL ");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, state.volume);
     n = text_append_str(line, n, TEXT_PANEL_COLS, " M");
@@ -164,8 +164,8 @@ void debug_screen_tick(void)
     line[n] = '\0';
     text_panel_set_row(3, line, TEXT_WHITE);
 
-    // 4 â€” confirmations seen, and uptime. Uptime is the reboot detector: the watchdog restarting
-    // the Pod mid-test is otherwise invisible, and it has happened (Â§3.4's long-sleep trap).
+    // 4 — confirmations seen, and uptime. Uptime is the reboot detector: the watchdog restarting
+    // the Pod mid-test is otherwise invisible, and it has happened (§3.4's long-sleep trap).
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "SEQ ");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, state.confirm_seq);
     n = text_append_str(line, n, TEXT_PANEL_COLS, " UP ");
@@ -176,13 +176,13 @@ void debug_screen_tick(void)
     line[n] = '\0';
     text_panel_set_row(4, line, TEXT_GREY);
 
-    // 5 â€” last inbound message.
+    // 5 — last inbound message.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "RX ");
     n = text_append_str(line, n, TEXT_PANEL_COLS, msg_name(diag.last_rx_id));
     line[n] = '\0';
     text_panel_set_row(5, line, TEXT_WHITE);
 
-    // 6 â€” inbound count and the TX drop counter. The drop counter is the headline number of the
+    // 6 — inbound count and the TX drop counter. The drop counter is the headline number of the
     // whole screen: the one firmware bug found on hardware so far WAS a dropped frame, diagnosed
     // by inference because nothing could read this value. Red the moment it leaves zero.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "RXN ");
@@ -204,8 +204,8 @@ void debug_screen_tick(void)
                        : diag.tx_dropped       ? TEXT_AMBER
                                                : TEXT_WHITE);
 
-    // 7 â€” delivery. PND is what both Â§2.8 waits are keyed on, and STL is the stall clock behind
-    // SERVICE_UNAVAILABLE â€” so this row shows the raw input to two decisions taken elsewhere.
+    // 7 — delivery. PND is what both §2.8 waits are keyed on, and STL is the stall clock behind
+    // SERVICE_UNAVAILABLE — so this row shows the raw input to two decisions taken elsewhere.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "PND ");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.tx_pending);
     n = text_append_str(line, n, TEXT_PANEL_COLS, " STL ");
@@ -222,15 +222,15 @@ void debug_screen_tick(void)
     line[n] = '\0';
     text_panel_set_row(8, line, TEXT_WHITE);
 
-    // 9 â€” ring occupancy, the other quantity Phase 5 needs and nothing can currently read
-    // (Â§3.5's still-open overflow policy). Amber past half full: a ring that is merely deep is
+    // 9 — ring occupancy, the other quantity Phase 5 needs and nothing can currently read
+    // (§3.5's still-open overflow policy). Amber past half full: a ring that is merely deep is
     // uninteresting, a ring that is filling is the story.
     // "R<live intent>/<live inject> P<peak>/<peak> D<pushes dropped>". Capacity no longer has a
-    // column of its own â€” it is a compile-time 16 and the peaks are read against it â€” because the
+    // column of its own — it is a compile-time 16 and the peaks are read against it — because the
     // peaks had to fit, and they are what the row is now for. Phase 5 showed why: under sustained
     // load the live pair read 0/0 for an entire run, since the screen samples on its tick and a
     // ring that fills and drains between two ticks is invisible to it. The live pair still answers
-    // "is it backing up right now"; only the peaks answer Â§3.5.
+    // "is it backing up right now"; only the peaks answer §3.5.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "R");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.intent_used);
     n = text_append_char(line, n, TEXT_PANEL_COLS, '/');

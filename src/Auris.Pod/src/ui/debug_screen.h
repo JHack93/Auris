@@ -1,5 +1,5 @@
-// The on-Pod debug screen (docs/clipboard/pod-duplex-test-plan.md, "The observability
-// constraint").
+// The on-Pod debug screen (docs/pod/04-display-rendering.md §4.9; why it exists:
+// docs/pod/02-usb-transport.md §2.9).
 //
 // It exists because five distinct firmware states all present identically from the host — the Pod
 // simply stops emitting: ServiceStopping, HandshakeRejected, orphaned, audio-unavailable, and

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Auris.Service.Commands;
 
-/// <summary>A verb-first command line: <c>verb --key value --flag</c> (src/Auris.Service/CLAUDE.md §5).</summary>
+/// <summary>A verb-first command line: <c>verb --key value --flag</c> (docs/service/05-command-surface.md §5).</summary>
 public sealed record ParsedCommand(string Verb, IReadOnlyDictionary<string, string?> Options)
 {
     public bool Has(string key) => Options.ContainsKey(key);
@@ -20,7 +20,7 @@ public sealed class CommandArgumentException(string message) : Exception(message
 
 /// <summary>
 /// Stateless, dependency-free tokenizer. Chosen provisionally over System.CommandLine (open item,
-/// src/Auris.Service/CLAUDE.md §14) because the grammar is tiny and parsing happens server-side per line.
+/// docs/service/14-open-items.md §14) because the grammar is tiny and parsing happens server-side per line.
 /// </summary>
 public static class CommandParser
 {

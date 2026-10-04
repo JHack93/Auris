@@ -3,7 +3,7 @@ using Auris.Nexus.State;
 namespace Auris.Nexus.Updates;
 
 /// <summary>
-/// "Auris X is available" and "Language updates are available" (src/Auris.Nexus/CLAUDE.md §11, §5.9): conditions with
+/// "Auris X is available" and "Language updates are available" (docs/nexus/11-updates.md §11, docs/nexus/05-screens.md §5.9): conditions with
 /// Update as their action. The app update opens the Quick / Customise choice; the package update runs at once. When both
 /// are available only the app is offered: its installer brings the newest packages too.
 ///

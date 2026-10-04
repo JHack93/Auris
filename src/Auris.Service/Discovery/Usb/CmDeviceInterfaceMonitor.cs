@@ -7,7 +7,7 @@ using Windows.Win32.Devices.DeviceAndDriverInstallation;
 namespace Auris.Service.Discovery.Usb;
 
 /// <summary>
-/// Configuration Manager device-interface notifications (src/Auris.Service/CLAUDE.md §3.2): event-driven, and unlike
+/// Configuration Manager device-interface notifications (docs/service/03-macro-architecture.md §3.2): event-driven, and unlike
 /// <c>WM_DEVICECHANGE</c> needs no window or message loop, so it works inside a Windows Service.
 /// </summary>
 [SupportedOSPlatform("windows8.0")] // CM_Register_Notification; the .NET 10 runtime itself already requires Windows 10

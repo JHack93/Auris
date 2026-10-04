@@ -16,7 +16,7 @@ public static class Program
     // Deliberately not `async Task<int> Main`. For an async Main the compiler emits its own synthetic entry point,
     // and [STAThread] stays on the user method where the runtime never looks — the process starts MTA. WPF and
     // WebView2 both need an STA UI thread; under the previous host an MTA one left the window blank with no error
-    // anywhere (src/Auris.Nexus/CLAUDE.md §13).
+    // anywhere (docs/nexus/02-stack.md §2).
     [STAThread]
     public static int Main(string[] args)
     {

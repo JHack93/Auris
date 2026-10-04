@@ -1,19 +1,19 @@
 # Auris Pod <-> Auris Service control-channel protocol — single source of truth.
 #
-# Root CLAUDE.md §5.4: this schema is the only place the message catalog is authored. Both
+# docs/root/05-interoperability.md §5.4: this schema is the only place the message catalog is authored. Both
 # src/Auris.Contracts/Protocol/ControlMessages.g.cs (C#, Service + Nexus) and
 # src/Auris.Pod/generated/auris_protocol.h (C, firmware) are generated from this file by
 # tools/protocol-gen/generate.py — never hand-edit either output.
 #
-# Transcribes the already-decided v1 catalog exactly: src/Auris.Service/CLAUDE.md §16.1
+# Transcribes the already-decided v1 catalog exactly: docs/service/16-pod-protocol.md §16.1
 # (message table), §16.2 (Handshake/HandshakeRequest/HandshakeRejected pinning rule),
 # §16.3 (change brackets), §16.4 (AudioName).
 
 # 2 (2026-09-25): PodName added.
-# 3 (2026-10-03): EnterLoader / EnterLoaderAck added (firmware update, root CLAUDE.md §5.7).
+# 3 (2026-10-03): EnterLoader / EnterLoaderAck added (firmware update, docs/root/05-interoperability.md §5.7).
 protocol_version: 3
 
-# Declared max USB transfer size (src/Auris.Service/CLAUDE.md §16.1). Frames are never
+# Declared max USB transfer size (docs/service/16-pod-protocol.md §16.1). Frames are never
 # padded to it — always exactly header_size + payload size.
 max_frame_size: 64
 
@@ -52,7 +52,7 @@ enums:
   StateSyncFlags:
     underlying: u8
     flags: true
-    doc: "src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear."
+    doc: "docs/service/06-entity-lifecycle.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear."
     values:
       - { name: Paired, value: 1 }
       - { name: AudioAvailable, value: 2 }
@@ -65,10 +65,10 @@ enums:
       - { name: Capture, value: 1 }
 
 # Service -> Pod uses 0x01-0x7F, Pod -> Service uses 0x81-0xFF; allocation is append-only
-# (src/Auris.Service/CLAUDE.md §16.1) — a retired ID is never reused.
+# (docs/service/16-pod-protocol.md §16.1) — a retired ID is never reused.
 #
 # `pinned: true` marks HandshakeRequest/Handshake/HandshakeRejected (§16.2) and
-# EnterLoader/EnterLoaderAck (root CLAUDE.md §5.7): their IDs are reserved forever and their
+# EnterLoader/EnterLoaderAck (docs/root/05-interoperability.md §5.7): their IDs are reserved forever and their
 # fields are append-only/fixed-offset forever, never renumbered, reordered or inserted-before.
 # Every other message stays free to evolve.
 messages:
@@ -118,7 +118,7 @@ messages:
     direction: S2P
     fields: []
 
-  # The Pod's own saved name (src/Auris.Service/CLAUDE.md §16.7). Sent when the Pod goes live,
+  # The Pod's own saved name (docs/service/16-pod-protocol.md §16.7). Sent when the Pod goes live,
   # ahead of AudioName, and again on a rename. Empty lets the Pod show its own default.
   - id: 0x08
     name: PodName
@@ -126,7 +126,7 @@ messages:
     fields:
       - { name: Name, type: PodNameText }
 
-  # Firmware update (root CLAUDE.md §5.7, src/Auris.Pod/CLAUDE.md §10.2): the Pod shows its
+  # Firmware update (docs/root/05-interoperability.md §5.7, docs/pod/10-firmware-update.md §10.2): the Pod shows its
   # updating screen, answers EnterLoaderAck once that frame is fully on the panel, and reboots
   # into the boot ROM's USB loader. Pinned, and accepted at any protocol_version — an
   # incompatible Pod is precisely one Service needs to update, so it must obey this before its
@@ -182,8 +182,8 @@ messages:
     fields: []
 
   # The Pod's answer to EnterLoader, sent once the updating frame is on the panel and right
-  # before it reboots into the loader. Service's update state starts here (src/Auris.Service/
-  # CLAUDE.md §23.1). Pinned for the same reason as EnterLoader.
+  # before it reboots into the loader. Service's update state starts here (docs/service/
+  # 23-pod-firmware-update.md §23.1). Pinned for the same reason as EnterLoader.
   - id: 0x87
     name: EnterLoaderAck
     direction: P2S
@@ -191,7 +191,7 @@ messages:
     fields: []
 
 # Every message ID ever taken out of the catalog, kept forever so it is never handed out again
-# (src/Auris.Service/CLAUDE.md §16.1: allocation is append-only). Removing a message means
+# (docs/service/16-pod-protocol.md §16.1: allocation is append-only). Removing a message means
 # moving it here — with its old name, the date and why — not deleting it: generate.py refuses a
 # message that reuses a retired ID or name, and refuses a schema from which an ID in the last
 # generated output has vanished without being listed here. Empty: nothing has been retired yet.

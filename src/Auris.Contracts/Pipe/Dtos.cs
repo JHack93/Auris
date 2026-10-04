@@ -1,6 +1,6 @@
 namespace Auris.Contracts.Pipe;
 
-// Immutable query results / event payloads (src/Auris.Service/CLAUDE.md §4.1).
+// Immutable query results / event payloads (docs/service/04-concurrency.md §4.1).
 
 public enum ServicePhase
 {
@@ -10,7 +10,7 @@ public enum ServicePhase
 }
 
 /// <summary>
-/// Pod states as surfaced to clients — the canonical names of src/Auris.Service/CLAUDE.md §6.2. "Removed" has no value
+/// Pod states as surfaced to clients — the canonical names of docs/service/06-entity-lifecycle.md §6.2. "Removed" has no value
 /// here: an explicitly forgotten Pod is announced with a <c>pod-removed</c> event and simply stops being listed.
 /// </summary>
 public enum PodStatus
@@ -25,7 +25,7 @@ public enum PodStatus
 
     /// <summary>
     /// A firmware update is waiting for the user to put the Pod into its USB loader by hand — BOOT + RESET, or BOOT
-    /// held while replugging (src/Auris.Service/CLAUDE.md §23.4). The Pod may have left USB; that is expected, not a
+    /// held while replugging (docs/service/23-pod-firmware-update.md §23.4). The Pod may have left USB; that is expected, not a
     /// disconnect.
     /// </summary>
     WaitingForLoader,
@@ -37,7 +37,7 @@ public enum PodStatus
     InLoader,
 }
 
-/// <summary>Where a firmware update is (src/Auris.Service/CLAUDE.md §23.1); carried by <c>firmware-update-changed</c>.</summary>
+/// <summary>Where a firmware update is (docs/service/23-pod-firmware-update.md §23.1); carried by <c>firmware-update-changed</c>.</summary>
 public enum FirmwareUpdatePhase
 {
     /// <summary>Waiting for the user to put the Pod into its loader (BOOT + RESET).</summary>
@@ -76,7 +76,7 @@ public sealed record FirmwareUpdateInfo(
     int? Percent,
     string? Error);
 
-/// <summary>Audio endpoint states as surfaced to clients (src/Auris.Service/CLAUDE.md §6.3).</summary>
+/// <summary>Audio endpoint states as surfaced to clients (docs/service/06-entity-lifecycle.md §6.3).</summary>
 public enum AudioStatus
 {
     /// <summary>Present, with no live subscription: unpaired, or paired to a Pod that is not currently live.</summary>
@@ -89,7 +89,7 @@ public enum AudioStatus
     Disconnected,
 }
 
-/// <summary>State of the channel an AurisPair owns between its two links (src/Auris.Service/CLAUDE.md §6.6).</summary>
+/// <summary>State of the channel an AurisPair owns between its two links (docs/service/06-entity-lifecycle.md §6.6).</summary>
 public enum PairChannelState
 {
     Suspended,
@@ -113,7 +113,7 @@ public sealed record ServiceStatusInfo(
 /// <summary>
 /// One Pod. <c>StatusDetail</c> is the reason behind a <see cref="PodStatus"/> that has one — why a handshake was
 /// rejected, what arrived malformed, what deadline expired — and is null for the states that need no explanation
-/// (src/Auris.Service/CLAUDE.md §21). It is prose for a human, not something to branch on.
+/// (docs/service/21-pipe-surface-audit.md §21). It is prose for a human, not something to branch on.
 /// </summary>
 public sealed record PodInfo(
     string Serial,
@@ -129,7 +129,7 @@ public sealed record PodInfo(
 
 /// <summary>
 /// One audio entity. <c>Id</c> is the Service-generated identity that survives reconnects and renames
-/// (src/Auris.Service/CLAUDE.md §17); <c>EndpointId</c> is the raw Core Audio endpoint it currently resolves to, only while
+/// (docs/service/17-audio-endpoint-identity.md §17); <c>EndpointId</c> is the raw Core Audio endpoint it currently resolves to, only while
 /// present. Names, for display: <c>FriendlyName</c> is Windows' composed name, <c>EndpointName</c> its user-editable half
 /// ("Headset G635"), <c>AdapterName</c> the product half, <c>Name</c> a name saved in Auris. The remaining fields are the
 /// identity metadata it was last seen with, surfaced for diagnostics.
@@ -151,7 +151,7 @@ public sealed record AudioInfo(
     uint? FormFactor);
 
 /// <summary>
-/// One AurisPair's live state (src/Auris.Service/CLAUDE.md §6.6). <c>PodLive</c> and <c>AudioPresent</c> are the two
+/// One AurisPair's live state (docs/service/06-entity-lifecycle.md §6.6). <c>PodLive</c> and <c>AudioPresent</c> are the two
 /// halves behind a suspended channel, reported separately so a client can say *which* side is missing rather than only
 /// that the pair is down. <c>SwallowingStaleInput</c> is §3.15: this pair replaced a previous association and is
 /// discarding the old one's in-flight frames until the Pod shows a bracket boundary — a state that is otherwise
@@ -169,7 +169,7 @@ public sealed record PairStateInfo(
     bool SwallowingStaleInput);
 
 /// <summary>
-/// Groups settings for display, shared across every component that has a settings UI (root CLAUDE.md §5.2) — not a
+/// Groups settings for display, shared across every component that has a settings UI (docs/root/05-interoperability.md §5.2) — not a
 /// free string, so two independently-authored components can never invent overlapping-but-differently-spelled
 /// category names that fail to merge in a UI. Declaration order is the canonical display order everywhere.
 /// </summary>
@@ -186,7 +186,7 @@ public enum SettingCategory
 
     /// <summary>
     /// Developer settings that belong to no user topic — protocol and architectural values a developer tunes and a
-    /// user is never asked about (root CLAUDE.md §5.2). Either component may return settings under it: Service's
+    /// user is never asked about (docs/root/05-interoperability.md §5.2). Either component may return settings under it: Service's
     /// echo-suppression timeout and console-session check, Nexus's connection timings. A developer setting that does
     /// belong to a user topic stays in that topic's category, flagged <see cref="SettingInfo.IsDeveloperTool"/>.
     /// Last in declaration order, so it sorts to the bottom of a settings screen that has one at all.
@@ -196,7 +196,7 @@ public enum SettingCategory
 }
 
 /// <summary>
-/// Which component owns and persists a setting (root CLAUDE.md §5.2). Every <see cref="SettingInfo"/> Auris Service
+/// Which component owns and persists a setting (docs/root/05-interoperability.md §5.2). Every <see cref="SettingInfo"/> Auris Service
 /// returns is <see cref="Service"/>; a client (e.g. Auris Nexus) merging its own local settings into the same list for
 /// display tags them <see cref="Nexus"/> so it knows how to apply a change to the right one — never through Service's
 /// pipe, which owns and mutates real-world state only (root §4.2), not another component's own local preferences.
@@ -208,7 +208,7 @@ public enum SettingOwner
 }
 
 /// <summary>
-/// What part of the ecosystem a developer setting tunes (root CLAUDE.md §5.2) — the sub-heading it is shown under
+/// What part of the ecosystem a developer setting tunes (docs/root/05-interoperability.md §5.2) — the sub-heading it is shown under
 /// inside the <see cref="SettingCategory.Developer"/> category. A display fact, like the category itself, and
 /// deliberately separate from <see cref="SettingOwner"/>: the owner is who persists a value, the scope is what the
 /// value is about (Nexus owns its pipe timings, but they tune the Nexus ↔ Service link). Declaration order is the
@@ -233,7 +233,7 @@ public enum SettingScope
 }
 
 /// <summary>
-/// One self-describing setting (src/Auris.Service/CLAUDE.md §3.8.1) — key, current value, default, description, type
+/// One self-describing setting (docs/service/03-macro-architecture.md §3.8.1) — key, current value, default, description, type
 /// and its constraint (allowed values or numeric range), and whether changing it needs a restart. A client builds its
 /// settings UI from this instead of hard-coding anything about a specific setting.
 ///
@@ -273,7 +273,7 @@ public sealed record SettingInfo(
 }
 
 /// <summary>
-/// One overridable Pod timing value, for one Pod (src/Auris.Service/CLAUDE.md §19). <c>Value</c> is null when nothing
+/// One overridable Pod timing value, for one Pod (docs/service/19-per-pod-overrides.md §19). <c>Value</c> is null when nothing
 /// has been saved for this Pod, which is the normal case: the Pod then runs on <c>PodDefault</c>, its own compiled-in
 /// figure, and Service sends it nothing at all (§18.2). <c>Delivered</c> says whether what is saved has actually
 /// reached the Pod — false wherever the Bulk data channel that would carry it is still unimplemented.
@@ -288,18 +288,18 @@ public sealed record PodTunableInfo(
     double Max,
     bool Delivered);
 
-/// <summary>One option a command declares (src/Auris.Service/CLAUDE.md §5), for a client to build validation/forms from.</summary>
+/// <summary>One option a command declares (docs/service/05-command-surface.md §5), for a client to build validation/forms from.</summary>
 public sealed record CommandOptionInfo(string Name, bool Required, string Type, IReadOnlyList<string>? Choices, double? Min, double? Max);
 
 /// <summary>
-/// One command a client may send (src/Auris.Service/CLAUDE.md §5). Nothing here marks a command as restricted:
+/// One command a client may send (docs/service/05-command-surface.md §5). Nothing here marks a command as restricted:
 /// the catalog a normal release reports is the whole of what it can do (§18.1).
 /// </summary>
 public sealed record CommandInfo(string Verb, string Synopsis, IReadOnlyList<CommandOptionInfo> Options);
 
 public sealed record RemovedInfo(string Id);
 
-// ---------------------------------------------------------------- diagnostics (src/Auris.Service/CLAUDE.md §21)
+// ---------------------------------------------------------------- diagnostics (docs/service/21-pipe-surface-audit.md §21)
 
 public enum DiscoverySourceKind
 {
@@ -316,7 +316,7 @@ public enum RejectionCategory
     /// <summary>
     /// The device is present but another process already holds it open. WinUSB access is exclusive, so this is what a
     /// second Service sees for a Pod the first one owns — typically a development Service beside the installed one
-    /// (src/Auris.Service/CLAUDE.md §3.2). Distinct from <see cref="OpenFailed"/> because it is not a fault of the
+    /// (docs/service/03-macro-architecture.md §3.2). Distinct from <see cref="OpenFailed"/> because it is not a fault of the
     /// device and needs a different action: free it, then re-enumerate.
     /// </summary>
     InUse,
@@ -329,7 +329,7 @@ public enum RejectionCategory
 }
 
 /// <summary>
-/// One discovery source and whether it is actually running (src/Auris.Service/CLAUDE.md §21). A source that fails to
+/// One discovery source and whether it is actually running (docs/service/21-pipe-surface-audit.md §21). A source that fails to
 /// start, or dies later, would otherwise be logged and then never mentioned again, so a service with no USB or no Core
 /// Audio still reports <c>ready</c>; this is what makes that visible. <paramref name="Error"/> says why when
 /// <paramref name="State"/> is not <see cref="DiscoverySourceState.Running"/>; <paramref name="SinceUtc"/> is when the
@@ -379,7 +379,7 @@ public enum ReenumerateOutcome
     Failed,
 }
 
-/// <summary>What <c>re-enumerate</c> did to one discovery source (src/Auris.Service/CLAUDE.md §21).</summary>
+/// <summary>What <c>re-enumerate</c> did to one discovery source (docs/service/21-pipe-surface-audit.md §21).</summary>
 public sealed record ReenumerateResultInfo(string Name, DiscoverySourceKind Kind, ReenumerateOutcome Outcome, string? Error);
 
 /// <summary>Service health beyond the phase <see cref="ServiceStatusInfo"/> reports (§21).</summary>
@@ -400,7 +400,7 @@ public sealed record RejectedDeviceInfo(
     DateTimeOffset LastSeenUtc,
     int Count);
 
-// ---------------------------------------------------------------- AurisPair trace (src/Auris.Service/CLAUDE.md §20)
+// ---------------------------------------------------------------- AurisPair trace (docs/service/20-trace-stream.md §20)
 
 /// <summary>
 /// How much of an AurisPair's work is streamed (§20.2). The axis is granularity, not interestingness:

@@ -5,7 +5,7 @@ using Auris.Service.Tests.Infrastructure;
 namespace Auris.Service.Tests.Flows;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §22.2, finding 3: a <c>pod-changed</c> push that repeats the previous one for the same Pod
+/// docs/service/22-first-real-pod-run.md §22.2, finding 3: a <c>pod-changed</c> push that repeats the previous one for the same Pod
 /// word for word. Harmless to a client (every payload is a full snapshot, §14), but noise, and it used to happen on every
 /// arrival and every departure.
 /// </summary>

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// Applies restart-required settings (src/Auris.Nexus/CLAUDE.md §10). Each component runs on the values it loaded at
+/// Applies restart-required settings (docs/nexus/10-settings-logs.md §10). Each component runs on the values it loaded at
 /// startup until it restarts, so a saved change is <em>pending</em>, reported per setting as
 /// <c>SettingInfo.RunningValue</c>; this works out what that means as a whole and restarts only what is needed:
 /// Service when one of its settings is pending, Nexus when one of its own is. Restarting Service needs no Nexus restart —

@@ -1,12 +1,12 @@
 # icon-gen
 
 Generates Auris Pod's icon fonts and the header that names them. Reasoning and the
-decision behind using fonts at all: `src/Auris.Pod/CLAUDE.md` §4.6.
+decision behind using fonts at all: [pod §4.6](../../docs/pod/04-display-rendering.md).
 
 `icons.json` is the source of truth. `gen_icons.py` reads it and emits
 `src/Auris.Pod/src/ui/auris_icons.h` plus the exact commands for the two external
 tools. Generated output is committed; the generator is run by hand when something
-changes — the same convention `tools/protocol-gen/` follows (root `CLAUDE.md` §5.4).
+changes — the same convention `tools/protocol-gen/` follows ([root §5.4](../../docs/root/05-interoperability.md)).
 
 ## Why the codepoints are ours
 
@@ -18,7 +18,7 @@ invisible until it reaches a panel.
 ## Prerequisites
 
     pip install fonttools
-    npm install -g lv_font_conv        # needs Node; installed under D:\ per root CLAUDE.md §7
+    npm install -g lv_font_conv        # needs Node; installed under D:\ per [root §7](../../CLAUDE.md)
 
 ## Running it
 

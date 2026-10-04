@@ -1,7 +1,7 @@
 namespace Auris.Nexus.Resources;
 
 /// <summary>
-/// The third-party components the Auris PC software ships with, and their licences (src/Auris.Nexus/CLAUDE.md §5.8).
+/// The third-party components the Auris PC software ships with, and their licences (docs/nexus/05-screens.md §5.8).
 /// Each licence text is embedded from <c>Resources/Notices/</c>, so nothing is fetched to show it. Components used
 /// only to build or test (CsWin32, xUnit, …) are not distributed and so are not listed. Add a row here whenever a
 /// package that ships is added.

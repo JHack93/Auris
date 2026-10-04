@@ -1,5 +1,5 @@
 <Solution>
-  <!-- The three configurations of src/Auris.Service/CLAUDE.md §18.3; Dev-Release is not one the SDK knows by name. -->
+  <!-- The three configurations of docs/service/18-release-variants.md §18.3; Dev-Release is not one the SDK knows by name. -->
   <Configurations>
     <BuildType Name="Debug" />
     <BuildType Name="Dev-Release" />

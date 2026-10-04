@@ -27,7 +27,7 @@ if (paths.Count > 1)
 using var device = PodDevice.Open(paths[0]);
 Console.WriteLine($"Opened Pod: VID 0x{device.Identity.VendorId:X4}, PID 0x{device.Identity.ProductId:X4}, serial {device.Identity.Serial}");
 
-// One interface, four pipes on one handle (src/Auris.Pod/CLAUDE.md §2.1/§2.3). Printed because a
+// One interface, four pipes on one handle (docs/pod/02-usb-transport.md §2.1/§2.3). Printed because a
 // wrong count here localises a fault to the descriptor set immediately, before any protocol
 // traffic muddies the picture.
 Console.WriteLine($"Pipes ({device.Pipes.Count}):");
@@ -58,7 +58,7 @@ var service = new ServiceSimulator(device)
 var reader = new Thread(() => ReadLoop(device, service, checker)) { IsBackground = true, Name = "PodReader" };
 reader.Start();
 
-Console.WriteLine("Sending HandshakeRequest (Service always initiates, root CLAUDE.md §16.2)...");
+Console.WriteLine("Sending HandshakeRequest (Service always initiates, docs/service/16-pod-protocol.md §16.2)...");
 Send(device, new HandshakeRequest());
 
 PrintHelp();
@@ -216,7 +216,7 @@ while (true)
 
             case "enter-loader":
                 // The Pod shows its updating screen, answers EnterLoaderAck and reboots into the
-                // boot ROM's loader (src/Auris.Pod/CLAUDE.md §10.2) - this bench loses it there.
+                // boot ROM's loader (docs/pod/10-firmware-update.md §10.2) - this bench loses it there.
                 Send(device, new EnterLoader());
                 break;
 

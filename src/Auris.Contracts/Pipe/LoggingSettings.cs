@@ -17,7 +17,7 @@ public enum LogVerbosity
 }
 
 /// <summary>
-/// The logging settings Auris Service and Auris Nexus both have, declared once (root CLAUDE.md §5.2, "Mirrored
+/// The logging settings Auris Service and Auris Nexus both have, declared once (docs/root/05-interoperability.md §5.2, "Mirrored
 /// settings"). Each component stores its own value — Service in <c>settings.json</c>, Nexus in its local file — and
 /// applies it to its own log, so either one keeps logging correctly while the other is unreachable. Nexus shows each
 /// pair as one row and writes both; Service's value is the authoritative one it converges to. Keys, defaults, ranges

@@ -4,7 +4,7 @@ using Auris.Contracts.Pipe;
 namespace Auris.Service.Tests.Hosting;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §7: a Development-environment Service runs beside an installed one because it takes its
+/// docs/service/07-startup.md §7: a Development-environment Service runs beside an installed one because it takes its
 /// own pipe and data directory. A Debug Nexus finds it through <see cref="PipeProtocol.DevelopmentPipeName"/>, so the
 /// name in <c>appsettings.Development.json</c> and the shared constant must never drift apart — nothing else would
 /// notice until a Debug Nexus silently failed to connect.

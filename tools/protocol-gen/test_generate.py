@@ -1,4 +1,4 @@
-"""Tests for generate.py's catalog rules: append-only IDs and the retired list (src/Auris.Service/CLAUDE.md §16.1).
+"""Tests for generate.py's catalog rules: append-only IDs and the retired list (docs/service/16-pod-protocol.md §16.1).
 
 Standard library only. Run from this folder:  python -m unittest
 Nothing here writes the generated files; every case goes through load_schema() and validate() on a scratch copy.

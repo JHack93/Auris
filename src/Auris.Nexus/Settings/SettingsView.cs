@@ -5,7 +5,7 @@ using Auris.Nexus.State;
 namespace Auris.Nexus.Settings;
 
 /// <summary>
-/// The single list the Settings screen renders (src/Auris.Nexus/CLAUDE.md §5.4): Service's live catalog and Nexus's
+/// The single list the Settings screen renders (docs/nexus/05-screens.md §5.4): Service's live catalog and Nexus's
 /// own local settings merged into one, grouped by <see cref="SettingCategory"/> in declaration order (root §5.2).
 /// The merge is the whole point of the two components sharing one <see cref="SettingInfo"/> shape — and it is why
 /// applying a change has to look at <see cref="SettingInfo.Owner"/>, the only thing that says whether a value goes

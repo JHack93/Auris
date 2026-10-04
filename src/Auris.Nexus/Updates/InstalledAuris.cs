@@ -4,7 +4,7 @@ namespace Auris.Nexus.Updates;
 
 /// <summary>
 /// The Auris installation this Nexus belongs to, as Auris Setup recorded it in its Apps &amp; Features entry
-/// (src/Auris.Setup/CLAUDE.md §11): where it is, and which installer made it — the variant an update downloads again,
+/// (docs/setup/11-implementation.md §11): where it is, and which installer made it — the variant an update downloads again,
 /// so a light installation stays light and a full one full. Null for a Nexus that is not that installation's — a Debug
 /// build, an unzipped copy — which has nothing an installer could update.
 /// </summary>

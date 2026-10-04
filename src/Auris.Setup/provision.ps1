@@ -1,6 +1,6 @@
 <#
     Auris Setup — the provisioning steps an installer must perform once, as Administrator
-    (src/Auris.Setup/CLAUDE.md §5). Called by Auris-Setup.iss; also runnable by hand from an elevated
+    (docs/setup/05-install-steps.md §5). Called by Auris-Setup.iss; also runnable by hand from an elevated
     PowerShell, which is the point of keeping it a script rather than inline installer code.
 
       provision.ps1 -Action Install   -ServiceExe <path> -InstallDir <path> [-MultiUser]
@@ -50,7 +50,7 @@ function Install-AurisService {
         Invoke-Sc config $ServiceName binPath= $binPath start= auto obj= $ServiceAccount DisplayName= 'Auris Service' | Out-Null
     } else {
         # A virtual account needs no password, and sc grants it "Log on as a service" itself
-        # (src/Auris.Service/CLAUDE.md §10.7).
+        # (docs/service/10-security.md §10.7).
         Invoke-Sc create $ServiceName binPath= $binPath start= auto obj= $ServiceAccount DisplayName= 'Auris Service' | Out-Null
     }
     Invoke-Sc description $ServiceName 'Auris: mute and volume control for audio devices from Auris Pod.' | Out-Null
@@ -60,7 +60,7 @@ function Install-AurisService {
 
 function Grant-ServiceControlToInteractiveUsers {
     # SERVICE_START (RP) and SERVICE_STOP (WP) for Interactive Users, so Auris Nexus can start a stopped service
-    # without elevation (src/Auris.Nexus/CLAUDE.md §3.4). Every other ACE is left as the SCM created it.
+    # without elevation (docs/nexus/03-lifecycle.md §3.4). Every other ACE is left as the SCM created it.
     $sddl = ((Invoke-Sc sdshow $ServiceName) -join '').Trim()
     $ace = [regex]::Match($sddl, '\(A;;([A-Z]*);;;IU\)')
     if ($ace.Success) {
@@ -79,7 +79,7 @@ function Grant-ServiceControlToInteractiveUsers {
 }
 
 function Initialize-DataDirectory {
-    # src/Auris.Service/CLAUDE.md §10.5: state and settings writable only by the service and Administrators;
+    # docs/service/10-security.md §10.5: state and settings writable only by the service and Administrators;
     # interactive users read (Nexus reads logs\ directly, §11). Inheritance from %ProgramData% is cut so its own
     # "Users: create files" ACE does not leak write access in.
     #
@@ -99,7 +99,7 @@ function Initialize-DataDirectory {
 }
 
 function Initialize-FirmwareStaging {
-    # firmware\ (src/Auris.Service/CLAUDE.md §10.5, src/Auris.Nexus/CLAUDE.md §11): the inverse of logs\. Auris Nexus,
+    # firmware\ (docs/service/10-security.md §10.5, docs/nexus/11-updates.md §11): the inverse of logs\. Auris Nexus,
     # running as the interactive user, stages a downloaded image here and hands Service its path; the service account
     # only reads it. Interactive users may create files and change only their own (CREATOR OWNER), so one user cannot
     # replace another's staged image. Runs after the /reset above, which would otherwise put this folder back on
@@ -198,7 +198,7 @@ function Protect-InstallDirectory {
 }
 
 function Set-ConsoleSessionSetting {
-    # The install-time bake of require-active-console-session (src/Auris.Service/CLAUDE.md §10.2). Only this one
+    # The install-time bake of require-active-console-session (docs/service/10-security.md §10.2). Only this one
     # key is touched; everything else already in settings.json survives an upgrade untouched.
     $settings = if (Test-Path $SettingsFile) { Get-Content -Raw -Encoding UTF8 $SettingsFile | ConvertFrom-Json } else { [pscustomobject]@{ schemaVersion = 1 } }
     $value = -not $MultiUser.IsPresent
@@ -212,7 +212,7 @@ function Set-ConsoleSessionSetting {
 }
 
 function Register-EventLogSource {
-    # Registered under Application, where LogFileSinkBinder looks for it (src/Auris.Service/CLAUDE.md §11).
+    # Registered under Application, where LogFileSinkBinder looks for it (docs/service/11-logging.md §11).
     if (-not [Diagnostics.EventLog]::SourceExists($ServiceName)) {
         New-EventLog -LogName Application -Source $ServiceName
     }

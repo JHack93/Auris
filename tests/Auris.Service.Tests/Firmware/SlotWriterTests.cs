@@ -3,7 +3,7 @@ using Auris.Service.Firmware;
 
 namespace Auris.Service.Tests.Firmware;
 
-/// <summary>src/Auris.Service/CLAUDE.md §23.3 — the writer rules the loader itself does not enforce.</summary>
+/// <summary>docs/service/23-pod-firmware-update.md §23.3 — the writer rules the loader itself does not enforce.</summary>
 public class SlotWriterTests
 {
     private const uint SettingsOffset = 0xFF0000;

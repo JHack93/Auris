@@ -5,7 +5,7 @@ using Auris.Service.Pods;
 namespace Auris.Service.Discovery.DebugBridge;
 
 /// <summary>
-/// One Virtual Pod connection on the message-mode debug pipe (src/Auris.Service/CLAUDE.md §9). A message is a frame,
+/// One Virtual Pod connection on the message-mode debug pipe (docs/service/09-debug-bridge.md §9). A message is a frame,
 /// exactly as a USB packet is on real hardware; <see cref="Closed"/> is the connection-loss signal the discovery source
 /// turns into a departure.
 /// </summary>

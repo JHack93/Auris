@@ -25,7 +25,7 @@ public enum FirmwareJobStage
 public sealed record FirmwareJob(FirmwareJobStage Stage, string Version, string? ErrorKey = null, string? ErrorDetail = null);
 
 /// <summary>
-/// Runs the part of a firmware update that is Nexus's (src/Auris.Nexus/CLAUDE.md §11, root CLAUDE.md §5.7): find the
+/// Runs the part of a firmware update that is Nexus's (docs/nexus/11-updates.md §11, docs/root/05-interoperability.md §5.7): find the
 /// release, download it, check it against the published checksums, stage it where Service reads it, and ask Service to
 /// update the Pod. From Service's answer on, the update reports itself (<c>firmware-update-changed</c>, the Pod's
 /// status) and this class has nothing left to track. Nexus never touches the Pod (root §5.1).

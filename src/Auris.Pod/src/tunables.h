@@ -5,7 +5,7 @@
 // matter of adding a message and calling a setter, with no hunt through the code for a constant
 // baked into a comparison, and no second place where the same number is spelled again.
 //
-// Two distinct ownerships, which must not be blurred (Pod CLAUDE.md §9):
+// Two distinct ownerships, which must not be blurred (docs/pod/09-runtime-tunables.md §9):
 //
 //   SERVICE-OWNED - protocol timing that only makes sense paired with Service's own settings.
 //     These are meaningless for a user to set on the device, because they are one half of a

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Service.Pipe;
 
 /// <summary>
-/// One connected client (src/Auris.Service/CLAUDE.md §3.10): its own reader loop and its own outbound queue, so a
+/// One connected client (docs/service/03-macro-architecture.md §3.10): its own reader loop and its own outbound queue, so a
 /// slow client never blocks anyone else. Works over any duplex <see cref="Stream"/>; the named pipe specifics
 /// (authorization, impersonation) are supplied from outside.
 /// </summary>

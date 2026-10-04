@@ -4,7 +4,7 @@ namespace Auris.Service.Hosting;
 
 /// <summary>
 /// Routes Serilog's own diagnostics — a sink that failed to open or write its file — to <c>serilog-selflog.txt</c> in
-/// the logs directory (src/Auris.Service/CLAUDE.md §11). Nothing else ever reports such a failure.
+/// the logs directory (docs/service/11-logging.md §11). Nothing else ever reports such a failure.
 /// </summary>
 internal static class SerilogSelfLog
 {

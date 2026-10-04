@@ -2,7 +2,7 @@ namespace Auris.Contracts.Firmware;
 
 /// <summary>
 /// The Pod's flash map as Service needs it to update firmware — a contract with every Pod in the field, mirrored from
-/// <c>src/Auris.Pod/src/storage/flash_layout.h</c> and <c>src/Auris.Pod/pt.json</c> (src/Auris.Pod/CLAUDE.md §9.3,
+/// <c>src/Auris.Pod/src/storage/flash_layout.h</c> and <c>src/Auris.Pod/pt.json</c> (docs/pod/09-runtime-tunables.md §9.3,
 /// §10.4). Addresses are XIP addresses, which is how the boot ROM's loader takes them: it maps flash one to one.
 /// </summary>
 public static class PodFlashLayout

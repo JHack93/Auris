@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Auris.Service.Tests.Discovery;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §3.2, §7 step 2, §9 — real USB discovery logic, run inside the full service composition with
+/// docs/service/03-macro-architecture.md §3.2, docs/service/07-startup.md §7 step 2, §9 — real USB discovery logic, run inside the full service composition with
 /// only the two native seams (CM notifications, WinUSB open) replaced.
 /// </summary>
 public class UsbPodDiscoveryTests

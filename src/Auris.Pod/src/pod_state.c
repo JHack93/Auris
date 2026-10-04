@@ -71,7 +71,7 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
     state->link_state = link_state;
 
     // Every call here is a session boundary — including ACTIVE -> ACTIVE, which is a *new*
-    // Service introducing itself mid-session (src/Auris.Service/CLAUDE.md §16.2). That case used
+    // Service introducing itself mid-session (docs/service/16-pod-protocol.md §16.2). That case used
     // to be exempted, which left the Pod carrying the dead session's pairing into the new one and
     // emitting intent to a Service that had told it nothing yet — exactly what §6.5 forbids.
     // Hardware-confirmed 2026-09-19.

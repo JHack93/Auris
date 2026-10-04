@@ -5,7 +5,7 @@ using System.Windows.Shell;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// The main window (src/Auris.Nexus/CLAUDE.md §3.5): the caption is gone and the titlebar is the app's own
+/// The main window (docs/nexus/03-lifecycle.md §3.5): the caption is gone and the titlebar is the app's own
 /// (Components/TitleBar.razor), but the window keeps its standard styles underneath via <see cref="WindowChrome"/> —
 /// so Windows 11 still draws its rounded corners, border and shadow, resizes it from every edge, snaps it and
 /// maximises it into the work area. The Razor app fills it through one BlazorWebView.

@@ -1,5 +1,5 @@
 // Restores the one-to-one XIP mapping of the blob and settings regions when Auris runs from an
-// A/B slot (CLAUDE.md §10.3).
+// A/B slot (docs/pod/10-firmware-update.md §10.3).
 //
 // The boot ROM starts a slot through the QMI's address translation: window 0 (0x10000000) is
 // mapped onto the slot so the image runs unchanged from either one, and windows 1-3 are set to

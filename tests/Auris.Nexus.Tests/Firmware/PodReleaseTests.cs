@@ -2,7 +2,7 @@ using Auris.Nexus.Firmware;
 
 namespace Auris.Nexus.Tests.Firmware;
 
-/// <summary>src/Auris.Nexus/CLAUDE.md §11: which release is offered, and what "newer" means.</summary>
+/// <summary>docs/nexus/11-updates.md §11: which release is offered, and what "newer" means.</summary>
 public class PodReleaseTests
 {
     private static GitHubRelease Release(string tag, bool draft = false, bool withImage = true, bool withSums = true)

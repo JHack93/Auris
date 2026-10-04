@@ -23,7 +23,7 @@
 //
 // Until 2026-09-19 this file held a self-driving interaction simulator: it produced brackets on a
 // timer so the USB, multicore and protocol layers could be exercised end to end before any input
-// existed. That worked — the whole duplex campaign ran on it (docs/clipboard/pod-duplex-test-plan.md)
+// existed. That worked — the whole duplex campaign ran on it (docs/pod/02-usb-transport.md §2.9)
 // — and it is now removed, because the thing it stood in for is what goes here next, and a fake
 // gesture source competing with a real one would be worse than no gesture source at all.
 //
@@ -57,7 +57,7 @@ static void push_intent(pod_intent_kind_t kind, uint16_t value)
     (void)event_ring_push(&g_intent_ring, &intent);
 }
 
-// An injected SetVolume/SetMute (src/Auris.Service/CLAUDE.md §16.1) is replayed as a real, complete
+// An injected SetVolume/SetMute (docs/service/16-pod-protocol.md §16.1) is replayed as a real, complete
 // bracket rather than written into the mirror: it takes the same path a user's gesture will, so the
 // value it carries stays provisional until Service confirms it (§2.7, root §5.1).
 //
@@ -127,7 +127,7 @@ void core1_main_entry(void)
         pod_render_state_event_t snapshot;
         pod_state_mailbox_read(&snapshot);
 
-        // Service asked for the loader (CLAUDE.md §10.2). The updating screen goes up, and from the
+        // Service asked for the loader (docs/pod/10-firmware-update.md §10.2). The updating screen goes up, and from the
         // moment it is on the panel this core only beats: no LVGL, so no touch is read and no band
         // is mid-transfer when Core 0 reboots. The ack and the reboot are Core 0's.
         if ((pod_link_state_t)snapshot.link_state == POD_LINK_UPDATING)
@@ -140,7 +140,7 @@ void core1_main_entry(void)
         // Gated on *controllable*, not merely on the link being up: an orphaned Pod, one whose
         // audio endpoint is absent, or one Service has not yet told where it stands, has no live
         // counterpart for intent to act on and must not emit any
-        // (src/Auris.Service/CLAUDE.md §6.2's PairedAudioUnavailable row, §6.5).
+        // (docs/service/06-entity-lifecycle.md §6.2's PairedAudioUnavailable row, §6.5).
         //
         // Drained every tick regardless of what the UI is doing. This ring is the one structure
         // whose consumer could plausibly fall behind its producer — the host can push injections as

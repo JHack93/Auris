@@ -3,10 +3,10 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Startup;
 
 /// <summary>
-/// One Nexus per interactive login session (src/Auris.Nexus/CLAUDE.md §3.2). Both handles are <c>Local\</c>, not
+/// One Nexus per interactive login session (docs/nexus/03-lifecycle.md §3.2). Both handles are <c>Local\</c>, not
 /// <c>Global\</c>, on purpose: a second logged-in user (Fast User Switching, a separate RDP session) gets their own
 /// Nexus, matching Service's pipe ACL being scoped to the active console session rather than to the machine
-/// (src/Auris.Service/CLAUDE.md §10.1).
+/// (docs/service/10-security.md §10.1).
 /// </summary>
 public sealed class SingleInstanceGuard : IDisposable
 {
@@ -15,7 +15,7 @@ public sealed class SingleInstanceGuard : IDisposable
     private static readonly string MutexName = $@"Local\Auris.Nexus{Hosting.BuildIdentity.InstanceSuffix}.SingleInstance";
 
     /// <summary>
-    /// §13's open "bring the existing window to front" mechanism, answered with the smallest thing that works: a
+    /// The "bring the existing window to front" mechanism (docs/nexus/03-lifecycle.md §3.2), the smallest thing that works: a
     /// named auto-reset event the first instance waits on. No second pipe, no window-message plumbing, and
     /// deliberately distinct from Service's own pipe, which this has nothing to do with.
     /// </summary>

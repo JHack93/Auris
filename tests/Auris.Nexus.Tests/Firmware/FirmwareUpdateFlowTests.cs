@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Auris.Nexus.Tests.Firmware;
 
 /// <summary>
-/// src/Auris.Nexus/CLAUDE.md §11 end to end on Nexus's side: what is offered to which Pod, the download checked against
+/// docs/nexus/11-updates.md §11 end to end on Nexus's side: what is offered to which Pod, the download checked against
 /// the published checksums and staged in the connected Service's data directory, <c>update-firmware</c> sent with it,
 /// and the notification that offers it all.
 /// </summary>

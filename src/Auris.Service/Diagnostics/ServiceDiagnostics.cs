@@ -8,7 +8,7 @@ namespace Auris.Service.Diagnostics;
 /// <summary>
 /// Facts about the running service that nothing else keeps: whether each discovery source actually started, what
 /// happened when persisted state was loaded, and which USB devices were looked at and refused
-/// (src/Auris.Service/CLAUDE.md §21).
+/// (docs/service/21-pipe-surface-audit.md §21).
 ///
 /// Written from watcher, discovery and persistence threads and read from the Orchestrator's loop, so every field is
 /// concurrency-safe on its own — this is a side channel for diagnostics, deliberately not part of the Device Registry's

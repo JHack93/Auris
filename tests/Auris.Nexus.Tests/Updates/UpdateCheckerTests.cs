@@ -15,7 +15,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Auris.Nexus.Tests.Updates;
 
 /// <summary>
-/// src/Auris.Nexus/CLAUDE.md §11: what is offered (app, packages, firmware) and when GitHub is asked — the check
+/// docs/nexus/11-updates.md §11: what is offered (app, packages, firmware) and when GitHub is asked — the check
 /// interval, the cache that may say "nothing new" but must confirm "something new" online, and quiet offline handling.
 /// </summary>
 public sealed class UpdateCheckerTests : IAsyncDisposable

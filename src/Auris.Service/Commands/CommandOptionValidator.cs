@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Auris.Service.Commands;
 
 /// <summary>
-/// Validates a parsed command against its command's declared option schema (src/Auris.Service/CLAUDE.md §5): rejects
+/// Validates a parsed command against its command's declared option schema (docs/service/05-command-surface.md §5): rejects
 /// unknown options instead of silently ignoring them, requires the ones marked required, and type-checks the rest.
 /// Runs once, generically, before a command handler ever sees the command — so no handler repeats this logic itself.
 /// </summary>

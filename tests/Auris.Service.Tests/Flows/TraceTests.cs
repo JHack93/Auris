@@ -13,7 +13,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace Auris.Service.Tests.Flows;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §20 — the AurisPair trace stream. Dev builds only: a normal release has no `trace` verb,
+/// docs/service/20-trace-stream.md §20 — the AurisPair trace stream. Dev builds only: a normal release has no `trace` verb,
 /// which <see cref="DevDiagnosticsTests"/> asserts from the other side.
 /// </summary>
 public class TraceTests

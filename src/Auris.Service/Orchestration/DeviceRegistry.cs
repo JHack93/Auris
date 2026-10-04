@@ -89,7 +89,7 @@ public sealed class AudioEntry(Guid id, AudioIdentitySnapshot identity)
 public readonly record struct AudioAbsorption(Guid AbsorbedId, AudioEntry Target, AudioMatchTier Tier);
 
 /// <summary>
-/// Sub-module of the Orchestrator (src/Auris.Service/CLAUDE.md §3.1): the two sibling keyed collections of known
+/// Sub-module of the Orchestrator (docs/service/03-macro-architecture.md §3.1): the two sibling keyed collections of known
 /// Pods and audio entities. Orchestrator-thread only. Every insertion is an idempotent upsert (§7 step 2).
 /// </summary>
 public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<DeviceRegistry> logger)

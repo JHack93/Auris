@@ -2,7 +2,7 @@
 
   <!-- Shared by every .NET project in the Auris monorepo (Auris.Service, Auris.Contracts, Auris.Nexus, tests, tools). -->
   <PropertyGroup>
-    <!-- src/Auris.Service/CLAUDE.md §18.3. Declared here so every project accepts `-c Dev-Release`; what each one
+    <!-- docs/service/18-release-variants.md §18.3. Declared here so every project accepts `-c Dev-Release`; what each one
          means is in Directory.Build.targets, where $(Configuration) is final. -->
     <Configurations>Debug;Release;Dev-Release</Configurations>
     <LangVersion>latest</LangVersion>
@@ -13,7 +13,7 @@
     <Authors>jhack93</Authors>
     <Product>Auris</Product>
     <!-- One version for Auris Service, Auris Nexus and Auris Setup, bumped together at every release
-         (src/Auris.Setup/CLAUDE.md §2). tools/release reads it from here; nothing else restates it. -->
+         (docs/setup/02-versioning.md §2). tools/release reads it from here; nothing else restates it. -->
     <Version>0.7.1-beta.1</Version>
   </PropertyGroup>
 

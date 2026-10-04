@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Auris.Nexus.Tests.Settings;
 
 /// <summary>
-/// Root CLAUDE.md §5.2, "Mirrored settings": one row for the user, one value per component, Service's value
+/// docs/root/05-interoperability.md §5.2, "Mirrored settings": one row for the user, one value per component, Service's value
 /// authoritative. The logging settings are the case that set the rule.
 /// </summary>
 public class MirroredSettingsTests : IDisposable

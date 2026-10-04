@@ -4,7 +4,7 @@ using Auris.Nexus.Updates;
 namespace Auris.Nexus.Firmware;
 
 /// <summary>
-/// The Pod firmware available to this Nexus (src/Auris.Nexus/CLAUDE.md §11): the latest Pod release of its own channel,
+/// The Pod firmware available to this Nexus (docs/nexus/11-updates.md §11): the latest Pod release of its own channel,
 /// and which Pods it is offered to. A view over <see cref="UpdateChecker"/>, which reads every kind of release at once
 /// and decides when to ask GitHub — at startup and when a Pod connects, within the user's check interval, never on a
 /// timer (root CLAUDE.md §4.1).

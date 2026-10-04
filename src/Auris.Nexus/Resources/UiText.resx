@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <root>
   <!--
-    src/Auris.Nexus/CLAUDE.md §9. Every UI string is a stable key, never the English text used as its own key, so
+    docs/nexus/09-localization.md §9. Every UI string is a stable key, never the English text used as its own key, so
     rewording the English later can never silently break a lookup. Translations are hand-authored per language
     only - there is no machine-translation step anywhere in this pipeline, by explicit instruction - and each
     language is its own satellite assembly by construction, which is what makes the eventual downloadable
@@ -426,7 +426,7 @@
   <data name="Settings_Category_Developer" xml:space="preserve">
     <value>Developer Tools</value>
   </data>
-  <!-- Sub-headings inside Developer Tools, one per SettingScope (root CLAUDE.md §5.2). -->
+  <!-- Sub-headings inside Developer Tools, one per SettingScope (docs/root/05-interoperability.md §5.2). -->
   <data name="Settings_Scope_Nexus" xml:space="preserve">
     <value>Auris Nexus</value>
   </data>

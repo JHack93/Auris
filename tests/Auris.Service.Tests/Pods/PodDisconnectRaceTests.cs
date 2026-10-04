@@ -146,7 +146,7 @@ public class PodDisconnectRaceTests
         var replugged = host.Pods.PlugIn("POD-1");
         Assert.Equal(Sync.Operational, (await replugged.NextStateSyncAsync()).Flags);
 
-        // The firmware force-closes a bracket it lost track of (src/Auris.Pod/CLAUDE.md §2.7). Service no longer has one.
+        // The firmware force-closes a bracket it lost track of (docs/pod/02-usb-transport.md §2.7). Service no longer has one.
         replugged.EndChange();
         replugged.BeginChange();
         replugged.TouchVolume(0.6f);

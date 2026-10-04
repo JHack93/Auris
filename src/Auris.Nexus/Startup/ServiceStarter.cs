@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Startup;
 
 /// <summary>
-/// Step 2 of the startup sequence (src/Auris.Nexus/CLAUDE.md §3.3): make sure <c>AurisService</c> is running before
+/// Step 2 of the startup sequence (docs/nexus/03-lifecycle.md §3.3): make sure <c>AurisService</c> is running before
 /// anyone tries the pipe. This is a recovery path, not the normal flow — the service is Automatic-start — and it
 /// runs unelevated, which works only because Auris Setup grants the interactive user <c>SERVICE_START</c> on the
 /// service's own security descriptor (§3.4, a dependency on a component that does not exist yet). Every failure

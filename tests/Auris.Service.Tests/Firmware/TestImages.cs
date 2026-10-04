@@ -6,7 +6,7 @@ namespace Auris.Service.Tests.Firmware;
 
 /// <summary>
 /// Small synthetic RP2350 images and UF2 files, laid out the way pico-sdk lays out the real ones
-/// (src/Auris.Service/CLAUDE.md §23.5): an IMAGE_DEF block, binary info with a program version, 256-byte UF2 blocks.
+/// (docs/service/23-pod-firmware-update.md §23.5): an IMAGE_DEF block, binary info with a program version, 256-byte UF2 blocks.
 /// </summary>
 internal static class TestImages
 {

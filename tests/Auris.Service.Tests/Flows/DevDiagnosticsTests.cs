@@ -10,7 +10,7 @@ using Microsoft.Extensions.Time.Testing;
 namespace Auris.Service.Tests.Flows;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §21's dev-only bucket — `drop-pod`, `save-now`, `reload-state` — plus the bounds of
+/// docs/service/21-pipe-surface-audit.md §21's dev-only bucket — `drop-pod`, `save-now`, `reload-state` — plus the bounds of
 /// <see cref="ServiceDiagnostics"/>. Like <see cref="DevSurfaceTests"/>, each half asserts the opposite of the other:
 /// what the commands do where they are compiled in, and that a normal release cannot name them.
 /// </summary>

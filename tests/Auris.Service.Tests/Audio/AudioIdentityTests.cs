@@ -4,7 +4,7 @@ using Auris.Service.Audio;
 namespace Auris.Service.Tests.Audio;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §17.2–§17.3: tier keys, heuristics and the match cascade. Instance IDs, container IDs,
+/// docs/service/17-audio-endpoint-identity.md §17.2–§17.3: tier keys, heuristics and the match cascade. Instance IDs, container IDs,
 /// slots and names are real values read from a development machine: Realtek USB onboard audio (analog and digital
 /// outputs on one interface), Logitech G635 headset (render and capture on one interface), Logitech StreamCam, NVIDIA
 /// HDMI audio.

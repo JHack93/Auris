@@ -6,14 +6,14 @@ using TraceLevel = Auris.Contracts.Pipe.TraceLevel;
 
 namespace Auris.Service.Diagnostics;
 
-/// <summary>Fan-out of trace events to the sessions that asked for them (src/Auris.Service/CLAUDE.md §20.4).</summary>
+/// <summary>Fan-out of trace events to the sessions that asked for them (docs/service/20-trace-stream.md §20.4).</summary>
 public interface ITraceBroadcaster
 {
     void BroadcastTrace(string serial, TraceLevel level, string eventName, object data);
 }
 
 /// <summary>
-/// One AurisPair's trace tap (src/Auris.Service/CLAUDE.md §20). Owned by that pair's loop and touched by nothing else,
+/// One AurisPair's trace tap (docs/service/20-trace-stream.md §20). Owned by that pair's loop and touched by nothing else,
 /// so nothing here needs synchronization — the level is delivered as a mailbox message like any other input.
 ///
 /// **Every emit method is <see cref="ConditionalAttribute"/> on <c>AURIS_DEV_TOOLS</c>**, so in a Release build the

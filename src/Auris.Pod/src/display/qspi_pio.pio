@@ -1,4 +1,4 @@
-; QSPI transmit for the CO5300 panel (Pod CLAUDE.md §4.1: not a hardware QSPI peripheral — a
+; QSPI transmit for the CO5300 panel (docs/pod/04-display-rendering.md §4.1: not a hardware QSPI peripheral — a
 ; PIO state machine bit-bangs a 4-bit-wide bus, DMA-fed).
 ;
 ; Taken from the vendor BSP's pio_qspi.pio, which is the hardware interface itself rather than a

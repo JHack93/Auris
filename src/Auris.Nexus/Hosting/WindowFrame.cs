@@ -7,7 +7,7 @@ using Auris.Nexus.Theming;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// The frame of a Nexus window with its own titlebar (src/Auris.Nexus/CLAUDE.md §3.5): Windows 11 draws the rounded,
+/// The frame of a Nexus window with its own titlebar (docs/nexus/03-lifecycle.md §3.5): Windows 11 draws the rounded,
 /// anti-aliased corners, the 1px border and the shadow, and the border takes the theme's <c>--window-edge</c> colour so the
 /// window reads against a dark background the way the splash's page-drawn card does.
 ///

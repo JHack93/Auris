@@ -3,7 +3,7 @@
   <assemblyIdentity version="1.0.0.0" name="Auris.Nexus" />
 
   <!--
-    Nexus runs unelevated end to end (src/Auris.Nexus/CLAUDE.md §3.4, §7): elevation unlocks nothing on Service's
+    Nexus runs unelevated end to end (docs/nexus/03-lifecycle.md §3.4, docs/nexus/07-release-variants.md §7): elevation unlocks nothing on Service's
     pipe, and starting the Automatic-start service is a rights grant Auris Setup makes, not something to ask for here.
   -->
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">

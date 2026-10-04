@@ -2,7 +2,7 @@ using Auris.Service.Firmware;
 
 namespace Auris.Service.Tests.Firmware;
 
-/// <summary>src/Auris.Service/CLAUDE.md §23.2 — a loader is matched to its Pod by the serial it keeps.</summary>
+/// <summary>docs/service/23-pod-firmware-update.md §23.2 — a loader is matched to its Pod by the serial it keeps.</summary>
 public class LoaderSerialTests
 {
     [Fact]

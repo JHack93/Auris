@@ -6,7 +6,7 @@ using Auris.Service.Tests.Infrastructure;
 
 namespace Auris.Service.Tests.Pods;
 
-/// <summary>src/Auris.Service/CLAUDE.md §16.4 — when the Pod is told what it is driving.</summary>
+/// <summary>docs/service/16-pod-protocol.md §16.4 — when the Pod is told what it is driving.</summary>
 public class AudioNameTests
 {
     private static async Task<(AurisTestHost Host, SimulatedPodDevice Pod)> StartOrphanAsync(Action<AurisTestHost>? arrange = null)

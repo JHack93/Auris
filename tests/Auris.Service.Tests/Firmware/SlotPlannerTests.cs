@@ -3,7 +3,7 @@ using Auris.Service.Firmware;
 
 namespace Auris.Service.Tests.Firmware;
 
-/// <summary>src/Auris.Service/CLAUDE.md §23.3 — which slot an update may overwrite, read from the flash alone.</summary>
+/// <summary>docs/service/23-pod-firmware-update.md §23.3 — which slot an update may overwrite, read from the flash alone.</summary>
 public class SlotPlannerTests
 {
     private static readonly byte[] Table = PodPartitionTable.Bytes.ToArray();

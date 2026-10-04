@@ -6,7 +6,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Auris.Service.Tests.Pods;
 
-/// <summary>src/Auris.Service/CLAUDE.md §3.4, §6.2, §10.4, §16.2 — a PodLink session: handshake, compatibility, soft errors.</summary>
+/// <summary>docs/service/03-macro-architecture.md §3.4, docs/service/06-entity-lifecycle.md §6.2, docs/service/10-security.md §10.4, docs/service/16-pod-protocol.md §16.2 — a PodLink session: handshake, compatibility, soft errors.</summary>
 public class PodSessionTests
 {
     [Fact]

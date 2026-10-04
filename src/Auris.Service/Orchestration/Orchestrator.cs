@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Service.Orchestration;
 
 /// <summary>
-/// The single hub (src/Auris.Service/CLAUDE.md §3.1): one serialized loop over one mailbox, delegating to its
+/// The single hub (docs/service/03-macro-architecture.md §3.1): one serialized loop over one mailbox, delegating to its
 /// sub-modules in sequence. Implements the startup (§7) and shutdown (§8) sequences.
 /// </summary>
 public sealed class Orchestrator(

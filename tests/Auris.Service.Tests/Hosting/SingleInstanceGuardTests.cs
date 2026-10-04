@@ -2,7 +2,7 @@ using Auris.Service.Hosting;
 
 namespace Auris.Service.Tests.Hosting;
 
-/// <summary>src/Auris.Service/CLAUDE.md §7 step 0 (single-instance guard).</summary>
+/// <summary>docs/service/07-startup.md §7 step 0 (single-instance guard).</summary>
 public class SingleInstanceGuardTests
 {
     private static string CreateScratchDirectory() =>

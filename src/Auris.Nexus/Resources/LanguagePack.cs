@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 namespace Auris.Nexus.Resources;
 
 /// <summary>
-/// An optional UI language (src/Auris.Nexus/CLAUDE.md §9): a package of type <see cref="TypeId"/>, i.e. a folder
+/// An optional UI language (docs/nexus/09-localization.md §9): a package of type <see cref="TypeId"/>, i.e. a folder
 /// <c>Packages\Languages\&lt;culture&gt;\</c> next to the executable holding <c>pack.json</c> (what it is) and
 /// <c>strings.json</c> (key → text). Plain data, versioned by itself: a translation fix is a new pack, not a new Nexus
 /// build.

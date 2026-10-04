@@ -57,7 +57,7 @@ public interface IUsbPodDeviceOpener
 }
 
 /// <summary>
-/// Real hardware discovery source (src/Auris.Service/CLAUDE.md §3.2, §9). Arrivals and removals are serialized through
+/// Real hardware discovery source (docs/service/03-macro-architecture.md §3.2, docs/service/09-debug-bridge.md §9). Arrivals and removals are serialized through
 /// one queue, so an enumeration snapshot and a live event for the same interface path merge, and a removal can never
 /// be processed ahead of the arrival it undoes. The native calls live behind <see cref="IUsbDeviceInterfaceMonitor"/>
 /// and <see cref="IUsbPodDeviceOpener"/>; everything here is plain logic.

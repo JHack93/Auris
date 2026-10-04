@@ -1,4 +1,4 @@
-// Cross-core event shapes carried over the SPSC rings (ipc/event_ring.h), per Pod CLAUDE.md §3.3.
+// Cross-core event shapes carried over the SPSC rings (ipc/event_ring.h), per docs/pod/03-multicore.md §3.3.
 // Fixed-size, POD, no pointers — safe to copy byte-for-byte between cores.
 #pragma once
 
@@ -13,7 +13,7 @@
 // The (future real) renderer never reads Core 0's state directly. In this build, Core 1's
 // interaction simulator reads it instead of a real widget tree, so its simulated deltas move
 // from Service's actual last-known state rather than a locally-guessed one.
-// How much the Pod currently trusts its own mirror (Pod CLAUDE.md §2.8). Deliberately separate
+// How much the Pod currently trusts its own mirror (docs/pod/02-usb-transport.md §2.8). Deliberately separate
 // from pod_link_state_t: the link can be perfectly healthy while this is UNANSWERED, and merging
 // the two would make "Service is gone" and "Service is alive but not answering" indistinguishable
 // — the exact ambiguity this whole campaign exists to remove.
@@ -34,7 +34,7 @@ typedef struct
     // because `flags == 0` means two different things and a consumer cannot tell them apart:
     // "Service has not said where we stand yet" and "Service said: not paired, no audio". Those
     // are two of the five states that look identical from the host, so collapsing them is exactly
-    // the ambiguity the debug screen exists to remove (src/Auris.Service/CLAUDE.md §6.5).
+    // the ambiguity the debug screen exists to remove (docs/service/06-entity-lifecycle.md §6.5).
     uint8_t flags_known;
     // 1 when Service has confirmed this Pod is paired with a present audio endpoint, so user
     // intent has a live counterpart to act on. Computed on Core 0 — the policy lives with the
@@ -50,7 +50,7 @@ typedef struct
     // Core 1 hold the user's value: it adopts volume/muted only when this number moves, and
     // otherwise leaves the displayed value exactly where the gesture left it (§2.8).
     uint32_t confirm_seq;
-    // Which endpoint this Pod is driving, from AudioName (src/Auris.Service/CLAUDE.md §16.4).
+    // Which endpoint this Pod is driving, from AudioName (docs/service/16-pod-protocol.md §16.4).
     // Carried in the mirror rather than in a mailbox of its own, unlike the diagnostics below:
     // this is protocol truth that changes only when Service speaks, which is exactly what the
     // mirror is for. It is deliberately NOT guarded by confirm_seq — that number means "a new
@@ -66,7 +66,7 @@ typedef struct
     // bytes carries no terminator at all. Hence the extra byte, forced on arrival, so every
     // consumer can treat this as an ordinary C string.
     char audio_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
-    // This Pod's own saved name, from PodName (src/Auris.Service/CLAUDE.md §16.7). Same rules as
+    // This Pod's own saved name, from PodName (docs/service/16-pod-protocol.md §16.7). Same rules as
     // the alias: not guarded by confirm_seq, reset on every session boundary, NUL forced on
     // arrival. Empty means either "not told yet" or "told: no name" — the consumer shows its own
     // default in both cases, so unlike the identity above no `_known` flag is needed to tell them
@@ -75,8 +75,8 @@ typedef struct
 } pod_render_state_event_t;
 
 // Core 0 -> Core 1: everything the on-Pod debug screen needs that Core 0 owns and the state
-// mirror above deliberately does not (Pod CLAUDE.md §3.5, and the observability section of
-// docs/clipboard/pod-duplex-test-plan.md).
+// mirror above deliberately does not (docs/pod/03-multicore.md §3.5, and docs/pod/04-display-rendering.md
+// §4.9).
 //
 // Kept separate from pod_render_state_event_t rather than bolted onto it, for the same reason the
 // two are separate mailboxes: the mirror is protocol truth and changes only when Service speaks,
@@ -110,7 +110,7 @@ typedef enum
     POD_INJECT_MUTE = 1,
 } pod_inject_kind_t;
 
-// Core 0 -> Core 1: injected intent (SetVolume/SetMute, src/Auris.Service/CLAUDE.md §16.1) —
+// Core 0 -> Core 1: injected intent (SetVolume/SetMute, docs/service/16-pod-protocol.md §16.1) —
 // Core 0 asking Core 1 to act as though the user had just done this on the display. Routed
 // through Core 1 rather than answered on Core 0 so it travels the *same* path real touch will:
 // the intent ring, the bracket shape, and (once LVGL exists) the widget actually moving.
@@ -136,13 +136,13 @@ typedef enum
     // touch rather than synthesized on Core 0, for the same reason injection is (see above).
     POD_INTENT_RESYNC_REQUEST = 4,
     // Not a touch: Core 1 reporting that the updating screen is completely on the panel — rendered,
-    // and the last band's transfer finished (CLAUDE.md §10.2). Core 0 acks EnterLoader on it and
+    // and the last band's transfer finished (docs/pod/10-firmware-update.md §10.2). Core 0 acks EnterLoader on it and
     // reboots into the loader. Carried on this ring because it is the one Core 1 -> Core 0 path.
     POD_INTENT_LOADER_READY = 5,
 } pod_intent_kind_t;
 
 // Core 1 -> Core 0: user-intent (here, simulated-interaction) semantic events — the same shape
-// a real ChangeStart/delta/ChangeEnd bracket from touch would produce (Pod CLAUDE.md §5.2/§5.3).
+// a real ChangeStart/delta/ChangeEnd bracket from touch would produce (docs/pod/05-touch-interaction.md §5.2/§5.3).
 typedef struct
 {
     uint8_t kind;   // pod_intent_kind_t

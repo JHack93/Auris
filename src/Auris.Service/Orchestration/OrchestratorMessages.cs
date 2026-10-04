@@ -8,7 +8,7 @@ using Auris.Service.Pods;
 namespace Auris.Service.Orchestration;
 
 /// <summary>
-/// Everything that enters the Orchestrator's single serialized mailbox (src/Auris.Service/CLAUDE.md §3.1, §4).
+/// Everything that enters the Orchestrator's single serialized mailbox (docs/service/03-macro-architecture.md §3.1, docs/service/04-concurrency.md §4).
 /// Payloads are immutable values or one-way handoffs (a transport, a reply slot) — never shared mutable state (§4.1).
 /// </summary>
 public abstract record OrchestratorMessage;

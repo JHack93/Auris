@@ -11,7 +11,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Auris.Service.Tests.Flows;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §21 — the normal-release half of the pipe surface audit: what a client can now see
+/// docs/service/21-pipe-surface-audit.md §21 — the normal-release half of the pipe surface audit: what a client can now see
 /// (`health`, `describe-environment`, `status-detail`, the widened pair state, `pair-changed`) and the one recovery it
 /// can now perform (`re-enumerate`). `list-rejected` needs the USB seams and lives in <c>UsbPodDiscoveryTests</c>.
 /// </summary>

@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Auris.Service.Tests.Pipe;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §20.6 — what a session does with trace lines it cannot keep up with. Driven directly on
+/// docs/service/20-trace-stream.md §20.6 — what a session does with trace lines it cannot keep up with. Driven directly on
 /// a <see cref="UiPipeSession"/> over a stream the test holds shut, because the condition is a full outbound queue,
 /// and a real pipe client drains far too quickly to reach it on purpose.
 /// </summary>

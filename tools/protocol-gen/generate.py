@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Generates the Auris Pod <-> Auris Service control-channel protocol types.
 
-Single source of truth: schema/control_protocol.yaml (root CLAUDE.md §5.4).
+Single source of truth: schema/control_protocol.yaml (docs/root/05-interoperability.md §5.4).
 Emits:
   - src/Auris.Contracts/Protocol/ControlMessages.g.cs  (C#, Service + Nexus)
   - src/Auris.Pod/generated/auris_protocol.h            (C, firmware)
 
 Run manually whenever the schema changes; generated output is committed
-(root CLAUDE.md §5.4 — no build-time coupling between CMake and MSBuild).
+(docs/root/05-interoperability.md §5.4 — no build-time coupling between CMake and MSBuild).
 
 Requires PyYAML (`pip install pyyaml`) — the one dev-only dependency this
 tool introduces; nothing it emits pulls a serialization runtime onto the
@@ -198,7 +198,7 @@ def validate(schema: Schema, previous_ids: dict[int, str] | None = None) -> None
             errors.append(f"duplicate message name '{m.name}'")
         seen_names.add(m.name)
 
-    # Append-only allocation (src/Auris.Service/CLAUDE.md §16.1): a retired ID is never handed out again. A reused
+    # Append-only allocation (docs/service/16-pod-protocol.md §16.1): a retired ID is never handed out again. A reused
     # name is refused too — code or a log that still says the old name would silently mean the new message.
     retired_ids: dict[int, str] = {}
     for r in schema.retired:
@@ -273,7 +273,7 @@ def emit_csharp(schema: Schema) -> str:
     w(f"    public const ushort Version = {schema.protocol_version};")
     w("")
     w("    /// <summary>")
-    w("    /// Declared maximum control-channel frame size (src/Auris.Service/CLAUDE.md §16.1). Frames are never padded to it:")
+    w("    /// Declared maximum control-channel frame size (docs/service/16-pod-protocol.md §16.1). Frames are never padded to it:")
     w("    /// a transfer is always exactly <see cref=\"HeaderSize\"/> + sizeof(payload) bytes.")
     w("    /// </summary>")
     w(f"    public const int MaxFrameSize = {schema.max_frame_size};")
@@ -396,7 +396,7 @@ def c_struct_field(schema: Schema, f: Field) -> str:
         return f"    {PRIMITIVE_C[f.type]} {pascal_to_snake(f.name)};"
     if f.type in schema.enums:
         # Stored as the raw underlying integer, not the enum type: struct packing/ABI is a
-        # contract property here (root CLAUDE.md §5.4), not left to compiler enum-sizing
+        # contract property here (docs/root/05-interoperability.md §5.4), not left to compiler enum-sizing
         # behavior. Named constants for this field are the AURIS_<ENUM>_* #defines below.
         underlying = PRIMITIVE_C[schema.enums[f.type].underlying]
         return f"    {underlying} {pascal_to_snake(f.name)}; // see AURIS_{pascal_to_snake(f.type).upper()}_*"

@@ -69,7 +69,7 @@ enum
 // factor of ~500 away. A record approaching sector size is also the signal that this is no longer
 // settings but a blob, which §9.3's blob region already exists to hold. See §9.5.
 _Static_assert(sizeof(settings_record_t) <= FLASH_SECTOR_SIZE,
-               "settings record outgrew a sector - see CLAUDE.md §9.5 for the whole-sector rule");
+               "settings record outgrew a sector - see docs/pod/09-runtime-tunables.md §9.5 for the whole-sector rule");
 
 // Pinned deliberately. The record size is not just a struct size: it selects SLOT_BYTES above,
 // and so the entire on-flash geometry. A field added, or padding introduced by reordering, would

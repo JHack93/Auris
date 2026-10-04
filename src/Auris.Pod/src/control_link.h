@@ -1,4 +1,4 @@
-// Core 0: the Control-channel protocol state machine (Pod CLAUDE.md §3.2). Dispatches
+// Core 0: the Control-channel protocol state machine (docs/pod/03-multicore.md §3.2). Dispatches
 // Service->Pod frames as they arrive, drains Core 1's intents into real Pod->Service frames.
 #pragma once
 

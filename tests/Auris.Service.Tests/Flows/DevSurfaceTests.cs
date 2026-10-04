@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Auris.Service.Tests.Flows;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §18 (release variants) and §19 (per-Pod tunables). The whole point of the design is
+/// docs/service/18-release-variants.md §18 (release variants) and §19 (per-Pod tunables). The whole point of the design is
 /// that availability is a property of the build, so this file asserts the opposite thing in each half: what the dev
 /// surface does when it is compiled in, and that a normal release cannot so much as name it.
 /// </summary>

@@ -4,7 +4,7 @@ using System.Text;
 namespace Auris.Contracts.Firmware;
 
 /// <summary>
-/// Reads the two facts Service needs from the start of an RP2350 image (src/Auris.Service/CLAUDE.md §23.3, §23.5):
+/// Reads the two facts Service needs from the start of an RP2350 image (docs/service/23-pod-firmware-update.md §23.3, §23.5):
 /// whether it carries an <c>IMAGE_DEF</c> at all — what makes a slot bootable — and whether that image is still
 /// try-before-you-buy, i.e. never confirmed. And, from a whole image, the program version its build declared as
 /// binary info (src/Auris.Pod/CMakeLists.txt, <c>pico_set_program_version</c>).

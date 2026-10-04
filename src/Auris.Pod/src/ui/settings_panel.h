@@ -1,5 +1,5 @@
 // The settings panel: a disc that slides down over the main screen, following the finger, and its
-// pages (CLAUDE.md §4.11).
+// pages (docs/pod/04-display-rendering.md §4.11).
 //
 // It is pulled open from the main screen — the main screen owns the press and hands its downward
 // drag here through the pull_* calls — and from then on it owns every touch until it has slid away

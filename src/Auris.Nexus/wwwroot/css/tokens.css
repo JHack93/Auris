@@ -1,5 +1,5 @@
 /*
-    src/Auris.Nexus/CLAUDE.md §8.1: the one place a color is named. Every other stylesheet in this app is
+    docs/nexus/08-theming.md §8.1: the one place a color is named. Every other stylesheet in this app is
     structural — layout, size, behavior — and reaches a color only through var(--token). Nothing below this file
     may contain a raw hex value, and nothing in app.css may contain one at all.
 
@@ -83,8 +83,8 @@
     --device-frame-size: calc(var(--device-screen-size) + 2 * var(--device-frame-padding));
 
     /* §8.7: motion is a first-class requirement, so its durations and easings are tokens like the colors, rather
-       than the one-off literals the nav rail was mocked up with. §13 lists the systematized set as open; this is
-       that set, kept to the scale the mockups actually imply — nothing invented beyond what a screen here uses.
+       than the one-off literals the nav rail was mocked up with. This is
+       the systematized set, kept to the scale the mockups actually imply — nothing invented beyond what a screen here uses.
        --ease-emphasis is the rail's own cubic-bezier, now named once instead of retyped per transition. */
     --dur-instant: .09s;
     --dur-fast: .14s;

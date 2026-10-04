@@ -1,14 +1,14 @@
 # Auris Nexus
 
-Companion app: the configuration and monitoring GUI for the Auris ecosystem (root `CLAUDE.md` §3).
+Companion app: the configuration and monitoring GUI for the Auris ecosystem ([root §3](../../CLAUDE.md)).
 
 Full architecture, screens, visual language and open items: **[`CLAUDE.md`](CLAUDE.md)**. This file is intentionally a short orientation, not a second source of truth.
 
 ## Status
 
-Implemented and running against a live Auris Service. It is a Blazor Hybrid app hosted by **WPF** (Microsoft's `BlazorWebView` inside WPF windows), which replaced Photino.Blazor on 2026-09-24 (`CLAUDE.md` §2). It targets `net10.0-windows10.0.19041.0`, so it needs Windows 10 2004 or later and the .NET Windows Desktop Runtime, which Auris Setup installs.
+Implemented and running against a live Auris Service. It is a Blazor Hybrid app hosted by **WPF** (Microsoft's `BlazorWebView` inside WPF windows), which replaced Photino.Blazor on 2026-09-24 ([nexus §2](../../docs/nexus/02-stack.md)). It targets `net10.0-windows10.0.19041.0`, so it needs Windows 10 2004 or later and the .NET Windows Desktop Runtime, which Auris Setup installs.
 
-Every screen in `CLAUDE.md` §5 exists: Dashboard, Pods, Pod detail (General/Pairing/Firmware, plus Debug in developer builds), Sound Cards, Sound Card detail (General/Pairing) and Settings. The startup splash is a window of its own. In developer builds the trace terminal can be docked at the bottom or right of the main window, or undocked into a real window of its own, with its layout remembered. Both themes, language packs, mirrored logging settings, restart-required settings handling and a Serilog file log are in. All three build configurations compile with zero warnings.
+Every screen in [nexus §5](../../docs/nexus/05-screens.md) exists: Dashboard, Pods, Pod detail (General/Pairing/Firmware, plus Debug in developer builds), Sound Cards, Sound Card detail (General/Pairing) and Settings. The startup splash is a window of its own. In developer builds the trace terminal can be docked at the bottom or right of the main window, or undocked into a real window of its own, with its layout remembered. Both themes, language packs, mirrored logging settings, restart-required settings handling and a Serilog file log are in. All three build configurations compile with zero warnings.
 
 What exists, at a glance:
 
@@ -32,7 +32,7 @@ Same three configurations as Service: `Debug`, `Dev-Release` and `Release`. `AUR
 
 ## Language packs
 
-English is built in. Every other language is a data pack in `Packages/Languages/<culture>/` (`pack.json` + `strings.json`) that versions on its own. Auris Setup installs the chosen ones, and `tools/release/publish-packages.ps1` publishes them. See `CLAUDE.md` §9.
+English is built in. Every other language is a data pack in `Packages/Languages/<culture>/` (`pack.json` + `strings.json`) that versions on its own. Auris Setup installs the chosen ones, and `tools/release/publish-packages.ps1` publishes them. See [nexus §9](../../docs/nexus/09-localization.md).
 
 ## Running the app with simulated hardware
 
@@ -48,7 +48,7 @@ Then run Nexus:
 dotnet run --project src/Auris.Nexus
 ```
 
-A **Debug** build of Nexus connects to the development pipe `Auris.Service.Dev` and skips the service check by default. It also uses its own single-instance handles and local folder, so it runs beside an installed Nexus and Service (`CLAUDE.md` §3.6). Other builds need to be pointed at a development Service:
+A **Debug** build of Nexus connects to the development pipe `Auris.Service.Dev` and skips the service check by default. It also uses its own single-instance handles and local folder, so it runs beside an installed Nexus and Service ([nexus §3.6](../../docs/nexus/03-lifecycle.md)). Other builds need to be pointed at a development Service:
 
 ```
 dotnet run --project src/Auris.Nexus -c Dev-Release -- --pipe Auris.Service.Dev --no-service-check
@@ -71,8 +71,8 @@ This runs the real startup sequence against a real Auris Service, prints the hyd
 
 ## Inspecting the running UI
 
-A developer build (`Debug` or `Dev-Release`) accepts `--devtools-port <n>`, which exposes the WebView over the Chrome DevTools Protocol (`http://127.0.0.1:<n>/json`) for DOM, console and screenshots from outside the app. F12 opens the ordinary DevTools in the same builds and does nothing in a normal `Release` (`CLAUDE.md` §3.5).
+A developer build (`Debug` or `Dev-Release`) accepts `--devtools-port <n>`, which exposes the WebView over the Chrome DevTools Protocol (`http://127.0.0.1:<n>/json`) for DOM, console and screenshots from outside the app. F12 opens the ordinary DevTools in the same builds and does nothing in a normal `Release` ([nexus §3.5](../../docs/nexus/03-lifecycle.md)).
 
 ## If the window is ever blank
 
-The window once opened and never painted, because `Main` was `async` and silently lost `[STAThread]`; WebView2 needs an STA UI thread and reports no error otherwise. **Never make `Main` async in this project.** The check is that an `msedgewebview2.exe` exists whose parent process is `Auris.Nexus.exe`. If none does, WebView2 never started, and the thread's apartment state is the first suspect. Full record: `CLAUDE.md` §13.
+The window once opened and never painted, because `Main` was `async` and silently lost `[STAThread]`; WebView2 needs an STA UI thread and reports no error otherwise. **Never make `Main` async in this project.** The check is that an `msedgewebview2.exe` exists whose parent process is `Auris.Nexus.exe`. If none does, WebView2 never started, and the thread's apartment state is the first suspect. Full record: [nexus §13](../../docs/nexus/13-open-items.md).

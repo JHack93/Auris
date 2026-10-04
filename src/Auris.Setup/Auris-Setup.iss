@@ -76,7 +76,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ; Windows 10 2004: Auris Nexus targets the 10.0.19041 Windows SDK (its WPF BlazorWebView needs the SDK projection,
-; src/Auris.Nexus/CLAUDE.md §2); WebView2 and .NET 10 reach further back, so Nexus is the limit.
+; docs/nexus/02-stack.md §2); WebView2 and .NET 10 reach further back, so Nexus is the limit.
 MinVersion=10.0.19041
 WizardStyle=modern
 ; The installer's own icon: the Auris logo, the same .ico built into Auris.Nexus.exe (tools/icon-gen/gen_app_icon.py).

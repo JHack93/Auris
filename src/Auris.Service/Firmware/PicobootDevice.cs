@@ -14,7 +14,7 @@ using Windows.Win32.Storage.FileSystem;
 namespace Auris.Service.Firmware;
 
 /// <summary>
-/// The boot ROM's PICOBOOT interface over WinUSB (src/Auris.Service/CLAUDE.md §23.2), ported from the spike's loader
+/// The boot ROM's PICOBOOT interface over WinUSB (docs/service/23-pod-firmware-update.md §23.2), ported from the spike's loader
 /// client (branch <c>spike/pod-firmware-update</c>, <c>tools/debug/fw-update-bootsel/PicobootClient</c>) onto
 /// overlapped I/O: the handle is bound to the thread pool, so a transfer holds no thread while it runs (§4.2). The
 /// protocol (pico-sdk <c>boot/picoboot.h</c>): a 32-byte command on the bulk OUT pipe, its data in its direction, then a
@@ -409,7 +409,7 @@ internal sealed class PicobootDevice : IPicoboot
     }
 }
 
-/// <summary>Finds the serial of a loader interface through Configuration Manager (src/Auris.Service/CLAUDE.md §23.2).</summary>
+/// <summary>Finds the serial of a loader interface through Configuration Manager (docs/service/23-pod-firmware-update.md §23.2).</summary>
 [SupportedOSPlatform("windows8.0")]
 internal static unsafe class LoaderDeviceResolver
 {

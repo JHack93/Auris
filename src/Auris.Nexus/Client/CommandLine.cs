@@ -3,8 +3,8 @@ using System.Text;
 namespace Auris.Nexus.Client;
 
 /// <summary>
-/// Builds the verb-first command strings Service's own parser reads (src/Auris.Service/CLAUDE.md §5). The JSON
-/// envelope wraps this string, it does not structure it (src/Auris.Nexus/CLAUDE.md §4) — so quoting is Nexus's
+/// Builds the verb-first command strings Service's own parser reads (docs/service/05-command-surface.md §5). The JSON
+/// envelope wraps this string, it does not structure it (docs/nexus/04-communication.md §4) — so quoting is Nexus's
 /// problem, and it has to match Service's tokenizer exactly: double quotes delimit, backslash escapes a quote or a
 /// backslash inside them.
 /// </summary>

@@ -9,10 +9,10 @@ using TraceLevel = Auris.Contracts.Pipe.TraceLevel;
 namespace Auris.Nexus.Client;
 
 /// <summary>
-/// Nexus's single client of Auris Service's named pipe (src/Auris.Nexus/CLAUDE.md §4). It owns the connection for
+/// Nexus's single client of Auris Service's named pipe (docs/nexus/04-communication.md §4). It owns the connection for
 /// the app's whole lifetime past startup: the typed command surface, the typed events that replace any re-query,
 /// and the reconnect-then-rehydrate cycle every consumer depends on. Nothing else in Nexus opens a pipe, and
-/// nothing in Nexus reads Core Audio, USB or state.json by any other route (root CLAUDE.md §4.2, §5.1).
+/// nothing in Nexus reads Core Audio, USB or state.json by any other route (root CLAUDE.md §4.2, docs/root/05-interoperability.md §5.1).
 /// </summary>
 public sealed class NexusClient : IAsyncDisposable
 {
@@ -34,7 +34,7 @@ public sealed class NexusClient : IAsyncDisposable
 
     /// <summary>
     /// The shipped connection policy. Settable because a Dev-Release build lets a developer override it from the
-    /// Developer Tools settings category (src/Auris.Nexus/CLAUDE.md §7.2) — read when a connection is opened, so a
+    /// Developer Tools settings category (docs/nexus/07-release-variants.md §7.2) — read when a connection is opened, so a
     /// change applies from the next connect. A normal build has no way to reach this: there is no such setting in it.
     /// </summary>
     public NexusClientOptions Options { get; set; }
@@ -312,7 +312,7 @@ public sealed class NexusClient : IAsyncDisposable
         ConnectionStateChanged?.Invoke(state);
     }
 
-    // ---- Command surface (src/Auris.Service/CLAUDE.md §15.4) ------------------------------------------------
+    // ---- Command surface (docs/service/15-implementation.md §15.4) ------------------------------------------------
 
     public async Task<ServiceStatusInfo> StatusAsync(CancellationToken cancellationToken = default) =>
         Deserialize<ServiceStatusInfo>(await InvokeAsync("status", cancellationToken), "status");
@@ -411,7 +411,7 @@ public sealed class NexusClient : IAsyncDisposable
     public async Task<IReadOnlyList<CommandInfo>> HelpAsync(CancellationToken cancellationToken = default) =>
         Deserialize<List<CommandInfo>>(await InvokeAsync("help", cancellationToken), "help");
 
-    // ---- Diagnostics (src/Auris.Service/CLAUDE.md §21) ------------------------------------------------------
+    // ---- Diagnostics (docs/service/21-pipe-surface-audit.md §21) ------------------------------------------------------
     //
     // §5.1 settled that these are reached for when a screen's own state looks wrong, not placed as a standing row
     // of buttons. They live here so a screen that decides it needs one has it; which screen, and when, is that
@@ -459,7 +459,7 @@ public sealed class NexusClient : IAsyncDisposable
         InvokeAsync(CommandLine.Build("inject-mute", ("serial", serial), ("state", muted ? "on" : "off")), cancellationToken);
 
     /// <summary>
-    /// This Pod's timing overrides (src/Auris.Service/CLAUDE.md §19), reported against the Pod's own compiled-in
+    /// This Pod's timing overrides (docs/service/19-per-pod-overrides.md §19), reported against the Pod's own compiled-in
     /// defaults. Service deliberately never correlates these with its own settings, so neither does Nexus.
     /// </summary>
     public async Task<IReadOnlyList<PodTunableInfo>> GetPodTunablesAsync(string serial, CancellationToken cancellationToken = default) =>
@@ -669,7 +669,7 @@ public sealed class NexusClient : IAsyncDisposable
     }
 }
 
-/// <summary>The three values <c>set-mute --state</c> accepts (src/Auris.Service/CLAUDE.md §15.4).</summary>
+/// <summary>The three values <c>set-mute --state</c> accepts (docs/service/15-implementation.md §15.4).</summary>
 public enum MuteRequest
 {
     On,

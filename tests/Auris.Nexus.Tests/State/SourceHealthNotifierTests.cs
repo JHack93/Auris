@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Auris.Nexus.Tests.State;
 
-/// <summary>src/Auris.Nexus/CLAUDE.md §5.9: a discovery source that is not running is a condition until Service says otherwise.</summary>
+/// <summary>docs/nexus/05-screens.md §5.9: a discovery source that is not running is a condition until Service says otherwise.</summary>
 public class SourceHealthNotifierTests
 {
     private static readonly DateTimeOffset Since = new(2026, 10, 1, 12, 0, 0, TimeSpan.Zero);

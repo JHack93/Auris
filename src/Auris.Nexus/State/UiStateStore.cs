@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.State;
 
 /// <summary>
-/// Where the windows were left, at <c>%LocalAppData%\Auris\Nexus\ui-state.json</c> (src/Auris.Nexus/CLAUDE.md §10) —
+/// Where the windows were left, at <c>%LocalAppData%\Auris\Nexus\ui-state.json</c> (docs/nexus/10-settings-logs.md §10) —
 /// remembered state, not settings: never shown on the Settings page, never a value the user types. Kept apart from the
 /// settings file so that one holds only what a user chooses. An unreadable file means defaults, silently; a write
 /// failure is logged and forgotten — neither is ever a reason to fail or interrupt anything.

@@ -3,8 +3,8 @@ using Auris.Contracts.Pipe;
 namespace Auris.Nexus.Client;
 
 /// <summary>
-/// Connection policy for <see cref="NexusClient"/>. The reconnect values are src/Auris.Nexus/CLAUDE.md §13's
-/// open "retry cadence/backoff" item answered with a concrete first default rather than left unset: fast enough
+/// Connection policy for <see cref="NexusClient"/>. The reconnect values (docs/nexus/04-communication.md §4)
+/// are a concrete first default rather than left unset: fast enough
 /// that a Service restart is invisible, bounded so a Service that is genuinely gone surfaces as disconnected UI
 /// instead of an endless spinner.
 /// </summary>
@@ -39,8 +39,8 @@ public sealed record NexusClientOptions
 
     /// <summary>
     /// Service answers with <see cref="CommandStatus.Initializing"/> while it is still doing its own bootstrap pass
-    /// (src/Auris.Service/CLAUDE.md §7). Retrying that is the one sanctioned retry loop in Nexus
-    /// (src/Auris.Nexus/CLAUDE.md §3.3 step 3) — bounded here, never sustained.
+    /// (docs/service/07-startup.md §7). Retrying that is the one sanctioned retry loop in Nexus
+    /// (docs/nexus/03-lifecycle.md §3.3 step 3) — bounded here, never sustained.
     /// </summary>
     public TimeSpan InitializingRetryDelay { get; init; } = TimeSpan.FromMilliseconds(250);
 

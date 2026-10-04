@@ -16,7 +16,7 @@ public interface ILoaderOpener
 public readonly record struct FirmwareUpdateTimeouts(TimeSpan LoaderAck, TimeSpan LoaderWait, TimeSpan Restart);
 
 /// <summary>
-/// One Pod's firmware update, start to finish (src/Auris.Service/CLAUDE.md §23.1): into the loader — by command or by
+/// One Pod's firmware update, start to finish (docs/service/23-pod-firmware-update.md §23.1): into the loader — by command or by
 /// the user's hands (§23.4) — then the slot write (§23.3) and the trial boot, until the new firmware answers. Runs on
 /// its own task; everything it learns from outside (the Pod's ack, a loader appearing, the Pod coming back) arrives as a
 /// signal from the Orchestrator, and every phase it enters is reported back through <c>report</c>, which posts to the

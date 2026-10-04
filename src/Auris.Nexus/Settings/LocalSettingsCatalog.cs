@@ -3,7 +3,7 @@ using Auris.Contracts.Pipe;
 namespace Auris.Nexus.Settings;
 
 /// <summary>
-/// Nexus's own settings, declared in the very shape Service uses for its own over the pipe (root CLAUDE.md §5.2) —
+/// Nexus's own settings, declared in the very shape Service uses for its own over the pipe (docs/root/05-interoperability.md §5.2) —
 /// <see cref="SettingInfo"/>, tagged <see cref="SettingOwner.Nexus"/> — so the Settings screen's generic renderer
 /// (§5.4) merges both sources with no special-casing at all. These never travel the pipe: they are this app's own
 /// preferences, not real-world state Service owns (root §4.2).

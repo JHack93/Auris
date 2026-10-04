@@ -21,7 +21,7 @@ public partial class Dashboard
     private bool _rescanning;
 
     /// <summary>
-    /// Which side is out of date, from the two protocol versions (src/Auris.Service/CLAUDE.md §16.2 derives the
+    /// Which side is out of date, from the two protocol versions (docs/service/16-pod-protocol.md §16.2 derives the
     /// direction the same way, without a reason code): a Pod newer than Service needs Auris updated, not its
     /// firmware. "Update firmware" for a Pod that is ahead would send the user to fix the wrong thing.
     /// </summary>

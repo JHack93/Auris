@@ -1,5 +1,5 @@
 // The updating screen: what the Pod shows on its way into the boot ROM's loader for a firmware
-// update (CLAUDE.md §10.2).
+// update (docs/pod/10-firmware-update.md §10.2).
 //
 // An opaque disc on LVGL's system layer, above the main screen and the settings panel alike, so it
 // replaces whatever was showing without either of them having to know. It takes every touch, and

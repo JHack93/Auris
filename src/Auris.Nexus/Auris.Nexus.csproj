@@ -78,7 +78,7 @@
 
   <!--
     §9: the language packs kept in the repo, copied beside the executable so a Debug run shows them. The release
-    pipeline takes them back out of the Nexus zip: a pack ships on its own (src/Auris.Setup/CLAUDE.md §10).
+    pipeline takes them back out of the Nexus zip: a pack ships on its own (docs/setup/10.1-language-packs.md §10.1).
     Not English: its repo folder holds only pack.json, and tools/release/publish-packages.ps1 builds its strings from
     UiText.resx — a Debug run shows the built-in English, which is the same text.
   -->

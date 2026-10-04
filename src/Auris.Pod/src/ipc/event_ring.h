@@ -1,5 +1,5 @@
 // Generic fixed-size SPSC ring buffer over shared SRAM, paired with a hardware doorbell
-// (pico_multicore, RP2350-only) as the consumer's wake signal — Pod CLAUDE.md §3.3.
+// (pico_multicore, RP2350-only) as the consumer's wake signal — docs/pod/03-multicore.md §3.3.
 //
 // One producer core, one consumer core, fixed at construction. `volatile` head/tail plus
 // `__dmb()` barriers, no spinlock: correct for exactly one writer and one reader.
@@ -37,7 +37,7 @@ void event_ring_init(event_ring_t *ring, uint8_t *storage, uint16_t slot_size, u
 // the IRQ that wakes this core's __wfe() sleep.
 void event_ring_arm_consumer(const event_ring_t *ring);
 
-// Producer side only. Returns false if the ring is full (event dropped — Pod CLAUDE.md §3.5,
+// Producer side only. Returns false if the ring is full (event dropped — docs/pod/03-multicore.md §3.5,
 // overflow policy still open; dropping the newest event is the simplest safe default until a
 // real policy is chosen).
 bool event_ring_push(event_ring_t *ring, const void *item);

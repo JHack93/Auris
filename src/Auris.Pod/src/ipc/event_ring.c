@@ -42,7 +42,7 @@ bool event_ring_push(event_ring_t *ring, const void *item)
     uint16_t next_head = (uint16_t)((ring->head + 1) % ring->capacity);
     if (next_head == ring->tail)
     {
-        // Full — drop the newest (Pod CLAUDE.md §3.5, overflow policy still open). Counted rather
+        // Full — drop the newest (docs/pod/03-multicore.md §3.5, overflow policy still open). Counted rather
         // than merely returned: every caller discards this return value, so before this counter a
         // lost intent was invisible on the device and could only be inferred from a gap on the
         // wire. That is the same blindness the TX drop counter was added to remove.

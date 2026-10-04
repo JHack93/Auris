@@ -1,0 +1,108 @@
+# 16. Pod Control-Channel Protocol (v1)
+
+Every decision about the Service↔Pod wire protocol ([root §5.3/§5.4/§5.6](../root/05-interoperability.md)) that has no natural home elsewhere in this document. Bilateral with [pod §2](../pod/02-usb-transport.md) (firmware side). The **schema** `tools/protocol-gen/schema/control_protocol.yaml` is the source of truth for the wire format; `ControlMessages.g.cs` and the Pod's `generated/auris_protocol.h` are generated from it ([root §5.4](../root/05-interoperability.md)). Current `protocol_version`: **3**. Encodings still provisional: [§15.3](15-implementation.md).
+
+## 16.1 Message Catalog and Frame Format
+
+**One USB transfer carries one or more whole frames; a frame never spans two transfers** (2026-09-18, mirrored in [pod §2.3](../pod/02-usb-transport.md)). USB preserves transfer boundaries and the largest frame is 26 bytes against a 64-byte max packet, so neither side buffers across transfers. Service sends one frame per write; the Pod tolerates coalescing anyway.
+
+`FrameSize = 64` bytes, but frames are **never zero-padded** — a transfer is exactly `HeaderSize (1) + sizeof(payload)`. Short Interrupt packets cost nothing and are the throughput lever during a rapid drag; the declared max packet only bounds buffer footprint and bandwidth reservation, both negligible here.
+
+**Message IDs are split by direction** — Service→Pod `0x01–0x7F`, Pod→Service `0x81–0xFF` — and allocation is **append-only**: a retired ID or name is never reused. Enforced since 2026-09-30: the schema has a `retired:` list, and `generate.py` refuses a message reusing a retired ID or name, and an ID the committed C# output still lists that vanished from the schema without being retired (`tools/protocol-gen/README.md`).
+
+| ID | Message | Direction | Payload | Frame bytes |
+|---|---|---|---|---|
+| `0x01` | `HandshakeRequest` *(pinned, §16.2)* | S→P | — | 1 |
+| `0x02` | `StateSync` | S→P | Volume:u16, Muted:u8, Flags:u8 | 5 |
+| `0x03` | `SetVolume` | S→P | Volume:u16 | 3 |
+| `0x04` | `SetMute` | S→P | Muted:u8 | 2 |
+| `0x05` | `HandshakeRejected` *(pinned, §16.2)* | S→P | ExpectedProtocolVersion:u16 | 3 |
+| `0x06` | `AudioName` | S→P | Flow:u8, Alias:24 bytes (null-padded) | 26 |
+| `0x07` | `ServiceStopping` | S→P | — | 1 |
+| `0x08` | `PodName` (§16.7, protocol 2) | S→P | Name:24 bytes (null-padded) | 25 |
+| `0x09` | `EnterLoader` *(pinned, [§23.1](23-pod-firmware-update.md), protocol 3)* | S→P | — | 1 |
+| `0x81` | `Handshake` *(pinned, §16.2)* | P→S | ProtocolVersion:u16, FirmwareVersion:3 bytes (Major.Minor.Patch, u8 each) | 6 |
+| `0x82` | `VolumeChanged` | P→S | Volume:u16 | 3 |
+| `0x83` | `MuteToggled` | P→S | Muted:u8 | 2 |
+| `0x84` | `ChangeStart` ([§3.6](03-macro-architecture.md), §16.3) | P→S | — | 1 |
+| `0x85` | `ChangeEnd` ([§3.6](03-macro-architecture.md), §16.3) | P→S | — | 1 |
+| `0x86` | `ResyncRequest` (§16.6) | P→S | — | 1 |
+| `0x87` | `EnterLoaderAck` *(pinned, [§23.1](23-pod-firmware-update.md), protocol 3)* | P→S | — | 1 |
+
+Volume is in basis points (0–10000). No `Heartbeat` exists — §16.5.
+
+**`SetVolume`/`SetMute` are debug injection, not state.** They tell the Pod to behave *as though the user had just done this on its display*: the Pod replays each through its own interaction path and answers with a full `ChangeStart` → `VolumeChanged`/`MuteToggled` → `ChangeEnd` bracket, the value provisional until a `StateSync` confirms it ([root §5.1](../root/05-interoperability.md)). They exist to drive and reproduce Pod-originated behaviour deterministically. They are **never** a narrower `StateSync`: an endpoint change always reaches the Pod as a whole `StateSync`. Because they make the Pod act as the user they are **Dev-Release-only** (`inject-volume`/`inject-mute`, [§15.4](15-implementation.md), [§18.1](18-release-variants.md)). They write to the `PodLink`, not the pair, so everything that follows is ordinary Pod input — and they work on an unpaired Pod too.
+
+## 16.2 Handshake, Compatibility, and Stability
+
+**Service always initiates.** It sends `HandshakeRequest` the instant it obtains a fresh transport for a Pod — live arrival or bootstrap enumeration alike ([§7](07-startup.md), [§3.4](03-macro-architecture.md)) — so one code path covers both. The Pod only ever answers. One more occasion: `reconnect-pod` sends it again on an attached transport at a user's request; the session is then treated as fresh (not live, only pinned messages sent, earlier Pod frames dropped as pre-handshake), so the Pod comes back as from a replug.
+
+**Handshake timeout is a transport property, set by the factory.** `IPodTransport.HandshakeTimeout`: `UsbPodDiscovery` uses the deployment-config value (3 s); `DebugPipePodDiscovery` its own generous default (~10 min) so a `Handshake` can be typed by hand at the Virtual Pod REPL, still bounded so an abandoned session leaves `Handshaking`. `PodLink` just reads it. Rejected: one global timeout (cannot serve both), a separate policy keyed by transport type (pure indirection).
+
+**The serial lives outside `Handshake`.** It is a hardware-identity fact: from the USB descriptor at discovery ([§3.2](03-macro-architecture.md)), or the debug pipe's pre-handshake preamble ([§9](09-debug-bridge.md)) — known before `HandshakeRequest` is sent. Carrying it again would create two sources of truth for Device Registry's key. `Handshake` carries only what needs live code to answer: `ProtocolVersion` and `FirmwareVersion`. (It carried `Serial` until 2026-09-13.)
+
+**Compatibility ([root §5.6](../root/05-interoperability.md))**: exact `protocol_version` match. On mismatch Service replies `HandshakeRejected` with `ExpectedProtocolVersion`; the Pod compares it with its own to show *which side* is out of date (`Expected > Mine` → update the Pod; `Expected < Mine` → update the PC software), with no reason code needed. The check is one isolated policy step (`PodLink`'s compatibility policy).
+
+**Permanent stability rule** for `HandshakeRequest`, `Handshake`, `HandshakeRejected` (and `EnterLoader`/`EnterLoaderAck`, [§23.1](23-pod-firmware-update.md)) only:
+- Their IDs are reserved forever — never renumbered or recycled.
+- Their fields are append-only and fixed-offset forever — `ProtocolVersion`/`ExpectedProtocolVersion` stays the first field after the header; anything new is appended.
+
+This is what lets any future Service read the version out of any past or future Pod's `Handshake`, and what makes a min/max version policy possible without a wire change. An incompatible Pod's `FirmwareVersion` is read from the pinned bytes too (how a legacy Pod is recognised for firmware update, [§23.4](23-pod-firmware-update.md)).
+
+**`FirmwareVersion`**: `Major.Minor.Patch`, three u8, appended after `ProtocolVersion`. Informational for compatibility; used by firmware update ([§23](23-pod-firmware-update.md)).
+
+**Drop everything before the session's `Handshake`.** When a Service process dies without sending `ServiceStopping`, the device stays enumerated and one Pod→Service frame can already be in the endpoint hardware. The Pod cannot recall it: it keeps the in-flight transfer by design, and TinyUSB's device stack has no abort API (closing the IN endpoint would reset the data toggle, making the host silently drop the *next* packet — far worse). So the next Service's first read completes with that orphan frame. Reproduced on hardware 2026-09-19 (host killed mid-bracket, device left enumerated): the orphan `VolumeChanged` arrived **12 ms after the handle opened, before `HandshakeRequest` was even sent**. (A cable pull raises a bus reset and clears it; only a *process* death leaves it.)
+
+**Rule, implemented in `PodLink`'s read loop (2026-09-21)**: until the session's `Handshake` has been **received** (not requested — the frame can precede the request), drop every inbound frame on that transport, ahead of the ID read and the dispatcher, **reporting nothing** — so a dead session's leftovers cannot put a fresh session in `Warning`. The gate lifts as soon as a `Handshake`'s pinned version prefix is readable, compatible or not. The orphan can be a `ResyncRequest`; dropping it costs nothing, because the `Handshake` that follows makes the Pod live and `ApplyAvailability` sends a forced `StateSync` anyway.
+
+## 16.3 Change Brackets
+
+`ChangeStart`/`ChangeEnd` bracket *any* Pod-originated change — a continuous drag and a discrete mute tap alike — for the echo suppression of [§3.6](03-macro-architecture.md). Both are empty. The sliding timeout is `change-timeout-ms` ([§3.8.1](03-macro-architecture.md), default 1500 ms). They deliberately carry no *kind* of change ([§3.14](03-macro-architecture.md)).
+
+## 16.4 Audio Identity (`AudioName`)
+
+Lets the Pod show which endpoint it drives and the right glyph (mic vs. speaker; the Pod's main screen now shows its own name, §16.7, and keeps the alias for its settings panel). Content comes from the stored fields of that endpoint ([§3.7](03-macro-architecture.md)): its Auris `name` when set, otherwise the endpoint half of its Windows name (`PKEY_Device_DeviceDesc`, "Headset G635" — not the composed name, which 24 characters would truncate; user, 2026-09-14), and its `flow`.
+
+Sent (forced, never deduplicated) when `Paired` sets, when the paired entity changes while paired (re-pair), when `AudioAvailable` sets, and when **the paired endpoint's saved name changes while paired** (`set-name --endpoint`; user, 2026-09-13). Alias capped at 24 bytes, UTF-8, cut on a character boundary.
+
+## 16.5 Service-Down Detection (no polling)
+
+No periodic Service→Pod traffic exists anywhere ([root §4.1](../../CLAUDE.md)). Two event-driven mechanisms:
+
+- **USB bus events (primary)**, built and hardware-confirmed 2026-10-02 ([pod §2.7](../pod/02-usb-transport.md)). A disabled device and a PC sleep both suspend the bus and the Pod shows "No service" at once. Re-enabling mounts the device and Service starts a new session. Waking from S3 only resumes the bus: Service was frozen with its handle open and carries on with the same session, so the Pod restores its controls by itself and nothing is asked of Service. Nothing Service-side was needed.
+- **Lazy failure detection (fallback, a killed Service with the bus still active)**. USB gives no signal for "the one application talking to the device died" — SOF and suspend are driven by the host controller, not the application. The Pod detects it lazily on traffic it sends anyway: a frame not completed within a bounded window (1000 ms) means nobody is reading. Costs nothing while untouched; the trade, accepted, is that an idle Pod's display is only guaranteed fresh at the next interaction.
+
+  **The window is a time, but the backlog it permits is a frame count.** The Pod keeps emitting into a gone host until the ~1 s window closes, everything queuing behind the stuck frame. At gesture rate its 16-slot TX queue never overflowed; under load pacing (~164 frames/s, measured 2026-09-19) the same kill dropped 135 frames. The bound is 16 slots against *1 s × frame rate*. Harmless — those frames target a host that no longer exists, and the next session opens with `Handshake` and a full `StateSync` — but never restate the guarantee without the rate.
+- **Graceful shutdown stays explicit**: `ServiceStopping` is pushed on every ordinary stop, so the common case never depends on the fallback.
+
+## 16.6 `ResyncRequest`, and Why Echo Suppression Is Not Load-Bearing
+
+Added 2026-09-19 with a Pod-side echo filter, from one observation: **[§3.6](03-macro-architecture.md)'s suppression cannot be airtight from Service's side.** Service decides to suppress on *receiving* `ChangeStart`, but a `StateSync` dispatched a moment earlier is already on the wire. The window is structural, not a defect.
+
+- **The Pod filters echoes itself** while a bracket is open: it drops `Volume`/`Muted` and still applies `Flags` ([pod §2.7](../pod/02-usb-transport.md)). Service-side suppression therefore remains worthwhile as **traffic control** and for a visually clean drag, but is **no longer what makes the system correct** — a Service that echoes by mistake is a performance bug, not a correctness one. Not a licence to relax [§3.6](03-macro-architecture.md).
+- **`ResyncRequest`** lets the Pod ask for the state it never received: standalone (never inside a bracket), no payload, meaning "give me the status". The Pod arms it on `ChangeEnd`, disarms on any inbound `StateSync` or a new `ChangeStart`, and asks once per arming.
+
+**Service answers unconditionally** (`AurisPair`, `PodInputKind.ResyncRequest` → forced `StateSync`, since 2026-09-21 — before that the firmware sent it and `PodLink` treated it as "unexpected", putting the Pod in `Warning`). "Unconditionally" means three branches that would otherwise withhold it:
+- **Forced**, so [§15.2](15-implementation.md)'s dedup cannot swallow it — the Pod asks precisely when its value may equal the last one sent.
+- **Ahead of the operational gate**, so a suspended pair answers with its honest flags-only sync; an endpoint fault suspends and sends its own forced sync, so the Pod is answered either way.
+- **Not subject to suppression**: a request racing a new gesture is answered mid-bracket and the Pod filters what it must.
+
+An **orphan** Pod has no `AurisPair` to answer; the frame is legal (not a `Warning`), and the case is near-unreachable since `unpair` pushes a `Flags: None` sync that disarms the request.
+
+**An unanswered request is the Pod's own signal.** §16.5 keys on a frame *not completing*; a Service whose read loop is alive but whose answer never comes completes every frame and stalls nothing (confirmed on a bench that read and stayed silent: the Pod stayed live and permanently stale). The Pod therefore treats the unanswered request as a state of its own, `Unanswered` ([pod §2.8](../pod/02-usb-transport.md)). (A 2026-09-19 claim here that §16.5 would catch it was disproven the same day.)
+
+Recovery is symmetric: `change-timeout-ms` recovers *Service* from a lost `ChangeEnd`; `ResyncRequest` recovers *the Pod* from a lost resync.
+
+**Timing.** The Pod keys its wait on *delivery*: once its `ChangeEnd` is delivered (the transfer completed, so the host took the bytes), Service has it and owes a resync now, so the Pod waits only a short grace (`resync-grace-ms`, 400 ms) before asking. The long wait (`resync-timeout-ms`, 2000 ms) survives only where the Pod's own TX queue dropped the `ChangeEnd` — the one case where Service really is waiting on `change-timeout-ms`. There, **the Pod's wait should sit above `change-timeout-ms`**, or it interrupts a Service that is correctly still quiet. That is a **calibration guideline, not an invariant**: nothing computes, transmits or enforces it, the Pod holds no copy of `change-timeout-ms`, and the two defaults (1500/2000) were chosen by hand to agree ([§18.2](18-release-variants.md)). (Until 2026-09-21 this section described Service computing the margin and sending it to the Pod each session; that mechanism never existed and was retired.)
+
+**If a Pod override is ever sent**, it goes as the whole calibration set over the **Bulk data channel**, never a control-channel message and never in the handshake path — a failed transfer must degrade to "the Pod runs on defaults", not "no session"; whole set, never deltas, at both hops (Nexus → Service on an explicit Save, Service → Pod after the link is established and the initial `StateSync` has gone out). Unbuilt: [§19.2](19-per-pod-overrides.md), [pod §9.2](../pod/09-runtime-tunables.md).
+
+## 16.7 Pod Identity (`PodName`, protocol 2)
+
+Added 2026-09-25 with the user; the reason `protocol_version` moved from 1 to 2 (an older Pod then shows as `incompatible` instead of receiving an unknown ID). Tells the Pod its own saved name (`set-name --serial`) so its main screen shows which Pod it is. Its own message, not a field of `AudioName` or `StateSync`, because the two names change independently and a Pod has a name even unpaired.
+
+- **Payload**: `Name`, 24 bytes, the same encoding as `AudioName`'s alias. **Empty means "no saved name"** and the Pod shows its own default ("Auris Pod"); Service never sends a fallback of its own.
+- **Sent** (always, never skipped as a duplicate): when a Pod goes live (right after an accepted `Handshake`); for every live Pod at bootstrap and at `reload-state` (a Pod live before persisted state loaded could not yet be told); on `set-name --serial` for a live Pod; on `forget` (sent empty).
+- **Ordering**: `PodName` → `AudioName` (if paired) → `StateSync`. `PairingManager.SendPodName` queues it on the `PodLink` directly before `RefreshAvailability` hands the pair its update; the pair sends the rest from its own mailbox, so the name is always ahead. An orphan Pod gets `PodName` → `StateSync{None}`.
+- **Pod side**: kept in RAM only, cleared on every session boundary like the audio identity.
+- **Not traced** ([§20](20-trace-stream.md)), since it is sent whether or not a pair exists. Covered by `PodNameTests`.

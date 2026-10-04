@@ -1,6 +1,6 @@
 /*
     Structural styles only — layout, size, shape, motion. Every color here is a var(--token) from tokens.css, per
-    src/Auris.Nexus/CLAUDE.md §8.1. A raw hex value in this file is a bug.
+    docs/nexus/08-theming.md §8.1. A raw hex value in this file is a bug.
 
     The class vocabulary is the mockup canvas's (§12), carried over rather than re-derived: .card, .pill, .row,
     .seg, .device-frame and the rest keep the names the artboards gave them so the two stay comparable.

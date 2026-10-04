@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace Auris.Service.Tests.Persistence;
 
-/// <summary>src/Auris.Service/CLAUDE.md §3.7 (Major.Minor schema versioning) and §17.1 (what an audio entity persists).</summary>
+/// <summary>docs/service/03-macro-architecture.md §3.7 (Major.Minor schema versioning) and §17.1 (what an audio entity persists).</summary>
 public class PersistenceSchemaTests
 {
     private static (JsonFilePersistenceManager Manager, string StateFile) Create()

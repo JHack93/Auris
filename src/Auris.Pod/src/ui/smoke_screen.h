@@ -2,7 +2,7 @@
 //
 // It exists to prove the integration end to end in one glance: the flush path and its 2-pixel
 // window alignment, the byte order (a red arc that comes out blue means LV_COLOR_16_SWAP is
-// wrong — the exact failure CLAUDE.md §4.9 already caught once by hand), anti-aliased arc
+// wrong — the exact failure docs/pod/04-display-rendering.md §4.9 already caught once by hand), anti-aliased arc
 // rendering, a built-in font, and one of the icon glyphs from tools/icon-gen.
 //
 // It did that job on 2026-09-20 and is OUT OF THE BUILD since main_screen.c took over. Kept

@@ -1,5 +1,5 @@
 // Auris Pod USB descriptor set — ONE non-composite vendor-class interface with FOUR endpoints
-// (Pod CLAUDE.md §2.1/§2.3): an Interrupt pair (Control channel) and a Bulk pair (Data channel).
+// (docs/pod/02-usb-transport.md §2.1/§2.3): an Interrupt pair (Control channel) and a Bulk pair (Data channel).
 // Presents as a single device node in Device Manager — no composite parent, no MI_xx children,
 // no usbccgp, no IAD.
 //
@@ -12,7 +12,7 @@
 // Every nested length below is computed from named constants. The 2026-09-17 composite firmware
 // was destroyed by hand-written lengths that omitted their own header bytes while the outermost
 // total stayed correct, so the total-size assert passed and the build looked clean
-// (Pod CLAUDE.md §2.2, docs/clipboard/pod-usb-composite-template.md).
+// (docs/pod/02-usb-transport.md §2.2).
 
 #include <string.h>
 
@@ -31,11 +31,11 @@ tusb_desc_device_t const desc_device = {
     .bDescriptorType = TUSB_DESC_DEVICE,
 
     // >= 0x0210 or Windows never requests the BOS descriptor at all, so the MS OS 2.0 path is
-    // never even attempted. A hard gate, not a nicety (Pod CLAUDE.md §2.1).
+    // never even attempted. A hard gate, not a nicety (docs/pod/02-usb-transport.md §2.1).
     .bcdUSB = 0x0210,
 
     // A single vendor-defined function. 0x00 here is what routes a device to usbccgp; Pod is
-    // deliberately not composite (Pod CLAUDE.md §2.1).
+    // deliberately not composite (docs/pod/02-usb-transport.md §2.1).
     .bDeviceClass = 0xFF,
     .bDeviceSubClass = 0x00,
     .bDeviceProtocol = 0x00,
@@ -50,7 +50,7 @@ tusb_desc_device_t const desc_device = {
     // carries. Fixed on purpose. Windows keys its per-model usbflags cache and the REV_ hardware ID on
     // it, so moving it with every firmware only re-runs device setup and leaves registry entries
     // behind; a driverless device has no driver for it to select. 0x0001 is the value the first
-    // firmware shipped with, before it wrongly started following the version. Pod CLAUDE.md §2.4.
+    // firmware shipped with, before it wrongly started following the version. docs/pod/02-usb-transport.md §2.4.
     .bcdDevice = 0x0001,
 
     .iManufacturer = 0x01,
@@ -70,7 +70,7 @@ uint8_t const *tud_descriptor_device_cb(void)
 //--------------------------------------------------------------------+
 
 // TUD_VENDOR_DESCRIPTOR() hardcodes a two-endpoint Bulk pair, so the interface and endpoint bytes
-// are hand-written: four endpoints, and the Control pair must be Interrupt (Pod CLAUDE.md §2.4).
+// are hand-written: four endpoints, and the Control pair must be Interrupt (docs/pod/02-usb-transport.md §2.4).
 #define LINK_ITF_DESC_LEN (9 + 7 + 7 + 7 + 7)
 
 #define LINK_ITF_DESCRIPTOR(_itfnum, _stridx)                                                      \
@@ -108,7 +108,7 @@ uint8_t const *tud_descriptor_configuration_cb(uint8_t index)
 
 // The interface GUID, UTF-16LE, braces included. Must match PodIdentityPolicy.DeviceInterfaceGuid
 // (src/Auris.Contracts/Protocol/PodIdentity.cs) — that is how Auris Service finds a Pod at all
-// (src/Auris.Service/CLAUDE.md §9).
+// (docs/service/09-debug-bridge.md §9).
 #define INTERFACE_GUID_UTF16                                                                       \
     '{', 0x00, 'C', 0x00, '8', 0x00, 'D', 0x00, 'D', 0x00, 'A', 0x00, 'A', 0x00, 'A', 0x00,        \
     '3', 0x00, '-', 0x00, 'A', 0x00, '0', 0x00, 'C', 0x00, '3', 0x00, '-', 0x00, '4', 0x00,        \
@@ -133,14 +133,14 @@ uint8_t const *tud_descriptor_configuration_cb(uint8_t index)
 #define MS_OS_20_REG_PROPERTY_LEN (8 + MS_OS_20_PROP_NAME_LEN + 2 + MS_OS_20_PROP_DATA_LEN)
 
 // No Configuration Subset Header and no Function Subset Header: the features nest directly under
-// the Set Header, which is the only shape a non-composite device accepts (Pod CLAUDE.md §2.2).
+// the Set Header, which is the only shape a non-composite device accepts (docs/pod/02-usb-transport.md §2.2).
 #define MS_OS_20_DESC_LEN                                                                          \
     (MS_OS_20_SET_HEADER_LEN + MS_OS_20_COMPATIBLE_ID_LEN + MS_OS_20_REG_PROPERTY_LEN)
 
 #define BOS_TOTAL_LEN (TUD_BOS_DESC_LEN + TUD_BOS_MICROSOFT_OS_DESC_LEN)
 
 // Exactly one platform capability. No WebUSB: Auris needs native Windows WinUSB access, not a
-// browser (Pod CLAUDE.md §2.4).
+// browser (docs/pod/02-usb-transport.md §2.4).
 uint8_t const desc_bos[] = {
     TUD_BOS_DESCRIPTOR(BOS_TOTAL_LEN, 1),
     TUD_BOS_MS_OS_20_DESCRIPTOR(MS_OS_20_DESC_LEN, VENDOR_REQUEST_MICROSOFT),
@@ -190,7 +190,7 @@ TU_VERIFY_STATIC(sizeof(desc_ms_os_20) == MS_OS_20_DESC_LEN, "MS OS 2.0 total le
 // device level, before any class driver is consulted — so it works even though CFG_TUD_VENDOR is
 // 0 and the stock vendor class is not compiled in. Implementing it is mandatory: TinyUSB's
 // default weak version stalls every vendor request, including this one, which would make all the
-// descriptor bytes above dead data (Pod CLAUDE.md §2.4).
+// descriptor bytes above dead data (docs/pod/02-usb-transport.md §2.4).
 bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *request)
 {
     if (stage != CONTROL_STAGE_SETUP)
@@ -246,9 +246,9 @@ uint16_t const *tud_descriptor_string_cb(uint8_t index, uint16_t langid)
 
     case STRID_SERIAL:
     {
-        // Per-Pod serial from the boot flash chip's unique ID (Pod CLAUDE.md §2.4) — cached at
+        // Per-Pod serial from the boot flash chip's unique ID (docs/pod/02-usb-transport.md §2.4) — cached at
         // boot, no EEPROM or manual per-unit provisioning. Must resolve to a real string, or
-        // Windows falls back to a hub/port-derived instance ID (Pod CLAUDE.md §2.1/§2.2).
+        // Windows falls back to a hub/port-derived instance ID (docs/pod/02-usb-transport.md §2.1/§2.2).
         char id[PICO_UNIQUE_BOARD_ID_SIZE_BYTES * 2 + 1];
         pico_get_unique_board_id_string(id, sizeof(id));
         chr_count = strlen(id);

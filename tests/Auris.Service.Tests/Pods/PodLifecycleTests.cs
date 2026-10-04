@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Auris.Service.Tests.Pods;
 
-/// <summary>src/Auris.Service/CLAUDE.md §6.1–§6.3, §8, §16.5 — how Pods come and go.</summary>
+/// <summary>docs/service/06-entity-lifecycle.md §6.1–§6.3, docs/service/08-shutdown.md §8, docs/service/16-pod-protocol.md §16.5 — how Pods come and go.</summary>
 public class PodLifecycleTests
 {
     [Fact]

@@ -4,7 +4,7 @@ using Auris.Nexus.Firmware;
 
 namespace Auris.Nexus.Tests.Firmware;
 
-/// <summary>src/Auris.Nexus/CLAUDE.md §11: a downloaded image is checked against the release's published checksums.</summary>
+/// <summary>docs/nexus/11-updates.md §11: a downloaded image is checked against the release's published checksums.</summary>
 public class FirmwareStagingTests
 {
     [Fact]

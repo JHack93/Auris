@@ -6,7 +6,7 @@ using Auris.Nexus.Settings;
 namespace Auris.Nexus.Tests.Hosting;
 
 /// <summary>
-/// src/Auris.Nexus/CLAUDE.md §3.6: a Debug build takes its own name for everything an installed Nexus also uses, and
+/// docs/nexus/03-lifecycle.md §3.6: a Debug build takes its own name for everything an installed Nexus also uses, and
 /// the other two configurations keep the shipped names. The test project is built in the same configuration as Nexus,
 /// so each configuration's test run checks its own side of the split.
 /// </summary>

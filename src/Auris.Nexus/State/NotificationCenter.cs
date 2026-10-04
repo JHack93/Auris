@@ -1,7 +1,7 @@
 namespace Auris.Nexus.State;
 
 /// <summary>
-/// What a notification is (src/Auris.Nexus/CLAUDE.md §5.9). An <see cref="Event"/> happened and is done; a
+/// What a notification is (docs/nexus/05-screens.md §5.9). An <see cref="Event"/> happened and is done; a
 /// <see cref="Condition"/> is true until something reports it is not, and only then leaves the Active list.
 /// </summary>
 public enum NotificationKind

@@ -9,7 +9,7 @@
 #include "ui/input_tunables.h"
 
 // Band height, in lines. 28 rather than the vendor LVGL port's 1/8 screen (58 lines), for the
-// reason CLAUDE.md §4.2 gives: the bus is not the bottleneck here, so buffer size should be chosen
+// reason docs/pod/04-display-rendering.md §4.2 gives: the bus is not the bottleneck here, so buffer size should be chosen
 // against the SRAM budget rather than against throughput. Two buffers of 28 lines cost 51 KB
 // against the ~60-80 KB §4.2 asks the pair to stay inside; 1/8 would have cost 106 KB.
 //

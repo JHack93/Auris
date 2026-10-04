@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.State;
 
 /// <summary>
-/// The first producer of notifications (src/Auris.Nexus/CLAUDE.md §5.9): a discovery source that is not running is a
+/// The first producer of notifications (docs/nexus/05-screens.md §5.9): a discovery source that is not running is a
 /// condition — Pods, or sound cards, cannot be discovered — until Service reports it running again.
 ///
 /// It re-reads the mirror on every change rather than reacting to particular events, so hydration, a pushed
@@ -65,7 +65,7 @@ public sealed class SourceHealthNotifier : IDisposable
     }
 
     /// <summary>
-    /// <c>re-enumerate</c> for that kind only, which restarts a dead source (src/Auris.Service/CLAUDE.md §21). The
+    /// <c>re-enumerate</c> for that kind only, which restarts a dead source (docs/service/21-pipe-surface-audit.md §21). The
     /// outcome needs no handling here: it arrives as <c>source-health-changed</c> and resolves the condition, or not.
     /// </summary>
     private async Task RestartAsync(DiscoverySourceKind kind)

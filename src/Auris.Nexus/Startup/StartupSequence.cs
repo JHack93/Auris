@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Startup;
 
 /// <summary>
-/// src/Auris.Nexus/CLAUDE.md §3.3, minus the windows: the ordered work the splash screen drives — load local
+/// docs/nexus/03-lifecycle.md §3.3, minus the windows: the ordered work the splash screen drives — load local
 /// settings, make sure Service is running, connect, wait out its bootstrap phase, hydrate — with every step
 /// reporting progress so a UI can narrate it, and every failure landing in a named outcome rather than a hang.
 /// The splash and main Photino windows are the front-end's job; this type is what they call.

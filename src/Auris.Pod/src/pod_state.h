@@ -1,6 +1,6 @@
-// Core-0-owned mirror of "what Service last told/confirmed" (Pod CLAUDE.md §3.2: "the single
+// Core-0-owned mirror of "what Service last told/confirmed" (docs/pod/03-multicore.md §3.2: "the single
 // local mirror of Service's last-confirmed state — a read cache ... never an independent
-// source of truth", root CLAUDE.md §4.2/§5.1). Touched only from Core 0; Core 1 only ever sees
+// source of truth", root CLAUDE.md §4.2, docs/root/05-interoperability.md §5.1). Touched only from Core 0; Core 1 only ever sees
 // snapshots of it pushed over ipc/rings.h's state ring.
 #pragma once
 
@@ -18,9 +18,9 @@ typedef enum
     // stop). USB gives no native signal for this — SOF and bus suspend are driven by the host
     // controller regardless of whether the one application talking to the device is alive — so
     // it is detected lazily, off traffic Pod was sending anyway
-    // (src/Auris.Service/CLAUDE.md §16.5). Recovery is a fresh HandshakeRequest, nothing else.
+    // (docs/service/16-pod-protocol.md §16.5). Recovery is a fresh HandshakeRequest, nothing else.
     POD_LINK_SERVICE_UNAVAILABLE = 3,
-    // Service sent EnterLoader (CLAUDE.md §10.2): Core 1 is drawing the updating screen, and once
+    // Service sent EnterLoader (docs/pod/10-firmware-update.md §10.2): Core 1 is drawing the updating screen, and once
     // it is on the panel Core 0 acks and reboots into the boot ROM's loader. Terminal — nothing
     // leaves this state but that reboot, so every later frame and bus event is ignored.
     POD_LINK_UPDATING = 4,
@@ -39,10 +39,10 @@ typedef struct
     // Last StateSyncFlags received (AURIS_STATE_SYNC_FLAGS_*). `flags_known` stays 0 until the
     // first StateSync arrives: between Handshake and that first message the Pod has been told
     // nothing about whether it is even paired, which is NOT the same as being told it is
-    // orphaned, and must not be defaulted into either (src/Auris.Service/CLAUDE.md §6.5).
+    // orphaned, and must not be defaulted into either (docs/service/06-entity-lifecycle.md §6.5).
     uint8_t flags;
     uint8_t flags_known;
-    // What this Pod is driving, from AudioName (src/Auris.Service/CLAUDE.md §16.4) — the endpoint's
+    // What this Pod is driving, from AudioName (docs/service/16-pod-protocol.md §16.4) — the endpoint's
     // alias and its direction. `audio_identity_known` stays 0 until the first AudioName of the
     // session, exactly as flags_known does and for the same reason: a direction the Pod picked for
     // itself is a guess about the user's hardware, not something Service said.
@@ -62,7 +62,7 @@ typedef struct
 // True when user intent has a live counterpart to act on: the link is up, Service has told us
 // where we stand, and that answer was "paired, with the audio endpoint present". Anything else
 // means volume/mute must not be presented as live-controllable
-// (src/Auris.Service/CLAUDE.md §6.2's PairedAudioUnavailable row).
+// (docs/service/06-entity-lifecycle.md §6.2's PairedAudioUnavailable row).
 //
 // Paired clear with AudioAvailable set is the one unused combination and is treated as orphaned
 // regardless, defensively, per §6.5 — which requiring both bits gives for free.
@@ -76,13 +76,13 @@ void pod_state_init(pod_state_t *state);
 // There is deliberately no set_volume/set_muted pair. Volume and mute only ever change here
 // because Service said so, which always arrives as a whole StateSync — a single-field setter
 // would be a way to write the mirror without Service confirming it, which is the exact thing
-// root CLAUDE.md §5.1 forbids.
+// docs/root/05-interoperability.md §5.1 forbids.
 void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state);
 
 // Applies every field of a StateSync in one publish, rather than three. `flags` is carried into
 // the state (and so to Core 1) rather than discarded: it is the only thing that distinguishes
 // "no update because nothing changed" from "no live counterpart exists at all"
-// (src/Auris.Service/CLAUDE.md §6.5).
+// (docs/service/06-entity-lifecycle.md §6.5).
 void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, uint8_t flags);
 
 // Applies only the availability flags of a StateSync, discarding its volume and mute.
@@ -94,7 +94,7 @@ void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, ui
 void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags);
 
 // Applies an AudioName: which endpoint this Pod is driving and in which direction
-// (src/Auris.Service/CLAUDE.md §16.4). `alias` is the 24 raw wire bytes — UTF-8, null-padded,
+// (docs/service/16-pod-protocol.md §16.4). `alias` is the 24 raw wire bytes — UTF-8, null-padded,
 // possibly unterminated — and is copied, never retained.
 //
 // Its own entry point rather than a field of a StateSync, because Service sends the two on
@@ -104,7 +104,7 @@ void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags);
 // confirmation and overwrite a value the user is still holding provisionally (§2.8).
 void pod_state_apply_audio_name(pod_state_t *state, uint8_t flow, const uint8_t *alias);
 
-// Applies a PodName (src/Auris.Service/CLAUDE.md §16.7). `name` is the 24 raw wire bytes, same
+// Applies a PodName (docs/service/16-pod-protocol.md §16.7). `name` is the 24 raw wire bytes, same
 // encoding and same handling as AudioName's alias; it does not bump confirm_seq either.
 void pod_state_apply_pod_name(pod_state_t *state, const uint8_t *name);
 

@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Auris.Service.Tests.Audio;
 
 /// <summary>
-/// src/Auris.Service/CLAUDE.md §3.3 and the Core Audio backend checklist: the discovery logic over the native seam —
+/// docs/service/03-macro-architecture.md §3.3 and the Core Audio backend checklist: the discovery logic over the native seam —
 /// registration before enumeration, Active-only reporting, notification merging, renames and failure re-verification.
 /// </summary>
 public class CoreAudioBackendTests

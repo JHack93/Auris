@@ -1,4 +1,4 @@
-// CO5300 round AMOLED panel, 466x466, RGB565 (Pod CLAUDE.md §4.1).
+// CO5300 round AMOLED panel, 466x466, RGB565 (docs/pod/04-display-rendering.md §4.1).
 //
 // Register numbers, the init sequence, the 6-pixel column offset and the pin map are all panel
 // and board facts taken from the vendor BSP — the one category root CLAUDE.md's reference-material

@@ -5,8 +5,8 @@
  * first two entries below are its own and must stay.
  *
  * Added: the rendering path, so drawing never stalls on an XIP cache miss and its speed stops depending
- * on where a build happens to place it in flash (docs/clipboard/pod-execution-optimization.md, item 1;
- * Pod CLAUDE.md §6.1). The whole of LVGL (~170 KB), not only its draw core: its per-frame logic (tree
+ * on where a build happens to place it in flash (docs/pod/06-execution-budget.md §6.1,
+ * with the measurements in §6.6). The whole of LVGL (~170 KB), not only its draw core: its per-frame logic (tree
  * walk, style lookup, refresh) cost about as much from flash as the draw loops did, and with any of it
  * left in flash the benchmark moved by up to 14% between builds of identical code (measured 2026-09-28).
  * Only .text moves: fonts and other .rodata stay in flash. The panel driver (co5300.c, qspi_pio.c,

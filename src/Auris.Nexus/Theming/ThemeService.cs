@@ -5,7 +5,7 @@ using Microsoft.JSInterop;
 namespace Auris.Nexus.Theming;
 
 /// <summary>
-/// src/Auris.Nexus/CLAUDE.md §8.2's three modes. "Match OS" is the default and stays subscribed to
+/// docs/nexus/08-theming.md §8.2's three modes. "Match OS" is the default and stays subscribed to
 /// <c>prefers-color-scheme</c> for the app's lifetime (root §4.1: subscribed, never polled); an explicit override
 /// lives in Nexus's own local settings (§10) and is the only thing that stops the OS preference from applying.
 ///
@@ -51,7 +51,7 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
 
         // A new page instance — another window, or a reload of one. A DotNetObjectReference belongs to the JS runtime
         // it was first handed to, so each runtime gets its own; reusing one across runtimes is what once stopped the
-        // renderer on F5 (src/Auris.Nexus/CLAUDE.md §8.10).
+        // renderer on F5 (docs/nexus/08-theming.md §8.10).
         var self = DotNetObjectReference.Create(this);
         _pages[js] = self;
         _osTheme = await js.InvokeAsync<string>("aurisTheme.subscribe", self);

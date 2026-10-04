@@ -4,7 +4,7 @@ using Auris.Contracts.Pipe;
 namespace Auris.Nexus.Trace;
 
 /// <summary>
-/// The trace terminal's data model (src/Auris.Nexus/CLAUDE.md §7.3). Service hands out three event kinds and
+/// The trace terminal's data model (docs/nexus/07-release-variants.md §7.3). Service hands out three event kinds and
 /// fixes how they relate; this turns that stream into the indented, grouped shape a reader can follow, and does
 /// nothing else — the rendering is the component's job, the grouping rules are here.
 ///

@@ -20,7 +20,7 @@ public static class LogVerbosityExtensions
     public static LogEventLevel ToLogEventLevel(this LogVerbosity verbosity) => (LogEventLevel)verbosity;
 }
 
-/// <summary>Contents of <c>settings.json</c> (src/Auris.Service/CLAUDE.md §3.8). Grows as settings are added.</summary>
+/// <summary>Contents of <c>settings.json</c> (docs/service/03-macro-architecture.md §3.8). Grows as settings are added.</summary>
 public sealed record ServiceSettings
 {
     public const int CurrentSchemaVersion = 1;
@@ -100,7 +100,7 @@ public sealed record ServiceSettings
 
     /// <summary>
     /// How long a Pod has to answer <c>EnterLoader</c> before the update falls back to the user's BOOT + RESET (§23.4).
-    /// The Pod acks once its updating screen is drawn, measured within a millisecond (src/Auris.Pod/CLAUDE.md §10.2).
+    /// The Pod acks once its updating screen is drawn, measured within a millisecond (docs/pod/10-firmware-update.md §10.2).
     /// </summary>
     public int FirmwareLoaderAckTimeoutMs { get; init; } = 2000;
 
@@ -146,7 +146,7 @@ public enum SettingValueType
 }
 
 /// <summary>
-/// One runtime setting. <see cref="Category"/> groups it for display (root CLAUDE.md §5.2); the default shown to a
+/// One runtime setting. <see cref="Category"/> groups it for display (docs/root/05-interoperability.md §5.2); the default shown to a
 /// client is always <c>Read(new ServiceSettings())</c> — one source of truth (the record's own property initializers),
 /// never duplicated here. A setting only a developer may change is not marked as such, it is simply not declared
 /// outside a Dev-Release build (§18.1).

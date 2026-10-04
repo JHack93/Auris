@@ -15,7 +15,7 @@ Full architecture, protocol, security and open items: **[`CLAUDE.md`](CLAUDE.md)
 
 ## Release variants
 
-There is no elevation check on any command. What a build may do is decided by which build it is (`CLAUDE.md` §18):
+There is no elevation check on any command. What a build may do is decided by which build it is ([service §18](../../docs/service/18-release-variants.md)):
 
 | Configuration | Debug bridge | Developer surface |
 |---|---|---|
@@ -70,4 +70,4 @@ Installed as `AurisService` under the virtual account `NT SERVICE\AurisService` 
 
 ## Status
 
-Implemented and verified against a real Pod, including installed under the service account. The remaining items (delivery of per-Pod overrides over the Bulk channel, the installer-owned `state.json` migration, measuring the shutdown hints, …) are listed in `CLAUDE.md` §14 and §15.6.
+Implemented and verified against a real Pod, including installed under the service account. The remaining items (delivery of per-Pod overrides over the Bulk channel, the installer-owned `state.json` migration, measuring the shutdown hints, …) are listed in [service §14](../../docs/service/14-open-items.md) (open) and [§15.6](../../docs/service/15-implementation.md) (decided, not built).

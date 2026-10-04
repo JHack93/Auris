@@ -45,7 +45,7 @@ public sealed record UpdateEnvironment(
 }
 
 /// <summary>
-/// Finds the updates available to this Nexus (src/Auris.Nexus/CLAUDE.md §11): the Auris PC software, the installed
+/// Finds the updates available to this Nexus (docs/nexus/11-updates.md §11): the Auris PC software, the installed
 /// packages (language packs today) and Pod firmware, all from one read of the repository's releases.
 ///
 /// When it asks GitHub — never on a timer (root CLAUDE.md §4.1):

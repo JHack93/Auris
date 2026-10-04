@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Settings;
 
 /// <summary>
-/// Nexus's own settings file at <c>%LocalAppData%\Auris\Nexus\settings.json</c> (src/Auris.Nexus/CLAUDE.md §10) —
+/// Nexus's own settings file at <c>%LocalAppData%\Auris\Nexus\settings.json</c> (docs/nexus/10-settings-logs.md §10) —
 /// Local rather than Roaming, because window geometry and which physical Pods are around belong to this machine.
 /// On disk it is a flat key→value map: the metadata around each key lives in <see cref="LocalSettingsCatalog"/>, so
 /// a default that changes in a later build takes effect instead of being frozen into every existing install's file.

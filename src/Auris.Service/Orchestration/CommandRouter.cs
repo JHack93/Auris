@@ -18,9 +18,9 @@ namespace Auris.Service.Orchestration;
 
 /// <summary>
 /// Resolves a parsed command to its target — Device Registry, Pairing Manager, a specific AurisPair, or Settings
-/// Manager (src/Auris.Service/CLAUDE.md §3.1). Runs inside the Orchestrator's loop; anything owned by another
+/// Manager (docs/service/03-macro-architecture.md §3.1). Runs inside the Orchestrator's loop; anything owned by another
 /// mailbox is forwarded with the reply slot, never awaited here. The catalog is documented in
-/// src/Auris.Service/CLAUDE.md §15.4 and grows with it.
+/// docs/service/15-implementation.md §15.4 and grows with it.
 ///
 /// Nothing here checks the caller's privileges, by design (§18.1): the developer-only commands are the ones inside
 /// <c>#if AURIS_DEV_TOOLS</c>, and a normal release cannot run them because it does not contain them — <c>help</c>
@@ -173,7 +173,7 @@ public sealed class CommandRouter
             if (definition.Options.Any(o => o.Name.Equals("output", StringComparison.OrdinalIgnoreCase)))
             {
                 throw new InvalidOperationException(
-                    $"Command '{definition.Verb}' must not declare a reserved '--output' option (src/Auris.Service/CLAUDE.md §5).");
+                    $"Command '{definition.Verb}' must not declare a reserved '--output' option (docs/service/05-command-surface.md §5).");
             }
         }
     }

@@ -4,7 +4,7 @@ namespace Auris.Nexus.Updates;
 
 /// <summary>
 /// A SemVer 2.0 version (<c>0.7.0-beta.2</c>) with its precedence — what decides whether an Auris release is newer than
-/// the running one (src/Auris.Setup/CLAUDE.md §2). The same rules as the installer's own <c>CompareSemVer</c>: the core
+/// the running one (docs/setup/02-versioning.md §2). The same rules as the installer's own <c>CompareSemVer</c>: the core
 /// numerically; a release outranks any pre-release of it; pre-release identifiers one by one, numeric ones numerically
 /// and below alphanumeric ones, and a shorter list below a longer one it prefixes. Build metadata (<c>+…</c>) is ignored.
 /// </summary>

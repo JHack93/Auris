@@ -1,5 +1,5 @@
 <#
-    Builds one Auris beta release (src/Auris.Setup/CLAUDE.md §3, §8):
+    Builds one Auris beta release (docs/setup/03-release-layout.md §3, docs/setup/08-release-pipeline.md §8):
 
       tools\release\build-release.ps1              build everything into artifacts\release\<version>\
       tools\release\build-release.ps1 -Publish     ...then create the GitHub pre-release with gh
@@ -81,7 +81,7 @@ foreach ($component in 'Service', 'Nexus') {
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish Auris.$component failed" }
 }
 
-# Packages ship on their own (src/Auris.Setup/CLAUDE.md §10.1), not in the Nexus zip.
+# Packages ship on their own (docs/setup/10.1-language-packs.md §10.1), not in the Nexus zip.
 $repoPacks = Join-Path $stage 'Nexus\Packages'
 if (Test-Path $repoPacks) { Remove-Item -Recurse -Force $repoPacks }
 
@@ -162,7 +162,7 @@ Write-Host 'Compiling light installer...'
 if ($LASTEXITCODE -ne 0) { throw 'ISCC (light) failed' }
 
 # --- 6. signing (§9) --------------------------------------------------------------------------------------------
-if ($Sign) { throw 'Signing is not configured yet (src/Auris.Setup/CLAUDE.md §9: SignPath, once the repo is public)' }
+if ($Sign) { throw 'Signing is not configured yet (docs/setup/09-code-signing.md §9: SignPath, once the repo is public)' }
 
 # --- 7. checksums -----------------------------------------------------------------------------------------------
 $assets = Get-ChildItem $out -File | Where-Object { $_.Extension -in '.zip', '.exe' } | Sort-Object Name

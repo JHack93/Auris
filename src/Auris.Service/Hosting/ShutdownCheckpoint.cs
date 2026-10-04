@@ -58,8 +58,8 @@ public sealed class AurisServiceLifetime(
 /// <summary>
 /// Expected worst-case duration of each bounded shutdown phase (§8), used as the SCM wait-hint reported at that
 /// phase's start (<see cref="IShutdownCheckpoint"/>). <strong>Guessed from the code's own internal bounds, not
-/// measured</strong> — no real Pod or installed service exists yet to validate against (root §9, §15.6). Revisit
-/// once Auris Pod hardware and Auris Setup both exist: watch actual shutdown timing (Event Viewer's System log
+/// measured</strong> — still owed (docs/service/14-open-items.md §14). On an installed service:
+/// watch actual shutdown timing (Event Viewer's System log
 /// flags a service that overruns its wait hint) with a real Pod attached and, ideally, more than one. Since
 /// 2026-09-24 each is a developer setting (<see cref="ServiceSettings"/>), read at stop time, so a measured value can be
 /// tried without a rebuild; the defaults are the original guesses.

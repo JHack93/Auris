@@ -4,14 +4,14 @@ using System.Runtime.InteropServices;
 namespace Auris.Contracts.Protocol;
 
 /// <summary>
-/// Generic encode/decode of control-channel frames: <c>[id:1][payload]</c>, never padded (src/Auris.Service/CLAUDE.md §16.1).
+/// Generic encode/decode of control-channel frames: <c>[id:1][payload]</c>, never padded (docs/service/16-pod-protocol.md §16.1).
 /// Works for any <see cref="IControlMessage"/> struct, so it does not need regenerating when the schema changes.
 /// </summary>
 public static class ControlFrame
 {
     static ControlFrame()
     {
-        // Root CLAUDE.md §5.4: little-endian is a contract property, not a compiler default.
+        // docs/root/05-interoperability.md §5.4: little-endian is a contract property, not a compiler default.
         if (!BitConverter.IsLittleEndian)
         {
             throw new PlatformNotSupportedException("The Auris control-channel protocol requires a little-endian host.");

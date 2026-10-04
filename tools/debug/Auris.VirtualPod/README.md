@@ -1,8 +1,8 @@
 # Virtual Pod
 
-A console that presents itself to Auris Service as an Auris Pod through the debug bridge (`src/Auris.Service/CLAUDE.md` §9, §9.1), with no hardware or firmware. It is a protocol surface, not an emulator: every frame it sends corresponds to a typed command, and received frames are only printed.
+A console that presents itself to Auris Service as an Auris Pod through the debug bridge ([service §9](../../../docs/service/09-debug-bridge.md), [§9.1](../../../docs/service/09-debug-bridge.md)), with no hardware or firmware. It is a protocol surface, not an emulator: every frame it sends corresponds to a typed command, and received frames are only printed.
 
-It needs an Auris Service built with `AURIS_DEBUG_BRIDGE` (the `Debug` configuration only: neither `Release` nor `Dev-Release` contains the bridge, `src/Auris.Service/CLAUDE.md` §18.3) and started with `Auris:DebugBridge:Enabled = true` (already on in the Development environment).
+It needs an Auris Service built with `AURIS_DEBUG_BRIDGE` (the `Debug` configuration only: neither `Release` nor `Dev-Release` contains the bridge, [service §18.3](../../../docs/service/18-release-variants.md)) and started with `Auris:DebugBridge:Enabled = true` (already on in the Development environment).
 
 ```
 dotnet run --project src/Auris.Service

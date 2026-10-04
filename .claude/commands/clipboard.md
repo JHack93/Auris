@@ -3,9 +3,10 @@ description: List or reference clipboard notes in docs/clipboard/
 argument-hint: [slug1,slug2,... request text]
 ---
 
-The clipboard (`docs/clipboard/`) holds short-lived scratch notes — checklists,
-to-do lists, quick facts — for topics parked between sessions. See
-`docs/clipboard/README.md` for the convention.
+The clipboard (`docs/clipboard/`) holds temporary notes for **open** work only —
+checklists, measurement logs, plans for a topic in progress. Decisions and history
+live in the chapter files (`docs/root/`, `docs/<component>/`). See
+`docs/clipboard/README.md` for the convention. The directory may hold only the README.
 
 Arguments received: `$ARGUMENTS`
 
@@ -52,5 +53,7 @@ ask what they want done with it — don't invent a task.
 ## Step 4 — housekeeping (only when it's clearly warranted)
 
 If working through the request makes a clipboard file's topic fully resolved,
-say so and ask whether to delete it — never delete a clipboard file without
-being told to.
+say so and offer to close it: write its outcome (decisions, measurements, what
+worked and what didn't, with dates) into the owning chapter, move any leftover
+open point into that document's open-items chapter, then delete the file. Never
+delete a clipboard file without being told to.

@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Auris.Service.Common;
 
-/// <summary>Temp-file-plus-rename writes (src/Auris.Service/CLAUDE.md §3.7), shared by Persistence Manager and Settings Manager.</summary>
+/// <summary>Temp-file-plus-rename writes (docs/service/03-macro-architecture.md §3.7), shared by Persistence Manager and Settings Manager.</summary>
 public static class AtomicFile
 {
     public static async Task WriteAllTextAsync(string path, string content, CancellationToken cancellationToken)

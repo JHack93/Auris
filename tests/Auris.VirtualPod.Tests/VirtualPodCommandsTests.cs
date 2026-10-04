@@ -3,7 +3,7 @@ using Auris.VirtualPod.Client;
 
 namespace Auris.VirtualPod.Tests;
 
-/// <summary>src/Auris.Service/CLAUDE.md §9.1 — the console command catalog is a literal 1:1 surface onto the wire.</summary>
+/// <summary>docs/service/09-debug-bridge.md §9.1 — the console command catalog is a literal 1:1 surface onto the wire.</summary>
 public class VirtualPodCommandsTests
 {
     private static byte[] Frame(string line)

@@ -3,7 +3,7 @@ using Auris.Service.Firmware;
 
 namespace Auris.Service.Tests.Firmware;
 
-/// <summary>src/Auris.Service/CLAUDE.md §23.5 — a staged image is checked before any Pod is touched.</summary>
+/// <summary>docs/service/23-pod-firmware-update.md §23.5 — a staged image is checked before any Pod is touched.</summary>
 public class FirmwareImageTests
 {
     [Fact]
@@ -44,7 +44,7 @@ public class FirmwareImageTests
         Assert.Contains("0.5.9", error.Message);
     }
 
-    /// <summary>Auris Nexus's "Install from file" (src/Auris.Nexus/CLAUDE.md §11) reads the version it then names to Service.</summary>
+    /// <summary>Auris Nexus's "Install from file" (docs/nexus/11-updates.md §11) reads the version it then names to Service.</summary>
     [Fact]
     public void ReadVersion_ReportsWhatTheImageDeclares_AfterTheSameChecks()
     {

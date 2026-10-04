@@ -18,7 +18,7 @@ public readonly record struct UsbPipeInfo(UsbPipeType Type, byte EndpointAddress
 
 public readonly record struct UsbDeviceDescriptor(ushort VendorId, ushort ProductId, byte SerialNumberIndex);
 
-/// <summary>Pure parsing of the USB descriptors Auris Service reads at discovery (src/Auris.Service/CLAUDE.md §3.2).</summary>
+/// <summary>Pure parsing of the USB descriptors Auris Service reads at discovery (docs/service/03-macro-architecture.md §3.2).</summary>
 public static class UsbDescriptorParser
 {
     public const byte DeviceDescriptorType = 0x01;
@@ -61,7 +61,7 @@ public static class UsbDescriptorParser
             : DefaultLanguageId;
 
     /// <summary>
-    /// The control channel is the interface's Interrupt IN/OUT pair (root CLAUDE.md §5.3). Endpoint numbers are the firmware's
+    /// The control channel is the interface's Interrupt IN/OUT pair (docs/root/05-interoperability.md §5.3). Endpoint numbers are the firmware's
     /// choice (src/Auris.Pod/CLAUDE.md, pending), so they are discovered rather than hard-coded; the reserved Bulk data channel
     /// is ignored in v1.
     /// </summary>

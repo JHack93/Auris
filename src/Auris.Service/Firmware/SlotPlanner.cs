@@ -2,7 +2,7 @@ using Auris.Contracts.Firmware;
 
 namespace Auris.Service.Firmware;
 
-/// <summary>What an update writes, decided from the Pod's flash alone (src/Auris.Service/CLAUDE.md §23.3).</summary>
+/// <summary>What an update writes, decided from the Pod's flash alone (docs/service/23-pod-firmware-update.md §23.3).</summary>
 /// <param name="Slot">0 (A) or 1 (B).</param>
 /// <param name="WritePartitionTable">The Pod is still on the single-image layout: the one-time move to slots (§10.4).</param>
 public readonly record struct SlotPlan(int Slot, bool WritePartitionTable, string Reason);
@@ -60,7 +60,7 @@ public static class SlotPlanner
         }
 
         // 3. Both hold an image, alike: the one that did not boot last. The boot ROM erases the other slot only on a
-        //    version downgrade, so this is the normal case after any confirmed update (src/Auris.Pod/CLAUDE.md §10.5).
+        //    version downgrade, so this is the normal case after any confirmed update (docs/pod/10-firmware-update.md §10.5).
         return bootInfo.LastBootedPartition switch
         {
             0 => new SlotPlan(1, false, "slot A booted last"),

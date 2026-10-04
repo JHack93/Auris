@@ -145,7 +145,7 @@ internal sealed class InvariantChecker
 
         lock (_gate)
         {
-            // src/Auris.Service/CLAUDE.md §16.2: discard inbound frames on a transport until this
+            // docs/service/16-pod-protocol.md §16.2: discard inbound frames on a transport until this
             // session's Handshake has arrived. A frame already handed to the endpoint when the
             // previous host died cannot be recalled, so a fresh session can receive exactly one
             // orphan ahead of the handshake - observed here as a ChangeEnd 5 ms before it. Judging

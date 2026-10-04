@@ -8,7 +8,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace Auris.Service.Tests.Firmware;
 
-/// <summary>src/Auris.Service/CLAUDE.md §23.1/§23.4 — one update, from asking for the loader to the Pod coming back.</summary>
+/// <summary>docs/service/23-pod-firmware-update.md §23.1/§23.4 — one update, from asking for the loader to the Pod coming back.</summary>
 public class FirmwareUpdateRunTests
 {
     private const string Serial = "716F4DA814D79F65";

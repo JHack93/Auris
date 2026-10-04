@@ -1,7 +1,7 @@
 namespace Auris.Nexus.Settings;
 
 /// <summary>
-/// Display labels for a setting's options that cannot come from the resources (src/Auris.Nexus/CLAUDE.md §5.4, §9).
+/// Display labels for a setting's options that cannot come from the resources (docs/nexus/05-screens.md §5.4, docs/nexus/09-localization.md §9).
 /// The one case today is the language list: each language is named in itself ("Italiano"), whatever language the UI
 /// is in, and a language pack installed later must be named without anyone adding a string for it.
 ///

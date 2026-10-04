@@ -656,7 +656,7 @@ static void touch_event_cb(lv_event_t *e)
             break;
         }
         // A toggle is a discrete change, so the bracket opens and closes around one value
-        // rather than spanning a drag (§5.2, src/Auris.Service/CLAUDE.md §16.3). The intent goes
+        // rather than spanning a drag (§5.2, docs/service/16-pod-protocol.md §16.3). The intent goes
         // out now, at full speed; only the outward half of the animation is allowed to be late.
         s_muted = !s_muted;
 
@@ -855,7 +855,7 @@ static view_t decide_view(const pod_render_state_event_t *s)
     case POD_LINK_SERVICE_UNAVAILABLE:
         return VIEW_NO_SERVICE;
     case POD_LINK_REJECTED:
-        // Today a rejected handshake means the version check failed (root CLAUDE.md §5.6's
+        // Today a rejected handshake means the version check failed (docs/root/05-interoperability.md §5.6's
         // exact-match policy), which is a firmware mismatch by definition.
         return VIEW_BAD_FIRMWARE;
     default:

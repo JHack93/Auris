@@ -2,7 +2,7 @@
 //
 // Deliberately a separate file from tunables.h, which is explicit that it holds only the
 // SERVICE-owned half - protocol timing that is one side of a relationship with a value living on
-// the PC, received each session and never stored (CLAUDE.md §9, §9.1). These are the opposite in
+// the PC, received each session and never stored (docs/pod/09-runtime-tunables.md §9, §9.1). These are the opposite in
 // every respect: they belong to the device, they survive with no PC attached at all, and they are
 // the only thing the Pod persists. Blurring the two files would blur the distinction that decides
 // what gets written to flash.

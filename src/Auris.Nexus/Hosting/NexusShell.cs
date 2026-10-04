@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// Which windows exist and when (src/Auris.Nexus/CLAUDE.md §3.3): the splash first, then — once startup succeeds —
+/// Which windows exist and when (docs/nexus/03-lifecycle.md §3.3): the splash first, then — once startup succeeds —
 /// the main window, opened already populated, with the splash closing behind it. Closing the main window ends the app.
 /// </summary>
 public sealed class NexusShell(IServiceProvider services, NexusWindow window, UiStateStore uiState, ILogger<NexusShell> logger)

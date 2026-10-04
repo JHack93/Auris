@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Service.Orchestration;
 
 /// <summary>
-/// Starts and tracks Pod firmware updates (src/Auris.Service/CLAUDE.md §23) and knows which Pods' boot ROM loaders are
+/// Starts and tracks Pod firmware updates (docs/service/23-pod-firmware-update.md §23) and knows which Pods' boot ROM loaders are
 /// present. Orchestrator-thread only, like Pairing Manager: it owns no device state of its own — a run reports through
 /// the mailbox, and the Orchestrator applies each report to the Pod's entry — and it hands each run what the
 /// Orchestrator hears (the Pod's ack, a loader arriving, the Pod coming back).

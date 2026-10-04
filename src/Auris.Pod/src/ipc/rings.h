@@ -1,7 +1,7 @@
-// The two concrete cross-core rings (Pod CLAUDE.md §3.3): shared globals so Core 0's code
+// The two concrete cross-core rings (docs/pod/03-multicore.md §3.3): shared globals so Core 0's code
 // (control_link.c, main.c) and Core 1's code (core1/interaction_sim.c) can each reach the one
 // they produce into / consume from. Capacity matches the 16-entry figure already discussed in
-// Pod CLAUDE.md §3.3/§3.5 (untested under heavy load there; unchanged here).
+// docs/pod/03-multicore.md §3.3/§3.5 (untested under heavy load there; unchanged here).
 #pragma once
 
 #include "ipc/event_ring.h"

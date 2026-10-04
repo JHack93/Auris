@@ -1,4 +1,4 @@
-// The Pod's own strings, in every language baked into this firmware (CLAUDE.md §9.3: a new language
+// The Pod's own strings, in every language baked into this firmware (docs/pod/09-runtime-tunables.md §9.3: a new language
 // is a firmware release, accepted).
 //
 // Languages are addressed by STABLE ID, never by position — pod_settings' language_id is written to

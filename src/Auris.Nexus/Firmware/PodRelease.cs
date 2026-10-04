@@ -5,7 +5,7 @@ namespace Auris.Nexus.Firmware;
 
 /// <summary>
 /// A firmware version as the Pod reports it (<c>Major.Minor.Patch</c>, Service §16.2) — what decides whether a release
-/// is newer. A release's beta number is invisible to the Pod, so it never takes part (src/Auris.Nexus/CLAUDE.md §11).
+/// is newer. A release's beta number is invisible to the Pod, so it never takes part (docs/nexus/11-updates.md §11).
 /// </summary>
 public readonly record struct FirmwareVersion(int Major, int Minor, int Patch) : IComparable<FirmwareVersion>
 {
@@ -59,7 +59,7 @@ public sealed record PodRelease(string Tag, FirmwareVersion Version, int Beta, b
 
     /// <summary>
     /// Which releases this Nexus offers: a Dev-Release Nexus the Dev-Release firmware, a normal one the normal firmware,
-    /// so the developer tools on each side match (src/Auris.Nexus/CLAUDE.md §11).
+    /// so the developer tools on each side match (docs/nexus/11-updates.md §11).
     /// </summary>
 #if AURIS_DEV_TOOLS
     public const bool DevChannel = true;

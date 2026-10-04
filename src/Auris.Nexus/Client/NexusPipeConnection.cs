@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Client;
 
 /// <summary>
-/// One connected session on Service's single named pipe (root CLAUDE.md §5.2): newline-delimited JSON envelopes,
+/// One connected session on Service's single named pipe (docs/root/05-interoperability.md §5.2): newline-delimited JSON envelopes,
 /// responses correlated back to their request by <c>id</c>, unsolicited events handed to a callback. It owns no
 /// policy — reconnecting, rehydrating and the typed command surface all belong to <see cref="NexusClient"/>; this
 /// type only knows how to talk on a pipe that is currently up, and how to fail cleanly when it isn't.
@@ -56,7 +56,7 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
 
         _readLoop = ReadLoopAsync(_cts.Token);
 
-        // JSON for this connection's whole lifetime (src/Auris.Nexus/CLAUDE.md §4), sent once at connect. Written
+        // JSON for this connection's whole lifetime (docs/nexus/04-communication.md §4), sent once at connect. Written
         // raw rather than as an envelope, so its reply carries no id and the read loop discards it as a response
         // nobody asked for — which is what we want, since there is nothing in it to act on either way.
         await SendRawAsync("mode --output json", cancellationToken);

@@ -1,11 +1,11 @@
 <#
-    Auris Setup — picks the language packs a Nexus build can use (src/Auris.Setup/CLAUDE.md §10.1).
+    Auris Setup — picks the language packs a Nexus build can use (docs/setup/10.1-language-packs.md §10.1).
 
       language-packs.ps1 -IndexPath packages.json -Contract 4 -OutFile packs.tsv
 
     Reads the index of the `packages` release (tools/release/publish-packages.ps1 writes it) and keeps, among its
     packages of type `language`, for each language the highest version written for string contract -Contract — the
-    one this Nexus accepts (src/Auris.Nexus/CLAUDE.md §9). Writes one line per language, tab-separated, for the
+    one this Nexus accepts (docs/nexus/09-localization.md §9). Writes one line per language, tab-separated, for the
     installer to parse without a JSON reader of its own:
 
       culture <TAB> nativeName <TAB> version <TAB> asset <TAB> sha256

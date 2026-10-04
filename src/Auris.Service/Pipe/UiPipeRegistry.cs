@@ -27,7 +27,7 @@ public interface IUiPipeClient
 }
 
 /// <summary>
-/// Registry and broadcaster of connected UI Pipe Sessions (src/Auris.Service/CLAUDE.md §3.11). Called from the
+/// Registry and broadcaster of connected UI Pipe Sessions (docs/service/03-macro-architecture.md §3.11). Called from the
 /// Pipe Listener (register), sessions (unregister) and the Orchestrator (broadcast) — hence concurrent collections.
 /// </summary>
 public sealed class UiPipeRegistry(TraceSubscriptions subscriptions, ILogger<UiPipeRegistry> logger) : IEventBroadcaster, ITraceBroadcaster

@@ -23,7 +23,7 @@ public interface IPodInputSink
 }
 
 /// <summary>
-/// What a PodLink's own session knows (src/Auris.Service/CLAUDE.md §6.2): connectivity and handshake facts only.
+/// What a PodLink's own session knows (docs/service/06-entity-lifecycle.md §6.2): connectivity and handshake facts only.
 /// <c>Orphaned</c>/<c>Paired</c>/<c>PairedAudioUnavailable</c> are never stored here — Device Registry derives them from
 /// <see cref="Compatible"/> plus the pairing.
 /// </summary>

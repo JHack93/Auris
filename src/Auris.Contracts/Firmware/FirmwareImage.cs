@@ -12,7 +12,7 @@ public sealed class FirmwareImageException(string message) : Exception(message);
 /// <c>0x10000000</c>; which slot it goes into moves only the write addresses (§23.3).
 ///
 /// Shared rather than Service's own so Auris Nexus reads a local file's version with the same parser Service then
-/// checks it against (src/Auris.Nexus/CLAUDE.md §11, "Install from file").
+/// checks it against (docs/nexus/11-updates.md §11, "Install from file").
 /// </summary>
 public sealed class FirmwareImage
 {

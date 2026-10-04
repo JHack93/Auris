@@ -6,12 +6,12 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Pairing;
 
 /// <summary>
-/// The one pairing implementation (src/Auris.Nexus/CLAUDE.md §6). Pairing can be started from either side — a
+/// The one pairing implementation (docs/nexus/06-pairing-ux.md §6). Pairing can be started from either side — a
 /// Pod's Pairing tab (§5.3) or a card's own detail page (§5.6) — and that is exactly why the call lives here
 /// rather than inlined into either component: there is one implementation, not two that happen to agree today.
 ///
 /// It also owns the steal. Service's <c>pair</c> replaces *this* Pod's previous association and says nothing about
-/// clearing the target endpoint's existing one (src/Auris.Service/CLAUDE.md §15.4), so taking a claimed card means
+/// clearing the target endpoint's existing one (docs/service/15-implementation.md §15.4), so taking a claimed card means
 /// <c>unpair</c> on its current owner first, then <c>pair</c>. The two are not atomic — a narrow race with another
 /// client is possible between them — which is accepted for a local single-desktop tool, because the resulting
 /// broadcast is authoritative either way: this UI can end up briefly stale, never silently wrong.

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Service.Orchestration;
 
 /// <summary>
-/// Factory and tracker of AurisPair instances (src/Auris.Service/CLAUDE.md §3.1). Cross-references entries that
+/// Factory and tracker of AurisPair instances (docs/service/03-macro-architecture.md §3.1). Cross-references entries that
 /// already exist in Device Registry; never creates Pod/Audio entries. A pair lives as long as its association —
 /// when a side disappears it is suspended (told via availability), not destroyed. Orchestrator-thread only.
 /// </summary>
@@ -30,7 +30,7 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         // with nothing. Sent here — after the old pair is gone and before the new one exists, so no StateSync can race
         // it — and it does three things nothing else can. The Pod hides its controls rather than showing the old card's
         // values while driving the new one; it force-closes any bracket in flight instead of leaving one open across
-        // the change (src/Auris.Pod/CLAUDE.md §2.7); and because the bracket is then closed, the new endpoint's values
+        // the change (docs/pod/02-usb-transport.md §2.7); and because the bracket is then closed, the new endpoint's values
         // land on arrival rather than being filtered out as a mid-gesture echo (§16.6) and waiting for a resync.
         if (replacing && pod.IsLive)
         {

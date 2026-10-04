@@ -6,7 +6,7 @@ namespace Auris.Nexus.Settings;
 
 /// <summary>
 /// Brings Nexus's local copies of the mirrored settings (<see cref="MirroredSettings"/>) in line with Service's values,
-/// which are authoritative (root CLAUDE.md §5.2). Runs whenever Service's value can be seen — once after startup, after
+/// which are authoritative (docs/root/05-interoperability.md §5.2). Runs whenever Service's value can be seen — once after startup, after
 /// every reconnect (a changed value may have been missed while disconnected), and on every <c>setting-changed</c> push —
 /// so a value set anywhere else, a raw pipe session included, reaches Nexus's own log too. Pushed, never polled (root §4.1).
 /// </summary>

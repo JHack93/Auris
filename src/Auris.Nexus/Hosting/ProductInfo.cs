@@ -3,7 +3,7 @@ using System.Reflection;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// What the Info page says about this build and where it points (src/Auris.Nexus/CLAUDE.md §5.8). Written once here, so
+/// What the Info page says about this build and where it points (docs/nexus/05-screens.md §5.8). Written once here, so
 /// "Copy info" and the page can never disagree, and a future change — the licence once it is chosen, the repository
 /// once it is public — is one line.
 /// </summary>
@@ -38,7 +38,7 @@ public static class ProductInfo
     /// </summary>
     public static string Changelog => $"{Repository}/blob/main/CHANGELOG.md#v{Version}";
 
-    /// <summary>The three builds of src/Auris.Service/CLAUDE.md §18.3, named as a user would see them.</summary>
+    /// <summary>The three builds of docs/service/18-release-variants.md §18.3, named as a user would see them.</summary>
     public static string BuildVariant =>
 #if DEBUG
         "Debug";

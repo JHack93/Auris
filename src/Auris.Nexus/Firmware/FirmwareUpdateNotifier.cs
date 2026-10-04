@@ -5,7 +5,7 @@ using Auris.Nexus.State;
 namespace Auris.Nexus.Firmware;
 
 /// <summary>
-/// "Firmware X is available for &lt;Pod&gt;" (src/Auris.Nexus/CLAUDE.md §11, §5.9): a condition per Pod that has a newer
+/// "Firmware X is available for &lt;Pod&gt;" (docs/nexus/11-updates.md §11, docs/nexus/05-screens.md §5.9): a condition per Pod that has a newer
 /// release offered, with Update as its action, resolving by itself once the Pod runs that version. There is no
 /// Dashboard badge: this and the Firmware tab are where an update is offered.
 ///

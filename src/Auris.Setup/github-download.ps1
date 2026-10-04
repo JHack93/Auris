@@ -1,5 +1,5 @@
 <#
-    Auris Setup, light installer — downloads release assets from GitHub (src/Auris.Setup/CLAUDE.md §7).
+    Auris Setup, light installer — downloads release assets from GitHub (docs/setup/07-light-installer.md §7).
 
       github-download.ps1 -Repo JHack93/Auris -Tag v0.1.0-beta.1 -OutDir <dir> -Assets a.zip,b.zip
 

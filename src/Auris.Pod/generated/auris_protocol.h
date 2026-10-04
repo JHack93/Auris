@@ -41,7 +41,7 @@ typedef enum {
     AURIS_MSG_ENTER_LOADER_ACK = 0x87, /* pinned, §16.2 */
 } auris_control_message_id_t;
 
-// src/Auris.Service/CLAUDE.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.
+// docs/service/06-entity-lifecycle.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.
 #define AURIS_STATE_SYNC_FLAGS_PAIRED 0x01u
 #define AURIS_STATE_SYNC_FLAGS_AUDIO_AVAILABLE 0x02u
 

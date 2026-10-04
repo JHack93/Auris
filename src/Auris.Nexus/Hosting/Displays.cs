@@ -5,7 +5,7 @@ using System.Windows.Interop;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// Which monitors exist, for putting a remembered window back (src/Auris.Nexus/CLAUDE.md §3.3, §7.3). A saved place
+/// Which monitors exist, for putting a remembered window back (docs/nexus/03-lifecycle.md §3.3, docs/nexus/07-release-variants.md §7.3). A saved place
 /// counts only if it lands on a monitor that is still connected — not merely inside the box around all of them, which
 /// on a setup of monitors of different sizes includes gaps no monitor shows. A place that fails goes to a fixed
 /// fallback: the main window to the primary monitor, the undocked trace window to the monitor the main window is on.

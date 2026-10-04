@@ -22,7 +22,7 @@ public readonly record struct AudioIdentitySnapshot(
 }
 
 /// <summary>
-/// The tiers of the match cascade (src/Auris.Service/CLAUDE.md §17.2), in the order they are tried. Every key includes
+/// The tiers of the match cascade (docs/service/17-audio-endpoint-identity.md §17.2), in the order they are tried. Every key includes
 /// Flow. The first five also include the endpoint's slot inside its device, so sibling endpoints never share a key; they
 /// differ in how the device is recognized. The last three stand in for the slot with the form factor, for when a driver
 /// change renumbered the device's filters and pins.
@@ -159,7 +159,7 @@ public static class AudioHardwareLineage
 public readonly record struct AudioMatch<TEndpoint, TCandidate>(TEndpoint Endpoint, TCandidate Candidate, AudioMatchTier Tier);
 
 /// <summary>
-/// The match cascade of src/Auris.Service/CLAUDE.md §17.2 as a pure function over every unresolved endpoint at once.
+/// The match cascade of docs/service/17-audio-endpoint-identity.md §17.2 as a pure function over every unresolved endpoint at once.
 /// Tier by tier, an endpoint and a candidate are matched only when each is the <em>only</em> one on its side with that
 /// key — two present endpoints that could claim the same entity, or two entities one endpoint could be, are ambiguous and
 /// wait for a weaker tier or stay unmatched; nothing is ever guessed. Matches made at a tier leave the pool before the

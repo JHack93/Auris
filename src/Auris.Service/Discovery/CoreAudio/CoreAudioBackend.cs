@@ -40,7 +40,7 @@ public interface ICoreAudioSystem : IDisposable
 }
 
 /// <summary>
-/// The real Audio Watcher backend (src/Auris.Service/CLAUDE.md §3.3) and endpoint provider (§3.5). Plain logic over
+/// The real Audio Watcher backend (docs/service/03-macro-architecture.md §3.3) and endpoint provider (§3.5). Plain logic over
 /// <see cref="ICoreAudioSystem"/>: native callbacks only enqueue, and one loop turns them into discovery events, so an
 /// enumeration snapshot and a live notification for the same endpoint merge, and events for one endpoint keep their
 /// order. Only <c>DEVICE_STATE_ACTIVE</c> endpoints are ever reported; departure is reported only for an endpoint

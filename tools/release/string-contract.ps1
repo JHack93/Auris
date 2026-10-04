@@ -1,4 +1,4 @@
-# Dot-sourced by the release scripts: Auris Nexus's string contract (src/Auris.Nexus/CLAUDE.md §9), read from the one
+# Dot-sourced by the release scripts: Auris Nexus's string contract (docs/nexus/09-localization.md §9), read from the one
 # place it is declared.
 function Get-StringContract([string]$repoRoot) {
     $source = [IO.File]::ReadAllText((Join-Path $repoRoot 'src\Auris.Nexus\Resources\StringContract.cs'))

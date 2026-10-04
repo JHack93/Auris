@@ -2,7 +2,7 @@ using Auris.Service.Commands;
 
 namespace Auris.Service.Tests.Commands;
 
-/// <summary>src/Auris.Service/CLAUDE.md §5 ("declared option schema per command").</summary>
+/// <summary>docs/service/05-command-surface.md §5 ("declared option schema per command").</summary>
 public class CommandOptionValidatorTests
 {
     private static ParsedCommand Parse(string line)

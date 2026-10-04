@@ -20,8 +20,8 @@ public sealed class GitHubSignInException(string key, string message) : Exceptio
 }
 
 /// <summary>
-/// Auris's GitHub releases, read the way Auris Setup's light installer reads them (src/Auris.Setup/CLAUDE.md §7,
-/// src/Auris.Nexus/CLAUDE.md §11), because the repository may be private: through the REST API, trying credentials in
+/// Auris's GitHub releases, read the way Auris Setup's light installer reads them (docs/setup/07-light-installer.md §7,
+/// docs/nexus/11-updates.md §11), because the repository may be private: through the REST API, trying credentials in
 /// order — anonymous, then the <c>gh</c> CLI's own login, then whatever the user signs in with or pastes.
 ///
 /// A token is held in memory only, for this session, and sent only to <c>api.github.com</c> and <c>github.com</c>'s

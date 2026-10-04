@@ -1,4 +1,4 @@
-// Whether this image is on trial, and keeping it (CLAUDE.md §10.5).
+// Whether this image is on trial, and keeping it (docs/pod/10-firmware-update.md §10.5).
 //
 // The image is built try-before-you-buy. After an update Service reboots it with FLASH_UPDATE, and
 // the boot ROM gives it one trial boot: unless it confirms itself, the next reboot runs the

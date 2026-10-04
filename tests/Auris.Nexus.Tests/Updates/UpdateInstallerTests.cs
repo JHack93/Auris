@@ -16,7 +16,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Auris.Nexus.Tests.Updates;
 
 /// <summary>
-/// src/Auris.Nexus/CLAUDE.md §11, installing: the installer of the right variant downloaded, checked against the
+/// docs/nexus/11-updates.md §11, installing: the installer of the right variant downloaded, checked against the
 /// release's checksums and started /QUICK or plain; packs downloaded, checked against the index and handed to the
 /// installation's Setup with /PACKAGES; a declined UAC prompt; leftover downloads cleared at startup.
 /// </summary>

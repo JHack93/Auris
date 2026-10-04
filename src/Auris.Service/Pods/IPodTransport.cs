@@ -3,7 +3,7 @@ using Auris.Contracts.Protocol;
 namespace Auris.Service.Pods;
 
 /// <summary>
-/// Byte-level control-channel transport to one Pod (src/Auris.Service/CLAUDE.md §9).
+/// Byte-level control-channel transport to one Pod (docs/service/09-debug-bridge.md §9).
 /// Implementations: WinUSB, debug-bridge pipe (AURIS_DEBUG_BRIDGE builds), in-memory simulation.
 /// Implementations must be genuinely asynchronous — no blocking calls wrapped in Task.Run (§4.2).
 /// </summary>
@@ -51,7 +51,7 @@ public interface IPodDiscoverySink
 }
 
 /// <summary>
-/// One origin of Pods (src/Auris.Service/CLAUDE.md §9). Which sources exist is decided once, at DI composition —
+/// One origin of Pods (docs/service/09-debug-bridge.md §9). Which sources exist is decided once, at DI composition —
 /// nothing downstream ever asks whether a Pod is real or simulated.
 /// </summary>
 public interface IPodDiscoverySource
