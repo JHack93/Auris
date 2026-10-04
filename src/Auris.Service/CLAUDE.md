@@ -451,7 +451,7 @@ Compile-time exclusion is the primary control, and as of 2026-09-21 it is narrow
 `%ProgramData%\Auris` ACLs are differentiated by subfolder/file:
 - Configuration/state (`state.json`) and service settings (`settings.json`, §3.8): write restricted to the service account and Administrators; regular interactive users get no write access, preventing config tampering that bypasses the pipe's own authorization entirely.
 - Logs (`logs\`): read granted to regular interactive users (so Auris Nexus, running unprivileged, can read them directly — §11), write restricted to the service.
-- Firmware staging (`firmware\`, added 2026-10-03, §23): the inverse of `logs\`. Interactive users may create files and change only their own (CREATOR OWNER), so Auris Nexus can stage an image and one user cannot replace another's; the service account only reads. Provisioned by Auris Setup (`src/Auris.Setup/provision.ps1`, `Initialize-FirmwareStaging`).
+- Firmware staging (`firmware\`, added 2026-10-03, §23): the inverse of `logs\`. Interactive users may create files and change only their own (CREATOR OWNER), so Auris Nexus can stage an image and one user cannot replace another's; the service account only reads. Provisioned by Auris Setup (`src/Auris.Setup/provision.ps1`, `Initialize-FirmwareStaging`). Nothing in it outlives its update: Nexus deletes what it staged once `update-firmware` answers — Service reads the whole image at that moment — and Setup empties the folder on install and uninstall (`src/Auris.Nexus/CLAUDE.md` §11.3).
 
 ### 10.6 Accepted Residual Risk
 

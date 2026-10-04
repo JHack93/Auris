@@ -386,6 +386,10 @@ page, completing the round trip: Pod → Pairing tab → this page → View Pod 
   not connected — it shows one row each, `version · build`, with "Not connected" for Service (user, 2026-09-29).
   The protocol version follows while connected. **Copy info** puts those, the Windows and .NET versions and the UI language on the
   clipboard, in English, for a bug report; **Open logs** opens Nexus's log folder (§10).
+- **Updates** (2026-10-04, §11.2): one status line (checking, couldn't check, sign in, update available, or "Up to
+  date · checked <time>"), **Check now** as an icon, and when there is one the new Auris version (with its changelog)
+  or the language updates, each with **Update**. When GitHub needs a sign-in, the same sign-in card as the Firmware tab
+  appears below.
 - **Links**, opened in the default browser (an ordinary external anchor; BlazorWebView hands it to Windows): `CHANGELOG.md` opened at this version's section, through the explicit
   `#v<version>` anchor the release script requires (`src/Auris.Setup/CLAUDE.md` §8) — an unreleased version has
   none, so the file opens at the top, where `[Unreleased]` is (user, 2026-09-29); the Pod
@@ -830,12 +834,20 @@ translator) wrote.
 
 **Language packs (built 2026-09-25).** English is the neutral `Resources/UiText.resx`, compiled in, always present
 and the fallback. Every other language is a **data pack**, not a satellite assembly, so a translation fix is a new
-pack and never a new Nexus build: a folder `Languages\<culture>\` beside the executable with `pack.json`
-(`language`, `nativeName`, `contract`, `version`) and `strings.json` (flat key → text). The repo's packs live in
-`src/Auris.Nexus/Languages/` and are copied to the build output, so a Debug run has them; a release ships them
-separately, and Auris Setup installs the chosen ones (`src/Auris.Setup/CLAUDE.md` §10). `Resources/LanguagePack.cs`
-reads them; `Resources/UiTextLocalizer.cs` looks a key up in the current pack, then in English. A pack that lacks a
-key, or cannot be read at all, shows English for it and is logged, never a crash.
+pack and never a new Nexus build. Language packs are one type of **package** (2026-10-04): a folder
+`Packages\Languages\<culture>\` beside the executable (`Resources/Packages.cs`; another type would get its own
+`Packages\<Type>\`), with `pack.json` (`type`, optional and then `language`; `language`, `nativeName`, `contract`,
+`version`) and `strings.json` (flat key → text). The repo's packs live in `src/Auris.Nexus/Packages/Languages/` and
+are copied to the build output, so a Debug run has them; a release ships them separately, in the `packages` release,
+and Auris Setup installs the chosen ones (`src/Auris.Setup/CLAUDE.md` §10.1) — Nexus offers newer ones by itself
+(§11.2). `Resources/LanguagePack.cs` reads them; `Resources/UiTextLocalizer.cs` looks a key up in the current pack,
+then in English. A pack that lacks a key, or cannot be read at all, shows English for it and is logged, never a crash.
+
+**English is a pack too (2026-10-04).** So an English fix can ship without an app release, an `en` pack is shown over
+the built-in English, which stays the fallback for a missing pack and for every key a pack lacks; English is still
+listed once. The repo holds only `Packages/Languages/en/pack.json` (its version); `tools/release/publish-packages.ps1`
+builds its `strings.json` from `UiText.resx` when publishing, so English is written in one place. The folder is not
+copied to a Debug build, which shows the same text built in. Setup always installs it (§10.1 of the Setup doc).
 
 **String contract.** `Resources/StringContract.cs` declares one integer, `StringContract.Current`: what the key set
 *means*, independent of the app version. A pack is used only when its `contract` matches — by Nexus (a mismatched
@@ -866,10 +878,10 @@ options; `SettingRow` asks it before it looks for a `SettingOption_*` string and
 setting uses the `select` type — a dropdown however few options there are — so the control does not change shape the
 day a pack is added.
 
-**Italian** (`Languages/it/strings.json`, moved from `UiText.it.resx` 2026-09-25) was drafted by Claude for every key
+**Italian** (`Packages/Languages/it/strings.json`, moved from `UiText.it.resx` 2026-09-25) was drafted by Claude for every key
 and is reviewed and corrected by the user, which is what makes it hand-authored in the sense above. The firmware-update
-strings of contract 4 (§11, pack version 4) were accepted by the user as drafted (2026-10-03); a correction is a new
-pack version, opened when wanted. `UiTextTests`
+strings of contract 4 (§11, pack version 4) and the update strings (§11.2, pack version 5) were accepted by the user as
+drafted (2026-10-03, 2026-10-04); a correction is a new pack version, opened when wanted. `UiTextTests`
 fails the build when a repo pack lacks a neutral key, carries one the neutral file does not have, or does not fit the
 current contract. Changing a pack's text means bumping its `version` before publishing it (§10 of the Setup doc). **Still English in every language:** setting
 *descriptions*, which are `SettingInfo.Description` — Service's travel the pipe, Nexus's are in its catalog. A
@@ -944,6 +956,16 @@ place is on no connected display (§7.3's rule). Write-then-replace, one writer 
 defaults, silently. The values a pre-D1 build kept in `settings.json` were not migrated — each window opens at its
 default once.
 
+**Update settings and files (2026-10-04, §11.1).** Two General settings: `nexus.update-check` (every start, daily —
+the default —, weekly, monthly, never) and `nexus.update-download` (when installing — the default —, or right away).
+Beside the settings, `update-cache.json` keeps what the last successful check found (`Updates/UpdateCache.cs`), and
+`updates\` holds update downloads, each in a folder of its own, cleared at every start (§11.3).
+
+**Nothing of Nexus's survives a clean install or a clean uninstall for that user** (2026-10-04): Auris Setup removes
+`%LocalAppData%\Auris\Nexus` — logs included — through a task running as the user at the console, since an elevated
+installer cannot see the user's real profile under Windows 11's Administrator Protection (`src/Auris.Setup/CLAUDE.md`
+§5). Other users' folders are theirs and stay.
+
 **Nexus's own log file — built 2026-09-23** (`Hosting/NexusLogging.cs`). Serilog behind
 `Microsoft.Extensions.Logging`, the same set Service uses, writing `%LocalAppData%\Auris\Nexus\logs\nexus-YYYYMMDD.log`
 (`Nexus.Debug\logs` for a Debug build, §3.6); the console sink stays for `--headless`. The pipeline is installed first
@@ -981,9 +1003,12 @@ A local copy is shown as a row only while Service's catalog is out of reach. The
 the file size is a developer setting (`SettingInfo.IsDeveloperTool`), shown under the same Logging heading with the DEV
 chip, and absent from a normal build's Settings page.
 
-## 11. Firmware Update
+## 11. Updates
 
-Lives on the Pod detail page (§5.3, **Firmware** tab), with a notification (§5.9) offering it wherever the user is.
+Pod firmware (this section's first part), the Auris PC software and its packages (§11.1–§11.3, built 2026-10-04).
+All three come from one read of the repository's releases.
+
+Firmware lives on the Pod detail page (§5.3, **Firmware** tab), with a notification (§5.9) offering it wherever the user is.
 **Built 2026-10-03** (as built: the end of this section); until then the tab was a "coming soon" placeholder. How
 Service delivers firmware to a Pod is root `CLAUDE.md` §5.7 and `src/Auris.Service/CLAUDE.md` §23; this section is
 Nexus's part. Two structural constraints:
@@ -1000,7 +1025,7 @@ Nexus's part. Two structural constraints:
 
 - **Checking for updates**: when Nexus starts, and whenever a Pod connects while it is open (on the `pod-changed`
   push, not a timer — root §4.1), it looks up the firmware available for each connected Pod and offers an update
-  where there is one.
+  where there is one. Since 2026-10-04 this follows the update check interval and its cache (§11.1).
 - **Which firmware**: the latest Pod release (`pod-v…` tags) from the GitHub releases of `JHack93/Auris`, offered when
   it is newer than the Pod's `FirmwareVersion`. No protocol-version matching: PC and Pod releases are not coupled, and
   compatibility comes from keeping both up to date (root §5.7).
@@ -1036,12 +1061,71 @@ The pipe side exists since 2026-10-03 (`src/Auris.Service/CLAUDE.md` §15.4, §2
 - **Dev-Release only:** **Install from file…**, a local `.uf2`, for testing a build before it is published. Its version is read from the image (decided with the user while building): `FirmwareImage`/`PicobinImage`/`PodFlashLayout` moved from Service to `Auris.Contracts/Firmware/`, so Nexus names to `update-firmware --version` exactly what Service then checks, with one parser and no naming convention for local builds.
 - **The manual step** is a dialog while `waiting-for-loader`, with the instructions above and Cancel (`cancel-firmware-update`).
 - **The three new statuses** get their own pills and words (`StatusPresentation`, `PodStatus_*` strings), never "disconnected". The Dashboard's live-Pod filter must keep a Pod that is `updating`.
-- **Staging folder** (Nexus writes, Service reads): `%ProgramData%\Auris\firmware\` for an installed Service, provisioned by Auris Setup (`src/Auris.Service/CLAUDE.md` §10.5). For a development Service, its own data directory's `firmware\` (`%LOCALAPPDATA%\Auris\dev\firmware`), which follows the connection target (§3.6).
+- **Staging folder** (Nexus writes, Service reads): `%ProgramData%\Auris\firmware\` for an installed Service, provisioned by Auris Setup (`src/Auris.Service/CLAUDE.md` §10.5). For a development Service, its own data directory's `firmware\` (`%LOCALAPPDATA%\Auris\dev\firmware`), which follows the connection target (§3.6). Cleanup: §11.3.
 
 **Notes for whoever builds it:**
 - Removing `Firmware_ComingSoon`/`Firmware_ComingSoonBody` is a string-contract bump to 4 (§9): `Resources/StringContracts/4.txt`, and the Italian pack moved to contract 4 with a version bump. New keys need Italian too, drafted and then reviewed by the user.
 - `NexusClient` gains `UpdateFirmwareAsync`, `CancelFirmwareUpdateAsync` and a `FirmwareUpdateChanged` event. The Firmware tab's tab chip `PodDetail_TabSoon` goes.
 - UI copy follows §9: minimal, terse controls. Sizes are in rem (§8.10).
+
+### 11.1 Finding updates (built 2026-10-04)
+
+`Updates/UpdateChecker.cs` reads the repository's release list once for everything: the newest Auris release whose
+installer exists for this installation's variant (`AppRelease`), the `packages` release's `packages.json`
+(`PackageIndex`), and the newest Pod release (`FirmwareCatalog` is a view over it). It is created at app start
+(`Program.cs`), not with the main window, so it checks even when Service cannot be reached — an update may be exactly
+what fixes that.
+
+- **When GitHub is asked** — never on a timer (root §4.1): at startup once settings are loaded and when a Pod connects,
+  each only if `nexus.update-check`'s interval has passed since the last *successful* check ("every start": not yet
+  this run; "never": no automatic check at all); when the network comes back after a failed check
+  (`NetworkChange.NetworkAvailabilityChanged`); and on Check now or a sign-in, whatever the interval.
+- **The cache** (`update-cache.json`, only the releases updates are read from) may say "nothing new" by itself. When
+  it says "something new" — a newer app, a newer pack, a Pod behind the latest firmware — that is confirmed online
+  before it is offered, so an offer is never older than the run. Offline, the cached offer stands, and the download
+  then says it cannot reach GitHub. A screen may *show* the last known firmware before any check has run; only an
+  offer needs confirming.
+- **What is offered**: an app release newer than the running version by SemVer precedence (`SemanticVersion`, the same
+  rules as the installer's `CompareSemVer`), only for an installed Nexus (`InstalledAuris`, read from Setup's
+  uninstall entry, which also records the variant — full or light — so an update keeps it); a newer pack of an
+  *installed* language for the current string contract, only when the installation has the cached installer that
+  applies packages (0.7.0 on). Channel as for firmware: a Dev-Release Nexus takes the `-dev` installers.
+- **Quiet failure**: a 30 s timeout; failures are logged and shown as the state, never thrown. Conditional (ETag)
+  requests were planned and left out: at most daily checks stay far below GitHub's anonymous limit.
+
+### 11.2 Installing them (built 2026-10-04)
+
+Nexus never installs anything itself (`Updates/UpdateInstaller.cs`): it downloads what Auris Setup needs, checks it,
+and starts Setup, which asks Windows for elevation — one UAC prompt — and does the rest.
+
+- **The Auris PC software**: the installer of the installation's variant, from the new release, checked against its
+  `SHA256SUMS.txt`. The prompt (`Components/UpdatePrompt.razor`, hosted by the titlebar) offers **Update** — Setup
+  `/QUICK`: same folder and choices, data kept, only a progress window — and **Customize** — Setup's own wizard. Setup
+  closes Nexus, upgrades, restarts Service and starts Nexus again (`src/Auris.Setup/CLAUDE.md` §11). A declined UAC
+  prompt keeps the download for the next try. With `nexus.update-download` on "right away", the installer is
+  downloaded as soon as the update is found.
+- **Packages**: `packages.json` and the newer packs, each checked against the index's SHA-256, then the installation's
+  own copy of Setup run with `/PACKAGES=<folder>` (`src/Auris.Setup/CLAUDE.md` §10.1), which checks everything again.
+  Setup's exit code says nothing for this mode, so the packs on disk decide; Nexus then restarts, since it reads packs
+  at startup.
+- **Where it is offered**: a notification condition each (`Updates/UpdateNotifier.cs`) — "Auris X is available" with
+  Update opening the prompt, "Language updates available: …" with Update running it — and the Info page (§5.8). When
+  both are available only the app is offered: its installer brings the newest packs too. Offers are withdrawn, not
+  resolved: a successful update restarts Nexus.
+
+Not yet exercised live: an update from a published release (needs one newer than the installed version), and the
+light variant's path, including a sign-in during `/QUICK` (needs an older published light installer) — §13.
+
+### 11.3 Temporary files (built 2026-10-04)
+
+Unique names, deleted by whoever created them as soon as they are no longer needed, and a sweep for what a crash left:
+
+- **Firmware staging**: `firmware\{guid}.part` while downloading, `{guid}.uf2` once verified; deleted once
+  `update-firmware` answers (Service has read the image into memory by then) or on any failure. The first connection
+  of each run sweeps the folder, and staging waits for that sweep. Auris Setup clears the folder on install and
+  uninstall, for every user (`src/Auris.Setup/CLAUDE.md` §5).
+- **Update downloads**: `updates\{guid}\` in Nexus's local folder; deleted on failure, and everything under `updates\`
+  is cleared at the next start — the installer that ran from there cannot delete itself.
 
 ## 12. Design Reference
 
@@ -1142,6 +1226,9 @@ reader can see what was decided by building rather than by discussing:
 - ~~Nexus's own diagnostic log file location/format~~ — **built 2026-09-23**, §10: a Serilog file log with mirrored
   logging settings.
 - ~~Firmware update, Nexus's part (§11)~~ — **built 2026-10-03** and shipped in 0.6.0-beta.1 (§11).
+- **App and package updates (§11.1–§11.3), built 2026-10-04 — live checks owed:** an update offered from a published
+  release, Update with a real UAC prompt from an unelevated Nexus, and a package update (planned with the 0.7.0-beta.1
+  release); the light variant's update path, which needs an older published light installer (the release after).
 - Auris Setup granting `SERVICE_START`/`SERVICE_STOP` rights to the interactive user/group (§3.4) — **built
   2026-09-22** and confirmed on the service's descriptor (`src/Auris.Setup/CLAUDE.md` §5 step 5, §11). Exercised
   end to end 2026-09-30 (§3.4): an installed Nexus started the stopped service, unelevated.

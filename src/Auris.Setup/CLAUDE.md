@@ -49,8 +49,27 @@ What Setup must do, collected from the component docs that already assume it (ea
 7. **Single-user / multi-user question**, asked during the wizard; the answer is written as `require-active-console-session` into `%ProgramData%\Auris\settings.json` (`src/Auris.Service/CLAUDE.md` §10.2, backlog §15.6). On upgrade, the previous answer is the default.
 8. **Shortcuts** for Nexus: a Start menu folder, asked on its own wizard page (default `Auris`, with "Don't create a Start Menu folder"), holding Nexus and the uninstaller; desktop optional. Repair keeps the previous folder. Added 2026-09-25; until then a single shortcut sat loose in the Start menu, and an upgrade deletes it.
 9. Start the service.
+10. **Package cache** (2026-10-04): the installer that ran is kept as `{app}\Setup\Auris-Setup.exe` (whichever variant,
+    so a light installation stays one that needs the internet to modify), and the uninstall entry gets `ModifyPath`,
+    `NoModify=0` — Apps & Features' **Modify** — and `AurisInstallerVariant` (`full`/`light`), which Auris Nexus reads to
+    download the same variant for an update. A "Modify Auris" shortcut sits in the Start menu folder.
 
-**Upgrade** stops the service, replaces files, runs any major `state.json` migration (`src/Auris.Service/CLAUDE.md` §3.7 — mechanism still open, §10), restarts. **Uninstall** stops and deletes the service, removes the Event Log source, files and shortcuts, then **asks whether to delete saved data** (`%ProgramData%\Auris`, and Nexus's per-user `%LocalAppData%\Auris\Nexus` for the uninstalling user — `src/Auris.Nexus/CLAUDE.md` §10); default is keep.
+**Upgrade** stops the service, replaces files, runs any major `state.json` migration (`src/Auris.Service/CLAUDE.md` §3.7 — mechanism still open, §10), restarts. Install and uninstall also empty `%ProgramData%\Auris\firmware\` (`provision.ps1`, with Service stopped): nothing staged there outlives its update, and only an administrator can remove every user's files. **Uninstall** stops and deletes the service, removes the Event Log source, files and shortcuts, then **asks whether to delete saved data**; default is keep.
+
+**Clean install and "delete saved data" (2026-10-04).** When `%ProgramData%\Auris` exists, a "Saved data" page right
+after the maintenance choice (Repair, Upgrade, Change) or the welcome page (a fresh install over leftovers) offers
+"Delete saved data first", off by default, never in `/QUICK`. Both it and the uninstaller's "delete saved data" remove
+`%ProgramData%\Auris` and Auris Nexus's data **for the user at the console**, logs included: verified on the user's PC,
+neither leaves an Auris trace for that user beyond Setup's own logs in `%TEMP%` (which Windows' storage cleanup removes
+over time). Other users' Nexus data is theirs and stays. The per-user half is not done by Setup itself: **with Windows
+11's Administrator Protection, an elevated process does not see the user's real profile** — the same path, an isolated
+copy — and a deletion from there reports success and removes nothing (found 2026-10-04). `provision.ps1 -Action
+RemoveUserData` therefore registers a one-off scheduled task for the console user (interactive, limited rights) whose
+encoded command deletes `%LocalAppData%\Auris\Nexus` (retrying while just-closed processes still hold files) and the
+`Auris` folder if that empties it, runs it, waits for it and deletes it. Inno's `ExecAsOriginalUser` would do for Setup
+but not for the uninstaller, where it is unsupported, so both use the task. Folder deletions from Setup retry for a few
+seconds for the same reason (`DeleteFolderPatiently`). Nothing an elevated installer does may assume it sees a user's
+profile.
 
 **Coexistence**: during beta only the Dev variant exists, so a normal and a Dev installation never meet; the question is deferred (§10).
 
@@ -70,6 +89,10 @@ Assets are fetched through the GitHub REST API (`/repos/JHack93/Auris/releases/t
 
 Any token is held in memory only, sent only to `api.github.com`, and never persisted or logged. Asset downloads follow GitHub's redirect to a pre-signed storage URL **without** the token (`github-download.ps1`); the token reaches that script through an environment variable of the child process, never its command line.
 
+**In `/QUICK`** (§11), every page is skipped except this one, which still appears when neither anonymous access nor
+`gh` works: a quick light update on a private repository asks for a sign-in rather than failing. Not yet exercised on a
+published release (`src/Auris.Nexus/CLAUDE.md` §13).
+
 The device flow's wait is a bounded poll (GitHub's interval, until the code expires). That is the protocol itself — GitHub has no push for "the user approved" — and it runs inside the installer, not in any Auris component, so root §4.1 is not in play.
 
 ## 8. Release Pipeline
@@ -85,6 +108,10 @@ A local script under `tools/release/` (PowerShell), run by hand:
 
 **Release notes come from the changelogs (2026-09-29).** The PC software and the Pod firmware are versioned apart, so each has its own: `CHANGELOG.md` at the repo root for Service, Nexus and Setup, and `src/Auris.Pod/CHANGELOG.md` for the firmware (src/Auris.Pod/CLAUDE.md §7.1). Both follow Keep a Changelog, written for users — what changed that a user would notice, not how. Each release script takes its version's section (`tools/release/changelog.ps1`) as the notes, with the fixed install line after it, and refuses to build without one, so an entry is written before a release rather than after. **Known issues (2026-09-29)**: from PC 0.3.0-beta.1 and the firmware release after 0.4.0 on, a version's section may end with a `### Known issues` list — bugs, glitches and unwanted behaviour found and not yet fixed, never missing or planned features. Optional; earlier versions are not back-filled. An issue stays listed in each release until the one that fixes it, where it moves to Fixed. The notes go to `gh` through a file (`--notes-file`): Windows PowerShell 5.1 mangles double quotes inside a native command's arguments (root §7). `-Replace` rewrites the notes along with the assets. Auris Nexus's Info page links to this version's section of `CHANGELOG.md` (src/Auris.Nexus/CLAUDE.md §5.8).
 
+`-LocalVersion <X.Y.Z-beta.N>` (2026-10-04) builds both installers under another version, with no changelog or tag
+checks, and can never publish: two such builds are how upgrades and updates are tested on a real PC. Its light
+installer looks for a release of that version, so only the full one is usable.
+
 `-Replace` instead rebuilds a release that **already exists**, in place: every asset re-uploaded over the old one, the tag force-moved to the commit they were built from. Same release page and URL. Added 2026-09-22 when the first release shipped a broken light installer and the user wanted that release fixed rather than a new version.
 
 Moving this to a GitHub Actions workflow becomes necessary when signing moves to SignPath (§9), which only signs CI-built artifacts.
@@ -99,19 +126,22 @@ Moving this to a GitHub Actions workflow becomes necessary when signing moves to
 - Mechanism for major `state.json` migrations on upgrade (`src/Auris.Service/CLAUDE.md` §3.7, §15.6). **Deferred on purpose (user, 2026-10-02)**: designed and built together with the first major schema bump, not before, since there is nothing to migrate or test it against (`state.json` is at 2.2, every step since 2.0 additive). Until then, **every change to `state.json` must stay additive** (a minor bump); a change that cannot is the trigger to design this first.
 - Normal (non-Dev) installer variant and normal/Dev coexistence — after beta (`src/Auris.Service/CLAUDE.md` §18.3).
 - Auris Pod firmware beta releases — separate, not part of Setup; built and published by `tools/release/build-pod-release.ps1` (`src/Auris.Pod/CLAUDE.md` §7.1).
-- **Optional language packs** (decided 2026-09-24, built 2026-09-25 — see below). Open: an in-app "check for language updates" at Nexus startup (deferred by the user); until then a newer pack arrives by running Setup again.
+- **Optional language packs** (decided 2026-09-24, built 2026-09-25 — see below). ~~Open: an in-app "check for language updates"~~ — **built 2026-10-04**: Auris Nexus offers newer packs and installs them through `/PACKAGES` (§10.1, `src/Auris.Nexus/CLAUDE.md` §11.2).
+- ~~Automatic update of the PC software~~ — **built 2026-10-04**: Auris Nexus downloads the installer and runs it `/QUICK` or with its wizard (`src/Auris.Nexus/CLAUDE.md` §11.2). Live checks owed on the next release (`src/Auris.Nexus/CLAUDE.md` §13).
 
-### 10.1 Language packs (built 2026-09-25)
+### 10.1 Language packs (built 2026-09-25; packages layout 2026-10-04)
 
-English is built into Auris Nexus and mandatory. Every other language is a data pack (`src/Auris.Nexus/CLAUDE.md` §9) that **versions on its own**, not with the app: fixing a translation is a new pack, and re-running Setup installs it, with no app release.
+English is built into Auris Nexus and mandatory. Every other language is a data pack (`src/Auris.Nexus/CLAUDE.md` §9) that **versions on its own**, not with the app: fixing a translation is a new pack, and Auris Nexus offers it by itself (`src/Auris.Nexus/CLAUDE.md` §11.2), with no app release. Language packs are one type of **package** (2026-10-04): the release, index and install folder are generic, so another type would fit beside them.
 
-- **Where packs live**: one rolling GitHub release, tag **`languages`**, marked pre-release so it never becomes "Latest". Assets: `Auris.Language-<culture>-c<contract>-v<version>.zip` (the pack's `pack.json` and `strings.json`) and **`languages.json`**, the index — `{ format: 1, packs: [ { culture, nativeName, contract, version, asset, sha256 } ] }`. Nothing is ever removed, so an older installer still finds the last pack written for its contract.
-- **Publishing**: `tools/release/publish-languages.ps1` zips each repo pack (fixed timestamps, so unchanged content gives the same hash), appends new `(culture, contract, version)` entries to the index, skips one already published unchanged, and **refuses** one already published with different content — bump `version`. It refuses a pack whose contract is not Nexus's current one. `-Publish` uploads the packs first, then the index; outward-facing, so run only on the user's go-ahead.
+- **Where packs live**: one rolling GitHub release, tag **`packages`**, marked pre-release so it never becomes "Latest". Assets: `Auris.Language-<culture>-c<contract>-v<version>.zip` (the pack's `pack.json` and `strings.json`) and **`packages.json`**, the index — `{ format: 1, packages: [ { type, id, name, contract, version, asset, sha256 } ] }`. Nothing is ever removed, so an older installer still finds the last pack written for its contract. The earlier **`languages`** release (`languages.json`) is frozen as it is: installers up to 0.6.0 read it, nothing writes it any more. `packages` started (2026-10-04) with `it-c4-v4`, byte-identical to its `languages` copy.
+- **English** is published like the others (`en`), its strings built from `UiText.resx` by the publish script (`src/Auris.Nexus/CLAUDE.md` §9). The Languages page lists it first, ticked and greyed out, and it is always installed; the page is skipped when English is the only pack.
+- **Publishing**: `tools/release/publish-packages.ps1` (renamed from `publish-languages.ps1`) zips each repo pack (fixed timestamps, so unchanged content gives the same hash), appends new `(type, id, contract, version)` entries to the index, skips one already published unchanged, and **refuses** one already published with different content — bump `version`. It refuses a pack whose contract is not Nexus's current one. `-Publish` uploads the packs first, then the index; outward-facing, so run only on the user's go-ahead.
 - **Which pack an installer picks**: for each language, the highest `version` whose `contract` equals the string contract of the Nexus it installs — baked in as `/DStringContract`, read by the release script from `StringContract.cs`. A language with no matching pack is not offered. The pick is `src/Auris.Setup/language-packs.ps1`, shared by both installers, which writes a tab-separated list (UTF-8 **with** BOM, which is what makes Inno's `TStringList.LoadFromFile` read it as UTF-8).
-- **Light installer**: after GitHub access, downloads `languages.json` from the `languages` release, picks, and shows the Languages page; the chosen zips come down at the Ready page with Auris itself. Each is checked against the **index's** SHA-256 — the installer cannot carry a pack's hash, since packs are published after it.
-- **Full installer**: `build-release.ps1` makes the same pick from the published index at build time and embeds those zips, so it stays offline; its packs are as fresh as its build. A repo pack newer than what is published is warned about, not shipped. No `languages` release → English only, with a warning.
-- **Wizard**: a Languages page ("also install"), after the single/multi-user page (full) or GitHub access (light). Pre-ticked: what the existing installation has, read from `Nexus\Languages\` before the upgrade wipes it. **Repair / upgrade** skips the page and reinstalls those same languages at their newest matching pack — that is the "re-download to get current texts" path. **Change** and fresh installs show it. A pack no longer offered for the new contract is dropped (logged).
-- **Install**: `{app}\Nexus` is wiped as before, and every chosen pack is extracted afresh into `{app}\Nexus\Languages\<culture>`, so an unticked one simply disappears; uninstall removes them with `Nexus\`. The Nexus zip no longer carries `Languages\` (the release script strips it from the publish output).
+- **Light installer**: after GitHub access, downloads `packages.json` from the `packages` release, picks, and shows the Languages page; the chosen zips come down at the Ready page with Auris itself. Each is checked against the **index's** SHA-256 — the installer cannot carry a pack's hash, since packs are published after it.
+- **Full installer**: `build-release.ps1` makes the same pick from the published index at build time and embeds those zips, so it stays offline; its packs are as fresh as its build. A repo pack newer than what is published is warned about, not shipped. No `packages` release → English only, with a warning.
+- **Wizard**: a Languages page, after the single/multi-user page (full) or GitHub access (light). Pre-ticked: what the existing installation has, read from `Nexus\Packages\Languages\` — or `Nexus\Languages\` for an installation up to 0.6.0 — before the upgrade wipes it. **Repair / upgrade** skips the page and reinstalls those same languages at their newest matching pack. **Change** and fresh installs show it. A pack no longer offered for the new contract is dropped (logged).
+- **Install**: `{app}\Nexus` is wiped as before, and every chosen pack is extracted afresh into `{app}\Nexus\Packages\Languages\<culture>`, so an unticked one simply disappears; uninstall removes them with `Nexus\`. The Nexus zip does not carry `Packages\` (the release script strips it from the publish output).
+- **Packages-only update** (2026-10-04): `/PACKAGES=<folder>`, run on the installation's cached Setup by Auris Nexus, which downloaded `packages.json` and the packs it wants into a folder the user can write. Setup does nothing else: `install-packages.ps1`, elevated, trusts nothing in that folder — only known types (`language`), only the installed Nexus's contract, only languages already installed (adding one is not an update), each zip matching the index's SHA-256 and holding exactly `pack.json` and `strings.json`, the pack's own manifest agreeing — and swaps each pack in through a temporary folder. Setup then ends; Nexus reads the result from the packs on disk.
 - **Never fatal**: a pack list that cannot be fetched, a download that fails, a hash that does not match — each is reported, and Auris is installed with English for that language.
 
 ## 11. Implementation (built 2026-09-22)
@@ -122,8 +152,9 @@ English is built into Auris Nexus and mandatory. Every other language is a data 
 | `src/Auris.Setup/provision.ps1` | The administrator-only steps of §5 (service, SCM descriptor, data-dir ACLs, `settings.json` bake, Event Log source), idempotent, installed to `{app}\Setup\` so the uninstaller can run it and a human can re-run it elevated |
 | `src/Auris.Setup/github-download.ps1` | Light installer's asset download (§7) |
 | `src/Auris.Setup/language-packs.ps1` | Picks the language packs for a string contract from the index (§10.1) |
+| `src/Auris.Setup/install-packages.ps1` | The `/PACKAGES` mode's checks and install (§10.1) |
 | `tools/release/build-release.ps1` | §8; output in `artifacts/release/<version>/` (git-ignored) |
-| `tools/release/publish-languages.ps1` | Builds and publishes language packs to the `languages` release (§10.1); output in `artifacts/languages/` |
+| `tools/release/publish-packages.ps1` | Builds and publishes packages to the `packages` release (§10.1); output in `artifacts/packages/` |
 | `tools/release/string-contract.ps1` | Reads Nexus's string contract for the two release scripts |
 | `tools/release/changelog.ps1` | One version's changelog section, as release notes, for both release scripts (§8) |
 
@@ -142,6 +173,16 @@ Choices made while building, not discussed beforehand:
 - The folder is **Auris's alone**: the wizard refuses a drive root, and a non-empty folder that is not the previous Auris installation — because of the next point, and because upgrade wipes `Service\`/`Nexus\` in it. (Interactive only: a `/SILENT` install skips the wizard's check.)
 - **Permissions are enforced wherever it is**: if Everyone, Authenticated Users, Interactive, Users or Creator Owner can write the folder, `provision.ps1` replaces its ACL with Program Files' shape (SYSTEM and Administrators full; Users and ALL APPLICATION PACKAGES read/execute) and resets everything under it to inherit. A folder that is already safe — the real Program Files — is left exactly as inherited. The folder holds the service binary *and* the uninstaller an admin later runs elevated, so a writable one is a privilege-escalation path. **Found on the user's own machine**: `<ProgramFiles>` is a hand-made mirror of the standard layout (root §7) and inherits `D:\`'s ACL, which gives Authenticated Users *Modify* — the first install landed in exactly that hole.
 - **Upgrade into a different folder** removes the old copy (`Service\`, `Nexus\`, `Setup\`, the old uninstaller files, then the folder if empty) — only after `provision.ps1` has re-pointed the service, so a failed provisioning leaves the old working copy alone.
+
+**Modes for Auris Nexus (2026-10-04)** — what Nexus's updates run (`src/Auris.Nexus/CLAUDE.md` §11.2):
+- **`/QUICK`**: a Repair / Upgrade that asks nothing — welcome, maintenance, Tasks (the previous answer is kept), Saved
+  data and Finished are skipped, the Ready page is passed by itself (a posted click: one run from inside
+  `CurPageChanged` is ignored), and only GitHub access appears, when needed (§7). The window shows progress; at the end
+  Setup starts Nexus as the user who ran it. Verified with local builds 0.7.0-beta.91 → .93: no click, 6 s, Service
+  restarted, Nexus back.
+- **`/PACKAGES=<folder>`**: §10.1. Handled in `InitializeSetup`, which then returns False — so the exit code is always
+  that of a cancelled Setup.
+- Every run writes a log to `%TEMP%` (`SetupLogging=yes`).
 
 **Maintenance page (added 2026-09-22, at the user's request)** — Inno has no MSI-style maintenance mode, so running Setup over an existing Auris used to go straight to an in-place reinstall with the folder page hidden. Now, when Inno's uninstall entry for this AppId exists, the first page offers:
 - **Repair / Upgrade / Downgrade** (label from a SemVer 2.0 comparison of the installed and the installer's version): same folder, and the single/multi-user page is **skipped** — the current answer is kept.
