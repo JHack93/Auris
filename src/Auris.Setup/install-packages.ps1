@@ -8,7 +8,8 @@
 
       - only package types it knows are installed (`language` today); any other entry is ignored;
       - a language pack must be for -Contract (the installed Nexus's string contract) and is installed only when that
-        language is already installed — adding languages is not what this mode is for;
+        language is already installed — adding languages is not what this mode is for — or is English, which is
+        always installed;
       - every zip must match the index's SHA-256 and hold exactly pack.json and strings.json, nothing else, no folders;
       - the pack's own pack.json must name the language and contract the index says.
 
@@ -31,7 +32,8 @@ $allowedEntries = @('pack.json', 'strings.json')
 $index = [IO.File]::ReadAllText((Join-Path $Source 'packages.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
 if ($index.format -ne 1) { throw "Unknown packages index format '$($index.format)'" }
 
-$installed = @(if (Test-Path $languagesDir) { Get-ChildItem $languagesDir -Directory | ForEach-Object { $_.Name.ToLowerInvariant() } })
+# English is always installed (built into Nexus), so its pack is installed even before its folder exists.
+$installed = @(@('en') + @(if (Test-Path $languagesDir) { Get-ChildItem $languagesDir -Directory | Where-Object { -not $_.Name.StartsWith('.') } | ForEach-Object { $_.Name.ToLowerInvariant() } }) | Select-Object -Unique)
 Write-Output "Installed languages: $($installed -join ', ')"
 
 $picked = @($index.packages |

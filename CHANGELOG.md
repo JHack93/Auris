@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+### Fixed
+- Updates to the English texts are offered like those of any other language, also on an installation that has never
+  had an English language pack.
+
 <a id="v0.7.0-beta.1"></a>
 
 ## [0.7.0-beta.1] — 2026-10-04

@@ -127,6 +127,7 @@ Moving this to a GitHub Actions workflow becomes necessary when signing moves to
 - Normal (non-Dev) installer variant and normal/Dev coexistence — after beta (`src/Auris.Service/CLAUDE.md` §18.3).
 - Auris Pod firmware beta releases — separate, not part of Setup; built and published by `tools/release/build-pod-release.ps1` (`src/Auris.Pod/CLAUDE.md` §7.1).
 - **Optional language packs** (decided 2026-09-24, built 2026-09-25 — see below). ~~Open: an in-app "check for language updates"~~ — **built 2026-10-04**: Auris Nexus offers newer packs and installs them through `/PACKAGES` (§10.1, `src/Auris.Nexus/CLAUDE.md` §11.2).
+- **Pre-tick Windows' display language on a fresh install** (user, 2026-10-04, for the next release): a fresh install has no previous languages, so a silent or quick-clicked one ends English-only even on an Italian Windows — found when a silent reinstall left the user's PC without Italian. Tick the pack matching Windows' display language (up its parents, it-IT → it) when there is no previous installation.
 - ~~Automatic update of the PC software~~ — **built 2026-10-04**: Auris Nexus downloads the installer and runs it `/QUICK` or with its wizard (`src/Auris.Nexus/CLAUDE.md` §11.2). Live checks owed on the next release (`src/Auris.Nexus/CLAUDE.md` §13).
 
 ### 10.1 Language packs (built 2026-09-25; packages layout 2026-10-04)

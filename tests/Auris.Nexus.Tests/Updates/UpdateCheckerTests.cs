@@ -183,6 +183,21 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
         Assert.Empty(index.UpdatesFor([Installed("it", 5)], 4));
     }
 
+    [Fact]
+    public void English_IsAlwaysInstalled_SoItsFirstPublishedPackIsOffered()
+    {
+        var index = PackageIndex.Parse(JsonSerializer.Serialize(new
+        {
+            format = 1,
+            packages = new[] { new { type = "language", id = "en", name = "English", contract = 4, version = 1, asset = "e", sha256 = "0" } },
+        }));
+
+        var update = Assert.Single(index.UpdatesFor([], 4));
+        Assert.Equal("en", update.Package.Id);
+        Assert.Equal(0, update.InstalledVersion);
+        Assert.Empty(index.UpdatesFor([new LanguagePack(CultureInfo.GetCultureInfo("en"), "English", 4, 1, "")], 4));
+    }
+
     // --- when GitHub is asked -------------------------------------------------------------------------------------------
 
     [Fact]

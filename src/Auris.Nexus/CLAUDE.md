@@ -1226,6 +1226,12 @@ reader can see what was decided by building rather than by discussing:
 - ~~Nexus's own diagnostic log file location/format~~ — **built 2026-09-23**, §10: a Serilog file log with mirrored
   logging settings.
 - ~~Firmware update, Nexus's part (§11)~~ — **built 2026-10-03** and shipped in 0.6.0-beta.1 (§11).
+- **Notifications must look like their tone** (user, 2026-10-04, next release): an active condition's toast border and
+  the bell's filled state are always the danger red (`NotificationItem`'s `active`, `NotificationBell`), from when
+  conditions only ever meant "something is wrong" — so "Language updates available", an info condition with the blue
+  info icon inside, reads as an error. Style by tone instead — error red, warning amber, info neutral or blue — and
+  give the bell icon the most severe active tone. The unread-count badge can stay as it is: the bell's colour carries
+  the meaning, the badge is only its number.
 - **App and package updates (§11.1–§11.3), built 2026-10-04 — live checks owed:** an update offered from a published
   release, Update with a real UAC prompt from an unelevated Nexus, and a package update (planned with the 0.7.0-beta.1
   release); the light variant's update path, which needs an older published light installer (the release after).

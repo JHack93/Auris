@@ -40,11 +40,12 @@ public sealed record PackageIndex(IReadOnlyList<PackageEntry> Packages)
 
     /// <summary>
     /// For every installed language pack, the newest one in the index written for <paramref name="contract"/> when it
-    /// is newer than what is installed. Only installed languages: adding one is not an update. Other package types are
-    /// ignored until this build knows them.
+    /// is newer than what is installed. Only installed languages: adding one is not an update. English is always
+    /// installed — it is built in — so with no English pack on disk it counts as version 0, and the first published
+    /// English pack is offered too. Other package types are ignored until this build knows them.
     /// </summary>
     public IReadOnlyList<PackageUpdate> UpdatesFor(IEnumerable<LanguagePack> installed, int contract) =>
-        installed
+        WithEnglish(installed, contract)
             .Select(pack => (
                 pack,
                 newest: Packages
@@ -54,6 +55,17 @@ public sealed record PackageIndex(IReadOnlyList<PackageEntry> Packages)
             .Where(x => x.newest is not null && x.newest.Version > x.pack.Version)
             .Select(x => new PackageUpdate(x.newest!, x.pack.Version))
             .ToList();
+
+    private static IEnumerable<LanguagePack> WithEnglish(IEnumerable<LanguagePack> installed, int contract)
+    {
+        var packs = installed.ToList();
+        if (!packs.Any(p => p.Culture.Name.Equals("en", StringComparison.OrdinalIgnoreCase)))
+        {
+            packs.Add(new LanguagePack(System.Globalization.CultureInfo.GetCultureInfo("en"), "English", contract, 0, ""));
+        }
+
+        return packs;
+    }
 
     private sealed record Document(
         [property: JsonPropertyName("format")] int Format,
