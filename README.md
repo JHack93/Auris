@@ -19,6 +19,15 @@ Each component has isolated responsibilities:
 - **Auris Nexus** is the configuration and monitoring GUI the headless service does not have. It is launched on demand and is not tray-resident. It is not meant for quick volume/mute operations, which stay on the Pod or in Windows.
 - **Auris Setup** installs Service and Nexus, provisions `%ProgramData%\Auris` with its ACLs, the `NT SERVICE\AurisService` virtual account and the Event Log source, and bakes the install-time single-user/multi-user choice.
 
+## Installing
+
+Auris runs on Windows 10 2004 or later. Releases are published on this repository's GitHub Releases page:
+
+- **PC software**: `Auris-Setup-<version>-dev.exe` (full, works offline) or `Auris-Setup-Light-<version>-dev.exe` (downloads the rest). Setup installs the .NET Windows Desktop Runtime and, when missing, the WebView2 Runtime. See [src/Auris.Setup/README.md](src/Auris.Setup/README.md).
+- **Pod firmware**: Auris Nexus updates a connected Pod from its Firmware tab. A blank Pod is flashed once by hand with the release's `.uf2` (hold BOOTSEL, plug in, copy the file onto the drive that appears).
+
+What changed in each release: [CHANGELOG.md](CHANGELOG.md) (PC software) and [src/Auris.Pod/CHANGELOG.md](src/Auris.Pod/CHANGELOG.md) (firmware).
+
 ## Release variants
 
 Every PC-side component builds in three configurations. **Release** is what a normal user gets. **Dev-Release** is a release build that also carries the developer surface (injection, per-Pod tunables, the trace terminal). **Debug** adds the debug bridge, which lets a Virtual Pod stand in for hardware. Dangerous or developer-only commands are absent from a normal release rather than blocked by an elevation check.
@@ -32,7 +41,9 @@ Betas are Dev-Release only.
 ```
 Auris/
 ├── docs/
-│   └── clipboard/          scratch notes and design history
+│   ├── root/               ecosystem chapters: interoperability, repository structure, open items
+│   ├── service/ pod/ nexus/ setup/   each component's chapters, one file per section
+│   └── clipboard/          temporary notes for work in progress
 ├── src/
 │   ├── Auris.Pod/          RP2350 firmware (includes vendored LVGL)
 │   ├── Auris.Service/      Windows Service
@@ -47,6 +58,8 @@ Auris/
     └── release/            builds and publishes GitHub releases
 ```
 
+## Documentation
+
 `CLAUDE.md` at the root is the index to the architecture, the contracts between components and the rules that always apply; each component has its own `CLAUDE.md` index. The chapters themselves live in `docs/` (`docs/root/`, `docs/<component>/`).
 
 ## Development order
@@ -58,7 +71,7 @@ Auris/
 
 ## Building
 
-- .NET side: `dotnet build Auris.slnx` (must stay at zero warnings) and `dotnet test Auris.slnx`. Pass `-c Release`, `-c Dev-Release` or `-c Debug`.
+- .NET side (needs the .NET 10 SDK): `dotnet build Auris.slnx` (must stay at zero warnings) and `dotnet test Auris.slnx`. Pass `-c Release`, `-c Dev-Release` or `-c Debug`.
 - Firmware: see [src/Auris.Pod/README.md](src/Auris.Pod/README.md).
 - Releases: `tools/release/` (see [setup §8](docs/setup/08-release-pipeline.md) and [pod §7.1](docs/pod/07-toolchain-build.md)).
 
@@ -68,4 +81,4 @@ Datasheets, schematics and the official Waveshare demo project are kept outside 
 
 ## Status
 
-Beta. Service, Pod and Nexus are implemented and run together against real hardware, and the full installer has been verified through install, upgrade, repair and uninstall. Open items are tracked in each component's `CLAUDE.md`.
+Beta. Service, Pod and Nexus are implemented and run together against real hardware, and the full installer has been verified through install, upgrade, repair and uninstall. Open items are tracked in each document's open-items chapter (`docs/root/09-open-items.md` and one per component), listed in its `CLAUDE.md` index.

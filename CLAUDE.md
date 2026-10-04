@@ -42,7 +42,7 @@ Non-negotiable defaults for every component; a component document may add detail
 
 ## 7. Development Environment (always apply)
 
-- **All software installs go on `D:\`** (mirrors `Program Files`/`ProgramData`/`Users`/`Windows Kits`); `C:\` is for the OS; `E:\` is the data archive (holds `<reference folder>`). A second dev machine (work PC) has no D: software drive and uses `C:\` — [pod §7](docs/pod/07-toolchain-build.md). Resolve real paths rather than assuming them.
+- **All software installs go on `D:\`** (mirrors `Program Files`/`ProgramData`/`Users`/`Windows Kits`); `C:\` is for the OS; `E:\` is the data archive. A second dev machine (work PC) has no D: software drive and uses `C:\` — [pod §7](docs/pod/07-toolchain-build.md). Resolve real paths rather than assuming them.
 - **Never pass a multi-line commit message inline from PowerShell** (`git commit -m @'…'@` is split into pathspecs). Write it to a file and use `git commit -F <file>`, even for a one-off.
 - **Write any file a tool will read as UTF-8 without a BOM**: Windows PowerShell 5.1's `Set-Content -Encoding utf8`, `Out-File` and `>` add one (it then shows up in commit subjects). Use the Write tool or `[IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))`; after committing, check `git log -1 --format=%s` starts with the type. `Get-Content` without `-Encoding UTF8` also mangles non-ASCII.
 - **An elevated process must not assume it sees the user's profile**: under Windows 11 Administrator Protection it sees an isolated copy of `%LocalAppData%`. Do per-user work as the user ([setup §5](docs/setup/05-install-steps.md)).

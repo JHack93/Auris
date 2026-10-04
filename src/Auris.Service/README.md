@@ -2,7 +2,7 @@
 
 Windows Service (C#/.NET 10) — the core of the Auris ecosystem and the only component that owns real state.
 
-Full architecture, protocol, security and open items: **[`CLAUDE.md`](CLAUDE.md)**. This file is a quick orientation, not a second source of truth.
+Full architecture, protocol, security and open items: the chapters in [`docs/service/`](../../docs/service/), indexed by **[`CLAUDE.md`](CLAUDE.md)**. This file is a quick orientation, not a second source of truth.
 
 ## Responsibilities
 

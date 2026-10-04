@@ -18,7 +18,7 @@ invisible until it reaches a panel.
 ## Prerequisites
 
     pip install fonttools
-    npm install -g lv_font_conv        # needs Node; installed under D:\ per [root §7](../../CLAUDE.md)
+    npm install -g lv_font_conv        # needs Node.js
 
 ## Running it
 

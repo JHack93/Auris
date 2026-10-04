@@ -2,7 +2,7 @@
 
 The installer for Auris Service and Auris Nexus, and the release pipeline that produces it.
 
-Design, install steps, security decisions and open items: **[`CLAUDE.md`](CLAUDE.md)**. This file is a short orientation, not a second source of truth.
+Design, install steps, security decisions and open items: the chapters in [`docs/setup/`](../../docs/setup/), indexed by **[`CLAUDE.md`](CLAUDE.md)**. This file is a short orientation, not a second source of truth.
 
 ## What it does
 
@@ -41,7 +41,7 @@ tools\release\publish-packages.ps1         build the packages (language packs) a
 tools\release\build-pod-release.ps1 -Beta 1   Pod firmware (separate from Setup)
 ```
 
-The version comes from `Directory.Build.props`. You need Inno Setup 6 (`<ProgramFiles>\Inno Setup 6\ISCC.exe`) and the `gh` CLI for publishing. Prerequisite installers are downloaded at build time and refused unless Microsoft has signed them. Builds are not code-signed during beta ([setup §9](../../docs/setup/09-code-signing.md)).
+The version comes from `Directory.Build.props`. You need Inno Setup 6 and, for publishing, the `gh` CLI. The script runs `ISCC.exe` from the path set at the top of `tools/release/build-release.ps1`. Prerequisite installers are downloaded at build time and refused unless Microsoft has signed them. Builds are not code-signed during beta ([setup §9](../../docs/setup/09-code-signing.md)).
 
 ## Status
 

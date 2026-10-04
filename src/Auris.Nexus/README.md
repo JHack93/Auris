@@ -2,7 +2,7 @@
 
 Companion app: the configuration and monitoring GUI for the Auris ecosystem ([root §3](../../CLAUDE.md)).
 
-Full architecture, screens, visual language and open items: **[`CLAUDE.md`](CLAUDE.md)**. This file is intentionally a short orientation, not a second source of truth.
+Full architecture, screens, visual language and open items: the chapters in [`docs/nexus/`](../../docs/nexus/), indexed by **[`CLAUDE.md`](CLAUDE.md)**. This file is intentionally a short orientation, not a second source of truth.
 
 ## Status
 
@@ -12,19 +12,19 @@ Every screen in [nexus §5](../../docs/nexus/05-screens.md) exists: Dashboard, P
 
 What exists, at a glance:
 
-| Area | Where | Doc |
+| Area | Where | Chapter |
 |---|---|---|
-| Pipe client: typed commands and events, reconnect + rehydrate | `Client/` | §4 |
-| Dev-Release surface: injection, Pod tunables, trace subscription | `Client/NexusClient.cs` (`#if AURIS_DEV_TOOLS`) | §7.2, §7.3 |
-| In-memory state mirror, updated only by pushed events | `State/` | §4 |
-| Startup sequence and single-instance guard | `Startup/` | §3.2, §3.3 |
-| Local settings and remembered window state | `Settings/`, `State/UiStateStore.cs` | §10 |
-| WPF hosting: main window, splash, frame, WebView2 policy, trace window | `Hosting/` | §3.5, §7.3 |
-| Pages and components (three files each, no inline styles) | `Pages/`, `Components/` | §5, §8.10 |
-| Pairing, one implementation called from both directions | `Pairing/` | §6 |
-| Trace terminal | `Dev/`, `Trace/` | §7.3 |
-| Theme tokens and shared CSS | `wwwroot/css/tokens.css`, `app.css` | §8 |
-| Keyed UI strings, English fallback, data language packs | `Resources/`, `Packages/Languages/` | §9 |
+| Pipe client: typed commands and events, reconnect + rehydrate | `Client/` | [§4](../../docs/nexus/04-communication.md) |
+| Dev-Release surface: injection, Pod tunables, trace subscription | `Client/NexusClient.cs` (`#if AURIS_DEV_TOOLS`) | [§7.2](../../docs/nexus/07-release-variants.md), [§7.3](../../docs/nexus/07-release-variants.md) |
+| In-memory state mirror, updated only by pushed events | `State/` | [§4](../../docs/nexus/04-communication.md) |
+| Startup sequence and single-instance guard | `Startup/` | [§3.2](../../docs/nexus/03-lifecycle.md), [§3.3](../../docs/nexus/03-lifecycle.md) |
+| Local settings and remembered window state | `Settings/`, `State/UiStateStore.cs` | [§10](../../docs/nexus/10-settings-logs.md) |
+| WPF hosting: main window, splash, frame, WebView2 policy, trace window | `Hosting/` | [§3.5](../../docs/nexus/03-lifecycle.md), [§7.3](../../docs/nexus/07-release-variants.md) |
+| Pages and components (three files each, no inline styles) | `Pages/`, `Components/` | [§5](../../docs/nexus/05-screens.md), [§8.10](../../docs/nexus/08-theming.md) |
+| Pairing, one implementation called from both directions | `Pairing/` | [§6](../../docs/nexus/06-pairing-ux.md) |
+| Trace terminal | `Dev/`, `Trace/` | [§7.3](../../docs/nexus/07-release-variants.md) |
+| Theme tokens and shared CSS | `wwwroot/css/tokens.css`, `app.css` | [§8](../../docs/nexus/08-theming.md) |
+| Keyed UI strings, English fallback, data language packs | `Resources/`, `Packages/Languages/` | [§9](../../docs/nexus/09-localization.md) |
 
 ## Release variants
 
@@ -75,4 +75,4 @@ A developer build (`Debug` or `Dev-Release`) accepts `--devtools-port <n>`, whic
 
 ## If the window is ever blank
 
-The window once opened and never painted, because `Main` was `async` and silently lost `[STAThread]`; WebView2 needs an STA UI thread and reports no error otherwise. **Never make `Main` async in this project.** The check is that an `msedgewebview2.exe` exists whose parent process is `Auris.Nexus.exe`. If none does, WebView2 never started, and the thread's apartment state is the first suspect. Full record: [nexus §13](../../docs/nexus/13-open-items.md).
+The window once opened and never painted, because `Main` was `async` and silently lost `[STAThread]`; WebView2 needs an STA UI thread and reports no error otherwise. **Never make `Main` async in this project.** The check is that an `msedgewebview2.exe` exists whose parent process is `Auris.Nexus.exe`. If none does, WebView2 never started, and the thread's apartment state is the first suspect. Full record: [nexus §2](../../docs/nexus/02-stack.md).
