@@ -15,6 +15,13 @@ still to come.
 - The light installer shows that it is downloading Auris, instead of staying on a page whose Install button looks
   like it is waiting for a click — most noticeable during a one-click update.
 
+### Known issues
+- Nexus's startup screen opens dark even with the light theme chosen in Settings; the main window that
+  follows uses the chosen theme.
+- If Nexus loses its connection to Auris Service during a firmware update, the Firmware tab shows that the Pod is
+  updating but not how far along it is, until the next step of the update.
+- Update and other notifications are shown in red, the colour of errors, even when they only bring news.
+
 <a id="v0.7.1-beta.1"></a>
 
 ## [0.7.1-beta.1] — 2026-10-04
