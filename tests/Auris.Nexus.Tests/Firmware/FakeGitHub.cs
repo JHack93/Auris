@@ -19,7 +19,13 @@ internal sealed class FakeGitHub : HttpMessageHandler
 
     public string? Token { get; set; }
 
+    /// <summary>No network: every request fails the way an unreachable host does.</summary>
+    public bool Offline { get; set; }
+
     public IReadOnlyList<HttpRequestMessage> Requests => _requests;
+
+    /// <summary>How many times the release list was asked for — one per update check.</summary>
+    public int ListRequests => _requests.Count(r => r.RequestUri!.AbsolutePath.EndsWith("/releases", StringComparison.Ordinal));
 
     public FakeGitHub WithToken(string token)
     {
@@ -46,6 +52,11 @@ internal sealed class FakeGitHub : HttpMessageHandler
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
+        if (Offline)
+        {
+            throw new HttpRequestException("No such host is known.");
+        }
+
         _requests.Add(request);
         var url = request.RequestUri!;
 

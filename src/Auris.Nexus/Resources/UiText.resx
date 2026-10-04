@@ -498,6 +498,18 @@
   <data name="SettingDesc_nexus_language" xml:space="preserve">
     <value>The language Auris Nexus is shown in.</value>
   </data>
+  <data name="Setting_nexus_update_check" xml:space="preserve">
+    <value>Check for updates</value>
+  </data>
+  <data name="SettingDesc_nexus_update_check" xml:space="preserve">
+    <value>How often Auris Nexus looks for updates when it starts.</value>
+  </data>
+  <data name="Setting_nexus_update_download" xml:space="preserve">
+    <value>Download updates</value>
+  </data>
+  <data name="SettingDesc_nexus_update_download" xml:space="preserve">
+    <value>Only when you install them, or as soon as they are found.</value>
+  </data>
   <data name="Setting_nexus_dev_connect_timeout_ms" xml:space="preserve">
     <value>Connect timeout (ms)</value>
   </data>
@@ -542,6 +554,27 @@
   </data>
   <data name="SettingOption_fatal" xml:space="preserve">
     <value>Fatal</value>
+  </data>
+  <data name="SettingOption_startup" xml:space="preserve">
+    <value>Every start</value>
+  </data>
+  <data name="SettingOption_daily" xml:space="preserve">
+    <value>Daily</value>
+  </data>
+  <data name="SettingOption_weekly" xml:space="preserve">
+    <value>Weekly</value>
+  </data>
+  <data name="SettingOption_monthly" xml:space="preserve">
+    <value>Monthly</value>
+  </data>
+  <data name="SettingOption_never" xml:space="preserve">
+    <value>Never</value>
+  </data>
+  <data name="SettingOption_on_demand" xml:space="preserve">
+    <value>When installing</value>
+  </data>
+  <data name="SettingOption_automatic" xml:space="preserve">
+    <value>Right away</value>
   </data>
   <data name="Settings_RequiresRestart" xml:space="preserve">
     <value>Takes effect after a restart</value>

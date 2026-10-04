@@ -2,6 +2,7 @@
 @using Auris.Contracts.Pipe
 @using Auris.Nexus.Firmware
 @using Auris.Nexus.Hosting
+@using Auris.Nexus.Updates
 
 @*
     §11. What the Pod runs, what is available for it, and the update itself: Nexus's part (download, checksum,
@@ -19,20 +20,20 @@
         <div class="kv-value grow">
             @switch (Catalog.CheckState)
             {
-                case FirmwareCheckState.Ready when Catalog.Latest is { } latest:
+                case UpdateCheckState.Ready when Catalog.Latest is { } latest:
                     <span class="version">@latest.Version</span>
                     @if (_upToDate)
                     {
                         <span class="muted-text"> · @T["Firmware_UpToDate"]</span>
                     }
                     break;
-                case FirmwareCheckState.Ready:
+                case UpdateCheckState.Ready:
                     <span>—</span>
                     break;
-                case FirmwareCheckState.SignInRequired:
+                case UpdateCheckState.SignInRequired:
                     <span class="muted-text">@T["Firmware_SignInToCheck"]</span>
                     break;
-                case FirmwareCheckState.Failed:
+                case UpdateCheckState.Failed:
                     <span class="muted-text" title="@Catalog.Error">@T["Firmware_CheckFailed"]</span>
                     break;
                 default:
@@ -47,7 +48,7 @@
                 <Icon Name="IconName.OpenExternal" Size="15" />
             </a>
         }
-        <button class="icon-link" @onclick="CheckAsync" disabled="@(Catalog.CheckState == FirmwareCheckState.Checking)"
+        <button class="icon-link" @onclick="CheckAsync" disabled="@(Catalog.CheckState == UpdateCheckState.Checking)"
                 title="@T["Firmware_Check"]" aria-label="@T["Firmware_Check"]">
             <Icon Name="IconName.Rescan" Size="15" />
         </button>
@@ -87,7 +88,7 @@
     }
 </div>
 
-@if (Catalog.CheckState == FirmwareCheckState.SignInRequired)
+@if (Catalog.CheckState == UpdateCheckState.SignInRequired)
 {
     <GitHubSignIn />
 }

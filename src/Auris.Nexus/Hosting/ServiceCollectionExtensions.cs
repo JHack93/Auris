@@ -26,6 +26,12 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<NotificationCenter>(_ => new NotificationCenter());
         services.AddSingleton<SourceHealthNotifier>();
         services.AddSingleton<Firmware.GitHubSource>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton(_ => Updates.UpdateEnvironment.Current());
+        services.AddSingleton(provider => new Updates.UpdateCache(
+            Updates.UpdateCache.DefaultFilePath,
+            provider.GetRequiredService<ILogger<Updates.UpdateCache>>()));
+        services.AddSingleton<Updates.UpdateChecker>();
         services.AddSingleton<Firmware.FirmwareCatalog>();
         services.AddSingleton<Firmware.FirmwareUpdateCoordinator>();
         services.AddSingleton<Firmware.FirmwareUpdateNotifier>();

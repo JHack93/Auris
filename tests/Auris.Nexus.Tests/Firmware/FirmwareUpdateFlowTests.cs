@@ -3,8 +3,10 @@ using System.Text;
 using Auris.Contracts.Pipe;
 using Auris.Nexus.Client;
 using Auris.Nexus.Firmware;
+using Auris.Nexus.Settings;
 using Auris.Nexus.State;
 using Auris.Nexus.Tests.Infrastructure;
+using Auris.Nexus.Updates;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Auris.Nexus.Tests.Firmware;
@@ -45,14 +47,22 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
         var client = Fixtures.Client(service);
         var state = new NexusState(client, NullLogger<NexusState>.Instance);
         var source = github.Source();
-        var catalog = new FirmwareCatalog(source, state, NullLogger<FirmwareCatalog>.Instance);
+        var updates = new UpdateChecker(
+            source,
+            state,
+            new LocalSettingsStore(Path.Combine(_dataDirectory, "settings.json"), NullLogger<LocalSettingsStore>.Instance),
+            new UpdateCache(Path.Combine(_dataDirectory, "update-cache.json"), NullLogger<UpdateCache>.Instance),
+            new UpdateEnvironment(default, null, PodRelease.DevChannel, () => [], 4),
+            TimeProvider.System,
+            NullLogger<UpdateChecker>.Instance);
+        var catalog = new FirmwareCatalog(updates);
         var coordinator = new FirmwareUpdateCoordinator(client, state, catalog, source, NullLogger<FirmwareUpdateCoordinator>.Instance);
         var notifications = new NotificationCenter();
         var notifier = new FirmwareUpdateNotifier(state, catalog, coordinator, notifications);
 
         _disposables.Add(service);
         _disposables.Add(client);
-        _disposablesSync.AddRange([state, source, catalog, coordinator, notifier]);
+        _disposablesSync.AddRange([state, source, updates, catalog, coordinator, notifier]);
 
         await client.ConnectAsync();
         await catalog.CheckAsync();
@@ -72,7 +82,7 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
     {
         var rig = await StartAsync(Published(), Pod("0.6.0"), Pod("0.7.0", serial: "POD-2"));
 
-        Assert.Equal(FirmwareCheckState.Ready, rig.Catalog.CheckState);
+        Assert.Equal(UpdateCheckState.Ready, rig.Catalog.CheckState);
         Assert.Equal(Tag, rig.Catalog.OfferFor(rig.State.FindPod("POD-1")!)?.Tag);
         Assert.Null(rig.Catalog.OfferFor(rig.State.FindPod("POD-2")!));
     }
@@ -90,7 +100,7 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
     {
         var rig = await StartAsync(Published().WithToken("secret"), Pod("0.6.0"));
 
-        Assert.Equal(FirmwareCheckState.SignInRequired, rig.Catalog.CheckState);
+        Assert.Equal(UpdateCheckState.SignInRequired, rig.Catalog.CheckState);
         Assert.Null(rig.Catalog.OfferFor(rig.State.FindPod("POD-1")!));
         Assert.Empty(rig.Notifications.Active);
     }

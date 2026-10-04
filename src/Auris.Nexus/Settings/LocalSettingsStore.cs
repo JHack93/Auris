@@ -109,8 +109,12 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
             _startup = new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase);
         }
 
+        IsLoaded = true;
         Loaded?.Invoke();
     }
+
+    /// <summary>True once <see cref="LoadAsync"/> has run, for a consumer created after <see cref="Loaded"/> was raised.</summary>
+    public bool IsLoaded { get; private set; }
 
     private async Task ReadAsync(CancellationToken cancellationToken)
     {

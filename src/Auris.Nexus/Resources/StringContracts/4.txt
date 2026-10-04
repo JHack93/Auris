@@ -346,3 +346,14 @@ Dev_FirmwareFromFile
 Dev_FirmwareFromFileHelp
 Dev_FirmwareChooseFile
 Dev_FirmwareFileFilter
+Setting_nexus_update_check
+SettingDesc_nexus_update_check
+Setting_nexus_update_download
+SettingDesc_nexus_update_download
+SettingOption_startup
+SettingOption_daily
+SettingOption_weekly
+SettingOption_monthly
+SettingOption_never
+SettingOption_on_demand
+SettingOption_automatic

@@ -129,6 +129,10 @@ public static class Program
         {
             logging.Follow(services.GetRequiredService<LocalSettingsStore>());
 
+            // Created now, not when the main window first shows it: it checks for updates as soon as the settings are
+            // loaded, which must happen even when Service cannot be reached — an update may be exactly what fixes that.
+            services.GetRequiredService<Updates.UpdateChecker>();
+
             // The same developer switch the headless harness takes, for a Service started with `dotnet run` that the
             // SCM has never heard of (README).
             services.GetRequiredService<StartupSequence>().SkipServiceStart = SkipServiceStart(args);

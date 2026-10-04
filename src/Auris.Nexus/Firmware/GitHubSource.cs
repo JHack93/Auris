@@ -96,7 +96,7 @@ public sealed class GitHubSource : IDisposable
             if (releases is not null)
             {
                 SetToken(cliToken);
-                _logger.LogInformation("Reading Pod firmware releases with the gh CLI's login");
+                _logger.LogInformation("Reading Auris releases with the gh CLI's login");
                 return releases;
             }
         }
@@ -163,7 +163,7 @@ public sealed class GitHubSource : IDisposable
             if (json.TryGetProperty("access_token", out var token) && token.GetString() is { Length: > 0 } value)
             {
                 SetToken(value);
-                _logger.LogInformation("Signed in to GitHub for Pod firmware releases");
+                _logger.LogInformation("Signed in to GitHub for Auris releases");
                 return;
             }
 

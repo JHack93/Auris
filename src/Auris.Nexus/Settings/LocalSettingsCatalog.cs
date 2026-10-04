@@ -15,6 +15,25 @@ public static class LocalSettingsCatalog
 {
     public const string ThemeKey = "nexus.theme";
     public const string LanguageKey = "nexus.language";
+    public const string UpdateCheckKey = "nexus.update-check";
+    public const string UpdateDownloadKey = "nexus.update-download";
+
+    /// <summary>How often, at most, Nexus asks GitHub for new releases on its own (Updates/UpdateChecker.cs).</summary>
+    public static class UpdateCheck
+    {
+        public const string EveryStartup = "startup";
+        public const string Daily = "daily";
+        public const string Weekly = "weekly";
+        public const string Monthly = "monthly";
+        public const string Never = "never";
+    }
+
+    /// <summary>Whether an update found is downloaded right away or only when the user asks for it.</summary>
+    public static class UpdateDownload
+    {
+        public const string OnDemand = "on-demand";
+        public const string Automatic = "automatic";
+    }
 
     // Where the windows were left is not here: it is remembered state, not a preference, and lives in ui-state.json
     // (State/UiStateStore.cs). Everything in this catalog is something the Settings page shows.
@@ -63,6 +82,32 @@ public static class LocalSettingsCatalog
             Min: null,
             Max: null,
             // Applied live (UiLanguageService, §9).
+            RequiresRestart: false),
+
+        new SettingInfo(
+            UpdateCheckKey,
+            Value: UpdateCheck.Daily,
+            Default: UpdateCheck.Daily,
+            Description: "How often Auris Nexus looks for updates when it starts.",
+            Category: NexusCategory,
+            Owner: SettingOwner.Nexus,
+            Type: "choice",
+            AllowedValues: [UpdateCheck.EveryStartup, UpdateCheck.Daily, UpdateCheck.Weekly, UpdateCheck.Monthly, UpdateCheck.Never],
+            Min: null,
+            Max: null,
+            RequiresRestart: false),
+
+        new SettingInfo(
+            UpdateDownloadKey,
+            Value: UpdateDownload.OnDemand,
+            Default: UpdateDownload.OnDemand,
+            Description: "Download updates only when you install them, or as soon as they are found.",
+            Category: NexusCategory,
+            Owner: SettingOwner.Nexus,
+            Type: "choice",
+            AllowedValues: [UpdateDownload.OnDemand, UpdateDownload.Automatic],
+            Min: null,
+            Max: null,
             RequiresRestart: false),
 
         // Nexus's own copies of the mirrored logging settings (MirroredSettings). Shown only as the Service row they
