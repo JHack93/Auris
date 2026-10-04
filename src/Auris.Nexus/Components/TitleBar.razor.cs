@@ -18,7 +18,7 @@ public partial class TitleBar
 {
     private bool _maximized;
 
-    /// <summary>The breadcrumb a detail page puts here instead of the app name (§5.3, §5.6).</summary>
+    /// <summary>The breadcrumb a detail page puts here instead of the app name (docs/nexus/05-screens.md §5.3, §5.6).</summary>
     [Parameter] public string? Title { get; set; }
 
     /// <summary>Set on a detail page: turns the Auris mark into a back control, as the mockups have it.</summary>

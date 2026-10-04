@@ -11,7 +11,7 @@ namespace Auris.Nexus.Hosting;
 /// close and dragging are this app's controls, and a Razor component cannot reach the OS window on its own. Everything
 /// the titlebar does to the main window goes through here.
 ///
-/// Since the move to WPF (§2) each of these is the window's own native operation, not an imitation of one: maximise
+/// Since the move to WPF (docs/nexus/02-stack.md §2) each of these is the window's own native operation, not an imitation of one: maximise
 /// fills the work area and leaves the taskbar alone, and a drag is Windows' own move loop — Snap included — rather
 /// than a stream of position deltas reported from JavaScript.
 /// </summary>
@@ -67,7 +67,7 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
     });
 
     /// <summary>
-    /// §3.3's last step: the main window opens where the user left it, maximised again if it was closed maximised
+    /// docs/nexus/03-lifecycle.md §3.3's last step: the main window opens where the user left it, maximised again if it was closed maximised
     /// (with its normal bounds behind it to restore to). The first time, and whenever that place is on no connected
     /// monitor any more (a display unplugged since), it opens centred on the primary monitor at the default size,
     /// shrunk to fit if that monitor is smaller.

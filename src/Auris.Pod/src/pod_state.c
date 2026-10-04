@@ -7,7 +7,7 @@
 #include "ipc/state_mailbox.h"
 
 // What the Pod shows before Service has named the endpoint. Reached only in the window between a
-// session starting and its first AudioName, which Service closes before it sets Paired (§16.4) —
+// session starting and its first AudioName, which Service closes before it sets Paired (docs/service/16-pod-protocol.md §16.4) —
 // and while `audio_identity_known` is 0 the consumer is free to ignore it entirely.
 static void clear_audio_identity(pod_state_t *state)
 {
@@ -73,7 +73,7 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
     // Every call here is a session boundary — including ACTIVE -> ACTIVE, which is a *new*
     // Service introducing itself mid-session (docs/service/16-pod-protocol.md §16.2). That case used
     // to be exempted, which left the Pod carrying the dead session's pairing into the new one and
-    // emitting intent to a Service that had told it nothing yet — exactly what §6.5 forbids.
+    // emitting intent to a Service that had told it nothing yet — exactly what docs/service/06-entity-lifecycle.md §6.5 forbids.
     // Hardware-confirmed 2026-09-19.
     //
     // Whatever Service last said about pairing belonged to the session that just ended.
@@ -89,7 +89,7 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
     // pairing bug above, in a field the user can actually read.
     clear_audio_identity(state);
     // The name too: it is what the previous Service had saved, and this one sends its own before
-    // anything else (§16.7). Until it does, the screen shows the default rather than a stale name.
+    // anything else (docs/service/16-pod-protocol.md §16.7). Until it does, the screen shows the default rather than a stale name.
     state->pod_name[0] = '\0';
 
     pod_state_publish(state);
@@ -126,7 +126,7 @@ void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, ui
     state->flags = flags;
     state->flags_known = 1;
     // Service has spoken, so whatever the Pod was holding provisionally is superseded and its
-    // trust is restored — this is the *only* way out of UNANSWERED (§2.8).
+    // trust is restored — this is the *only* way out of UNANSWERED (docs/pod/02-usb-transport.md §2.8).
     state->sync_state = POD_SYNC_CONFIRMED;
     state->confirm_seq++;
     pod_state_publish(state);

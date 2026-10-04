@@ -26,7 +26,7 @@ public static class ServiceCollectionExtensions
 {
     /// <summary>
     /// Composition root for everything except the process-level concerns (Windows Service lifetime, Serilog),
-    /// so tests build the exact same graph. The hardware backends are the only thing chosen here — once (§9).
+    /// so tests build the exact same graph. The hardware backends are the only thing chosen here — once (docs/service/09-debug-bridge.md §9).
     /// </summary>
     public static IServiceCollection AddAurisService(this IServiceCollection services, IConfiguration configuration)
     {
@@ -41,7 +41,7 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IPersistenceManager, JsonFilePersistenceManager>();
         services.TryAddSingleton<IPipeClientAuthorizer, ActiveConsoleSessionAuthorizer>();
 
-        // No-op by default (dev console, tests); Program.cs replaces this with a real SCM-backed one (§8) only
+        // No-op by default (dev console, tests); Program.cs replaces this with a real SCM-backed one (docs/service/08-shutdown.md §8) only
         // when actually running as a Windows Service — a process-level concern, so it stays out of this root.
         services.TryAddSingleton<IShutdownCheckpoint, NullShutdownCheckpoint>();
 
@@ -69,14 +69,14 @@ public static class ServiceCollectionExtensions
 
         AddBackends(services, configuration);
 
-        // Hosted services: start in this order, stop in reverse (§7, §8).
+        // Hosted services: start in this order, stop in reverse (docs/service/07-startup.md §7, docs/service/08-shutdown.md §8).
         // Settings first (logging level), Pipe Listener before Orchestrator so it outlives the final broadcast.
         services.AddSingleton<SettingsManager>();
         services.AddSingleton<ISettingsManager>(sp => sp.GetRequiredService<SettingsManager>());
         services.AddHostedService(sp => sp.GetRequiredService<SettingsManager>());
         services.AddHostedService<PipeListener>();
 
-        // Singleton + hosted-service facade: `re-enumerate` (§21) drives the same watcher instance the host started,
+        // Singleton + hosted-service facade: `re-enumerate` (docs/service/21-pipe-surface-audit.md §21) drives the same watcher instance the host started,
         // so a source it restarts is the one actually feeding the Orchestrator.
         services.AddSingleton<PodWatcher>();
         services.AddHostedService(sp => sp.GetRequiredService<PodWatcher>());
@@ -92,7 +92,7 @@ public static class ServiceCollectionExtensions
     {
         var options = configuration.GetSection(AurisOptions.SectionName).Get<AurisOptions>() ?? new AurisOptions();
 
-        // Pod discovery sources: every registered source feeds the same Pod Watcher (§9).
+        // Pod discovery sources: every registered source feeds the same Pod Watcher (docs/service/09-debug-bridge.md §9).
         // The version check only satisfies the platform analyzer (CM_Register_Notification is Windows 8+): .NET 10 needs Windows 10.
         if (options.Pod.UsbEnabled && OperatingSystem.IsWindowsVersionAtLeast(10))
         {
@@ -101,7 +101,7 @@ public static class ServiceCollectionExtensions
             services.TryAddSingleton<IUsbPodDeviceOpener, WinUsbPodDeviceOpener>();
             services.AddSingleton<IPodDiscoverySource, UsbPodDiscovery>();
 
-            // §23.2: the boot ROM's loader, for firmware updates. A watcher of its own, beside the Pods' (§3.2).
+            // docs/service/23-pod-firmware-update.md §23.2: the boot ROM's loader, for firmware updates. A watcher of its own, beside the Pods' (docs/service/03-macro-architecture.md §3.2).
             services.TryAddSingleton<ILoaderOpener, PicobootLoaderOpener>();
             services.AddHostedService<LoaderWatcher>();
         }

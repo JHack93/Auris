@@ -23,7 +23,7 @@ public sealed class UiStateStore(string filePath, ILogger<UiStateStore> logger)
     private readonly SemaphoreSlim _write = new(1, 1);
     private SavedUiState _current = new();
 
-    /// <summary><c>Nexus.Debug</c> for a Debug build (§3.6), beside that build's settings file.</summary>
+    /// <summary><c>Nexus.Debug</c> for a Debug build (docs/nexus/03-lifecycle.md §3.6), beside that build's settings file.</summary>
     public static string DefaultFilePath { get; } = Path.Combine(BuildIdentity.LocalFolder, "ui-state.json");
 
     public string FilePath { get; } = filePath;
@@ -109,7 +109,7 @@ public sealed class UiStateStore(string filePath, ILogger<UiStateStore> logger)
 
 /// <summary>
 /// The contents of <c>ui-state.json</c>. Bounds are in WPF's device-independent units; the trace sizes in CSS pixels
-/// (§8.10). A missing value means "never saved": the default applies.
+/// (docs/nexus/08-theming.md §8.10). A missing value means "never saved": the default applies.
 /// </summary>
 public sealed record SavedUiState
 {

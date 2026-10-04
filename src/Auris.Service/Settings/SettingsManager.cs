@@ -13,7 +13,7 @@ namespace Auris.Service.Settings;
 public static class LogVerbosityExtensions
 {
     /// <summary>
-    /// Single conversion to Serilog's own level enum, shared by every sink binder (§11). <see cref="LogVerbosity"/> is
+    /// Single conversion to Serilog's own level enum, shared by every sink binder (docs/service/11-logging.md §11). <see cref="LogVerbosity"/> is
     /// declared in Auris.Contracts (shared with Nexus) with the same values as <see cref="LogEventLevel"/>, so this is
     /// a cast; <c>LogVerbosityTests</c> pins the alignment.
     /// </summary>
@@ -38,39 +38,39 @@ public sealed record ServiceSettings
     /// <summary>Same live-apply note as <see cref="LogRetentionDays"/>.</summary>
     public int LogMaxFileSizeMb { get; init; } = LoggingSettings.DefaultMaxFileSizeMb;
 
-    /// <summary>Threshold for the Windows Event Log channel (§11); the sink is skipped entirely when the source isn't registered.</summary>
+    /// <summary>Threshold for the Windows Event Log channel (docs/service/11-logging.md §11); the sink is skipped entirely when the source isn't registered.</summary>
     public LogVerbosity EventLogVerbosity { get; init; } = LogVerbosity.Warning;
 
-    /// <summary>Sliding timeout of echo suppression (§3.6); applies to the next re-armed change bracket.</summary>
+    /// <summary>Sliding timeout of echo suppression (docs/service/03-macro-architecture.md §3.6); applies to the next re-armed change bracket.</summary>
     public int ChangeTimeoutMs { get; init; } = 1500;
 
     /// <summary>
-    /// Security control of §10.1 — reject pipe clients outside the active console session. Read in every build;
-    /// chosen at install time (single-user/multi-user) and changeable over the pipe only in a dev build (§10.2).
+    /// Security control of docs/service/10-security.md §10.1 — reject pipe clients outside the active console session. Read in every build;
+    /// chosen at install time (single-user/multi-user) and changeable over the pipe only in a dev build (docs/service/10-security.md §10.2).
     /// </summary>
     public bool RequireActiveConsoleSession { get; init; } = true;
 
     // Developer tunables (backlog D3, 2026-09-24): values that used to be constants, each default the figure the
-    // constant had. Declared in every build like ChangeTimeoutMs — only their definitions are dev-only (§3.8.1).
+    // constant had. Declared in every build like ChangeTimeoutMs — only their definitions are dev-only (docs/service/03-macro-architecture.md §3.8.1).
     // The ones marked "startup" are read once from ISettingsManager.Startup and need a restart; the rest are read at
     // the moment they are used.
 
-    /// <summary>SCM wait hint for detaching every Pod at shutdown (§8). Guessed, not measured.</summary>
+    /// <summary>SCM wait hint for detaching every Pod at shutdown (docs/service/08-shutdown.md §8). Guessed, not measured.</summary>
     public int ShutdownPodDetachMs { get; init; } = 8000;
 
-    /// <summary>SCM wait hint for the final <c>state.json</c> write (§8).</summary>
+    /// <summary>SCM wait hint for the final <c>state.json</c> write (docs/service/08-shutdown.md §8).</summary>
     public int ShutdownPersistenceFlushMs { get; init; } = 3000;
 
-    /// <summary>SCM wait hint for one discovery watcher's sources stopping (§8).</summary>
+    /// <summary>SCM wait hint for one discovery watcher's sources stopping (docs/service/08-shutdown.md §8).</summary>
     public int ShutdownWatcherStopMs { get; init; } = 3000;
 
-    /// <summary>SCM wait hint for pipe sessions closing (§8).</summary>
+    /// <summary>SCM wait hint for pipe sessions closing (docs/service/08-shutdown.md §8).</summary>
     public int ShutdownPipeSessionsMs { get; init; } = 3000;
 
-    /// <summary>Startup. Outbound queue per pipe session (§3.10); a full queue makes the writer wait.</summary>
+    /// <summary>Startup. Outbound queue per pipe session (docs/service/03-macro-architecture.md §3.10); a full queue makes the writer wait.</summary>
     public int PipeSessionQueueCapacity { get; init; } = 1024;
 
-    /// <summary>Bound on a closing pipe session's writer drain and on its final flush, each (§15.2).</summary>
+    /// <summary>Bound on a closing pipe session's writer drain and on its final flush, each (docs/service/15-implementation.md §15.2).</summary>
     public int PipeSessionCloseTimeoutMs { get; init; } = 2000;
 
     /// <summary>Startup. Outbound frame queue per Pod; drops the oldest frame when full.</summary>
@@ -82,32 +82,32 @@ public sealed record ServiceSettings
     /// <summary>Bound on each of a WinUSB transport's two close-drain waits.</summary>
     public int UsbCloseDrainMs { get; init; } = 2000;
 
-    /// <summary>How long a debug-bridge connection may take to send its preamble (§9).</summary>
+    /// <summary>How long a debug-bridge connection may take to send its preamble (docs/service/09-debug-bridge.md §9).</summary>
     public int DebugBridgePreambleTimeoutMs { get; init; } = 5000;
 
-    /// <summary>Entries <c>list-rejected</c> keeps, newest first (§21).</summary>
+    /// <summary>Entries <c>list-rejected</c> keeps, newest first (docs/service/21-pipe-surface-audit.md §21).</summary>
     public int RejectedDevicesCapacity { get; init; } = 64;
 
     /// <summary>
-    /// Startup. How many device-tree levels the hardware-lineage walk climbs (§17.3). A restart setting because the
+    /// Startup. How many device-tree levels the hardware-lineage walk climbs (docs/service/17-audio-endpoint-identity.md §17.3). A restart setting because the
     /// lineage is part of an endpoint's identity snapshot: changing it mid-run would describe new arrivals differently
     /// from the ones already reported.
     /// </summary>
     public int AudioLineageDepth { get; init; } = 4;
 
-    /// <summary>Startup. Longest command line accepted from a pipe client (§10.4). Nexus reads replies unbounded, so only this side enforces a limit.</summary>
+    /// <summary>Startup. Longest command line accepted from a pipe client (docs/service/10-security.md §10.4). Nexus reads replies unbounded, so only this side enforces a limit.</summary>
     public int PipeMaxLineBytes { get; init; } = PipeProtocol.MaxLineBytes;
 
     /// <summary>
-    /// How long a Pod has to answer <c>EnterLoader</c> before the update falls back to the user's BOOT + RESET (§23.4).
+    /// How long a Pod has to answer <c>EnterLoader</c> before the update falls back to the user's BOOT + RESET (docs/service/23-pod-firmware-update.md §23.4).
     /// The Pod acks once its updating screen is drawn, measured within a millisecond (docs/pod/10-firmware-update.md §10.2).
     /// </summary>
     public int FirmwareLoaderAckTimeoutMs { get; init; } = 2000;
 
-    /// <summary>How long an update waits for the user to put the Pod into its loader by hand (§23.4).</summary>
+    /// <summary>How long an update waits for the user to put the Pod into its loader by hand (docs/service/23-pod-firmware-update.md §23.4).</summary>
     public int FirmwareLoaderWaitTimeoutS { get; init; } = 300;
 
-    /// <summary>From the reboot into a new image until it must have answered a handshake (§23.1); ~2 s measured.</summary>
+    /// <summary>From the reboot into a new image until it must have answered a handshake (docs/service/23-pod-firmware-update.md §23.1); ~2 s measured.</summary>
     public int FirmwareRestartTimeoutS { get; init; } = 30;
 }
 
@@ -132,7 +132,7 @@ public interface ISettingsManager
 
     Task<SettingInfo> SetAsync(string key, string value, CancellationToken cancellationToken);
 
-    /// <summary>Restores one setting to its <see cref="ServiceSettings"/> record default (§3.8.1).</summary>
+    /// <summary>Restores one setting to its <see cref="ServiceSettings"/> record default (docs/service/03-macro-architecture.md §3.8.1).</summary>
     Task<SettingInfo> ResetAsync(string key, CancellationToken cancellationToken);
 }
 
@@ -149,7 +149,7 @@ public enum SettingValueType
 /// One runtime setting. <see cref="Category"/> groups it for display (docs/root/05-interoperability.md §5.2); the default shown to a
 /// client is always <c>Read(new ServiceSettings())</c> — one source of truth (the record's own property initializers),
 /// never duplicated here. A setting only a developer may change is not marked as such, it is simply not declared
-/// outside a Dev-Release build (§18.1).
+/// outside a Dev-Release build (docs/service/18-release-variants.md §18.1).
 /// </summary>
 public sealed record SettingDefinition(
     string Key,
@@ -165,14 +165,14 @@ public sealed record SettingDefinition(
     bool IsDeveloperTool = false,
     SettingScope? Scope = null);
 
-/// <summary>Owns service configuration with its own serialized mailbox (§3.8, §4).</summary>
+/// <summary>Owns service configuration with its own serialized mailbox (docs/service/03-macro-architecture.md §3.8, docs/service/04-concurrency.md §4).</summary>
 public sealed class SettingsManager : BackgroundService, ISettingsManager
 {
     private static readonly JsonSerializerOptions FileJsonOptions = new(PipeProtocol.JsonOptions) { WriteIndented = true };
 
     private static readonly Dictionary<string, SettingDefinition> Definitions = new SettingDefinition[]
     {
-        // §3.8.1: the two logging settings a user sees. Keys, ranges, defaults and wording are shared with Nexus
+        // docs/service/03-macro-architecture.md §3.8.1: the two logging settings a user sees. Keys, ranges, defaults and wording are shared with Nexus
         // (Auris.Contracts LoggingSettings), which shows each as one row and mirrors the value into its own log.
         new(
             LoggingSettings.VerbosityKey,
@@ -216,7 +216,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             AllowedValues: LoggingSettings.VerbosityNames,
             IsDeveloperTool: true),
 
-        // §18.2: one of Service's *own* calibrations. The shipped default is the fine-tuned figure a normal
+        // docs/service/18-release-variants.md §18.2: one of Service's *own* calibrations. The shipped default is the fine-tuned figure a normal
         // installation runs on and never needs to touch, so the definition — and with it the ability to read or
         // change it over the pipe — exists only in a build that carries the developer surface. The value itself
         // lives in ServiceSettings unconditionally; it is being *editable* that is the dev-only part.
@@ -231,10 +231,10 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             Max: 30_000,
             IsDeveloperTool: true,
             Scope: SettingScope.PodService),
-        // §10.2: baked at install time in a normal release and not reachable over the pipe there. The value is read
+        // docs/service/10-security.md §10.2: baked at install time in a normal release and not reachable over the pipe there. The value is read
         // live by ActiveConsoleSessionAuthorizer in *every* build — only this definition, and with it the
         // get-setting/set-setting path, is dev-only. What makes that a real boundary rather than a cosmetic one is
-        // settings.json's own ACL (§10.5): admin-write-only, so the pipe was the only way a normal user could have
+        // settings.json's own ACL (docs/service/10-security.md §10.5): admin-write-only, so the pipe was the only way a normal user could have
         // reached it. Note that in a dev build `reset-setting` restores the record default, not the installed value.
         new(
             "require-active-console-session",
@@ -274,7 +274,7 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             s => s.AudioLineageDepth, (s, v) => s with { AudioLineageDepth = v }, 1, 16, requiresRestart: true),
         Tunable("pipe-max-line-bytes", SettingScope.NexusService, "Longest command line accepted from a pipe client, in bytes.",
             s => s.PipeMaxLineBytes, (s, v) => s with { PipeMaxLineBytes = v }, 1024, 1024 * 1024, requiresRestart: true),
-        // §23: the firmware update's three waits.
+        // docs/service/23-pod-firmware-update.md §23: the firmware update's three waits.
         Tunable("firmware-loader-ack-timeout-ms", SettingScope.PodService, "How long a Pod has to answer the request to enter its loader.",
             s => s.FirmwareLoaderAckTimeoutMs, (s, v) => s with { FirmwareLoaderAckTimeoutMs = v }, 200, 30_000),
         Tunable("firmware-loader-wait-timeout-s", SettingScope.PodService, "How long an update waits for the Pod to be put into its loader by hand, in seconds.",

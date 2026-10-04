@@ -124,7 +124,7 @@ public sealed class WinUsbTransportRaceTests : IDisposable
     [Fact]
     public async Task SynchronousSubmitFailure_FinishesTheTransferAtOnce()
     {
-        _pipes.SubmitResult = WIN32_ERROR.ERROR_GEN_FAILURE; // one of the codes a surprise removal returns (§22.2 finding 4)
+        _pipes.SubmitResult = WIN32_ERROR.ERROR_GEN_FAILURE; // one of the codes a surprise removal returns (docs/service/22-first-real-pod-run.md §22.2 finding 4)
 
         Assert.Equal(0, await _transport.ReadFrameAsync(new byte[64], CancellationToken.None).AsTask().WaitAsync(Wait));
 

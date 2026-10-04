@@ -119,7 +119,7 @@ void auris_link_flush_tx(void)
     // to the previous one — it may have been stalled for however long the old host was gone.
     // Charging that age to the new session makes the very first check declare the new host dead
     // and flush the Handshake reply that was just queued behind it, which is precisely the
-    // failure the flush-on-HandshakeRequest rule exists to prevent (§2.4). Observed on hardware
+    // failure the flush-on-HandshakeRequest rule exists to prevent (docs/pod/02-usb-transport.md §2.4). Observed on hardware
     // 2026-09-19: the second bench run received a stale ChangeStart and never a Handshake.
     s_tx_inflight_since_ms = to_ms_since_boot(get_absolute_time());
 }

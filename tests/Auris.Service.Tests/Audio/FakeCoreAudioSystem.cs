@@ -18,7 +18,7 @@ public sealed class FakeCoreAudioSystem : ICoreAudioSystem
 
     public bool Disposed { get; private set; }
 
-    /// <summary>Order of native calls, to check that registration precedes enumeration (§7 step 2).</summary>
+    /// <summary>Order of native calls, to check that registration precedes enumeration (docs/service/07-startup.md §7 step 2).</summary>
     public IReadOnlyList<string> Calls
     {
         get

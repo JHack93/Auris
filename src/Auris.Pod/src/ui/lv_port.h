@@ -7,18 +7,18 @@
 // display/co5300.* or display/qspi_pio.* beneath it.
 //
 // Core 1 only. LVGL is not thread-safe and every lv_* call must happen on the core that owns it
-// (§3.2) — including the ones in here.
+// (docs/pod/03-multicore.md §3.2) — including the ones in here.
 #pragma once
 
 // Brings the panel up and registers it with LVGL. `beat` is pulsed through the ~440 ms of panel
-// reset and sleep-out, for §3.4's reason: the shared watchdog cannot tell a core asleep in a long
+// reset and sleep-out, for docs/pod/03-multicore.md §3.4's reason: the shared watchdog cannot tell a core asleep in a long
 // routine from a wedged one. May be NULL.
 //
 // Reads the persisted brightness (pod_settings.h), which is why pod_settings_init() must have run
 // first — that header already states brightness has to be known before the display comes up.
 void lv_port_init(void (*beat)(void));
 
-// One LVGL service pass. Rasterizes and flushes only if something was invalidated (§4.2), so a
+// One LVGL service pass. Rasterizes and flushes only if something was invalidated (docs/pod/04-display-rendering.md §4.2), so a
 // steady screen costs a walk of an empty list. Returns once the panel bus is idle again — which is
 // also where a brightness change is written to the panel, since the command shares the bus the
 // pixels use and must never be sent while a band is in flight.
@@ -68,7 +68,7 @@ static inline int32_t lv_port_idle_level_bp(uint8_t brightness, uint8_t dim_perc
 //   total_us  the whole frame: rasterization, every band's flush, and the wait for the last one
 //   bus_us    time spent waiting for the panel bus to finish the previous transfer — time the
 //             rasterizer was NOT hidden behind the DMA
-//   rotate_us time spent transposing or reversing bands for a non-zero orientation (§4.12)
+//   rotate_us time spent transposing or reversing bands for a non-zero orientation (docs/pod/04-display-rendering.md §4.12)
 //   px        pixels handed to flush_cb, after rounding
 //
 // Rasterization is what is left: total - bus - rotate.

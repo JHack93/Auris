@@ -47,7 +47,7 @@ public class TraceTests
     /// <summary>
     /// Removing the endpoint suspends the pair by one of two paths, and which one wins is a genuine race: the departure
     /// arriving through discovery ("suspended"), or a Core Audio echo still in flight reaching the pair first and finding
-    /// the endpoint gone ("endpoint-fault", §3.6). Both mean the same thing to a viewer, and both are correct.
+    /// the endpoint gone ("endpoint-fault", docs/service/03-macro-architecture.md §3.6). Both mean the same thing to a viewer, and both are correct.
     /// </summary>
     private static Task<JsonElement> SuspensionAsync(EventRecorder client, int after = 0) =>
         client.WaitForDataAsync(PipeEventNames.TraceSummary, d => IsSuspension(d), after);
@@ -60,7 +60,7 @@ public class TraceTests
     private static long? Bracket(JsonElement data) =>
         data.TryGetProperty("bracket", out var b) && b.ValueKind == JsonValueKind.Number ? b.GetInt64() : null;
 
-    // ---------------------------------------------------------------- §20.2 levels
+    // ---------------------------------------------------------------- docs/service/20-trace-stream.md §20.2 levels
 
     [Fact]
     public async Task Semantic_CollapsesAWholeBracketIntoOneSummary_AndHandsOverNoFrames()
@@ -114,7 +114,7 @@ public class TraceTests
         Assert.Equal(["change-start", "volume-changed", "volume-changed"], gesture.Select(t => Name(t.Data)));
         Assert.All(gesture, t => Assert.Equal(bracket, Bracket(t.Data)));
 
-        // §20.2: level 2 is level 1 plus the frames, so the summary is there too — and it is the resync after it,
+        // docs/service/20-trace-stream.md §20.2: level 2 is level 1 plus the frames, so the summary is there too — and it is the resync after it,
         // outside any bracket, that the Pod actually receives.
         var resync = await host.Events.WaitForDataAsync(PipeEventNames.TraceFrame, d => Name(d) == "state-sync-forced", mark);
         Assert.Null(Bracket(resync));
@@ -175,7 +175,7 @@ public class TraceTests
         pod.TouchVolume(0.35f);
         pod.EndChange();
 
-        // §20.2: level 1 is never silent when something happened — an incomplete record beats none.
+        // docs/service/20-trace-stream.md §20.2: level 1 is never silent when something happened — an incomplete record beats none.
         var summary = await SummaryAsync(host.Events, "change", mark);
         Assert.True(summary.GetProperty("partial").GetBoolean());
         Assert.Equal("completed", summary.GetProperty("outcome").GetString());
@@ -229,7 +229,7 @@ public class TraceTests
         Assert.Contains("not operational", dropped.GetProperty("detail").GetString());
     }
 
-    // ---------------------------------------------------------------- §20.4 subscription and addressing
+    // ---------------------------------------------------------------- docs/service/20-trace-stream.md §20.4 subscription and addressing
 
     [Fact]
     public async Task NothingIsTraced_ForASessionThatDidNotAsk()
@@ -309,7 +309,7 @@ public class TraceTests
 
         foreach (var pod in new[] { pod1, pod2 })
         {
-            pod.BeginChange(); // §3.6: every Pod change is bracketed, and level 1 reports brackets
+            pod.BeginChange(); // docs/service/03-macro-architecture.md §3.6: every Pod change is bracketed, and level 1 reports brackets
             pod.TouchVolume(0.3f);
             pod.EndChange();
         }
@@ -356,7 +356,7 @@ public class TraceTests
     }
 
     /// <summary>
-    /// §20.4: the case that would otherwise leak. A dev terminal killed rather than closed sends no `trace off`; the
+    /// docs/service/20-trace-stream.md §20.4: the case that would otherwise leak. A dev terminal killed rather than closed sends no `trace off`; the
     /// session going away must release its subscriptions so the pair stops producing for nobody.
     /// </summary>
     [Fact]
@@ -416,7 +416,7 @@ public class TraceTests
         Assert.StartsWith("OK", await reader.ReadLineAsync());
     }
 
-    // ---------------------------------------------------------------- §20.1 commands as causes
+    // ---------------------------------------------------------------- docs/service/20-trace-stream.md §20.1 commands as causes
 
     [Fact]
     public async Task PairCommands_AreTracedAsCommands_IncludingARefusedOne()
@@ -518,7 +518,7 @@ public class TraceTests
         var change = await SummaryAsync(host.Events, "change", mark);
         Assert.Equal("pod", change.GetProperty("origin").GetString());
 
-        // What tells it apart is the note in front of it (§22.2's finding 2).
+        // What tells it apart is the note in front of it (docs/service/22-first-real-pod-run.md §22.2's finding 2).
         var note = await SummaryAsync(host.Events, "inject-volume", mark);
         Assert.Contains("75", note.GetProperty("detail").GetString());
         Assert.True(note.GetProperty("seq").GetInt64() < change.GetProperty("seq").GetInt64());

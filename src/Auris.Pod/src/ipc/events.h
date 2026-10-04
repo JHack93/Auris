@@ -42,13 +42,13 @@ typedef struct
     uint8_t controllable;
     // 1 while the host has suspended the bus: the PC is asleep, or the device is disabled in Device
     // Manager. Not a link state, because the session survives it — after a sleep Service carries on
-    // with the same handle and says nothing (§2.7). Implies controllable == 0.
+    // with the same handle and says nothing (docs/pod/02-usb-transport.md §2.7). Implies controllable == 0.
     uint8_t bus_suspended;
     uint8_t sync_state;    // pod_sync_state_t
     // Bumped on every applied StateSync, so the consumer can tell a *new confirmation* from a
     // re-publish caused by something else (a link change, a flags-only update). This is what lets
     // Core 1 hold the user's value: it adopts volume/muted only when this number moves, and
-    // otherwise leaves the displayed value exactly where the gesture left it (§2.8).
+    // otherwise leaves the displayed value exactly where the gesture left it (docs/pod/02-usb-transport.md §2.8).
     uint32_t confirm_seq;
     // Which endpoint this Pod is driving, from AudioName (docs/service/16-pod-protocol.md §16.4).
     // Carried in the mirror rather than in a mailbox of its own, unlike the diagnostics below:
@@ -130,7 +130,7 @@ typedef enum
     POD_INTENT_VOLUME_DELTA = 1,
     POD_INTENT_MUTE_DELTA = 2,
     POD_INTENT_CHANGE_END = 3,
-    // A touch while the Pod is in UNANSWERED (§2.8). It carries no value and opens no bracket:
+    // A touch while the Pod is in UNANSWERED (docs/pod/02-usb-transport.md §2.8). It carries no value and opens no bracket:
     // the controls are hidden there because the Pod does not know what they would be editing
     // from, so a touch means only "ask Service again". Routed through this ring like any other
     // touch rather than synthesized on Core 0, for the same reason injection is (see above).

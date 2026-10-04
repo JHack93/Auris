@@ -36,7 +36,7 @@ void render_bench_start(void);
 bool render_bench_running(void);
 
 // One step of the run — at most one measured frame. Called from Core 1's loop every tick, so the
-// run never blocks the loop for longer than a frame and the watchdog keeps being fed (§3.4).
+// run never blocks the loop for longer than a frame and the watchdog keeps being fed (docs/pod/03-multicore.md §3.4).
 void render_bench_step(void);
 
 // Whether Service was connected (link ACTIVE) during the run, sampled at its start and end. It is

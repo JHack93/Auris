@@ -7,7 +7,7 @@
 @using Auris.Nexus.State
 
 @*
-    §6's card picker, from the Pod's side. Three rules from that section, each of which is easy to get wrong in a
+    docs/nexus/06-pairing-ux.md §6's card picker, from the Pod's side. Three rules from that section, each of which is easy to get wrong in a
     way that only shows up later:
 
     - Every known audio entity is listed, present or not. Pairing to a currently-disconnected card is
@@ -71,8 +71,8 @@
                         <StatusPill Audio="card" />
                     }
 
-                    @* §5.3's shortcut to the card's own page, on every row (backlog E3) — the reciprocal of that
-                       page's View Pod button, so navigation works in both directions (§6). A link inside a label
+                    @* docs/nexus/05-screens.md §5.3's shortcut to the card's own page, on every row (backlog E3) — the reciprocal of that
+                       page's View Pod button, so navigation works in both directions (docs/nexus/06-pairing-ux.md §6). A link inside a label
                        follows the link and never selects the row; a selection not yet saved is simply left behind. *@
                     <a class="icon-link" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")"
                        aria-label="@T["PodDetail_ViewCard"]" title="@T["PodDetail_ViewCard"]"

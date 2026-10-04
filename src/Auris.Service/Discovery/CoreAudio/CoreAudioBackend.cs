@@ -26,7 +26,7 @@ public interface ICoreAudioNotificationHandler
 /// </summary>
 public interface ICoreAudioSystem : IDisposable
 {
-    /// <summary>Registers the endpoint notification callback. Called once, before the first enumeration (§7 step 2).</summary>
+    /// <summary>Registers the endpoint notification callback. Called once, before the first enumeration (docs/service/07-startup.md §7 step 2).</summary>
     void Start(ICoreAudioNotificationHandler handler);
 
     /// <summary>Raw IDs of every endpoint currently in <c>DEVICE_STATE_ACTIVE</c>, render and capture alike.</summary>
@@ -61,10 +61,10 @@ public sealed class CoreAudioBackend(ICoreAudioSystem system, ILogger<CoreAudioB
         _sink = sink;
         _loop = Task.Run(ProcessAsync, CancellationToken.None);
 
-        system.Start(this); // live registration first, then the snapshot (§7 step 2)
+        system.Start(this); // live registration first, then the snapshot (docs/service/07-startup.md §7 step 2)
         _events.Writer.TryWrite(new CoreAudioEvent(CoreAudioEventKind.Enumerate, ""));
 
-        // "Enumeration reported" means processed, not merely queued (§7 step 3 reconciles right after).
+        // "Enumeration reported" means processed, not merely queued (docs/service/07-startup.md §7 step 3 reconciles right after).
         var enumerated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _events.Writer.TryWrite(new CoreAudioEvent(CoreAudioEventKind.Marker, "", enumerated));
         await enumerated.Task.WaitAsync(cancellationToken);
@@ -73,7 +73,7 @@ public sealed class CoreAudioBackend(ICoreAudioSystem system, ILogger<CoreAudioB
     public bool CanReenumerate => true;
 
     /// <summary>
-    /// §21: re-reads the active endpoint set and reports anything new or changed. A re-report only reaches the sink when
+    /// docs/service/21-pipe-surface-audit.md §21: re-reads the active endpoint set and reports anything new or changed. A re-report only reaches the sink when
     /// something about the endpoint actually differs from what was last reported, so a healthy backend re-enumerates to
     /// no effect — and one that missed an <c>IMMNotificationClient</c> callback catches up without a service restart.
     /// </summary>

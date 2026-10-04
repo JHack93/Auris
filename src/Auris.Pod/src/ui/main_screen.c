@@ -84,7 +84,7 @@
 //
 // The threshold is why LVGL's own LV_EVENT_CLICKED is not usable for the mute area: it fires
 // whenever the release lands on the same object, which a downward swipe starting in the middle of
-// a 376 px button does. It is also the hook the settings swipe-down will attach to (§5.2).
+// a 376 px button does. It is also the hook the settings swipe-down will attach to (docs/pod/05-touch-interaction.md §5.2).
 
 // One duration for both halves, because the two halves are the same movement in opposite
 // directions: the finger going down and the finger coming up. Two different numbers would make a
@@ -123,13 +123,13 @@
 #define COLOR_SURFACE AURIS_COLOR_SURFACE
 #define COLOR_ARC_TRACK AURIS_COLOR_ARC_TRACK
 
-// Neutral for waiting, amber for recoverable, red for stuck (§4.5).
+// Neutral for waiting, amber for recoverable, red for stuck (docs/pod/04-display-rendering.md §4.5).
 #define STATUS_NEUTRAL AURIS_STATUS_NEUTRAL
 #define STATUS_WARNING AURIS_STATUS_WARNING
 #define STATUS_ERROR AURIS_STATUS_ERROR
 #define STATUS_OK AURIS_STATUS_OK
 
-#define SPINNER_D 116 // ~1/4 of the panel diameter, per §4.5
+#define SPINNER_D 116 // ~1/4 of the panel diameter, per docs/pod/04-display-rendering.md §4.5
 
 // The two things that live in the arc's 90 deg dead gap at the bottom, stacked: the endpoint's
 // name where the link indicator used to be, and the link indicator itself pushed down to the rim.
@@ -148,7 +148,7 @@
 #define NAME_Y (ARC_INNER_R - 30) // 172 px below centre
 
 // Width is bounded by the round panel and by the arc track, whichever bites first across the
-// label's own vertical span — §4.5's warning that an off-centre label must budget chord width, not
+// label's own vertical span — docs/pod/04-display-rendering.md §4.5's warning that an off-centre label must budget chord width, not
 // panel diameter. Montserrat 24's line height puts one line at roughly y 157..187:
 //
 //   y=187 (bottom): panel chord half-width sqrt(233^2 - 187^2) = 139 — the binding constraint
@@ -160,13 +160,13 @@
 // would reach the disc, so the wrap stops at two and ellipsizes after that.
 #define NAME_W 264
 
-// What the label shows while this Pod has no saved name (§16.7).
+// What the label shows while this Pod has no saved name (docs/service/16-pod-protocol.md §16.7).
 #define DEFAULT_POD_NAME "Auris Pod"
 
 // The arc works in percent, not in the protocol's basis points.
 //
 // A 0..10000 arc would emit a value change for almost every pixel of finger travel, flooding the
-// intent ring and the 1 ms Interrupt endpoint with steps no one can perceive — the flood §5.3 says
+// intent ring and the 1 ms Interrupt endpoint with steps no one can perceive — the flood docs/pod/05-touch-interaction.md §5.3 says
 // to coalesce before it crosses to Core 0. Percent coalesces it at the source instead, for free
 // and with no timer. The cost is real and worth stating: a Service-confirmed 4567 bp displays, and
 // re-sends on the next gesture, as 4500. That only ever happens when the user is already choosing
@@ -181,15 +181,15 @@ static lv_obj_t *s_touch;
 static lv_obj_t *s_link_ok;
 static lv_obj_t *s_name_label;
 
-// The Pod's own name (§16.7) as last laid out, so the label is re-wrapped only when it changes.
+// The Pod's own name (docs/service/16-pod-protocol.md §16.7) as last laid out, so the label is re-wrapped only when it changes.
 // Empty means "show the default" — both before Service has spoken and when it says there is none.
 static char s_name[AURIS_POD_NAME_LENGTH + 1];
 
-// The endpoint this Pod is driving (§16.4), mirrored here so the glyph can be updated only when it
+// The endpoint this Pod is driving (docs/service/16-pod-protocol.md §16.4), mirrored here so the glyph can be updated only when it
 // actually changes. The flow is what selects between the microphone and the speaker glyph pairs —
 // before this existed the screen simply assumed a microphone. Its alias is no longer drawn here:
 // the label under the arc shows the Pod's own name, and the endpoint's belongs to the settings
-// panel (§4.5).
+// panel (docs/pod/04-display-rendering.md §4.5).
 //
 // The default is a microphone and it is a fallback, not a belief: it is only ever on screen if
 // Service sets Paired without having named the endpoint first, which its own ordering forbids
@@ -202,7 +202,7 @@ static lv_obj_t *s_status_icon;
 static lv_obj_t *s_status_text;
 static lv_obj_t *s_spinner;
 
-// What the screen is showing. "No controllable state, no controls" (§4.5): whenever there is
+// What the screen is showing. "No controllable state, no controls" (docs/pod/04-display-rendering.md §4.5): whenever there is
 // nothing to control the audio controls are not dimmed or left stale, they are REPLACED — which
 // opts the user out of producing intent that has no counterpart, at the only place a person can
 // be stopped, before the gesture starts.
@@ -220,12 +220,12 @@ static view_t s_view = VIEW_CONTROLS;
 static bool s_view_valid; // forces the first apply through, whatever s_view happens to equal
 
 // Gated on CONTROLLABLE, not on the link being up: an orphaned Pod, or one whose audio endpoint is
-// gone, has no live counterpart for intent and must emit none (§2.7). §4.5 will eventually remove
+// gone, has no live counterpart for intent and must emit none (docs/pod/02-usb-transport.md §2.7). docs/pod/04-display-rendering.md §4.5 will eventually remove
 // the controls entirely in those states; until it does, this is the backstop that keeps a touch
 // from producing a bracket nobody is listening to.
 static bool s_controllable;
 
-static bool s_muted;          // what is currently DISPLAYED — provisional after a gesture (§2.8)
+static bool s_muted;          // what is currently DISPLAYED — provisional after a gesture (docs/pod/02-usb-transport.md §2.8)
 static uint16_t s_volume_pct; // ditto
 
 // Which confirmation the displayed values came from. 0 is deliberately not a value Core 0 can
@@ -237,12 +237,12 @@ static uint32_t s_adopted_seq;
 static bool s_press_moved;
 static lv_point_t s_press_origin;
 
-// The press became a downward drag and now belongs to the settings panel (§5.2): it follows the
+// The press became a downward drag and now belongs to the settings panel (docs/pod/05-touch-interaction.md §5.2): it follows the
 // finger until release, and nothing on this screen reacts to that press any more.
 static bool s_pulling;
 static uint32_t s_press_time; // when the finger went down, for the pull's speed
 
-// The endpoint's alias as last handed to the settings panel, whose bottom shows it (§4.5).
+// The endpoint's alias as last handed to the settings panel, whose bottom shows it (docs/pod/04-display-rendering.md §4.5).
 static char s_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
 
 // Whether the arc gesture in progress actually opened a bracket.
@@ -250,7 +250,7 @@ static char s_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
 // Not bookkeeping for its own sake: a press can legitimately be refused (not controllable, or
 // landing in the dead gap below), and LVGL's arc will still track the finger afterwards. Without
 // this, those value changes would go out as deltas with no ChangeStart in front of them, breaking
-// the invariant that no delta ever appears outside a bracket (§2.7).
+// the invariant that no delta ever appears outside a bracket (docs/pod/02-usb-transport.md §2.7).
 static bool s_arc_bracket;
 
 static void emit(pod_intent_kind_t kind, uint16_t value)
@@ -346,7 +346,7 @@ static void disc_opa_anim(void *obj, int32_t value)
 // Four glyphs, two axes: direction from Service, mute from the user. Render is checked rather than
 // capture so an unrecognised flow value lands on the microphone default rather than on a speaker.
 //
-// The accent is applied only to the _off forms, never to a live one (§4.5): a red plain `mic`
+// The accent is applied only to the _off forms, never to a live one (docs/pod/04-display-rendering.md §4.5): a red plain `mic`
 // means recording in every audio UI, which is the opposite of what this screen would be saying.
 static const char *mute_glyph(void)
 {
@@ -365,7 +365,7 @@ static void apply_mute_glyph(void)
 
 // Lays the name label out for `name`, or for the default when it is empty. One line sits exactly
 // where the label always has; two lines grow it UPWARD, so the second line keeps that position and
-// the first moves into the space above it (§4.5). Only ever called on a change, since wrapping
+// the first moves into the space above it (docs/pod/04-display-rendering.md §4.5). Only ever called on a change, since wrapping
 // measures the text several times.
 static void layout_name_label(const char *name)
 {
@@ -384,7 +384,7 @@ static void layout_name_label(const char *name)
 //
 // The glyph is refreshed through apply_mute_glyph() rather than set here, so a flow arriving
 // mid-press still draws the state the disc is currently animating towards — the glyph swap is
-// instantaneous and independent of the container animation (§4.6).
+// instantaneous and independent of the container animation (docs/pod/04-display-rendering.md §4.6).
 static void apply_audio_identity(const pod_render_state_event_t *s)
 {
     // Until Service has named the endpoint there is nothing to choose from, so the default flow
@@ -421,7 +421,7 @@ static lv_coord_t settled_d(void)
     return s_muted ? DISC_D : DISC_TRANSP_D;
 }
 
-// The mute transition lives in the container, not in the glyph (§4.6). The icon swaps to the real
+// The mute transition lives in the container, not in the glyph (docs/pod/04-display-rendering.md §4.6). The icon swaps to the real
 // Material _off form and the circle around it does the moving — which is why the icon cannot shrink
 // with it: a font glyph is a fixed bitmap with no runtime scaling in v8.
 //
@@ -497,7 +497,7 @@ static void press_anim_leg(lv_coord_t d_from, lv_coord_t d_to, lv_opa_t o_from, 
     // reads as a stutter on a quick tap, and it is far more visible than the missing frame causing
     // it. Easing that is slow at both ends puts the handover where nothing is moving much anyway.
     lv_anim_set_path_cb(&size, lv_anim_path_ease_in_out);
-    // A plain one-shot animation's ready_cb does fire. §4.7's warning is specifically about
+    // A plain one-shot animation's ready_cb does fire. docs/pod/04-display-rendering.md §4.7's warning is specifically about
     // LV_ANIM_REPEAT_INFINITE with playback, where it does not — hence no repeat here.
     lv_anim_set_ready_cb(&size, ready_cb);
     lv_anim_start(&size);
@@ -588,7 +588,7 @@ static void apply_mute_appearance(void)
 //
 // Hold is detected but deliberately does NOT cancel the toggle. LVGL's long-press threshold is
 // 400 ms, which a deliberate press easily exceeds, so treating a hold as "not a tap" would make
-// the button fail for anyone pressing carefully. Long-press has no assigned function yet (§5.2);
+// the button fail for anyone pressing carefully. Long-press has no assigned function yet (docs/pod/05-touch-interaction.md §5.2);
 // when it gets one, this is where it takes the release away from the toggle.
 static void touch_event_cb(lv_event_t *e)
 {
@@ -656,7 +656,7 @@ static void touch_event_cb(lv_event_t *e)
             break;
         }
         // A toggle is a discrete change, so the bracket opens and closes around one value
-        // rather than spanning a drag (§5.2, docs/service/16-pod-protocol.md §16.3). The intent goes
+        // rather than spanning a drag (docs/pod/05-touch-interaction.md §5.2, docs/service/16-pod-protocol.md §16.3). The intent goes
         // out now, at full speed; only the outward half of the animation is allowed to be late.
         s_muted = !s_muted;
 
@@ -765,7 +765,7 @@ static bool arc_jump_to_point(lv_obj_t *arc)
 // around it is the slider, and there is no third thing to miss into.
 //
 // The corners of the square fall outside the physical circle and are unreachable by a finger, so
-// accepting them costs nothing (§4.5).
+// accepting them costs nothing (docs/pod/04-display-rendering.md §4.5).
 static void arc_hit_test_cb(lv_event_t *e)
 {
     lv_hit_test_info_t *info = lv_event_get_hit_test_info(e);
@@ -838,7 +838,7 @@ static void arc_event_cb(lv_event_t *e)
 //
 // WAITING_HANDSHAKE and SERVICE_UNAVAILABLE deliberately share one view. They are genuinely
 // different inside the firmware — never introduced versus introduced and then gone quiet — and the
-// dev-tools panel (§4.9) exists to tell them apart. To the person holding the Pod they are one
+// dev-tools panel (docs/pod/04-display-rendering.md §4.9) exists to tell them apart. To the person holding the Pod they are one
 // situation with one remedy: go and look at the PC.
 static view_t decide_view(const pod_render_state_event_t *s)
 {
@@ -862,7 +862,7 @@ static view_t decide_view(const pod_render_state_event_t *s)
         break;
     }
 
-    // Link healthy, values not trusted. Checked before the flags because §2.8's whole point is
+    // Link healthy, values not trusted. Checked before the flags because docs/pod/02-usb-transport.md §2.8's whole point is
     // that this state looks perfectly healthy from every other angle.
     if ((pod_sync_state_t)s->sync_state == POD_SYNC_UNANSWERED)
     {
@@ -870,7 +870,7 @@ static view_t decide_view(const pod_render_state_event_t *s)
     }
 
     // "Not told yet" is not the same as "told you are orphaned" — both carry flags == 0, which is
-    // why flags_known is carried across from Core 0 at all (§4.9). It resolves in about a
+    // why flags_known is carried across from Core 0 at all (docs/pod/04-display-rendering.md §4.9). It resolves in about a
     // millisecond, and showing the waiting view for that millisecond is honest.
     if (!s->flags_known || (s->flags & AURIS_STATE_SYNC_FLAGS_PAIRED) == 0u)
     {
@@ -884,9 +884,9 @@ static view_t decide_view(const pod_render_state_event_t *s)
     return VIEW_CONTROLS;
 }
 
-// Compiled in, one table per language (ui/i18n.c), which §9.3 accepts — a new language is a
+// Compiled in, one table per language (ui/i18n.c), which docs/pod/09-runtime-tunables.md §9.3 accepts — a new language is a
 // firmware release either way. `small` is the same state's 48 px glyph, for the settings panel's
-// bottom (§4.11).
+// bottom (docs/pod/04-display-rendering.md §4.11).
 static void status_content(view_t view, const char **icon, const char **small, const char **text,
                            lv_color_t *color)
 {
@@ -973,7 +973,7 @@ static void show_view(view_t view)
     {
         // No asset: lv_spinner is an arc drawn at runtime. It straddles two of the partial-flush
         // bands, so expect an occasional tear at that one boundary — known in advance, cosmetic,
-        // and not a bug to re-investigate (§4.5).
+        // and not a bug to re-investigate (docs/pod/04-display-rendering.md §4.5).
         lv_obj_clear_flag(s_spinner, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
         lv_label_set_text(s_status_text, tr(STR_NOT_RESPONDING));
@@ -996,7 +996,7 @@ static void show_view(view_t view)
     lv_obj_set_style_text_color(s_status_text, color, LV_PART_MAIN);
 }
 
-// §2.8: while Unanswered, a touch anywhere fires ONE ResyncRequest and never a bracket — there is
+// docs/pod/02-usb-transport.md §2.8: while Unanswered, a touch anywhere fires ONE ResyncRequest and never a bracket — there is
 // nothing to edit from. The target is the whole status container rather than the spinner, so the
 // user does not have to hit a 116 px circle to ask the question.
 //
@@ -1123,12 +1123,12 @@ void main_screen_show(void)
     lv_obj_add_flag(s_touch, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_ADV_HITTEST);
     lv_obj_add_event_cb(s_touch, touch_event_cb, LV_EVENT_ALL, NULL);
 
-    // The Pod's own name (§16.7), in the space the link indicator used to occupy. It is the one
+    // The Pod's own name (docs/service/16-pod-protocol.md §16.7), in the space the link indicator used to occupy. It is the one
     // place on this screen that says anything in words, which is why it gets the widest part of
     // the dead gap while the indicator goes to the rim.
     //
     // Themed, not status-palette: this is part of the operational view and shares a screen with
-    // the arc and the toggle, which is exactly the distinction §4.5 draws between the two palettes.
+    // the arc and the toggle, which is exactly the distinction docs/pod/04-display-rendering.md §4.5 draws between the two palettes.
     //
     // WRAP rather than DOT: the line breaks are chosen by text_wrap and arrive as an explicit '\n',
     // each line already measured to fit, so LVGL only has to honour them and size the height.
@@ -1143,10 +1143,10 @@ void main_screen_show(void)
 
     // Confirmation, not information: it is visible exactly when the controls are, because every
     // degradation replaces the whole screen. So it has no amber or red variant and never will —
-    // auris_icons_32 is one glyph in one colour (§4.5).
+    // auris_icons_32 is one glyph in one colour (docs/pod/04-display-rendering.md §4.5).
     //
     // At the very bottom rather than under the toggle, now that the alias has taken the readable
-    // part of the gap. Its 32 px is already deliberately subordinate (§4.5) and the rim is where
+    // part of the gap. Its 32 px is already deliberately subordinate (docs/pod/04-display-rendering.md §4.5) and the rim is where
     // something glanced at rather than read belongs.
     s_link_ok = lv_label_create(screen);
     lv_label_set_text(s_link_ok, AURIS_ICON_LINK_OK);
@@ -1155,7 +1155,7 @@ void main_screen_show(void)
     lv_obj_align(s_link_ok, LV_ALIGN_BOTTOM_MID, 0, -LINK_MARGIN);
     lv_obj_clear_flag(s_link_ok, LV_OBJ_FLAG_CLICKABLE);
 
-    // Full-screen, so a resync tap lands anywhere (§2.8). It is hidden whenever the controls are
+    // Full-screen, so a resync tap lands anywhere (docs/pod/02-usb-transport.md §2.8). It is hidden whenever the controls are
     // up, which is what keeps it from swallowing their touches.
     s_status = lv_obj_create(screen);
     lv_obj_set_size(s_status, CO5300_WIDTH, CO5300_HEIGHT);
@@ -1181,7 +1181,7 @@ void main_screen_show(void)
     lv_obj_set_style_arc_color(s_spinner, STATUS_NEUTRAL, LV_PART_INDICATOR);
     lv_obj_clear_flag(s_spinner, LV_OBJ_FLAG_CLICKABLE);
 
-    // Below centre, where the chord is still ~450 px wide — §4.5's warning is about labels pushed
+    // Below centre, where the chord is still ~450 px wide — docs/pod/04-display-rendering.md §4.5's warning is about labels pushed
     // near the rim, where usable width collapses to 130-150 px.
     s_status_text = lv_label_create(s_status);
     lv_obj_set_style_text_font(s_status_text, &auris_text_24, LV_PART_MAIN);
@@ -1298,17 +1298,17 @@ void main_screen_apply_state(const pod_render_state_event_t *snapshot)
     }
 
     // Adopt on a NEW confirmation, never on every tick. This is ipc/events.h's stated contract for
-    // confirm_seq, and §2.8's rule that between ChangeEnd and the answer the control stays exactly
+    // confirm_seq, and docs/pod/02-usb-transport.md §2.8's rule that between ChangeEnd and the answer the control stays exactly
     // where the user left it.
     //
-    // Adopting the snapshot each tick instead produced precisely the flick §2.8 predicted: the
+    // Adopting the snapshot each tick instead produced precisely the flick docs/pod/02-usb-transport.md §2.8 predicted: the
     // first tick after release wrote the still-old confirmed value over the user's provisional
     // one, and the resync a moment later jumped it forward again. The snapshot always carries
     // volume and mute, so "there is something to read" is not the same as "there is something new
     // to believe" — only the sequence number distinguishes them.
     //
     // Core 0 already drops volume/mute from a StateSync that lands mid-bracket and applies only
-    // its flags, without bumping the sequence (§2.7, pod_state_apply_sync_flags_only), so a
+    // its flags, without bumping the sequence (docs/pod/02-usb-transport.md §2.7, pod_state_apply_sync_flags_only), so a
     // confirmation cannot arrive to fight a gesture in progress.
     if (snapshot->confirm_seq == s_adopted_seq)
     {

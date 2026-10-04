@@ -16,7 +16,7 @@ public sealed class EventRecorder : IUiPipeClient
 
     public Guid Id { get; } = Guid.NewGuid();
 
-    /// <summary>A caller with this recorder's session id, so a `trace` it sends subscribes this recorder (§20.4).</summary>
+    /// <summary>A caller with this recorder's session id, so a `trace` it sends subscribes this recorder (docs/service/20-trace-stream.md §20.4).</summary>
     public TestCaller AsCaller() => new(Id);
 
     /// <summary>Every recorded event of this name from <paramref name="after"/> on, in arrival order.</summary>

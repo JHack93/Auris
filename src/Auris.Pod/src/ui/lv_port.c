@@ -11,7 +11,7 @@
 // Band height, in lines. 28 rather than the vendor LVGL port's 1/8 screen (58 lines), for the
 // reason docs/pod/04-display-rendering.md §4.2 gives: the bus is not the bottleneck here, so buffer size should be chosen
 // against the SRAM budget rather than against throughput. Two buffers of 28 lines cost 51 KB
-// against the ~60-80 KB §4.2 asks the pair to stay inside; 1/8 would have cost 106 KB.
+// against the ~60-80 KB docs/pod/04-display-rendering.md §4.2 asks the pair to stay inside; 1/8 would have cost 106 KB.
 //
 // Even on purpose. The panel addresses in 2-pixel units, so round_cb below snaps every area
 // outward to even/odd; an odd band height would make LVGL shrink its own chunking to compensate
@@ -20,7 +20,7 @@
 
 #define BAND_PIXELS ((uint32_t)CO5300_WIDTH * BAND_LINES)
 
-// Two buffers so a band rasterizes while the previous one is still being DMA'd out (§4.2). The
+// Two buffers so a band rasterizes while the previous one is still being DMA'd out (docs/pod/04-display-rendering.md §4.2). The
 // overlap is what flush_cb's wait-at-entry below exists to produce; with one buffer both would
 // serialize and the second buffer's 26 KB would be the only thing bought.
 // Word-aligned: the rotation reads them 32 bits at a time (transpose_band).
@@ -38,7 +38,7 @@ static lv_indev_drv_t s_indev_drv;
 //     having finished with it; this flush_cb reports ready while its DMA is still reading, so the
 //     next chunk would overwrite pixels in flight;
 //   - its chunk heights come from LV_DISP_ROT_MAX_BUF / width, which is odd for most widths and so
-//     breaks the panel's 2-pixel addressing (§4.3) on every chunk after the first.
+//     breaks the panel's 2-pixel addressing (docs/pod/04-display-rendering.md §4.3) on every chunk after the first.
 //
 // So LVGL renders the logical, unrotated frame and flush_cb transposes each band itself, into two
 // band-sized buffers of its own used alternately — one being filled while the other is on the bus.
@@ -87,7 +87,7 @@ static uint8_t panel_level(int32_t user_bp)
     return (uint8_t)((panel_bp * 255 + 5000) / 10000);
 }
 
-// Kept past init for §3.4's rule rather than for panel bring-up alone: the shared watchdog pets
+// Kept past init for docs/pod/03-multicore.md §3.4's rule rather than for panel bring-up alone: the shared watchdog pets
 // only when BOTH cores have advanced, and it cannot tell a core asleep inside a long routine from
 // a wedged one. lv_timer_handler() is exactly such a routine — one call rasterizes and flushes
 // every invalidated band, and a full-screen repaint is 17 of them — so this core can be inside it
@@ -98,7 +98,7 @@ static uint8_t panel_level(int32_t user_bp)
 static void (*s_beat)(void);
 
 // The panel's write window is addressed in 2-pixel units: x1/y1 even, x2/y2 odd. A real CO5300
-// addressing requirement, not LVGL boilerplate (§4.3), and the same rule co5300_area_is_aligned
+// addressing requirement, not LVGL boilerplate (docs/pod/04-display-rendering.md §4.3), and the same rule co5300_area_is_aligned
 // asserts one layer down. Snapping outward can only ever repaint pixels that were already correct.
 //
 // The clamps are not decoration. LVGL asks for areas that already touch the screen edge, and 465
@@ -134,14 +134,14 @@ static void round_cb(lv_disp_drv_t *drv, lv_area_t *area)
 // Wait for the PREVIOUS transfer, start this one, and tell LVGL the buffer is free immediately.
 //
 // The ordering is the whole design. Waiting at entry rather than at exit means the DMA of band N
-// runs while LVGL rasterizes band N+1 into the other buffer, which is what §4.2's double-buffering
+// runs while LVGL rasterizes band N+1 into the other buffer, which is what docs/pod/04-display-rendering.md §4.2's double-buffering
 // is for. Reporting ready straight after the DMA is kicked is safe *because* there are two buffers:
 // LVGL draws into the other one next, and by the time it comes back to this one its transfer has
 // been waited on at the top of the following flush.
 //
 // With a single buffer this would be a use-after-free of the pixels being transmitted. If the
 // buffer count ever drops to one, this function must wait at exit instead.
-// The rotated paths below keep §4.3's 2-pixel alignment by construction rather than by rounding:
+// The rotated paths below keep docs/pod/04-display-rendering.md §4.3's 2-pixel alignment by construction rather than by rounding:
 // the panel is 466 wide (even), so mirroring an even coordinate gives an odd one and vice versa,
 // and a rounded band is an even number of pixels each way. They also keep the overlap flush_cb
 // exists for — a band is transposed into one buffer while the previous one is still on the bus
@@ -171,7 +171,7 @@ static void flush_window(lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t
     co5300_wait();
     BENCH_ADD(s_bench_bus_us);
     // Byte order is LVGL's job, not ours: LV_COLOR_16_SWAP=1 in lv_conf.h means lv_color_t already
-    // holds RGB565 with the bytes in the order the panel reads them (§4.9). Nothing is reordered
+    // holds RGB565 with the bytes in the order the panel reads them (docs/pod/04-display-rendering.md §4.9). Nothing is reordered
     // here, and nothing below here reorders either — co5300_flush_begin says so explicitly.
     co5300_flush_begin(&window, (const uint16_t *)pixels);
 }
@@ -181,7 +181,7 @@ static void flush_window(lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t
 // four memory accesses where the per-pixel loop needed eight (render benchmark item 3, step B).
 //
 // It needs w and h even and both buffers word-aligned. The rounder guarantees the first — every
-// flushed area is snapped to the panel's even/odd addressing (round_cb, §4.3) — and the buffer
+// flushed area is snapped to the panel's even/odd addressing (round_cb, docs/pod/04-display-rendering.md §4.3) — and the buffer
 // declarations the second; anything else takes the per-pixel path, which is kept for exactly that.
 //
 // Checked on the host against the per-pixel loop, 2026-09-28: every even w 2..466 and h 2..28, both
@@ -391,7 +391,7 @@ uint32_t lv_port_input_time(void)
 
 // LVGL calls this on its own timer (LV_INDEV_DEF_READ_PERIOD, 30 ms). That is a periodic function
 // CALL, not a periodic bus read: ft6146_get_point touches I2C only when the controller has raised
-// its interrupt. §5.1 records this as the accepted reading of root CLAUDE.md §4.1, which is about
+// its interrupt. docs/pod/05-touch-interaction.md §5.1 records this as the accepted reading of root CLAUDE.md §4.1, which is about
 // not re-querying state on a timer rather than about how a library schedules its callbacks — and
 // notes that a fully IRQ-driven lv_indev_read() would be more plumbing for marginal benefit.
 static void touch_read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)

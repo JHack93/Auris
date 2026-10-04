@@ -30,7 +30,7 @@ public partial class UiTextTests
         Assert.Equal("Auris Nexus", name.Value);
     }
 
-    /// <summary>§9: the language applies the moment it is saved, with no restart — the localizer follows the setting.</summary>
+    /// <summary>docs/nexus/09-localization.md §9: the language applies the moment it is saved, with no restart — the localizer follows the setting.</summary>
     [Fact]
     public async Task TheLocalizer_FollowsALanguageChangeLive()
     {
@@ -83,7 +83,7 @@ public partial class UiTextTests
     }
 
     /// <summary>
-    /// §9: a pack kept in the repo covers every key. A missing one would silently show English in the middle of another
+    /// docs/nexus/09-localization.md §9: a pack kept in the repo covers every key. A missing one would silently show English in the middle of another
     /// language, which nobody reviewing the translation would ever see. (A pack in the field may lag behind; that is
     /// what the fallback is for, not what the repo ships.)
     /// </summary>

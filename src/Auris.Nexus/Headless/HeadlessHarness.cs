@@ -41,7 +41,7 @@ public static class HeadlessHarness
         Console.WriteLine("Watching for events — Ctrl+C to exit.");
         state.Changed += () =>
         {
-            // Pair state, not Pod state: volume/mute live on PairStateInfo only (§8.6), and watching them move is
+            // Pair state, not Pod state: volume/mute live on PairStateInfo only (docs/nexus/08-theming.md §8.6), and watching them move is
             // most of the point of running this against a real Service.
             var pairs = string.Join(
                 " | ",

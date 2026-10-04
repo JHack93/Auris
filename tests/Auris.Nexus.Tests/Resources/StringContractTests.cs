@@ -4,7 +4,7 @@ using Auris.Nexus.Tests.Infrastructure;
 namespace Auris.Nexus.Tests.Resources;
 
 /// <summary>
-/// §9: <see cref="StringContract.Current"/> is what decides which language packs this build accepts, so a key that
+/// docs/nexus/09-localization.md §9: <see cref="StringContract.Current"/> is what decides which language packs this build accepts, so a key that
 /// disappears without a bump would let an old pack in whose texts no longer fit. <c>Resources/StringContracts/N.txt</c>
 /// is the key set of contract N; the neutral resx must match the current one exactly.
 /// </summary>

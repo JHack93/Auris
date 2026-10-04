@@ -17,15 +17,15 @@
 @using Microsoft.JSInterop
 
 @*
-    §5.3. A detail page, not a section of the list — it has its own titlebar with a back control and no nav rail,
+    docs/nexus/05-screens.md §5.3. A detail page, not a section of the list — it has its own titlebar with a back control and no nav rail,
     matching the mockups, because this is a place you go into and come back out of rather than one of the four
     top-level destinations.
 
-    The header carries the same device-preview container as the Dashboard card (§8.6, same PairStateInfo source),
-    with the status worded rather than icon-only per §8.5's "full badges where there's room". Same component, same
+    The header carries the same device-preview container as the Dashboard card (docs/nexus/08-theming.md §8.6, same PairStateInfo source),
+    with the status worded rather than icon-only per docs/nexus/08-theming.md §8.5's "full badges where there's room". Same component, same
     data, different density — which is exactly the distinction that rule draws.
 
-    The Debug tab is absent, not disabled, in a normal release (§7.2) — the tab itself and the component behind it
+    The Debug tab is absent, not disabled, in a normal release (docs/nexus/07-release-variants.md §7.2) — the tab itself and the component behind it
     are both outside a Release compilation.
 *@
 
@@ -51,7 +51,7 @@
                         <div class="detail-title-row">
                             <h1>@_name</h1>
                             @* Reconnect sits on the status it questions: the Pod can show "no service" while Service,
-                               and so this pill, still see a healthy link (Service §14). Present whenever the Pod has a
+                               and so this pill, still see a healthy link (docs/service/14-open-items.md §14). Present whenever the Pod has a
                                link to reconnect over; held while a handshake is already running. *@
                             <span class="status-group">
                                 <StatusPill Pod="_pod" LabelOverride="@StatusWord(_pod)" />
@@ -72,7 +72,7 @@
                         @* Notes sit under the sub-line, beside the preview, so they never push the tabs down. *@
                         @if (_pod.Status is PodStatus.Incompatible or PodStatus.Warning)
                         {
-                            @* The reason behind a fault state (Service §21's StatusDetail) — on the Dashboard it only
+                            @* The reason behind a fault state (docs/service/21-pipe-surface-audit.md §21's StatusDetail) — on the Dashboard it only
                                fits in a tooltip, and this page is where there is room to say it outright. *@
                             <div class="inline-note @(_pod.Status == PodStatus.Incompatible ? "tone-danger" : "tone-warning")">
                                 <Icon Name="IconName.Warning" Size="13" />
@@ -89,7 +89,7 @@
 
                         @if (ShowStaleInputGuard)
                         {
-                            @* Developer information, not a status (§6, §9): Service is discarding the previous
+                            @* Developer information, not a status (docs/nexus/06-pairing-ux.md §6, docs/nexus/09-localization.md §9): Service is discarding the previous
                                pairing's leftover frames until the Pod's next gesture boundary — which, on an idle Pod,
                                is its next touch, so this can stay armed indefinitely. A fact, not progress: no
                                spinner, no ellipsis. *@

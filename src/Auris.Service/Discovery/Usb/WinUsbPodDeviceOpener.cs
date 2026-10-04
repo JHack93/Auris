@@ -14,7 +14,7 @@ namespace Auris.Service.Discovery.Usb;
 /// Opens a WinUSB device interface and reads its identity from the device and serial-number string descriptors — the
 /// only place a real Pod's serial comes from, since <c>Handshake</c> does not carry it (docs/service/16-pod-protocol.md §16.2).
 /// </summary>
-[SupportedOSPlatform("windows8.0")] // CM_Register_Notification on the device handle (§3.2); DI registers this behind the same guard as the monitor
+[SupportedOSPlatform("windows8.0")] // CM_Register_Notification on the device handle (docs/service/03-macro-architecture.md §3.2); DI registers this behind the same guard as the monitor
 internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logger, ISettingsManager? serviceSettings = null) : IUsbPodDeviceOpener
 {
     private const uint GenericRead = 0x80000000;
@@ -115,7 +115,7 @@ internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logge
                 file, new WinUsbPipes(file, usb, interruptIn, interruptOut), interruptIn.MaxPacketSize,
                 handshakeTimeout, logger, Identity.Serial, closeDrain);
 
-            // §3.2: registered only once the transport exists, because answering a query-remove means closing *its*
+            // docs/service/03-macro-architecture.md §3.2: registered only once the transport exists, because answering a query-remove means closing *its*
             // handles. Best-effort — a refused registration costs the reboot prompt, not the Pod.
             var notification = DeviceHandleNotification.TryRegister(
                 file,

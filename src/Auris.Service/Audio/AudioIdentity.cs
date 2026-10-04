@@ -3,7 +3,7 @@ using Auris.Contracts.Pipe;
 namespace Auris.Service.Audio;
 
 /// <summary>
-/// Everything known about an endpoint's identity, observed live or taken from the persisted snapshot (§17.1). Only
+/// Everything known about an endpoint's identity, observed live or taken from the persisted snapshot (docs/service/17-audio-endpoint-identity.md §17.1). Only
 /// non-editable facts take part in recognition; <see cref="FriendlyName"/> and <see cref="EndpointName"/> are kept for
 /// display, since a user can rename an endpoint at any time.
 /// </summary>
@@ -51,7 +51,7 @@ public enum AudioMatchTier
     LocationByFormFactor,
 }
 
-/// <summary>The per-tier keys of §17.2 and the heuristics deciding whether a raw value is usable at all (§17.3).</summary>
+/// <summary>The per-tier keys of docs/service/17-audio-endpoint-identity.md §17.2 and the heuristics deciding whether a raw value is usable at all (docs/service/17-audio-endpoint-identity.md §17.3).</summary>
 public static class AudioIdentityKeys
 {
     /// <summary>
@@ -126,7 +126,7 @@ public static class AudioIdentityKeys
     }
 }
 
-/// <summary>Which node of an endpoint's PnP ancestry is the hardware device carrying the serial (§17.3).</summary>
+/// <summary>Which node of an endpoint's PnP ancestry is the hardware device carrying the serial (docs/service/17-audio-endpoint-identity.md §17.3).</summary>
 public static class AudioHardwareLineage
 {
     /// <summary>

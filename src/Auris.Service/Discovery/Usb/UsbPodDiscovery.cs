@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 
 namespace Auris.Service.Discovery.Usb;
 
-/// <summary>Live arrival/removal of one device interface class (CM_Register_Notification, §3.2). Callbacks may run on any thread.</summary>
+/// <summary>Live arrival/removal of one device interface class (CM_Register_Notification, docs/service/03-macro-architecture.md §3.2). Callbacks may run on any thread.</summary>
 public interface IUsbDeviceInterfaceMonitor : IDisposable
 {
     void Start(Guid interfaceClass, Action<string> arrived, Action<string> removed);
@@ -18,7 +18,7 @@ public interface IUsbDeviceInterfaceMonitor : IDisposable
 }
 
 /// <summary>
-/// What the PnP manager can say about a device we hold an open handle to (§3.2). These arrive only for a handle the
+/// What the PnP manager can say about a device we hold an open handle to (docs/service/03-macro-architecture.md §3.2). These arrive only for a handle the
 /// transport has registered for; an ordinary unplug is reported as an interface removal instead and never appears here.
 /// </summary>
 public enum UsbDeviceLifecycle
@@ -83,11 +83,11 @@ public sealed class UsbPodDiscovery(
         _stopping = false;
         if (_events.Reader.Completion.IsCompleted)
         {
-            _events = CreateChannel(); // a restart after a stop (§21 re-enumerate of a dead source)
+            _events = CreateChannel(); // a restart after a stop (docs/service/21-pipe-surface-audit.md §21 re-enumerate of a dead source)
         }
 
         _loop = Task.Run(ProcessAsync, CancellationToken.None);
-        // §21: the loop only ends on its own if something escaped its per-event catch. Observed by continuation, not by
+        // docs/service/21-pipe-surface-audit.md §21: the loop only ends on its own if something escaped its per-event catch. Observed by continuation, not by
         // checking on it, and reported so `health` stops saying "running" about a source that hears nothing.
         _ = _loop.ContinueWith(
             loop =>
@@ -108,7 +108,7 @@ public sealed class UsbPodDiscovery(
             Post(UsbEventKind.Arrived, path);
         }
 
-        // "Enumeration reported" means processed, not merely queued (§7 step 3 reconciles right after).
+        // "Enumeration reported" means processed, not merely queued (docs/service/07-startup.md §7 step 3 reconciles right after).
         var enumerated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _events.Writer.TryWrite(new UsbEvent(UsbEventKind.Marker, "", enumerated, null));
         await enumerated.Task.WaitAsync(cancellationToken);
@@ -117,7 +117,7 @@ public sealed class UsbPodDiscovery(
     public bool CanReenumerate => true;
 
     /// <summary>
-    /// §21: re-reports every interface currently present. <see cref="OnArrived"/> skips paths already attached, so this
+    /// docs/service/21-pipe-surface-audit.md §21: re-reports every interface currently present. <see cref="OnArrived"/> skips paths already attached, so this
     /// costs nothing for the Pods the service already has and picks up any it missed — the recovery the service
     /// otherwise only performs by restarting.
     /// </summary>
@@ -191,7 +191,7 @@ public sealed class UsbPodDiscovery(
         }
         catch (Exception ex) when (UsbOpenFailure.IsInUse(ex))
         {
-            // §3.2: WinUSB is exclusive, so a device another process holds cannot be opened — not a fault of the device,
+            // docs/service/03-macro-architecture.md §3.2: WinUSB is exclusive, so a device another process holds cannot be opened — not a fault of the device,
             // and nothing to retry until the holder lets go. No notification announces that, so it stays refused until
             // a re-enumerate or a replug.
             diagnostics.DeviceRejected(path, RejectionCategory.InUse, UsbOpenFailure.InUseReason);
@@ -208,7 +208,7 @@ public sealed class UsbPodDiscovery(
         var identity = device.Identity;
         if (!PodIdentityPolicy.IsAurisPod(in identity, out var rejection))
         {
-            // §9: a device that is not an Auris Pod is never surfaced as a Pod — no registry entry, no event. §21 keeps
+            // docs/service/09-debug-bridge.md §9: a device that is not an Auris Pod is never surfaced as a Pod — no registry entry, no event. docs/service/21-pipe-surface-audit.md §21 keeps
             // the refusal itself readable, which is the difference between "nothing happened" and a diagnosable answer.
             diagnostics.DeviceRejected(path, RejectionCategory.NotAPod, rejection ?? "not an Auris Pod");
             logger.LogDebug("Ignoring USB device {Path}: {Reason}", path, rejection);
@@ -246,7 +246,7 @@ public sealed class UsbPodDiscovery(
     }
 
     /// <summary>
-    /// The service closed a transport this source handed out — <c>drop-pod</c> (§21), or the detach that follows any
+    /// The service closed a transport this source handed out — <c>drop-pod</c> (docs/service/21-pipe-surface-audit.md §21), or the detach that follows any
     /// departure. The path is forgotten so a later re-enumerate opens it again: without this it stayed "attached" to a
     /// closed transport, re-enumerate skipped it, and only a physical replug brought the Pod back. Nothing is reported
     /// to the sink, which already let the Pod go. Matched by transport, so a stale release cannot drop a newer session
@@ -262,7 +262,7 @@ public sealed class UsbPodDiscovery(
     }
 
     /// <summary>
-    /// The PnP manager spoke about a handle we hold (§3.2). Everything here is a *post*: the answer Windows was waiting
+    /// The PnP manager spoke about a handle we hold (docs/service/03-macro-architecture.md §3.2). Everything here is a *post*: the answer Windows was waiting
     /// for was already given, synchronously, by closing the handle before this ran. What is left is to let the rest of
     /// the service catch up, which is the same queue an ordinary arrival or removal goes through — so a lifecycle event
     /// and an interface notification for the same path can never overtake one another.

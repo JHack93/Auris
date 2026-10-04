@@ -21,7 +21,7 @@ typedef struct
     // Producer-owned telemetry: written only by the pushing core, so they need no barrier of their
     // own and cannot tear against the consumer.
     //
-    // Peak exists because instantaneous occupancy cannot answer §3.5's question. The debug screen
+    // Peak exists because instantaneous occupancy cannot answer docs/pod/03-multicore.md §3.5's question. The debug screen
     // samples `event_ring_used` on its tick; a ring that fills to 12 and drains between two ticks
     // reads 0 on both, which is exactly what Phase 5 saw at load. A high-water mark is the only
     // reading that distinguishes "never came close" from "repeatedly nearly full".

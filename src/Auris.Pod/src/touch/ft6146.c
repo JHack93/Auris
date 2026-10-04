@@ -13,7 +13,7 @@
 #define TOUCH_I2C i2c1
 #define TOUCH_SDA_PIN 6
 #define TOUCH_SCL_PIN 7
-#define TOUCH_I2C_HZ 100000 // standard mode; not a constraint, since the bus is never polled (§4.1)
+#define TOUCH_I2C_HZ 100000 // standard mode; not a constraint, since the bus is never polled (root CLAUDE.md §4.1)
 
 #define TOUCH_RST_PIN 17
 #define TOUCH_INT_PIN 20
@@ -44,7 +44,7 @@
 // finger is already down, so an idle Pod still generates no bus traffic whatsoever. It exists
 // because the alternative failure is bad out of proportion to its likelihood — a missed release
 // edge would leave LVGL believing the finger is still down, which in this firmware means a
-// ChangeStart with no ChangeEnd, stranding Service's bracket until change-timeout-ms (§2.7).
+// ChangeStart with no ChangeEnd, stranding Service's bracket until change-timeout-ms (docs/pod/02-usb-transport.md §2.7).
 
 // The event flag the FT6x06 register family puts in the top two bits of the X-high byte. It is
 // what makes a lost tap recoverable: after a contact ends, TD_STATUS drops to zero but the touch
@@ -70,7 +70,7 @@ static bool s_reported_press;
 
 static ft6146_stats_t s_stats;
 
-// §4.7: gpio_set_irq_enabled_with_callback installs ONE callback for every GPIO IRQ on the chip,
+// docs/pod/04-display-rendering.md §4.7: gpio_set_irq_enabled_with_callback installs ONE callback for every GPIO IRQ on the chip,
 // not one per pin — calling it again for a second source silently replaces this registration.
 // Touch is the only consumer today, which is exactly why the dispatch on `gpio` is written now:
 // adding a second source later then means adding a branch here rather than discovering that one of
@@ -189,7 +189,7 @@ void ft6146_init(void (*beat)(void))
     gpio_set_dir(TOUCH_RST_PIN, GPIO_OUT);
 
     // ~110 ms of reset, beaten through in slices. Short compared with the panel's own 440 ms, but
-    // the rule in §3.4 is about the shape of the code, not about which durations happen to be safe
+    // the rule in docs/pod/03-multicore.md §3.4 is about the shape of the code, not about which durations happen to be safe
     // against today's watchdog window.
     gpio_put(TOUCH_RST_PIN, 0);
     for (int i = 0; i < 10; i++)

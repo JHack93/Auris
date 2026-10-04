@@ -1,7 +1,7 @@
 namespace Auris.Nexus.Components.Icons;
 
 /// <summary>
-/// Every icon Nexus shows, named for what it means where it is used, never for what it looks like (§8.8). Two names
+/// Every icon Nexus shows, named for what it means where it is used, never for what it looks like (docs/nexus/08-theming.md §8.8). Two names
 /// may share a drawing today — a Pod that is offline and a lost Service connection are both a plug — and each stays
 /// its own name so one can be redrawn later without touching the pages that use it.
 /// </summary>
@@ -50,7 +50,7 @@ public enum IconName
     OpenDetail,
     Firmware,
 
-    // Notifications (§5.9): the bell, and the bell while a condition is still active.
+    // Notifications (docs/nexus/05-screens.md §5.9): the bell, and the bell while a condition is still active.
     Notifications,
     NotificationsActive,
 

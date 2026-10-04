@@ -13,7 +13,7 @@ public readonly record struct AudioState(float Volume, bool Muted);
 public readonly record struct AudioChange(AudioState State, Guid EventContext);
 
 /// <summary>
-/// Where an endpoint sits inside its device (§17.1): the kernel-streaming filter it belongs to, named by the reference
+/// Where an endpoint sits inside its device (docs/service/17-audio-endpoint-identity.md §17.1): the kernel-streaming filter it belongs to, named by the reference
 /// string of the filter interface (<c>\waveout2</c>, <c>\global</c>), and the local ID of the filter pin it is wired to.
 /// Defined by the driver, so it tells sibling endpoints apart regardless of names, ports or reboots.
 /// </summary>
@@ -43,8 +43,8 @@ public readonly record struct AudioEndpointSlot(string FilterReference, uint Pin
 }
 
 /// <summary>
-/// What a discovery source reports about one present endpoint (§3.3): the raw, session-scoped Core Audio ID plus the raw
-/// metadata Device Registry resolves identity from (§17). The source never interprets the metadata.
+/// What a discovery source reports about one present endpoint (docs/service/03-macro-architecture.md §3.3): the raw, session-scoped Core Audio ID plus the raw
+/// metadata Device Registry resolves identity from (docs/service/17-audio-endpoint-identity.md §17). The source never interprets the metadata.
 /// </summary>
 /// <param name="FriendlyName">Windows' composed display name, e.g. "Headset G635 (Logitech G635/G633s Gaming Headset)".</param>
 /// <param name="HardwareInstanceId">Device instance ID of the hardware node behind the endpoint (e.g.
@@ -66,7 +66,7 @@ public sealed record AudioEndpointInfo(
 
 /// <summary>
 /// An opened endpoint can no longer be used — removed, disabled, or failing (e.g. <c>AUDCLNT_E_DEVICE_INVALIDATED</c>).
-/// Unlike a malformed Pod frame (§10.4), an endpoint has no "connected but confused" state to land in.
+/// Unlike a malformed Pod frame (docs/service/10-security.md §10.4), an endpoint has no "connected but confused" state to land in.
 /// </summary>
 public sealed class AudioEndpointUnavailableException(string endpointId, Exception? innerException = null)
     : Exception($"Audio endpoint {endpointId} is not available.", innerException)
@@ -75,9 +75,9 @@ public sealed class AudioEndpointUnavailableException(string endpointId, Excepti
 }
 
 /// <summary>
-/// One opened audio endpoint (<c>IAudioEndpointVolume</c>, §3.5). Every member other than <see cref="IDisposable.Dispose"/>
+/// One opened audio endpoint (<c>IAudioEndpointVolume</c>, docs/service/03-macro-architecture.md §3.5). Every member other than <see cref="IDisposable.Dispose"/>
 /// throws <see cref="AudioEndpointUnavailableException"/> when the endpoint cannot be used any more.
-/// Calls are synchronous: Core Audio answers these over local RPC well within a hot-path budget (§4.2; measured by the
+/// Calls are synchronous: Core Audio answers these over local RPC well within a hot-path budget (docs/service/04-concurrency.md §4.2; measured by the
 /// Core Audio smoke tests).
 /// </summary>
 public interface IAudioEndpointControl : IDisposable
@@ -91,7 +91,7 @@ public interface IAudioEndpointControl : IDisposable
     void SetMute(bool muted, Guid eventContext);
 
     /// <summary>
-    /// Per-endpoint change notification (<c>RegisterControlChangeNotify</c>, §3.5). The callback may run on any
+    /// Per-endpoint change notification (<c>RegisterControlChangeNotify</c>, docs/service/03-macro-architecture.md §3.5). The callback may run on any
     /// thread and must not block. Disposing the returned handle unregisters.
     /// </summary>
     IDisposable Subscribe(Action<AudioChange> onChanged);
@@ -114,7 +114,7 @@ public interface IAudioDiscoverySink
 {
     /// <summary>
     /// Also raised again for an endpoint already reported, whenever any of its metadata changed — a rename in Windows
-    /// Sound settings included (§3.3, §17.4). Receivers treat it as an idempotent upsert.
+    /// Sound settings included (docs/service/03-macro-architecture.md §3.3, docs/service/17-audio-endpoint-identity.md §17.4). Receivers treat it as an idempotent upsert.
     /// </summary>
     void OnEndpointArrived(AudioEndpointInfo endpoint);
 
@@ -124,21 +124,21 @@ public interface IAudioDiscoverySink
     void OnSourceFailed(string source, string error);
 }
 
-/// <summary>System-wide endpoint presence only (<c>IMMNotificationClient</c>, §3.3) — never volume/mute changes.</summary>
+/// <summary>System-wide endpoint presence only (<c>IMMNotificationClient</c>, docs/service/03-macro-architecture.md §3.3) — never volume/mute changes.</summary>
 public interface IAudioDiscoverySource
 {
     string Name { get; }
 
-    /// <summary>Registers for live notifications first, then reports already-present endpoints (§7 step 2).</summary>
+    /// <summary>Registers for live notifications first, then reports already-present endpoints (docs/service/07-startup.md §7 step 2).</summary>
     Task StartAsync(IAudioDiscoverySink sink, CancellationToken cancellationToken);
 
     Task StopAsync(CancellationToken cancellationToken);
 
-    /// <summary>Whether this source can repeat its enumeration on demand (§21).</summary>
+    /// <summary>Whether this source can repeat its enumeration on demand (docs/service/21-pipe-surface-audit.md §21).</summary>
     bool CanReenumerate => false;
 
     /// <summary>
-    /// Re-runs the §7 step 2 enumeration against the sink registered at start. Arrivals are idempotent upserts, so this
+    /// Re-runs the docs/service/07-startup.md §7 step 2 enumeration against the sink registered at start. Arrivals are idempotent upserts, so this
     /// only changes anything for an endpoint the service does not already know — which is exactly the case a missed
     /// notification leaves behind, and today the only cure for it is restarting the service.
     /// </summary>

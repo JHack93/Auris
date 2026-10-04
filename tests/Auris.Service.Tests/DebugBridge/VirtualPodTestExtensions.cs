@@ -17,7 +17,7 @@ internal static class VirtualPodTestExtensions
         return message;
     }
 
-    /// <summary>Handshake reply, then the unnamed PodName (§16.7) and the orphan StateSync that confirm the Pod is live.</summary>
+    /// <summary>Handshake reply, then the unnamed PodName (docs/service/16-pod-protocol.md §16.7) and the orphan StateSync that confirm the Pod is live.</summary>
     public static async Task HandshakeAsync(this VirtualPodConnection pod, FirmwareVersion firmware = default)
     {
         await pod.NextAsync<HandshakeRequest>();

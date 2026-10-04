@@ -48,7 +48,7 @@ public static class ServiceCollectionExtensions
             provider.GetRequiredService<ILogger<UiStateStore>>()));
 
 #if AURIS_DEV_TOOLS
-        // §7.2. The trace subscription lives on the connection, not on a component, which is what lets the docked
+        // docs/nexus/07-release-variants.md §7.2. The trace subscription lives on the connection, not on a component, which is what lets the docked
         // panel keep receiving while the user is on an unrelated page — so it is a singleton, registered here
         // beside the client it listens to. Absent from a Release build along with everything it serves.
         services.AddSingleton<Trace.TraceController>();
@@ -64,19 +64,19 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddNexusUi(this IServiceCollection services)
     {
         // Not the framework's AddLocalization: that localizer reads the ambient UI culture, which cannot follow a live
-        // language change (§9). This one reads UiLanguageService.
+        // language change (docs/nexus/09-localization.md §9). This one reads UiLanguageService.
         services.AddSingleton<UiLanguageService>();
         services.AddSingleton<Microsoft.Extensions.Localization.IStringLocalizer<Resources.UiText>, Resources.UiTextLocalizer>();
         services.AddSingleton<UiState>();
 
-        // The icon set in use (§8.8) — the one line to change to swap every icon in the app.
+        // The icon set in use (docs/nexus/08-theming.md §8.8) — the one line to change to swap every icon in the app.
         services.AddSingleton<Components.Icons.IIconSet, Components.Icons.FluentIconSet>();
         services.AddSingleton<ThemeService>();
         services.AddSingleton<NexusWindow>();
         services.AddSingleton<NexusShell>();
         services.AddSingleton<RestartCoordinator>();
 
-        // §11: installing updates starts Auris Setup and may restart Nexus, so it belongs to the windowed half.
+        // docs/nexus/11-updates.md §11: installing updates starts Auris Setup and may restart Nexus, so it belongs to the windowed half.
         services.AddSingleton(provider => new Updates.UpdateInstaller(
             provider.GetRequiredService<Updates.UpdateChecker>(),
             provider.GetRequiredService<Firmware.GitHubSource>(),

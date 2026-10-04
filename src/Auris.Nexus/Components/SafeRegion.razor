@@ -1,11 +1,11 @@
 @inherits NexusComponentBase
 
 @*
-    §8.10: a region that can fail on its own — a routed page, the trace panel, the Debug tab. An exception inside it
+    docs/nexus/08-theming.md §8.10: a region that can fail on its own — a routed page, the trace panel, the Debug tab. An exception inside it
     replaces only this region with a visible error and a way to try again, instead of stopping the renderer and
     leaving a window that looks alive but ignores every click (backlog B1's failure). Navigating away recovers it too,
     so a page that failed does not stay failed once the user has moved on. The exception itself is logged by
-    Blazor through the same logging pipeline as everything else (§10).
+    Blazor through the same logging pipeline as everything else (docs/nexus/10-settings-logs.md §10).
 *@
 
 <ErrorBoundary @ref="_boundary">

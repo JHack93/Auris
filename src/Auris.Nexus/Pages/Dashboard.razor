@@ -9,12 +9,12 @@
 @using Auris.Nexus.State
 
 @*
-    §5.1. The landing screen, showing only Pods with a live PodLink — every PodStatus except Disconnected.
+    docs/nexus/05-screens.md §5.1. The landing screen, showing only Pods with a live PodLink — every PodStatus except Disconnected.
     (Removed never appears anywhere by definition: a forgotten Pod is announced with pod-removed and stops being
-    listed.) One card per Pod, with the read-only device preview of §8.6 and no controls on it: quick mute and
-    volume stay the Pod's own job and the OS's, which is the whole premise of the product (root §2).
+    listed.) One card per Pod, with the read-only device preview of docs/nexus/08-theming.md §8.6 and no controls on it: quick mute and
+    volume stay the Pod's own job and the OS's, which is the whole premise of the product (root CLAUDE.md §2).
 
-    Diagnostics are available here, not mandatory (§5.1, decided 2026-09-22). The one concrete case that section
+    Diagnostics are available here, not mandatory (docs/nexus/05-screens.md §5.1, decided 2026-09-22). The one concrete case that section
     anticipates is the one built: when nothing is connected, offer a rescan, because "I plugged it in and nothing
     happened" is exactly the situation an empty Dashboard describes. No other diagnostic gets a permanent control.
 *@
@@ -51,7 +51,7 @@
 
                 @* The whole card opens the Pod (backlog E2): a real link laid over the card, so focus and Enter work
                    natively. "Pair a card" is a sibling drawn above it, never nested inside, so neither triggers the
-                   other. Read-only still means no volume/mute control here (§5.1), not "not interactive". *@
+                   other. Read-only still means no volume/mute control here (docs/nexus/05-screens.md §5.1), not "not interactive". *@
                 <div class="card clickable">
                     <a class="card-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}")"
                        aria-label="@Display.PodName(pod)"></a>
@@ -59,7 +59,7 @@
                     <div class="page-head m-0">
                         <span class="row-title">@Display.PodName(pod)</span>
                         <span class="spacer"></span>
-                        @* Above the link so its tooltip (the reason behind a warning, §5.1) still shows on hover. *@
+                        @* Above the link so its tooltip (the reason behind a warning, docs/nexus/05-screens.md §5.1) still shows on hover. *@
                         <span class="above-card-link"><StatusPill Pod="pod" IconOnly="true" /></span>
                     </div>
 

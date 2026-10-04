@@ -6,7 +6,7 @@ namespace Auris.Nexus.Components;
 /// <summary>
 /// The one mapping from a Service-owned status to how it looks and reads. Every screen that shows a Pod or a card
 /// goes through here, which is what stops the Dashboard and the Pods list from quietly disagreeing about what
-/// colour "orphaned" is — and it keeps the §8.5 rule enforceable in one place: the same status yields an icon for
+/// colour "orphaned" is — and it keeps the docs/nexus/08-theming.md §8.5 rule enforceable in one place: the same status yields an icon for
 /// somewhere tight and a word for somewhere with room, never two independently-chosen presentations.
 /// </summary>
 public static class StatusPresentation
@@ -21,7 +21,7 @@ public static class StatusPresentation
         PodStatus.Handshaking => new StatusLook(IconName.Handshaking, "tone-info", "PodStatus_Handshaking"),
         PodStatus.Disconnected => new StatusLook(IconName.Offline, "tone-faint", "PodStatus_Disconnected"),
 
-        // A firmware update (§11): the Pod leaves USB on purpose, so none of these may read as disconnected.
+        // A firmware update (docs/nexus/11-updates.md §11): the Pod leaves USB on purpose, so none of these may read as disconnected.
         PodStatus.WaitingForLoader => new StatusLook(IconName.Warning, "tone-warning", "PodStatus_WaitingForLoader"),
         PodStatus.Updating => new StatusLook(IconName.FirmwareUpdating, "tone-info", "PodStatus_Updating"),
         PodStatus.InLoader => new StatusLook(IconName.InLoader, "tone-warning", "PodStatus_InLoader"),
@@ -44,7 +44,7 @@ public static class StatusPresentation
         : new StatusLook(IconName.StatusIdle, "tone-neutral", "AudioStatus_Connected");
 
     /// <summary>
-    /// §5.1: the tooltip is <see cref="PodInfo.StatusDetail"/> when Service supplied one — the actual reason behind
+    /// docs/nexus/05-screens.md §5.1: the tooltip is <see cref="PodInfo.StatusDetail"/> when Service supplied one — the actual reason behind
     /// a warning, an incompatible firmware or a stalled handshake — and otherwise the bare status word, for the
     /// states that explain themselves and carry no detail.
     /// </summary>

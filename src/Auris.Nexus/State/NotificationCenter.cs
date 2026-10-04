@@ -20,7 +20,7 @@ public enum NotificationTone
 
 /// <summary>
 /// A UI string as a resource key and its arguments, never as finished text: the language can change while a
-/// notification is on screen (§9), and a stored sentence would stay in the old one.
+/// notification is on screen (docs/nexus/09-localization.md §9), and a stored sentence would stay in the old one.
 /// </summary>
 public sealed record NotificationText(string Key, params object[] Args)
 {
@@ -63,7 +63,7 @@ public sealed record Notification(
 }
 
 /// <summary>
-/// Nexus's notifications, for the session (§5.9): the toasts, the bell's count and the panel all read this one
+/// Nexus's notifications, for the session (docs/nexus/05-screens.md §5.9): the toasts, the bell's count and the panel all read this one
 /// store. Kept in memory only — on the next launch every active condition is rebuilt from Service anyway, and past
 /// events describe a session that is over.
 ///

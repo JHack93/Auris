@@ -77,10 +77,10 @@ public sealed class AurisTestHost : IAsyncDisposable
 
         builder.Configuration.AddInMemoryCollection(configuration);
 
-        // change-timeout-ms is now a runtime setting (§3.8.1), not deployment configuration — seed settings.json
+        // change-timeout-ms is now a runtime setting (docs/service/03-macro-architecture.md §3.8.1), not deployment configuration — seed settings.json
         // directly so SettingsManager picks up a short, deterministic timeout on its own startup load. `seedSettings`
         // lets a test write the whole file instead, which is also how Auris Setup will bake an install-time choice
-        // (§10.2) — the only way to reach a setting whose definition this build does not carry.
+        // (docs/service/10-security.md §10.2) — the only way to reach a setting whose definition this build does not carry.
         var paths = new AurisPaths(dataDirectory);
         Directory.CreateDirectory(paths.Root);
         var seed = seedSettings ?? new ServiceSettings { ChangeTimeoutMs = 1000 };
@@ -115,7 +115,7 @@ public sealed class AurisTestHost : IAsyncDisposable
     public Task<CommandResult> RunAsync(string commandLine) => RunAsync(commandLine, new TestCaller());
 
     /// <summary>
-    /// Runs a command as a specific session. `trace` (§20.4) subscribes whichever session sends it, so a test that wants
+    /// Runs a command as a specific session. `trace` (docs/service/20-trace-stream.md §20.4) subscribes whichever session sends it, so a test that wants
     /// trace events delivered to a recorder sends the command as that recorder: <c>RunAsync(line, recorder.AsCaller())</c>.
     /// </summary>
     public Task<CommandResult> RunAsync(string commandLine, ICommandCaller caller)
@@ -189,6 +189,6 @@ public sealed class TestCaller(Guid? id = null) : ICommandCaller
 {
     public string Description => "test";
 
-    /// <summary>Stable per instance, so a test driving `trace` (§20.4) subscribes one identifiable "session".</summary>
+    /// <summary>Stable per instance, so a test driving `trace` (docs/service/20-trace-stream.md §20.4) subscribes one identifiable "session".</summary>
     public Guid Id { get; } = id ?? Guid.NewGuid();
 }

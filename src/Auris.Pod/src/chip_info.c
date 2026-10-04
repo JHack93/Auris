@@ -30,7 +30,7 @@ static chip_reset_t read_last_reset(void)
                                   POWMAN_CHIP_RESET_HAD_WATCHDOG_RESET_POWMAN_ASYNC_BITS;
     if ((chip & any_watchdog) != 0u || wd != 0u)
     {
-        // Only OUR watchdog running out is a core that stopped beating (§3.4). The boot ROM also
+        // Only OUR watchdog running out is a core that stopped beating (docs/pod/03-multicore.md §3.4). The boot ROM also
         // restarts the chip through the watchdog — after a .uf2 is copied, for one, a timeout it arms
         // on purpose (seen on hardware 2026-09-28: flashing read as a watchdog reset). watchdog.c
         // starts ours with watchdog_enable, which leaves a marker in a scratch register that the

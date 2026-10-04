@@ -12,7 +12,7 @@ public sealed record DeviceCode(string UserCode, string VerificationUri, string 
 
 /// <summary>
 /// A pasted token or a device-flow sign-in that GitHub did not accept, or a sign-in that ran out of time. <see cref="Key"/>
-/// is the resource key the UI shows it with (§9); the message is for the log.
+/// is the resource key the UI shows it with (docs/nexus/09-localization.md §9); the message is for the log.
 /// </summary>
 public sealed class GitHubSignInException(string key, string message) : Exception(message)
 {

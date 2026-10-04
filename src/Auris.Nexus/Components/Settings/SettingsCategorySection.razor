@@ -3,15 +3,15 @@
 @using Auris.Nexus.Settings
 
 @*
-    One category heading and the card of rows under it (§5.4). Grouped by SettingCategory in declaration order,
-    which root §5.2 fixes as the canonical display order everywhere — that is the whole reason the category is a
+    One category heading and the card of rows under it (docs/nexus/05-screens.md §5.4). Grouped by SettingCategory in declaration order,
+    which docs/root/05-interoperability.md §5.2 fixes as the canonical display order everywhere — that is the whole reason the category is a
     shared enum rather than a free string each component might spell its own way.
 
-    An empty group simply never renders, which is what makes §10's "a normal release shows exactly one Service
+    An empty group simply never renders, which is what makes docs/nexus/10-settings-logs.md §10's "a normal release shows exactly one Service
     category" need no special-casing: a normal Service's catalog has nothing under Developer, so that section never
     exists rather than appearing empty.
 
-    Inside Developer Tools the rows are sub-grouped by SettingScope (root §5.2), in its declaration order, each under
+    Inside Developer Tools the rows are sub-grouped by SettingScope (docs/root/05-interoperability.md §5.2), in its declaration order, each under
     its own sub-heading; a scope with nothing in it — Auris Pod, for now — gets no heading. A setting without a scope
     goes last, under no heading, rather than disappearing.
 *@

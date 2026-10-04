@@ -36,7 +36,7 @@ uint32_t auris_link_tx_stall_ms(void);
 // Restarts the stall clock without touching the queue. For a bus resume: a frame in flight when
 // the host suspended the bus could not complete while it slept, and that time says nothing about
 // whether Service is still there — charged to the stall clock, a PC sleep would read as a dead
-// Service the instant it woke (§2.7). Read from Core 0 only.
+// Service the instant it woke (docs/pod/02-usb-transport.md §2.7). Read from Core 0 only.
 void auris_link_restart_stall_clock(void);
 
 // Frames queued but not yet handed over to the host: everything still waiting plus the one in
@@ -44,7 +44,7 @@ void auris_link_restart_stall_clock(void);
 // host took the bytes — a host with no read pending gets no IN token, so a transfer to it never
 // completes at all (see the stall clock above).
 //
-// This is what lets timing be keyed on *delivery* rather than on a worst case (§2.8): once a
+// This is what lets timing be keyed on *delivery* rather than on a worst case (docs/pod/02-usb-transport.md §2.8): once a
 // ChangeEnd has been delivered, Service has it, its own change-timeout-ms is irrelevant, and a
 // resync is due immediately rather than eventually. Read from Core 0 only.
 uint8_t auris_link_tx_pending(void);

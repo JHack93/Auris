@@ -12,7 +12,7 @@ namespace Auris.Service.Orchestration;
 
 /// <summary>
 /// The single hub (docs/service/03-macro-architecture.md §3.1): one serialized loop over one mailbox, delegating to its
-/// sub-modules in sequence. Implements the startup (§7) and shutdown (§8) sequences.
+/// sub-modules in sequence. Implements the startup (docs/service/07-startup.md §7) and shutdown (docs/service/08-shutdown.md §8) sequences.
 /// </summary>
 public sealed class Orchestrator(
     OrchestratorMailbox mailbox,
@@ -43,7 +43,7 @@ public sealed class Orchestrator(
     {
         _ = GatherBootstrapInputsAsync(stoppingToken);
 
-        // §20.4: a subscription can change from any pipe session's thread; the pairs are reached from this loop only.
+        // docs/service/20-trace-stream.md §20.4: a subscription can change from any pipe session's thread; the pairs are reached from this loop only.
         void OnTraceSubscriptionsChanged() => mailbox.Post(new TraceLevelsChanged());
         traceSubscriptions.Changed += OnTraceSubscriptionsChanged;
 
@@ -103,7 +103,7 @@ public sealed class Orchestrator(
     {
         try
         {
-            // §7 step 1: the three reads are independent and run in parallel.
+            // docs/service/07-startup.md §7 step 1: the three reads are independent and run in parallel.
             var load = persistence.LoadAsync(cancellationToken);
             await Task.WhenAll(load, bootstrap.DiscoveryEnumerated);
             mailbox.Post(new BootstrapInputsReady(await load));
@@ -181,7 +181,7 @@ public sealed class Orchestrator(
 
 #if AURIS_DEV_TOOLS
     /// <summary>
-    /// §21: the detach a departure would have caused, without unplugging anything. One-way on its own — nothing
+    /// docs/service/21-pipe-surface-audit.md §21: the detach a departure would have caused, without unplugging anything. One-way on its own — nothing
     /// reconnects the Pod by itself, the same shape as Windows' own "safely remove" — but a real USB Pod is still
     /// present, so a <c>re-enumerate</c> opens it again as a fresh session; no physical replug is needed.
     /// </summary>
@@ -201,7 +201,7 @@ public sealed class Orchestrator(
     }
 
     /// <summary>
-    /// §21: re-reads <c>state.json</c> and reconciles it exactly as bootstrap does (§7 step 3) — every runtime pair is
+    /// docs/service/21-pipe-surface-audit.md §21: re-reads <c>state.json</c> and reconciles it exactly as bootstrap does (docs/service/07-startup.md §7 step 3) — every runtime pair is
     /// destroyed and rebuilt from the file. A working pair really is torn down and recreated, which is why this is a
     /// developer command and not something a normal release carries.
     /// </summary>
@@ -252,7 +252,7 @@ public sealed class Orchestrator(
         var pod = registry.GetOrAddPod(message.Serial);
         if (pod.IsPresent)
         {
-            // Enumeration snapshot and live event for the same device: idempotent upsert (§7 step 2).
+            // Enumeration snapshot and live event for the same device: idempotent upsert (docs/service/07-startup.md §7 step 2).
             logger.LogDebug("Pod {Serial} reported again while attached; ignoring duplicate transport", message.Serial);
             await message.Transport.DisposeAsync();
             return;
@@ -263,8 +263,8 @@ public sealed class Orchestrator(
         pod.IsLive = false;
         pod.ProtocolVersion = null;
         pod.FirmwareVersion = null;
-        pod.StatusDetail = null; // a fresh transport carries none of the previous session's verdict (§21)
-        pod.Link.Attach(message.Transport); // sends HandshakeRequest on every fresh transport (§16.2)
+        pod.StatusDetail = null; // a fresh transport carries none of the previous session's verdict (docs/service/21-pipe-surface-audit.md §21)
+        pod.Link.Attach(message.Transport); // sends HandshakeRequest on every fresh transport (docs/service/16-pod-protocol.md §16.2)
         publisher.PodChanged(pod);
     }
 
@@ -304,7 +304,7 @@ public sealed class Orchestrator(
         publisher.PruneAndAnnounce();
     }
 
-    /// <summary>A paired endpoint's Active/Idle status follows its Pod's liveness (§6.3), so it changes with it.</summary>
+    /// <summary>A paired endpoint's Active/Idle status follows its Pod's liveness (docs/service/06-entity-lifecycle.md §6.3), so it changes with it.</summary>
     private void AnnouncePairedAudio(PodEntry pod)
     {
         if (pod.PairedAudioId is { } audioId && registry.TryGetAudio(audioId, out var audio))
@@ -334,11 +334,11 @@ public sealed class Orchestrator(
         pod.IsLive = message.IsLive;
         pod.ProtocolVersion = message.ProtocolVersion;
         pod.FirmwareVersion = message.FirmwareVersion;
-        pod.StatusDetail = message.Detail; // §21: PodLink computes this and it used to end here
+        pod.StatusDetail = message.Detail; // docs/service/21-pipe-surface-audit.md §21: PodLink computes this and it used to end here
 
         if (Phase == ServicePhase.Ready && wasLive != pod.IsLive)
         {
-            pairing.SendPodName(pod); // §16.7: first, so the Pod knows its name before anything it shows
+            pairing.SendPodName(pod); // docs/service/16-pod-protocol.md §16.7: first, so the Pod knows its name before anything it shows
             pairing.RefreshAvailability(pod);
         }
 
@@ -348,7 +348,7 @@ public sealed class Orchestrator(
             AnnouncePairedAudio(pod);
         }
 
-        firmware.OnPodSession(pod); // §23.1 step 4: an update waiting for the Pod to come back learns its firmware
+        firmware.OnPodSession(pod); // docs/service/23-pod-firmware-update.md §23.1 step 4: an update waiting for the Pod to come back learns its firmware
     }
 
     private void OnPodLoaderAcknowledged(PodLoaderAcknowledged message)
@@ -360,7 +360,7 @@ public sealed class Orchestrator(
     }
 
     /// <summary>
-    /// §23.4: a known Pod's loader came or went. Unknown serials are never touched — the loader may be someone's
+    /// docs/service/23-pod-firmware-update.md §23.4: a known Pod's loader came or went. Unknown serials are never touched — the loader may be someone's
     /// unrelated RP2350 board — and announce nothing; a known Pod is shown as in its loader, which Nexus offers to update.
     /// </summary>
     private void OnLoaderPresenceChanged(string? serial)
@@ -398,13 +398,13 @@ public sealed class Orchestrator(
 
     private void OnAudioArrived(AudioEndpointArrived message)
     {
-        // First report or a metadata change (a Windows rename included, §17.4). Before bootstrap there is no persisted
-        // state to resolve against yet: the endpoint stays ephemeral until §7 step 3.
+        // First report or a metadata change (a Windows rename included, docs/service/17-audio-endpoint-identity.md §17.4). Before bootstrap there is no persisted
+        // state to resolve against yet: the endpoint stays ephemeral until docs/service/07-startup.md §7 step 3.
         var (audio, absorptions) = registry.BindArrivedAudio(message.Endpoint);
         ApplyAbsorptions(absorptions);
         if (Phase == ServicePhase.Ready)
         {
-            RefreshPairsOf(audio.Id); // a live paired Pod is re-sent AudioName if the name it shows changed (§16.4)
+            RefreshPairsOf(audio.Id); // a live paired Pod is re-sent AudioName if the name it shows changed (docs/service/16-pod-protocol.md §16.4)
         }
 
         publisher.AudioChanged(audio);
@@ -459,7 +459,7 @@ public sealed class Orchestrator(
 
     private void OnBootstrapInputsReady(BootstrapInputsReady message)
     {
-        // §7 step 3: single serialized reconciliation of persisted state with everything discovered so far.
+        // docs/service/07-startup.md §7 step 3: single serialized reconciliation of persisted state with everything discovered so far.
         ApplyAbsorptions(registry.ApplyPersisted(message.State)); // Phase is not Ready yet: pairs are rebuilt right below
         pairing.RebuildFromRegistry();
         foreach (var pod in registry.Pods)
@@ -479,13 +479,13 @@ public sealed class Orchestrator(
 
     private async ValueTask OnShutdownAsync(ShutdownRequested message, CancellationToken ct)
     {
-        // §8: commands queued before this point were already served (FIFO); everything after is rejected.
+        // docs/service/08-shutdown.md §8: commands queued before this point were already served (FIFO); everything after is rejected.
         logger.LogInformation("Shutting down");
         Phase = ServicePhase.ShuttingDown;
 
-        // Pairs first, so no StateSync can follow ServiceStopping; detaching then flushes it to every compatible Pod (§16.5).
+        // Pairs first, so no StateSync can follow ServiceStopping; detaching then flushes it to every compatible Pod (docs/service/16-pod-protocol.md §16.5).
         checkpoint.Report(ShutdownPhaseHints.PodDetach(settings.Current));
-        await firmware.StopAllAsync(); // a Pod mid-update stays in its loader, where an update can be retried (§23.1)
+        await firmware.StopAllAsync(); // a Pod mid-update stays in its loader, where an update can be retried (docs/service/23-pod-firmware-update.md §23.1)
         await pairing.DisposeAllAsync();
         foreach (var pod in registry.Pods)
         {

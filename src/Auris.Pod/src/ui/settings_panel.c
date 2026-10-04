@@ -1278,7 +1278,7 @@ static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
 #define DIAG_INNER_W (DIAG_CARD_W - 2 * CARD_PAD)
 
 // A measured clock further than this from what was configured shows amber: worth a look during an
-// overclock soak (§7.2), meaningless otherwise.
+// overclock soak (docs/pod/07-toolchain-build.md §7.2), meaningless otherwise.
 #define DIAG_CLOCK_TOLERANCE_PCT 1u
 
 enum
@@ -1455,7 +1455,7 @@ static void diag_refresh(lv_timer_t *timer)
     set_value(DIAG_UPTIME, duration(text, sizeof(text), (uint32_t)(chip.uptime_us / 1000000u)),
               AURIS_COLOR_ON_SURFACE);
 
-    // A timeout means a core stopped beating (§3.4), which is the one reason worth flagging.
+    // A timeout means a core stopped beating (docs/pod/03-multicore.md §3.4), which is the one reason worth flagging.
     set_value(DIAG_RESET, tr(s_reset_text[chip.last_reset]),
               chip.last_reset == CHIP_RESET_WATCHDOG ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
 
@@ -2143,7 +2143,7 @@ void settings_panel_set_status(const char *icon, lv_color_t color, const char *a
     s_shown_alias[sizeof(s_shown_alias) - 1] = '\0';
 
     // Same layout rule as the main screen's name: one line where it always sits, two lines grow
-    // upward (§4.5) — and push the buttons up with them (panel_layout).
+    // upward (docs/pod/04-display-rendering.md §4.5) — and push the buttons up with them (panel_layout).
     char wrapped[TEXT_WRAP_MAX_OUT];
     s_status_lines = text_wrap_two_lines(s_shown_alias, &auris_text_24, STATUS_W, wrapped);
     lv_label_set_text(s_status_label, wrapped);

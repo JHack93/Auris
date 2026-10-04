@@ -7,7 +7,7 @@ using Auris.Service.Settings;
 namespace Auris.Service.Hosting;
 
 /// <summary>
-/// Renews the Windows Service Control Manager's stop-pending wait hint at each shutdown phase boundary (§8), so a
+/// Renews the Windows Service Control Manager's stop-pending wait hint at each shutdown phase boundary (docs/service/08-shutdown.md §8), so a
 /// slow-but-bounded shutdown is never mistaken for a hang. Unlike <see cref="HostOptions.ShutdownTimeout"/> — a
 /// single flat .NET-only cap on how long the host waits before giving up internally — the SCM's own checkpoint
 /// protocol is a rolling window: each report resets the SCM's countdown to the given hint from that moment, so the
@@ -56,7 +56,7 @@ public sealed class AurisServiceLifetime(
 }
 
 /// <summary>
-/// Expected worst-case duration of each bounded shutdown phase (§8), used as the SCM wait-hint reported at that
+/// Expected worst-case duration of each bounded shutdown phase (docs/service/08-shutdown.md §8), used as the SCM wait-hint reported at that
 /// phase's start (<see cref="IShutdownCheckpoint"/>). <strong>Guessed from the code's own internal bounds, not
 /// measured</strong> — still owed (docs/service/14-open-items.md §14). On an installed service:
 /// watch actual shutdown timing (Event Viewer's System log

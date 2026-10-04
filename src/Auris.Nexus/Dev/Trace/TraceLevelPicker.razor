@@ -2,7 +2,7 @@
 @inherits NexusComponentBase
 @using Auris.Contracts.Pipe
 
-@* The trace's verbosity (§7.3): off, one line per gesture, or every wire frame. *@
+@* The trace's verbosity (docs/nexus/07-release-variants.md §7.3): off, one line per gesture, or every wire frame. *@
 <div class="seg">
     <button class="seg-btn @(Trace.Level == TraceLevel.Off ? "active" : null)"
             @onclick="() => ChangeLevelAsync(TraceLevel.Off)">@T["Trace_LevelOff"]</button>

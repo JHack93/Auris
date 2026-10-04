@@ -16,7 +16,7 @@ public enum VirtualPodCommandKind
 public sealed record VirtualPodCommand(VirtualPodCommandKind Kind, byte[]? Frame = null);
 
 /// <summary>
-/// The §9.1 command catalog: a literal 1:1 surface onto the Pod→Service messages, spelled like the messages they send.
+/// The docs/service/09-debug-bridge.md §9.1 command catalog: a literal 1:1 surface onto the Pod→Service messages, spelled like the messages they send.
 /// Deliberately no convenience command and no bracket enforcement — out-of-order input is a feature, not a mistake.
 /// </summary>
 public static class VirtualPodCommands

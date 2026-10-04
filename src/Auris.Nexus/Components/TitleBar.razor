@@ -3,8 +3,8 @@
 @inject Auris.Nexus.Hosting.NexusWindow Window
 
 @*
-    §3.5's custom titlebar, replacing the native caption the window no longer draws. Circular icon-only controls per
-    §8.5, with Close the one that turns red on hover — the platform convention this app sits inside.
+    docs/nexus/03-lifecycle.md §3.5's custom titlebar, replacing the native caption the window no longer draws. Circular icon-only controls per
+    docs/nexus/08-theming.md §8.5, with Close the one that turns red on hover — the platform convention this app sits inside.
 
     The drag region is not CSS: WebView2 ignores -webkit-app-region. Its pointerdown asks NexusWindow to start
     Windows' own move loop (Snap included), and a double-click maximises or restores, as a native caption would.
@@ -32,21 +32,21 @@
         @ChildContent
     </div>
 
-    @* §5.9. The bell sits here on every main-window page; its toasts and panel are fixed-position overlays, hosted with
+    @* docs/nexus/05-screens.md §5.9. The bell sits here on every main-window page; its toasts and panel are fixed-position overlays, hosted with
        it because every such page draws this titlebar while the detail pages do not use the main layout. *@
     <NotificationBell />
     <NotificationToasts />
     <NotificationPanel />
 
-    @* §11: the manual step of a firmware update, wherever the user is when it is needed. *@
+    @* docs/nexus/11-updates.md §11: the manual step of a firmware update, wherever the user is when it is needed. *@
     <LoaderPrompt />
 
-    @* §11: Update or Customize, for an Auris update, wherever the user is when they ask for it. *@
+    @* docs/nexus/11-updates.md §11: Update or Customize, for an Auris update, wherever the user is when they ask for it. *@
     <UpdatePrompt />
 
     @if (DevTools)
     {
-        @* §7.1: a Dev-Release build says so on its own face, so a tester never has to guess which binary is running. *@
+        @* docs/nexus/07-release-variants.md §7.1: a Dev-Release build says so on its own face, so a tester never has to guess which binary is running. *@
         <span class="dev-chip">@T["Dev_ReleaseBadge"]</span>
     }
 

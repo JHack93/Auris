@@ -45,7 +45,7 @@ public sealed class SlotWriter(IPicoboot loader, ReadOnlyMemory<byte> partitionT
 
         if (plan.WritePartitionTable)
         {
-            // §10.4, and FIRST: the table replaces the old single image's first 8 KB, which hold its IMAGE_DEF, so from
+            // docs/pod/10-firmware-update.md §10.4, and FIRST: the table replaces the old single image's first 8 KB, which hold its IMAGE_DEF, so from
             // here on the old layout no longer boots and an interruption lands in the loader. Erasing anything of slot
             // A before this would damage the old image's body while its IMAGE_DEF still made it bootable — the half
             // image that left a Pod stuck until the button was pressed.
@@ -86,7 +86,7 @@ public sealed class SlotWriter(IPicoboot loader, ReadOnlyMemory<byte> partitionT
     }
 
     /// <summary>
-    /// The last line of defence for §23.3's "never the settings or blob regions": whatever a plan says, nothing this
+    /// The last line of defence for docs/service/23-pod-firmware-update.md §23.3's "never the settings or blob regions": whatever a plan says, nothing this
     /// class erases or writes may leave the image area below <see cref="PodFlashLayout.ProtectedStart"/>.
     /// </summary>
     private static void EnsureInImageArea(uint address, int length)

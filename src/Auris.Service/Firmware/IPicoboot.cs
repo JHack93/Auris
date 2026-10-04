@@ -9,7 +9,7 @@ public readonly record struct LoaderBootInfo(int LastBootedPartition);
 /// <summary>
 /// The RP2350 boot ROM's USB loader (PICOBOOT), the commands the firmware update uses (src/Auris.Service/CLAUDE.md
 /// §23.2) — the seam the slot rules are tested through. The loader enforces nothing about where it writes: every rule is
-/// the caller's (§23.3). Addresses are XIP addresses. A failed command throws <see cref="IOException"/>.
+/// the caller's (docs/service/23-pod-firmware-update.md §23.3). Addresses are XIP addresses. A failed command throws <see cref="IOException"/>.
 /// </summary>
 public interface IPicoboot : IAsyncDisposable
 {
@@ -36,10 +36,10 @@ public static class PicobootReboot
 {
     public const uint TypeNormal = 0x0;
 
-    /// <summary>Back into the loader; param0 bit 0 disables its mass-storage drive (§23.2).</summary>
+    /// <summary>Back into the loader; param0 bit 0 disables its mass-storage drive (docs/service/23-pod-firmware-update.md §23.2).</summary>
     public const uint TypeBootsel = 0x2;
 
-    /// <summary>Boot the image at param0 (a slot's XIP address) once, as a trial (§10.5).</summary>
+    /// <summary>Boot the image at param0 (a slot's XIP address) once, as a trial (docs/pod/10-firmware-update.md §10.5).</summary>
     public const uint TypeFlashUpdate = 0x4;
 
     public const uint BootselDisableMassStorage = 0x01;

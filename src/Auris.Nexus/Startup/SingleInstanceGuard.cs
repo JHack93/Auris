@@ -10,7 +10,7 @@ namespace Auris.Nexus.Startup;
 /// </summary>
 public sealed class SingleInstanceGuard : IDisposable
 {
-    // §3.6: a Debug build uses its own pair of names, so launching it while an installed Nexus runs starts a second,
+    // docs/nexus/03-lifecycle.md §3.6: a Debug build uses its own pair of names, so launching it while an installed Nexus runs starts a second,
     // independent instance instead of bringing the installed one forward and exiting.
     private static readonly string MutexName = $@"Local\Auris.Nexus{Hosting.BuildIdentity.InstanceSuffix}.SingleInstance";
 

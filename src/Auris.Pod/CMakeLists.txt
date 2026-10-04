@@ -162,8 +162,8 @@ target_include_directories(auris_pod PRIVATE
 )
 
 # No stdio over USB (pico_enable_stdio_usb) — the real descriptor set is vendor-class
-# only (docs/pod/02-usb-transport.md §2), no CDC interface exists to carry it (§6.6). No UART wired
-# up yet either (§7). On-device observability is the debug SCREEN (src/ui/debug_screen.h),
+# only (docs/pod/02-usb-transport.md §2), no CDC interface exists to carry it (docs/pod/06-execution-budget.md §6.6). No UART wired
+# up yet either (docs/pod/07-toolchain-build.md §7). On-device observability is the debug SCREEN (src/ui/debug_screen.h),
 # which is deliberately not a USB channel: a channel over USB goes dark in the one case
 # that most needs watching, the host being gone. The WinUSB test bench
 # (tests/Auris.PodTestBench) remains the host-side half.

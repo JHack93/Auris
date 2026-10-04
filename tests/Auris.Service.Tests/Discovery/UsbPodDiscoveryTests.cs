@@ -10,7 +10,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Auris.Service.Tests.Discovery;
 
 /// <summary>
-/// docs/service/03-macro-architecture.md §3.2, docs/service/07-startup.md §7 step 2, §9 — real USB discovery logic, run inside the full service composition with
+/// docs/service/03-macro-architecture.md §3.2, docs/service/07-startup.md §7 step 2, docs/service/09-debug-bridge.md §9 — real USB discovery logic, run inside the full service composition with
 /// only the two native seams (CM notifications, WinUSB open) replaced.
 /// </summary>
 public class UsbPodDiscoveryTests
@@ -95,7 +95,7 @@ public class UsbPodDiscoveryTests
     }
 
     /// <summary>
-    /// §3.2 — "Disable device" in Device Manager. Windows asks whether we will let go; the handle is closed inside
+    /// docs/service/03-macro-architecture.md §3.2 — "Disable device" in Device Manager. Windows asks whether we will let go; the handle is closed inside
     /// that callback, and the Pod must then be reported as departed like any other disconnect rather than lingering
     /// attached to a transport that can no longer reach it.
     /// </summary>
@@ -119,7 +119,7 @@ public class UsbPodDiscoveryTests
     }
 
     /// <summary>
-    /// §3.2 — the case that makes the reopen path necessary rather than tidy. Someone else vetoed the removal after
+    /// docs/service/03-macro-architecture.md §3.2 — the case that makes the reopen path necessary rather than tidy. Someone else vetoed the removal after
     /// we had already let go, so no interface removal or arrival will ever be reported: without reopening on our own
     /// the Pod would stay dead until physically replugged, which is worse than the reboot prompt we started from.
     /// </summary>
@@ -130,7 +130,7 @@ public class UsbPodDiscoveryTests
         await using var owned = host;
         usb.Connect(@"\\?\usb#pod1", "USB-POD-1");
         await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
-        await host.RunOkAsync("set-name --serial USB-POD-1 --name Desk"); // §6.1: otherwise the orphan is pruned, not disconnected
+        await host.RunOkAsync("set-name --serial USB-POD-1 --name Desk"); // docs/service/06-entity-lifecycle.md §6.1: otherwise the orphan is pruned, not disconnected
 
         usb.Lifecycle(@"\\?\usb#pod1", UsbDeviceLifecycle.QueryRemove);
         await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Disconnected);
@@ -173,7 +173,7 @@ public class UsbPodDiscoveryTests
         Assert.Single((PodInfo[])(await host.RunOkAsync("list-pods")).Data!);
     }
 
-    /// <summary>§21: "I plugged it in and nothing happened" now has an answer a client can read.</summary>
+    /// <summary>docs/service/21-pipe-surface-audit.md §21: "I plugged it in and nothing happened" now has an answer a client can read.</summary>
     [Fact]
     public async Task ListRejected_SaysWhatWasRefused_AndWhy()
     {
@@ -215,7 +215,7 @@ public class UsbPodDiscoveryTests
         Assert.Equal(1, usb.OpenCount(@"\\?\usb#good")); // an attached Pod is skipped, not reopened
     }
 
-    /// <summary>§21: a missed arrival used to be recoverable only by restarting the service.</summary>
+    /// <summary>docs/service/21-pipe-surface-audit.md §21: a missed arrival used to be recoverable only by restarting the service.</summary>
     [Fact]
     public async Task ReEnumerate_PicksUpAPodWhoseArrivalWasMissed()
     {
@@ -230,7 +230,7 @@ public class UsbPodDiscoveryTests
 
 #if AURIS_DEV_TOOLS
     /// <summary>
-    /// §21 / backlog J3: <c>drop-pod</c> closes the transport of a Pod that never left. The source used to keep the path
+    /// docs/service/21-pipe-surface-audit.md §21 / backlog J3: <c>drop-pod</c> closes the transport of a Pod that never left. The source used to keep the path
     /// attached to that closed transport, so re-enumerate skipped it and only a physical replug brought the Pod back.
     /// </summary>
     [Fact]
@@ -240,7 +240,7 @@ public class UsbPodDiscoveryTests
         await using var owned = host;
         usb.Connect(@"\?\usb#pod1", "USB-POD-1");
         await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Orphaned);
-        await host.RunOkAsync("set-name --serial USB-POD-1 --name Desk"); // §6.1: otherwise the orphan is pruned, not disconnected
+        await host.RunOkAsync("set-name --serial USB-POD-1 --name Desk"); // docs/service/06-entity-lifecycle.md §6.1: otherwise the orphan is pruned, not disconnected
 
         await host.RunOkAsync("drop-pod --serial USB-POD-1");
         await host.Events.WaitForPodStatusAsync("USB-POD-1", PodStatus.Disconnected);
@@ -273,7 +273,7 @@ public class UsbPodDiscoveryTests
     }
 
     /// <summary>
-    /// §3.2: a Pod another process holds — a development Service meeting the installed one's Pod — is reported as in use,
+    /// docs/service/03-macro-architecture.md §3.2: a Pod another process holds — a development Service meeting the installed one's Pod — is reported as in use,
     /// not as a broken device, and is picked up by a re-enumerate once the holder lets go.
     /// </summary>
     [Theory]
@@ -373,7 +373,7 @@ public class UsbPodDiscoveryTests
         }
 
         /// <summary>
-        /// Stands in for the PnP callback of §3.2. The real one has already closed the handle by the time it reports,
+        /// Stands in for the PnP callback of docs/service/03-macro-architecture.md §3.2. The real one has already closed the handle by the time it reports,
         /// so the simulated Pod is disconnected here for the two actions where that is true. A vetoed removal leaves
         /// the interface present and openable, which the fake models by giving the same device a fresh session.
         /// </summary>
@@ -472,7 +472,7 @@ public class UsbPodDiscoveryTests
             public void Dispose() => Disposed = true;
         }
 
-        /// <summary>The USB source, not the simulated device, decides the handshake timeout (§16.2).</summary>
+        /// <summary>The USB source, not the simulated device, decides the handshake timeout (docs/service/16-pod-protocol.md §16.2).</summary>
         private sealed class TimeoutOverride(IPodTransport inner, TimeSpan handshakeTimeout) : IPodTransport
         {
             public TimeSpan HandshakeTimeout => handshakeTimeout;

@@ -41,7 +41,7 @@ public class DebugBridgeFlowTests
 
         await pod.SendAsync(new Handshake { ProtocolVersion = ProtocolInfo.Version, FirmwareVersion = new FirmwareVersion(2, 0, 1) });
 
-        await pod.NextAsync<PodName>(); // §16.7: the name comes first
+        await pod.NextAsync<PodName>(); // docs/service/16-pod-protocol.md §16.7: the name comes first
         Assert.Equal(StateSyncFlags.None, (await pod.NextAsync<StateSync>()).Flags);
         await host.Events.WaitForPodStatusAsync("VPOD-1", PodStatus.Orphaned);
         Assert.Equal("2.0.1", (await host.GetPodAsync("VPOD-1")).FirmwareVersion);

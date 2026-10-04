@@ -13,7 +13,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options => options.ServiceName = "AurisService");
 builder.Services.AddAurisService(builder.Configuration);
 
-// SCM checkpoint reporting (§8): only meaningful under a real Windows Service, where AddWindowsService above
+// SCM checkpoint reporting (docs/service/08-shutdown.md §8): only meaningful under a real Windows Service, where AddWindowsService above
 // already registered the framework's WindowsServiceLifetime as IHostLifetime — AurisServiceLifetime replaces it
 // with a subclass exposing the same instance as IShutdownCheckpoint, so callers always get one live object.
 // AddAurisService already registered a no-op IShutdownCheckpoint for every other case (dev console, tests).
@@ -29,7 +29,7 @@ if (WindowsServiceHelpers.IsWindowsService())
 // when its source is already registered (skipped, not a startup failure, until Auris Setup registers it).
 var paths = new AurisPaths(builder.Configuration[$"{AurisOptions.SectionName}:{nameof(AurisOptions.DataDirectory)}"]);
 
-// Single-instance guard (§7 step 0), before the host is even built: no hosted service starts, nothing
+// Single-instance guard (docs/service/07-startup.md §7 step 0), before the host is even built: no hosted service starts, nothing
 // touches the data directory, and the Service Control Manager sees a failure rather than a clean stop.
 if (!SingleInstanceGuard.TryAcquire(paths.Root, out var lockHandle, out var lockError))
 {
@@ -52,7 +52,7 @@ LogFileSinkBinder.EnableSelfLog(paths);
 Log.Logger = LogFileSinkBinder.BuildLogger(paths, levelSwitch, initialLogSettings.LogRetentionDays, initialLogSettings.LogMaxFileSizeMb, initialLogSettings.EventLogVerbosity);
 builder.Services.AddSerilog();
 
-// §11: a crash is the one event a log exists for. Unhandled exceptions — on any thread, or from a task nobody awaited
+// docs/service/11-logging.md §11: a crash is the one event a log exists for. Unhandled exceptions — on any thread, or from a task nobody awaited
 // — are written before the process goes, and the pipeline is flushed on every way out, a failed start included.
 AppDomain.CurrentDomain.UnhandledException += (_, e) =>
     Log.Fatal(e.ExceptionObject as Exception, "Unhandled exception (terminating: {Terminating})", e.IsTerminating);

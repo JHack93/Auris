@@ -18,7 +18,7 @@ public interface IUiPipeClient
     bool TryEnqueue(string line);
 
     /// <summary>
-    /// A trace line (§20.6). Unlike <see cref="TryEnqueue"/>, failing to keep up is not fatal: the line is dropped and
+    /// A trace line (docs/service/20-trace-stream.md §20.6). Unlike <see cref="TryEnqueue"/>, failing to keep up is not fatal: the line is dropped and
     /// counted, and the count is delivered as a marker before the next one that fits.
     /// </summary>
     void EnqueueTrace(string line);
@@ -42,12 +42,12 @@ public sealed class UiPipeRegistry(TraceSubscriptions subscriptions, ILogger<UiP
     {
         _clients.TryRemove(id, out _);
 
-        // §20.4: a dev terminal that was killed rather than closed must not leave its pairs tracing for nobody.
+        // docs/service/20-trace-stream.md §20.4: a dev terminal that was killed rather than closed must not leave its pairs tracing for nobody.
         subscriptions.RemoveSession(id);
     }
 
     /// <summary>
-    /// §20.6: delivered only to sessions that asked for this pair at this level or above, so a session watching at
+    /// docs/service/20-trace-stream.md §20.6: delivered only to sessions that asked for this pair at this level or above, so a session watching at
     /// <c>semantic</c> is never handed raw frames because another session asked for them. A session that cannot keep
     /// up is *not* disconnected — dropping a dev terminal during the exact burst it is there to observe is the worst
     /// available outcome, and unlike a state event a missed trace line cannot leave a client's model diverged.
@@ -74,7 +74,7 @@ public sealed class UiPipeRegistry(TraceSubscriptions subscriptions, ILogger<UiP
         {
             if (client.Mode != PipeOutputMode.Json)
             {
-                continue; // §5: only structured-mode connections receive events
+                continue; // docs/service/05-command-surface.md §5: only structured-mode connections receive events
             }
 
             line ??= JsonSerializer.Serialize(new PipeEvent(eventName, data), PipeProtocol.JsonOptions);

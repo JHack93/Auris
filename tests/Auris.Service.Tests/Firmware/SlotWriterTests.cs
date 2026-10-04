@@ -139,7 +139,7 @@ public class SlotWriterTests
     [Fact]
     public async Task SingleImagePod_LosesItsOldImageDefBeforeAnythingElseIsTouched()
     {
-        // Pod §10.4: damaging the old image's body while its IMAGE_DEF still made it bootable is what left a Pod stuck.
+        // docs/pod/10-firmware-update.md §10.4: damaging the old image's body while its IMAGE_DEF still made it bootable is what left a Pod stuck.
         var pod = SingleImagePod();
 
         await UpdateAsync(pod, Image());

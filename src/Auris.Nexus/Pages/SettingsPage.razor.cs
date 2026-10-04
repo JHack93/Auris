@@ -117,7 +117,7 @@ public partial class SettingsPage
     }
 
     /// <summary>
-    /// §7.2's Developer Tools actions — the trace terminal's one entry point, plus save-now and reload-state,
+    /// docs/nexus/07-release-variants.md §7.2's Developer Tools actions — the trace terminal's one entry point, plus save-now and reload-state,
     /// which are global rather than Pod-scoped and so belong here rather than on a Pod's Debug tab. They are
     /// commands, not settings, which is why they are a fragment beside the generic renderer rather than rows
     /// inside it: SettingRow renders values, and a button that does something is not a value.

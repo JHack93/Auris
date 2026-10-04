@@ -269,7 +269,7 @@ def emit_csharp(schema: Schema) -> str:
     w("")
     w("public static class ProtocolInfo")
     w("{")
-    w(f"    /// <summary>Control-channel protocol version carried by <see cref=\"Handshake\"/> (root §5.6).</summary>")
+    w(f"    /// <summary>Control-channel protocol version carried by <see cref=\"Handshake\"/> (docs/root/05-interoperability.md §5.6).</summary>")
     w(f"    public const ushort Version = {schema.protocol_version};")
     w("")
     w("    /// <summary>")
@@ -284,22 +284,22 @@ def emit_csharp(schema: Schema) -> str:
     w("    /// <summary>Volume on the wire is basis points of the Core Audio scalar (0..10000 ⇔ 0.0..1.0).</summary>")
     w(f"    public const ushort VolumeFullScale = {schema.constants['volume_full_scale']};")
     w("")
-    w("    /// <summary><see cref=\"AudioName.Alias\"/> capacity in bytes (§16.4).</summary>")
+    w("    /// <summary><see cref=\"AudioName.Alias\"/> capacity in bytes (docs/service/16-pod-protocol.md §16.4).</summary>")
     w(f"    public const int AudioAliasLength = {schema.constants['audio_alias_length']};")
     w("}")
     w("")
 
-    w("/// <summary>Service→Pod IDs use 0x01–0x7F, Pod→Service IDs use 0x81–0xFF; allocation is append-only (§16.1).</summary>")
+    w("/// <summary>Service→Pod IDs use 0x01–0x7F, Pod→Service IDs use 0x81–0xFF; allocation is append-only (docs/service/16-pod-protocol.md §16.1).</summary>")
     w("public enum ControlMessageId : byte")
     w("{")
     w("    // Service -> Pod")
     for m in [m for m in schema.messages if m.direction == "S2P"]:
-        pin = " // pinned (§16.2)" if m.pinned else ""
+        pin = " // pinned (docs/service/16-pod-protocol.md §16.2)" if m.pinned else ""
         w(f"    {m.name} = 0x{m.id:02X},{pin}")
     w("")
     w("    // Pod -> Service")
     for m in [m for m in schema.messages if m.direction == "P2S"]:
-        pin = " // pinned (§16.2)" if m.pinned else ""
+        pin = " // pinned (docs/service/16-pod-protocol.md §16.2)" if m.pinned else ""
         w(f"    {m.name} = 0x{m.id:02X},{pin}")
     w("}")
     w("")
@@ -437,12 +437,12 @@ def emit_c(schema: Schema) -> str:
     w("typedef enum {")
     w("    // Service -> Pod")
     for m in [m for m in schema.messages if m.direction == "S2P"]:
-        pin = " /* pinned, §16.2 */" if m.pinned else ""
+        pin = " /* pinned, docs/service/16-pod-protocol.md §16.2 */" if m.pinned else ""
         w(f"    AURIS_MSG_{pascal_to_snake(m.name).upper()} = 0x{m.id:02X},{pin}")
     w("")
     w("    // Pod -> Service")
     for m in [m for m in schema.messages if m.direction == "P2S"]:
-        pin = " /* pinned, §16.2 */" if m.pinned else ""
+        pin = " /* pinned, docs/service/16-pod-protocol.md §16.2 */" if m.pinned else ""
         w(f"    AURIS_MSG_{pascal_to_snake(m.name).upper()} = 0x{m.id:02X},{pin}")
     w("} auris_control_message_id_t;")
     w("")

@@ -16,7 +16,7 @@ typedef enum
 {
     CHIP_RESET_POWER_ON = 0,
     CHIP_RESET_BROWN_OUT,
-    CHIP_RESET_WATCHDOG, // our watchdog timed out: a core stopped beating (§3.4)
+    CHIP_RESET_WATCHDOG, // our watchdog timed out: a core stopped beating (docs/pod/03-multicore.md §3.4)
     CHIP_RESET_SOFTWARE, // a requested restart: the boot ROM after flashing, a forced watchdog, a system reset request
     CHIP_RESET_PIN,      // the RUN pin
     CHIP_RESET_DEBUG,    // debugger or rescue

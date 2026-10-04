@@ -27,7 +27,7 @@ public sealed record NexusClientOptions
     /// <summary>Bound on waiting for the connection supervisor, and for a connection's read loop, to stop on close.</summary>
     public TimeSpan StopWait { get; init; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>How long startup waits for the Windows service to reach Running after starting it (§3.3 step 2).</summary>
+    /// <summary>How long startup waits for the Windows service to reach Running after starting it (docs/nexus/03-lifecycle.md §3.3 step 2).</summary>
     public TimeSpan ServiceStartTimeout { get; init; } = TimeSpan.FromSeconds(20);
 
     /// <summary>

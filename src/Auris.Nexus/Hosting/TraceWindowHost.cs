@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// Opens and closes the undocked trace window (§7.3) by following <see cref="UiState.TraceDock"/> — the one state
+/// Opens and closes the undocked trace window (docs/nexus/07-release-variants.md §7.3) by following <see cref="UiState.TraceDock"/> — the one state
 /// that says where the terminal is — so Undock, Dock and Close stay exactly the actions they already were, and no
 /// component needs to know a window is involved. It also remembers where the terminal was left: the docked position,
 /// the size at each docked position and the undocked window's bounds, saved as they change and restored at startup,
@@ -27,13 +27,13 @@ public sealed class TraceWindowHost(
 
     /// <summary>
     /// Restores the remembered layout and starts following the dock state, once the main window — the trace window's
-    /// owner — exists. <c>ui-state.json</c> has been read by then (§3.3).
+    /// owner — exists. <c>ui-state.json</c> has been read by then (docs/nexus/03-lifecycle.md §3.3).
     /// </summary>
     public void Attach(Window owner)
     {
         _owner = owner;
 
-        // Where it docks and how big, not whether it is open: opening the terminal is always the user's action (§7.3).
+        // Where it docks and how big, not whether it is open: opening the terminal is always the user's action (docs/nexus/07-release-variants.md §7.3).
         var saved = store.Current;
         ui.TraceDockPreference = saved.TraceDock == TraceDock.Right ? TraceDock.Right : TraceDock.Bottom;
         ui.TraceBottomSize = saved.TraceBottomSize is int bottom and > 0 ? bottom : UiState.DefaultTraceBottomSize;
@@ -44,7 +44,7 @@ public sealed class TraceWindowHost(
         Sync();
     }
 
-    /// <summary>The panel header's pointerdown while undocked: Windows' own move loop, as the titlebar's (§3.5).</summary>
+    /// <summary>The panel header's pointerdown while undocked: Windows' own move loop, as the titlebar's (docs/nexus/03-lifecycle.md §3.5).</summary>
     public void BeginDrag()
     {
         if (_window is null || Mouse.LeftButton != MouseButtonState.Pressed)

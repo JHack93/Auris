@@ -51,7 +51,7 @@ public class DiagnosticsTests
         Assert.False(persistence.HasUnsavedChanges);
     }
 
-    /// <summary>§3.7/§21: the case the field exists for — a corrupt file and a fresh install used to look identical.</summary>
+    /// <summary>docs/service/03-macro-architecture.md §3.7, docs/service/21-pipe-surface-audit.md §21: the case the field exists for — a corrupt file and a fresh install used to look identical.</summary>
     [Fact]
     public async Task Health_SaysWhenStateJsonWasQuarantined()
     {
@@ -114,12 +114,12 @@ public class DiagnosticsTests
         Assert.True(env.DebugBridgeCompiledIn);
 #else
         Assert.False(env.DebugBridgeCompiledIn);
-        Assert.False(env.DebugBridgeEnabled); // a release binary has no bridge, whatever the setting says (§18.3)
+        Assert.False(env.DebugBridgeEnabled); // a release binary has no bridge, whatever the setting says (docs/service/18-release-variants.md §18.3)
 #endif
     }
 
 #if !AURIS_DEBUG_BRIDGE
-    /// <summary>§18.3: a release binary has no bridge, so the setting asking for one must not be reported as if it had.</summary>
+    /// <summary>docs/service/18-release-variants.md §18.3: a release binary has no bridge, so the setting asking for one must not be reported as if it had.</summary>
     [Fact]
     public async Task DescribeEnvironment_NeverClaimsABridgeTheBinaryDoesNotHave()
     {
@@ -158,7 +158,7 @@ public class DiagnosticsTests
     }
 
     /// <summary>
-    /// §21: the case `re-enumerate` exists for. A source that failed to start used to be logged once and never
+    /// docs/service/21-pipe-surface-audit.md §21: the case `re-enumerate` exists for. A source that failed to start used to be logged once and never
     /// mentioned again, leaving the service "ready" with no discovery and no cure short of a restart.
     /// </summary>
     [Fact]
@@ -197,7 +197,7 @@ public class DiagnosticsTests
     }
 
     /// <summary>
-    /// §21: a source that stops working on its own is reported as <c>died</c>, pushed as <c>source-health-changed</c>,
+    /// docs/service/21-pipe-surface-audit.md §21: a source that stops working on its own is reported as <c>died</c>, pushed as <c>source-health-changed</c>,
     /// and brought back by <c>re-enumerate</c> — stopped first, then started again, rather than re-enumerated in place.
     /// </summary>
     [Fact]
@@ -280,7 +280,7 @@ public class DiagnosticsTests
         await host.Events.WaitForAsync(PipeEventNames.PairChanged,
             d => d.GetProperty("channelState").GetString() == "operational" && d.GetProperty("podLive").GetBoolean() && d.GetProperty("audioPresent").GetBoolean());
 
-        // Nothing is asked: the change arrives on its own, as root §4.1 requires.
+        // Nothing is asked: the change arrives on its own, as root CLAUDE.md §4.1 requires.
         var mark = host.Events.Mark();
         host.Audio.RemoveEndpoint("mic");
         var suspended = await host.Events.WaitForDataAsync(PipeEventNames.PairChanged,
@@ -315,7 +315,7 @@ public class DiagnosticsTests
         await host.Events.WaitForAsync(PipeEventNames.PairChanged, d => !d.GetProperty("isChangeInProgress").GetBoolean(), mark);
     }
 
-    /// <summary>§3.15: a re-paired Pod looks connected and does nothing while it swallows residue. That is now visible.</summary>
+    /// <summary>docs/service/03-macro-architecture.md §3.15: a re-paired Pod looks connected and does nothing while it swallows residue. That is now visible.</summary>
     [Fact]
     public async Task SwallowingStaleInput_IsVisible_AndClearsAtTheNextBracketBoundary()
     {
@@ -378,7 +378,7 @@ public class DiagnosticsTests
 
         Assert.DoesNotContain("PersistenceInfo {", text); // the compiler-generated ToString the formatter used to fall back on
         Assert.DoesNotContain("DiscoverySourceInfo", text);
-        // Text mode's own scalar forms (§5): yes/no for booleans, "-" for null — nested levels use them too.
+        // Text mode's own scalar forms (docs/service/05-command-surface.md §5): yes/no for booleans, "-" for null — nested levels use them too.
         Assert.Contains("  sources:\n    - name: usb\n      kind: pod\n      state: failed-to-start\n      error: boom\n      since-utc: ", text);
         Assert.Contains("    - name: core-audio\n      kind: audio\n      state: running\n      error: -\n      since-utc: ", text);
         Assert.Contains("  persistence:\n    schema-version: 2.2\n", text);

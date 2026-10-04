@@ -17,7 +17,7 @@ public interface ITraceBroadcaster
 /// so nothing here needs synchronization — the level is delivered as a mailbox message like any other input.
 ///
 /// **Every emit method is <see cref="ConditionalAttribute"/> on <c>AURIS_DEV_TOOLS</c>**, so in a Release build the
-/// compiler removes the call sites *and* their argument expressions (§20.5). That is what keeps AurisPair's hot path
+/// compiler removes the call sites *and* their argument expressions (docs/service/20-trace-stream.md §20.5). That is what keeps AurisPair's hot path
 /// free of <c>#if</c>: the state machine reads as ordinary code, and a configuration that must not trace cannot,
 /// because the calls are not in the binary. In a Dev-Release with tracing off, the guard below is a field compare
 /// against a value already in cache, and nothing is constructed past it.
@@ -29,14 +29,14 @@ public sealed class PairTracer(string serial, ITraceBroadcaster broadcaster, Tim
     private OpenBracket? _open;
 
     /// <summary>
-    /// Set from the pair's loop when subscriptions change (§20.4). Off is the default and the normal state: nothing is
+    /// Set from the pair's loop when subscriptions change (docs/service/20-trace-stream.md §20.4). Off is the default and the normal state: nothing is
     /// produced at all until some session asks, and production stops when the last one leaves.
     /// </summary>
     public TraceLevel Level { get; set; } = TraceLevel.Off;
 
     /// <summary>
     /// A frame or decision, reported only at <see cref="TraceLevel.Frames"/> — the "what actually crossed the link"
-    /// half of §20.2. Inside a bracket it carries that bracket's id, so a viewer indents it under the right group.
+    /// half of docs/service/20-trace-stream.md §20.2. Inside a bracket it carries that bracket's id, so a viewer indents it under the right group.
     /// </summary>
     [Conditional("AURIS_DEV_TOOLS")]
     public void Frame(TraceOrigin origin, string @event, string? detail = null, double? volume = null, bool? muted = null)
@@ -53,7 +53,7 @@ public sealed class PairTracer(string serial, ITraceBroadcaster broadcaster, Tim
     /// <summary>
     /// An occurrence that is already atomic — a handshake verdict, a forced resync, a suspension, an endpoint fault.
     /// There is nothing to bundle, so it is reported identically at both levels, with a null bracket that tells a
-    /// viewer no header is coming for it (§20.3).
+    /// viewer no header is coming for it (docs/service/20-trace-stream.md §20.3).
     /// </summary>
     [Conditional("AURIS_DEV_TOOLS")]
     public void Atomic(TraceOrigin origin, string @event, string? detail = null, double? volume = null, bool? muted = null)
@@ -108,10 +108,10 @@ public sealed class PairTracer(string serial, ITraceBroadcaster broadcaster, Tim
 
     /// <summary>
     /// The bracket ended. <paramref name="outcome"/> distinguishes a real ChangeEnd from the sliding timeout expiring
-    /// without one, which §20.2 keeps precisely because collapsing them would hide a Pod that stopped talking.
+    /// without one, which docs/service/20-trace-stream.md §20.2 keeps precisely because collapsing them would hide a Pod that stopped talking.
     ///
     /// With no bracket open, tracing was armed mid-gesture and the counters missed what had already gone by: a summary
-    /// is still emitted, flagged <c>partial</c>, because §20.2's rule is that level 1 is never silent when something
+    /// is still emitted, flagged <c>partial</c>, because docs/service/20-trace-stream.md §20.2's rule is that level 1 is never silent when something
     /// happened — a gesture that leaves no trace at all is worse than one known to be incomplete.
     /// </summary>
     [Conditional("AURIS_DEV_TOOLS")]
@@ -148,7 +148,7 @@ public sealed class PairTracer(string serial, ITraceBroadcaster broadcaster, Tim
 
     /// <summary>
     /// The bracket died without closing — the pair lost a side mid-gesture, so no ChangeEnd or timeout will ever end
-    /// it. §20.2's third outcome: reported as <see cref="BracketOutcome.Discarded"/> rather than dropped silently, and
+    /// it. docs/service/20-trace-stream.md §20.2's third outcome: reported as <see cref="BracketOutcome.Discarded"/> rather than dropped silently, and
     /// the id is released so nothing the pair does afterwards is filed under a gesture that no longer exists.
     ///
     /// The id is cleared even while tracing is off: a bracket opened before the level dropped would otherwise survive

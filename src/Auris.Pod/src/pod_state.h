@@ -28,12 +28,12 @@ typedef enum
 
 typedef struct
 {
-    uint16_t volume; // basis points, 0..10000 — the CONFIRMED value only (§2.8)
+    uint16_t volume; // basis points, 0..10000 — the CONFIRMED value only (docs/pod/02-usb-transport.md §2.8)
     uint8_t muted;    // 0 or 1
     pod_link_state_t link_state;
-    // How far the Pod trusts the two fields above (§2.8). The provisional value the user is
+    // How far the Pod trusts the two fields above (docs/pod/02-usb-transport.md §2.8). The provisional value the user is
     // looking at is NOT held here: it belongs to the side that owns the display, and putting it
-    // in the mirror would be the very conflation §2.8 exists to undo.
+    // in the mirror would be the very conflation docs/pod/02-usb-transport.md §2.8 exists to undo.
     pod_sync_state_t sync_state;
     uint32_t confirm_seq; // bumped on every applied StateSync; see ipc/events.h
     // Last StateSyncFlags received (AURIS_STATE_SYNC_FLAGS_*). `flags_known` stays 0 until the
@@ -49,10 +49,10 @@ typedef struct
     uint8_t audio_flow; // AURIS_AUDIO_NAME_FLOW_*
     uint8_t audio_identity_known;
     char audio_alias[AURIS_AUDIO_ALIAS_LENGTH + 1]; // NUL forced on arrival; see ipc/events.h
-    // This Pod's own saved name, from PodName (§16.7). Empty until told, and empty when told
+    // This Pod's own saved name, from PodName (docs/service/16-pod-protocol.md §16.7). Empty until told, and empty when told
     // there is none; see ipc/events.h.
     char pod_name[AURIS_POD_NAME_LENGTH + 1];
-    // The host has suspended the bus (§2.7). Kept apart from link_state on purpose: a session
+    // The host has suspended the bus (docs/pod/02-usb-transport.md §2.7). Kept apart from link_state on purpose: a session
     // outlives a suspend — after a PC sleep the bus resumes and Service carries on with the same
     // handle, sending nothing — so folding this into SERVICE_UNAVAILABLE, which only a
     // HandshakeRequest leaves, would strand the Pod there after every wake.
@@ -65,7 +65,7 @@ typedef struct
 // (docs/service/06-entity-lifecycle.md §6.2's PairedAudioUnavailable row).
 //
 // Paired clear with AudioAvailable set is the one unused combination and is treated as orphaned
-// regardless, defensively, per §6.5 — which requiring both bits gives for free.
+// regardless, defensively, per docs/service/06-entity-lifecycle.md §6.5 — which requiring both bits gives for free.
 uint8_t pod_state_is_controllable(const pod_state_t *state);
 
 void pod_state_init(pod_state_t *state);
@@ -101,14 +101,14 @@ void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags);
 // different triggers and in a deliberate order: identity first, so the Pod already knows what it
 // is driving at the moment the controls appear. It does NOT bump confirm_seq — an identity
 // confirms nothing about volume or mute, and bumping it would make a rename look like a
-// confirmation and overwrite a value the user is still holding provisionally (§2.8).
+// confirmation and overwrite a value the user is still holding provisionally (docs/pod/02-usb-transport.md §2.8).
 void pod_state_apply_audio_name(pod_state_t *state, uint8_t flow, const uint8_t *alias);
 
 // Applies a PodName (docs/service/16-pod-protocol.md §16.7). `name` is the 24 raw wire bytes, same
 // encoding and same handling as AudioName's alias; it does not bump confirm_seq either.
 void pod_state_apply_pod_name(pod_state_t *state, const uint8_t *name);
 
-// Moves only the trust level (§2.8), leaving volume/mute untouched and NOT bumping confirm_seq —
+// Moves only the trust level (docs/pod/02-usb-transport.md §2.8), leaving volume/mute untouched and NOT bumping confirm_seq —
 // so a consumer holding the user's provisional value keeps holding it. PENDING is set when a
 // bracket closes; UNANSWERED when the direct question that followed went unanswered.
 void pod_state_set_sync_state(pod_state_t *state, pod_sync_state_t sync_state);

@@ -15,15 +15,15 @@ public sealed record CommandResult(CommandStatus Status, string? Message = null,
 /// Who issued a command — for logging and diagnostics only. There is deliberately nothing here to authorize
 /// against: no command is gated on the caller's token (docs/service/10-security.md §10.2, docs/service/18-release-variants.md §18.1). What a caller
 /// may do is decided by which build they are talking to, and the pipe's own DACL decides whether they may talk
-/// to it at all (§10.1).
+/// to it at all (docs/service/10-security.md §10.1).
 /// </summary>
 public interface ICommandCaller
 {
     string Description { get; }
 
     /// <summary>
-    /// Identifies the connection a command arrived on. Not an authorization token — nothing is decided from it (§10.2)
-    /// — but a session-scoped command such as <c>trace</c> (§20.4) has to know which session it is subscribing.
+    /// Identifies the connection a command arrived on. Not an authorization token — nothing is decided from it (docs/service/10-security.md §10.2)
+    /// — but a session-scoped command such as <c>trace</c> (docs/service/20-trace-stream.md §20.4) has to know which session it is subscribing.
     /// </summary>
     Guid Id { get; }
 }

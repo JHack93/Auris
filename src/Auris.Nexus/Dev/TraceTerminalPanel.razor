@@ -5,7 +5,7 @@
 @using Auris.Nexus.State
 
 @*
-    §7.3's trace terminal. One feature, not three: there is exactly one terminal, and exactly one thing about it
+    docs/nexus/07-release-variants.md §7.3's trace terminal. One feature, not three: there is exactly one terminal, and exactly one thing about it
     that moves — where it is. Docked bottom, docked right, or floating, with a control to get to each from
     wherever it currently is. Never a one-way "open elsewhere".
 
@@ -14,12 +14,12 @@
     header and compact log lines that wrap. The header pieces are components of their own (Dev/Trace), shared by
     both layouts so the two never drift apart in content, only in placement.
 
-    The floating state is §7.3's undocked terminal: this same component filling a window of its own
+    The floating state is docs/nexus/07-release-variants.md §7.3's undocked terminal: this same component filling a window of its own
     (Hosting/TraceWindow.cs), over the same services — the same subscription, the same in-flight data, and
     Dock/Undock as one action from either side with no re-subscribe. There, the title line is the window's drag
     region, since the window has no caption of its own.
 
-    The one inline style in Nexus (§8.10's exception, allowed by name in the markup-rules test): the docked size,
+    The one inline style in Nexus (docs/nexus/08-theming.md §8.10's exception, allowed by name in the markup-rules test): the docked size,
     which the user sets by dragging, so no stylesheet can hold it.
 *@
 

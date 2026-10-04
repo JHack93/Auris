@@ -90,7 +90,7 @@ public static class PipeEventNames
 
     /// <summary>
     /// One AurisPair's live state changed (docs/service/21-pipe-surface-audit.md §21). Pair state used to be readable only by
-    /// asking for it, which made a client poll for the one thing root §4.1 forbids polling for.
+    /// asking for it, which made a client poll for the one thing root CLAUDE.md §4.1 forbids polling for.
     /// </summary>
     public const string PairChanged = "pair-changed";
     public const string AudioChanged = "audio-changed";
@@ -116,13 +116,13 @@ public static class PipeEventNames
     public const string TraceFrame = "trace-frame";
 
     /// <summary>
-    /// One semantic occurrence — a whole change bracket collapsed into what the user did (§20.2). A distinct name from
+    /// One semantic occurrence — a whole change bracket collapsed into what the user did (docs/service/20-trace-stream.md §20.2). A distinct name from
     /// <see cref="TraceFrame"/> on purpose: a viewer must never mistake a retrospective summary for a later event.
     /// </summary>
     public const string TraceSummary = "trace-summary";
 
     /// <summary>
-    /// Trace lines this session could not be handed because its outbound queue was full (§20.6). Delivered before the
+    /// Trace lines this session could not be handed because its outbound queue was full (docs/service/20-trace-stream.md §20.6). Delivered before the
     /// next trace line that fits, so a gap is visible rather than silent.
     /// </summary>
     public const string TraceDropped = "trace-dropped";

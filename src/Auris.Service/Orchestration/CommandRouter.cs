@@ -22,7 +22,7 @@ namespace Auris.Service.Orchestration;
 /// mailbox is forwarded with the reply slot, never awaited here. The catalog is documented in
 /// docs/service/15-implementation.md §15.4 and grows with it.
 ///
-/// Nothing here checks the caller's privileges, by design (§18.1): the developer-only commands are the ones inside
+/// Nothing here checks the caller's privileges, by design (docs/service/18-release-variants.md §18.1): the developer-only commands are the ones inside
 /// <c>#if AURIS_DEV_TOOLS</c>, and a normal release cannot run them because it does not contain them — <c>help</c>
 /// is built from this same list, so it cannot even name one.
 /// </summary>
@@ -83,7 +83,7 @@ public sealed class CommandRouter
             new("help", "help [--verb <verb>]", Help, AvailableWhileInitializing: true,
                 Options: [CommandOptionDefinition.Text("verb")]),
             new("status", "status", Status, AvailableWhileInitializing: true),
-            // §21 diagnostics. All three are available while initializing on purpose: a service stuck in bootstrap is
+            // docs/service/21-pipe-surface-audit.md §21 diagnostics. All three are available while initializing on purpose: a service stuck in bootstrap is
             // exactly when one wants to know which discovery source is missing or what state.json did.
             new("health", "health", Health, AvailableWhileInitializing: true),
             new("describe-environment", "describe-environment", DescribeEnvironment, AvailableWhileInitializing: true),
@@ -124,7 +124,7 @@ public sealed class CommandRouter
             new("reset-setting", "reset-setting --key <key>", ResetSetting,
                 Options: [CommandOptionDefinition.Text("key", required: true)]),
 #if AURIS_DEV_TOOLS
-            // --- developer surface (§18.1): present only in Debug and Dev-Release builds ---
+            // --- developer surface (docs/service/18-release-variants.md §18.1): present only in Debug and Dev-Release builds ---
             new("force-resync", "force-resync --serial <serial>", ForceResync,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
             new("inject-volume", "inject-volume --serial <serial> --level <0-100>", InjectVolume,
@@ -148,7 +148,7 @@ public sealed class CommandRouter
                 ]),
             new("drop-pod", "drop-pod --serial <serial>", DropPod,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
-            // §23: firmware-update diagnostics. enter-loader leaves the Pod in its loader with no update running (a known
+            // docs/service/23-pod-firmware-update.md §23: firmware-update diagnostics. enter-loader leaves the Pod in its loader with no update running (a known
             // Pod there is offered an update, §23.4); inspect-loader reads what an update would decide, writing nothing.
             new("enter-loader", "enter-loader --serial <serial>", EnterLoader,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
@@ -166,7 +166,7 @@ public sealed class CommandRouter
 #endif
         }.ToDictionary(c => c.Verb, StringComparer.OrdinalIgnoreCase);
 
-        // --output is reserved globally (§5) — the UI Pipe Session consumes and strips it before routing, so no
+        // --output is reserved globally (docs/service/05-command-surface.md §5) — the UI Pipe Session consumes and strips it before routing, so no
         // command may declare an option with that name.
         foreach (var definition in _commands.Values)
         {
@@ -261,7 +261,7 @@ public sealed class CommandRouter
     private ValueTask<CommandResult?> Status(CommandContext _) => Done(CommandResult.Ok(BuildStatus()));
 
     /// <summary>
-    /// §21: what <c>status</c> deliberately does not say. A discovery source that failed to start is logged once and
+    /// docs/service/21-pipe-surface-audit.md §21: what <c>status</c> deliberately does not say. A discovery source that failed to start is logged once and
     /// then never mentioned again, so the service reports <c>ready</c> with USB or Core Audio dead; a quarantined
     /// <c>state.json</c> is indistinguishable from a fresh install. Both are answerable here.
     /// </summary>
@@ -276,7 +276,7 @@ public sealed class CommandRouter
             BuildVariant.Name,
             BuildVariant.DevToolsAvailable,
             BuildVariant.DebugBridgeCompiledIn,
-            // A Release binary has no bridge whatever the setting says (§18.3), so reporting the raw setting would be a lie.
+            // A Release binary has no bridge whatever the setting says (docs/service/18-release-variants.md §18.3), so reporting the raw setting would be a lie.
             BuildVariant.DebugBridgeCompiledIn && _options.DebugBridge.Enabled,
             _options.Pipe.Name,
             _paths.Root,
@@ -291,7 +291,7 @@ public sealed class CommandRouter
         Done(CommandResult.Ok(_diagnostics.RejectedDevices()));
 
     /// <summary>
-    /// §21: re-runs the root §5.5 bootstrap pass on demand. This is not the polling root §4.1 forbids — it happens
+    /// docs/service/21-pipe-surface-audit.md §21: re-runs the docs/root/05-interoperability.md §5.5 bootstrap pass on demand. This is not the polling root CLAUDE.md §4.1 forbids — it happens
     /// because someone asked, not on a timer — and it is the only cure short of restarting the service for a discovery
     /// source that died or a notification that was missed.
     ///
@@ -409,7 +409,7 @@ public sealed class CommandRouter
 
             pod.Name = normalized;
             _registry.IsDirty = true;
-            _pairing.SendPodName(pod); // a live Pod shows the new name at once (§16.7)
+            _pairing.SendPodName(pod); // a live Pod shows the new name at once (docs/service/16-pod-protocol.md §16.7)
             await _publisher.FlushAsync(ctx.CancellationToken);
             _publisher.PodChanged(pod);
             _publisher.PruneAndAnnounce();
@@ -417,7 +417,7 @@ public sealed class CommandRouter
         }
 
         // Exactly one target, named plainly: --serial and --endpoint are each optional on their own, so neither the
-        // declared schema nor Require's "missing --endpoint" says what is actually wrong when both are absent (§21).
+        // declared schema nor Require's "missing --endpoint" says what is actually wrong when both are absent (docs/service/21-pipe-surface-audit.md §21).
         if (!ctx.Command.Has("endpoint"))
         {
             return CommandResult.Error(CommandStatus.InvalidArguments,
@@ -434,7 +434,7 @@ public sealed class CommandRouter
         foreach (var pairedPod in _registry.PodsPairedTo(audio.Id))
         {
             _pairing.NoteCommand(pairedPod.Serial, "set-name", normalized is null ? "name cleared" : $"name \"{normalized}\"");
-            _pairing.RefreshAvailability(pairedPod); // a live paired Pod is sent the new AudioName (§16.4)
+            _pairing.RefreshAvailability(pairedPod); // a live paired Pod is sent the new AudioName (docs/service/16-pod-protocol.md §16.4)
         }
 
         await _publisher.FlushAsync(ctx.CancellationToken);
@@ -443,7 +443,7 @@ public sealed class CommandRouter
         return CommandResult.Ok(_registry.ToInfo(audio));
     }
 
-    /// <summary>§6.1/§6.2 "Removed": drops every saved attribute; the Pod vanishes once absent.</summary>
+    /// <summary>docs/service/06-entity-lifecycle.md §6.1/§6.2 "Removed": drops every saved attribute; the Pod vanishes once absent.</summary>
     private async ValueTask<CommandResult?> ForgetAsync(CommandContext ctx)
     {
         if (!TryGetPod(ctx, out var pod, out var error))
@@ -456,8 +456,8 @@ public sealed class CommandRouter
         await _pairing.UnpairAsync(pod);
         _pairing.RefreshAvailability(pod);
         pod.Name = null;
-        _pairing.SendPodName(pod); // the Pod falls back to its default name (§16.7)
-        pod.Tunables = null; // "every saved attribute" includes a per-Pod override (§19)
+        _pairing.SendPodName(pod); // the Pod falls back to its default name (docs/service/16-pod-protocol.md §16.7)
+        pod.Tunables = null; // "every saved attribute" includes a per-Pod override (docs/service/19-per-pod-overrides.md §19)
         _registry.IsDirty = true;
         await _publisher.FlushAsync(ctx.CancellationToken);
 
@@ -472,9 +472,9 @@ public sealed class CommandRouter
     }
 
     /// <summary>
-    /// §14's "Pod that wrongly concluded Service is gone": the Pod leaves that state only on a fresh HandshakeRequest,
+    /// docs/service/14-open-items.md §14's "Pod that wrongly concluded Service is gone": the Pod leaves that state only on a fresh HandshakeRequest,
     /// and Service sends one per transport, so a Pod that false-positives stays silent while this side sees a healthy
-    /// link. Nothing here can notice that without polling (root §4.1), so the user asks — typically after seeing "no
+    /// link. Nothing here can notice that without polling (root CLAUDE.md §4.1), so the user asks — typically after seeing "no
     /// service" on the Pod while Nexus says connected. Normal release: it is a recovery a user needs, not a dev tool.
     /// </summary>
     private ValueTask<CommandResult?> ReconnectPod(CommandContext ctx)
@@ -494,7 +494,7 @@ public sealed class CommandRouter
             return Done(CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} is already handshaking."));
         }
 
-        // Ahead of the restart, so the trace shows the cause before the suspension it brings (§20.1).
+        // Ahead of the restart, so the trace shows the cause before the suspension it brings (docs/service/20-trace-stream.md §20.1).
         _pairing.NoteCommand(pod.Serial, "reconnect-pod", "the Pod's session is being restarted");
         if (!pod.Link.RestartHandshake())
         {
@@ -505,7 +505,7 @@ public sealed class CommandRouter
     }
 
     /// <summary>
-    /// §23.1: checks the staged image first (§23.5) — a bad one is refused here and the Pod is never touched — then hands
+    /// docs/service/23-pod-firmware-update.md §23.1: checks the staged image first (docs/service/23-pod-firmware-update.md §23.5) — a bad one is refused here and the Pod is never touched — then hands
     /// it to Firmware Update Manager and answers at once. The update reports itself from there on, as
     /// <c>firmware-update-changed</c> events and the Pod's status. Normal release: it is how a user updates a Pod.
     /// </summary>
@@ -614,13 +614,13 @@ public sealed class CommandRouter
         ForwardToPair(ctx, new PairCommand(PairCommandKind.Query));
 
 #if AURIS_DEV_TOOLS
-    // ------------------------------------------------- developer surface (§18.1, §19)
+    // ------------------------------------------------- developer surface (docs/service/18-release-variants.md §18.1, docs/service/19-per-pod-overrides.md §19)
 
     private ValueTask<CommandResult?> ForceResync(CommandContext ctx) =>
         ForwardToPair(ctx, new PairCommand(PairCommandKind.ForceResync));
 
     /// <summary>
-    /// §16.1: injection, not state. The frame tells the Pod to behave as though the user had just done this on its
+    /// docs/service/16-pod-protocol.md §16.1: injection, not state. The frame tells the Pod to behave as though the user had just done this on its
     /// display, so it goes straight to the PodLink rather than through the pair — the Pod's own replayed bracket comes
     /// back up the normal input path and is what actuates anything. Deliberately usable on an unpaired Pod, where the
     /// firmware's own handling of input it has nowhere to send is exactly what one would want to exercise.
@@ -650,7 +650,7 @@ public sealed class CommandRouter
             return CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} has no live session to inject into.");
         }
 
-        // §20.1: the bracket the Pod replays is indistinguishable from a real finger, so the trace says what caused it.
+        // docs/service/20-trace-stream.md §20.1: the bracket the Pod replays is indistinguishable from a real finger, so the trace says what caused it.
         // Queued only once the frame was accepted, so a refused injection leaves no note. The Pod's answer has to make a
         // full round trip (at least one 1 ms interrupt interval each way on real USB) before it reaches the same mailbox,
         // so in practice the note comes first; TraceTests checks the order rather than assuming it.
@@ -713,7 +713,7 @@ public sealed class CommandRouter
         var key = ctx.Command.Get("key");
         if (key is null)
         {
-            // No key: drop the whole override set, which is what returning a Pod to its firmware defaults means (§18.2).
+            // No key: drop the whole override set, which is what returning a Pod to its firmware defaults means (docs/service/18-release-variants.md §18.2).
             pod.Tunables = null;
             return await SaveTunablesAsync(ctx, pod, PodTunableCatalog.All.Select(d => ToInfo(pod, d)).ToArray(),
                 $"Cleared every saved tunable for Pod {pod.Serial}; it runs on its own defaults.");
@@ -741,14 +741,14 @@ public sealed class CommandRouter
 
         _publisher.PruneAndAnnounce();
 
-        // §19.2: nothing carries an override to the Pod yet — the Bulk data channel that will is unimplemented, and
+        // docs/service/19-per-pod-overrides.md §19.2: nothing carries an override to the Pod yet — the Bulk data channel that will is unimplemented, and
         // saying so in the reply is the honest alternative to a command that looks like it took effect.
         return CommandResult.Ok(data, $"{message} Not sent: the Pod receives overrides over the data channel, which is not implemented yet.");
     }
 
     /// <summary>
-    /// §21: the detach a departure would have caused. Handed to the Orchestrator with the reply slot rather than done
-    /// here, because tearing a session down is its job (§3.1) — the same hand-off <see cref="ForwardToPair"/> uses.
+    /// docs/service/21-pipe-surface-audit.md §21: the detach a departure would have caused. Handed to the Orchestrator with the reply slot rather than done
+    /// here, because tearing a session down is its job (docs/service/03-macro-architecture.md §3.1) — the same hand-off <see cref="ForwardToPair"/> uses.
     /// </summary>
     private ValueTask<CommandResult?> DropPod(CommandContext ctx)
     {
@@ -766,7 +766,7 @@ public sealed class CommandRouter
     }
 
     /// <summary>
-    /// §21: forces a write even when nothing is dirty, so the persistence round-trip can be exercised on demand rather
+    /// docs/service/21-pipe-surface-audit.md §21: forces a write even when nothing is dirty, so the persistence round-trip can be exercised on demand rather
     /// than only as a side effect of a mutating command.
     /// </summary>
     private async ValueTask<CommandResult?> SaveNowAsync(CommandContext ctx)
@@ -787,9 +787,9 @@ public sealed class CommandRouter
     }
 
     /// <summary>
-    /// §20.4. Scoped to the connection it arrives on, so two sessions may watch the same pair at different levels
+    /// docs/service/20-trace-stream.md §20.4. Scoped to the connection it arrives on, so two sessions may watch the same pair at different levels
     /// without either being handed what the other asked for. A serial that is not paired yet is accepted rather than
-    /// refused: arming the trace before pairing is the only way to watch a re-pair from its first frame (§3.15).
+    /// refused: arming the trace before pairing is the only way to watch a re-pair from its first frame (docs/service/03-macro-architecture.md §3.15).
     /// </summary>
     private ValueTask<CommandResult?> Trace(CommandContext ctx)
     {
@@ -816,7 +816,7 @@ public sealed class CommandRouter
         // so "OK: tracing" would otherwise reach the client before any pair knew it — and whatever happened in between
         // would be missing from a trace the client was told was running. This handler already runs on the Orchestrator's
         // loop, so reaching the pairs directly is allowed; the level lands in each pair's mailbox ahead of anything the
-        // client does next. The queued message stays, for the subscription changes that do not come through here (§20.4).
+        // client does next. The queued message stays, for the subscription changes that do not come through here (docs/service/20-trace-stream.md §20.4).
         _pairing.RefreshTraceLevels();
 
         var info = new TraceSubscriptionInfo(target, level, _traceSubscriptions.TracedPairs(ctx.Caller.Id));

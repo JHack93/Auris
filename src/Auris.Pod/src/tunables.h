@@ -26,9 +26,9 @@
 typedef struct
 {
     // SERVICE-OWNED. The LONG wait, used only when the Pod's own ChangeEnd never reached the
-    // host — today, when the TX queue dropped it (§2.4). Then and only then is Service still
+    // host — today, when the TX queue dropped it (docs/pod/02-usb-transport.md §2.4). Then and only then is Service still
     // waiting on its own sliding timeout before it will say anything, so the Pod must wait it
-    // out. A delivered ChangeEnd uses resync_grace_ms below instead (§2.8).
+    // out. A delivered ChangeEnd uses resync_grace_ms below instead (docs/pod/02-usb-transport.md §2.8).
     //
     // This must sit a notch above Service's change-timeout-ms
     // (docs/service/03-macro-architecture.md §3.8.1): a lost ChangeEnd means Service only lifts echo suppression on that sliding
@@ -43,11 +43,11 @@ typedef struct
     uint16_t resync_timeout_ms;
 
     // SERVICE-OWNED. How long a frame may sit in flight before the Pod concludes nobody is
-    // reading it (§2.7, Service §16.5).
+    // reading it (docs/pod/02-usb-transport.md §2.7, docs/service/16-pod-protocol.md §16.5).
     uint16_t service_stall_timeout_ms;
 
     // SERVICE-OWNED. How long the Pod waits for something it has reason to expect *immediately*,
-    // measured from the moment the frame that prompts it has actually been delivered (§2.8):
+    // measured from the moment the frame that prompts it has actually been delivered (docs/pod/02-usb-transport.md §2.8):
     // Service's resync after a delivered ChangeEnd, and the answer to a delivered ResyncRequest.
     //
     // Both were observed at ~1 ms on hardware, so this is a patience budget against host-side

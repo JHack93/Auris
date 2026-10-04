@@ -52,7 +52,7 @@ public class PodDisconnectRaceTests
     {
         var time = new FakeTimeProvider();
         await using var host = await AurisTestHost.StartAsync(h => h.Pods.PlugIn("POD-1"), timeProvider: time);
-        await host.RunOkAsync("set-name --serial POD-1 --name Kept"); // §6.1: survives absence
+        await host.RunOkAsync("set-name --serial POD-1 --name Kept"); // docs/service/06-entity-lifecycle.md §6.1: survives absence
         host.Pods.Unplug("POD-1");
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Disconnected);
 
@@ -68,7 +68,7 @@ public class PodDisconnectRaceTests
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Orphaned, mark);
 
         var info = await host.GetPodAsync("POD-1");
-        Assert.Null(info.StatusDetail); // nothing of the dead session's verdict carries over (§21)
+        Assert.Null(info.StatusDetail); // nothing of the dead session's verdict carries over (docs/service/21-pipe-surface-audit.md §21)
         Assert.Equal(StateSyncFlags.None, (await replugged.NextStateSyncAsync()).Flags);
         Assert.DoesNotContain(host.Events.All(PipeEventNames.PodChanged, mark),
             e => e.GetProperty("data").GetProperty("status").GetString() == "warning");

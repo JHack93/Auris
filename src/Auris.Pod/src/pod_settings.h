@@ -17,7 +17,7 @@
 // drained. Panel-close is a better such moment than any idle heuristic: the user has demonstrably
 // finished, the settings panel is not the audio control, and a screen transition masks the
 // stutter. It also collapses a whole dragged slider into exactly one write, which is what
-// §9.1's "write on settle, never per-change" endurance rule asks for.
+// docs/pod/09-runtime-tunables.md §9.1's "write on settle, never per-change" endurance rule asks for.
 //
 // The accepted consequence: a power cut between changing a setting and closing the panel loses
 // that change. The alternative is writing during interaction, which is worse in every way.
@@ -93,7 +93,7 @@ bool pod_settings_dirty(void);
 // only caller is a human closing a settings panel minutes into a session, and a gate that never
 // fires is untested code in the path of the one operation that most wants to stay simple.
 //
-// The case that WILL need care is a layout migration (§9.1's version tag): read the old record at
+// The case that WILL need care is a layout migration (docs/pod/09-runtime-tunables.md §9.1's version tag): read the old record at
 // boot, translate, write the new one - a write at boot, in exactly the window that fails. Today a
 // version mismatch falls back to defaults and writes nothing, so the hazard is latent. Whoever
 // implements a real migration must defer the write until tud_mounted(), or until enough time has

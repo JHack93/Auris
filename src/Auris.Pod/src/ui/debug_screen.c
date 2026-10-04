@@ -121,7 +121,7 @@ void debug_screen_tick(void)
     line[n] = '\0';
     text_panel_set_row(0, line, link_color(state.link_state));
 
-    // 1 — how far the Pod trusts its own mirror (§2.8). Independent of the row above on purpose:
+    // 1 — how far the Pod trusts its own mirror (docs/pod/02-usb-transport.md §2.8). Independent of the row above on purpose:
     // the link can be perfectly healthy while this says UNANSWERED, and that pair of readings is
     // precisely the case that looks healthy from the host while every gesture is reverted.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "SYN ");
@@ -136,7 +136,7 @@ void debug_screen_tick(void)
     //
     // Once told, the P/A/C digits are shown for every combination rather than being named, so
     // "P0 A0" (orphaned) and "P1 A0" (paired, audio endpoint absent) stay visibly different —
-    // they are two separate rows of §6.2 and two separate reasons the Pod goes quiet.
+    // they are two separate rows of docs/service/06-entity-lifecycle.md §6.2 and two separate reasons the Pod goes quiet.
     if (!state.flags_known)
     {
         text_panel_set_row(2, "FLG NOT TOLD", TEXT_AMBER);
@@ -156,7 +156,7 @@ void debug_screen_tick(void)
     }
 
     // 3 — the CONFIRMED values, never the provisional ones. Core 1's displayed value lives with
-    // the simulator; showing it here would re-merge the two numbers §2.8 exists to keep apart.
+    // the simulator; showing it here would re-merge the two numbers docs/pod/02-usb-transport.md §2.8 exists to keep apart.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "VOL ");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, state.volume);
     n = text_append_str(line, n, TEXT_PANEL_COLS, " M");
@@ -165,7 +165,7 @@ void debug_screen_tick(void)
     text_panel_set_row(3, line, TEXT_WHITE);
 
     // 4 — confirmations seen, and uptime. Uptime is the reboot detector: the watchdog restarting
-    // the Pod mid-test is otherwise invisible, and it has happened (§3.4's long-sleep trap).
+    // the Pod mid-test is otherwise invisible, and it has happened (docs/pod/03-multicore.md §3.4's long-sleep trap).
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "SEQ ");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, state.confirm_seq);
     n = text_append_str(line, n, TEXT_PANEL_COLS, " UP ");
@@ -204,7 +204,7 @@ void debug_screen_tick(void)
                        : diag.tx_dropped       ? TEXT_AMBER
                                                : TEXT_WHITE);
 
-    // 7 — delivery. PND is what both §2.8 waits are keyed on, and STL is the stall clock behind
+    // 7 — delivery. PND is what both docs/pod/02-usb-transport.md §2.8 waits are keyed on, and STL is the stall clock behind
     // SERVICE_UNAVAILABLE — so this row shows the raw input to two decisions taken elsewhere.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "PND ");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.tx_pending);
@@ -223,14 +223,14 @@ void debug_screen_tick(void)
     text_panel_set_row(8, line, TEXT_WHITE);
 
     // 9 — ring occupancy, the other quantity Phase 5 needs and nothing can currently read
-    // (§3.5's still-open overflow policy). Amber past half full: a ring that is merely deep is
+    // (docs/pod/03-multicore.md §3.5's still-open overflow policy). Amber past half full: a ring that is merely deep is
     // uninteresting, a ring that is filling is the story.
     // "R<live intent>/<live inject> P<peak>/<peak> D<pushes dropped>". Capacity no longer has a
     // column of its own — it is a compile-time 16 and the peaks are read against it — because the
     // peaks had to fit, and they are what the row is now for. Phase 5 showed why: under sustained
     // load the live pair read 0/0 for an entire run, since the screen samples on its tick and a
     // ring that fills and drains between two ticks is invisible to it. The live pair still answers
-    // "is it backing up right now"; only the peaks answer §3.5.
+    // "is it backing up right now"; only the peaks answer docs/pod/03-multicore.md §3.5.
     n = text_append_str(line, 0, TEXT_PANEL_COLS, "R");
     n = text_append_u32(line, n, TEXT_PANEL_COLS, diag.intent_used);
     n = text_append_char(line, n, TEXT_PANEL_COLS, '/');

@@ -80,7 +80,7 @@ function Grant-ServiceControlToInteractiveUsers {
 
 function Initialize-DataDirectory {
     # docs/service/10-security.md §10.5: state and settings writable only by the service and Administrators;
-    # interactive users read (Nexus reads logs\ directly, §11). Inheritance from %ProgramData% is cut so its own
+    # interactive users read (Nexus reads logs\ directly, docs/setup/11-implementation.md §11). Inheritance from %ProgramData% is cut so its own
     # "Users: create files" ACE does not leak write access in.
     #
     # Explicit ACEs go on the root only; everything below is reset to inherit from it. Applying the root's grant

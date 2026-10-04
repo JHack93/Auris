@@ -13,7 +13,7 @@ public static class DebugBridgeProtocol
 {
     /// <summary>
     /// The debug pipe name is a fixed suffix of the command pipe name, so a development instance and an installed
-    /// service each get their own bridge (§7 step 0) without a separately configured name.
+    /// service each get their own bridge (docs/service/07-startup.md §7 step 0) without a separately configured name.
     /// </summary>
     public const string PipeNameSuffix = ".VirtualPod";
 

@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 namespace Auris.Nexus.Firmware;
 
 /// <summary>
-/// A firmware version as the Pod reports it (<c>Major.Minor.Patch</c>, Service §16.2) — what decides whether a release
+/// A firmware version as the Pod reports it (<c>Major.Minor.Patch</c>, docs/service/16-pod-protocol.md §16.2) — what decides whether a release
 /// is newer. A release's beta number is invisible to the Pod, so it never takes part (docs/nexus/11-updates.md §11).
 /// </summary>
 public readonly record struct FirmwareVersion(int Major, int Minor, int Patch) : IComparable<FirmwareVersion>

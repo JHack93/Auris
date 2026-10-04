@@ -26,12 +26,12 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         var replacing = pod.PairedAudioId is not null;
         await DestroyAsync(pod);
 
-        // §3.15: re-pointing a live Pod at another endpoint starts by telling it that it is, for this instant, paired
+        // docs/service/03-macro-architecture.md §3.15: re-pointing a live Pod at another endpoint starts by telling it that it is, for this instant, paired
         // with nothing. Sent here — after the old pair is gone and before the new one exists, so no StateSync can race
         // it — and it does three things nothing else can. The Pod hides its controls rather than showing the old card's
         // values while driving the new one; it force-closes any bracket in flight instead of leaving one open across
         // the change (docs/pod/02-usb-transport.md §2.7); and because the bracket is then closed, the new endpoint's values
-        // land on arrival rather than being filtered out as a mid-gesture echo (§16.6) and waiting for a resync.
+        // land on arrival rather than being filtered out as a mid-gesture echo (docs/service/16-pod-protocol.md §16.6) and waiting for a resync.
         if (replacing && pod.IsLive)
         {
             pod.Link.TrySend(new StateSync { Flags = StateSyncFlags.None });
@@ -59,7 +59,7 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         registry.IsDirty = true;
     }
 
-    /// <summary>Bootstrap step 3 (§7): reconstruct runtime pairs for every persisted association.</summary>
+    /// <summary>Bootstrap step 3 (docs/service/07-startup.md §7): reconstruct runtime pairs for every persisted association.</summary>
     public void RebuildFromRegistry()
     {
         foreach (var pod in registry.Pods)
@@ -80,12 +80,12 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         }
         else if (pod.IsLive)
         {
-            pod.Link.TrySend(new StateSync { Flags = StateSyncFlags.None }); // §6.5: "you are orphaned"
+            pod.Link.TrySend(new StateSync { Flags = StateSyncFlags.None }); // docs/service/06-entity-lifecycle.md §6.5: "you are orphaned"
         }
     }
 
     /// <summary>
-    /// §16.7: tells a live Pod its own saved name, empty when it has none so the Pod shows its default. Called ahead of
+    /// docs/service/16-pod-protocol.md §16.7: tells a live Pod its own saved name, empty when it has none so the Pod shows its default. Called ahead of
     /// <see cref="RefreshAvailability"/> wherever both apply: this is queued on the link directly, whereas the pair
     /// sends AudioName and StateSync from its own mailbox afterwards, so the Pod learns its name first.
     /// </summary>
@@ -105,7 +105,7 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         }
     }
 
-    /// <summary>Pushes each pair the level its subscribers ask for (§20.4). Called when a subscription changes.</summary>
+    /// <summary>Pushes each pair the level its subscribers ask for (docs/service/20-trace-stream.md §20.4). Called when a subscription changes.</summary>
     public void RefreshTraceLevels()
     {
         foreach (var (serial, pair) in _pairs)
@@ -114,7 +114,7 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         }
     }
 
-    /// <summary>§20.1: tells a pair which pipe command is about to affect it. No-op when the Pod is not paired.</summary>
+    /// <summary>docs/service/20-trace-stream.md §20.1: tells a pair which pipe command is about to affect it. No-op when the Pod is not paired.</summary>
     [System.Diagnostics.Conditional("AURIS_DEV_TOOLS")]
     public void NoteCommand(string serial, string verb, string? detail = null)
     {
@@ -124,7 +124,7 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         }
     }
 
-    /// <summary>§20.1: the same, for a command that affects every pair at once.</summary>
+    /// <summary>docs/service/20-trace-stream.md §20.1: the same, for a command that affects every pair at once.</summary>
     [System.Diagnostics.Conditional("AURIS_DEV_TOOLS")]
     public void NoteCommandToAll(string verb, string? detail = null)
     {
@@ -140,7 +140,7 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
         _pairs.Add(pod.Serial, pair);
         pod.Link.SetInputSink(pair);
 
-        // §20.4: a `trace --all`, or a subscription armed before this Pod was paired, applies to the pair the moment
+        // docs/service/20-trace-stream.md §20.4: a `trace --all`, or a subscription armed before this Pod was paired, applies to the pair the moment
         // it exists — which is what makes it possible to watch a re-pair from the very first frame.
         var level = traceSubscriptions.EffectiveLevel(pod.Serial);
         if (level != TraceLevel.Off)
@@ -161,7 +161,7 @@ public sealed class PairingManager(DeviceRegistry registry, AurisPairFactory fac
     }
 }
 
-/// <summary>Isolated conflict-decision logic for associations (§3.1).</summary>
+/// <summary>Isolated conflict-decision logic for associations (docs/service/03-macro-architecture.md §3.1).</summary>
 public sealed class AssociationArbiter(DeviceRegistry registry)
 {
     public bool TryApprove(PodEntry pod, AudioEntry audio, out string? rejection)

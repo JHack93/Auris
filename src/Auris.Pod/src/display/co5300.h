@@ -14,7 +14,7 @@
 #define CO5300_HEIGHT 466
 
 // A write window. The panel addresses columns and rows in 2-pixel units, so x1/y1 must be EVEN
-// and x2/y2 ODD — a real CO5300 addressing requirement, not LVGL boilerplate (§4.3). Every
+// and x2/y2 ODD — a real CO5300 addressing requirement, not LVGL boilerplate (docs/pod/04-display-rendering.md §4.3). Every
 // caller here goes through co5300_area_is_aligned first.
 typedef struct
 {
@@ -37,7 +37,7 @@ static inline int co5300_area_is_aligned(const co5300_area_t *a)
 // Powers, resets and initialises the panel. `beat` is pulsed during the sequence's blocking
 // delays (~440 ms of resets and sleep-out in total) and may be NULL.
 //
-// It is a parameter rather than an internal call because of §3.4: the shared watchdog only pets
+// It is a parameter rather than an internal call because of docs/pod/03-multicore.md §3.4: the shared watchdog only pets
 // when BOTH cores have advanced, and it cannot tell a core asleep in a long synchronous routine
 // from a wedged one — a 4.9 s drag built from plain sleeps rebooted the Pod on hardware. Any long
 // blocking routine has to beat while it runs, so this one takes the means to do it rather than
@@ -61,7 +61,7 @@ void co5300_flush_begin(const co5300_area_t *area, const uint16_t *pixels);
 
 // Starts a black fill of `area` and returns immediately. Needs no buffer at all (see
 // auris_qspi_zero_begin) — and on AMOLED, black is the sub-pixels switched off, so it is also
-// the cheapest thing the panel can show (§4.5).
+// the cheapest thing the panel can show (docs/pod/04-display-rendering.md §4.5).
 void co5300_clear_begin(const co5300_area_t *area);
 
 // Waits for the transfer started above to finish and releases the panel's chip select. Must be

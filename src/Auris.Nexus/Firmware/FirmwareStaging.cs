@@ -10,7 +10,7 @@ public sealed class FirmwareChecksumException(string message) : Exception(messag
 /// pipe. The folder is <c>firmware\</c> inside the data directory of the Service Nexus is connected to — as
 /// <c>describe-environment</c> reports it — so it follows the connection target: <c>%ProgramData%\Auris\firmware</c> for
 /// an installed Service, whose ACL Auris Setup provisions, and the development data directory for a Service under
-/// <c>dotnet run</c> (§3.6).
+/// <c>dotnet run</c> (docs/nexus/03-lifecycle.md §3.6).
 /// </summary>
 public static class FirmwareStaging
 {

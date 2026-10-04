@@ -18,7 +18,7 @@ namespace Auris.Nexus.Components;
 public partial class MainLayout
 {
     /// <summary>
-    /// §7.1's "absent, not runtime-hidden", as far as Razor allows it to be taken. The trace components' .razor
+    /// docs/nexus/07-release-variants.md §7.1's "absent, not runtime-hidden", as far as Razor allows it to be taken. The trace components' .razor
     /// files are excluded from a Release compilation by the csproj (see its <c>AurisDevTools</c> condition), so
     /// there is genuinely no such type in that binary — which is also why the layout cannot name the component in
     /// its markup. It renders a fragment instead, and the fragment is the thing the preprocessor swaps out: in a
@@ -52,7 +52,7 @@ public partial class MainLayout
             return;
         }
 
-        // The OS theme subscription (§8.2) needs a live JS runtime, which exists only once something has rendered.
+        // The OS theme subscription (docs/nexus/08-theming.md §8.2) needs a live JS runtime, which exists only once something has rendered.
         await Theme.InitializeAsync(JS);
     }
 

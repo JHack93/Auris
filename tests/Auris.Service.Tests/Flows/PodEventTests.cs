@@ -6,7 +6,7 @@ namespace Auris.Service.Tests.Flows;
 
 /// <summary>
 /// docs/service/22-first-real-pod-run.md §22.2, finding 3: a <c>pod-changed</c> push that repeats the previous one for the same Pod
-/// word for word. Harmless to a client (every payload is a full snapshot, §14), but noise, and it used to happen on every
+/// word for word. Harmless to a client (every payload is a full snapshot, docs/service/05-command-surface.md §5), but noise, and it used to happen on every
 /// arrival and every departure.
 /// </summary>
 public class PodEventTests
@@ -55,7 +55,7 @@ public class PodEventTests
     public async Task Departure_OfAKnownPod_PushesDisconnectedOnce()
     {
         await using var host = await AurisTestHost.StartAsync(h => h.Pods.PlugIn("POD-1"));
-        await host.RunOkAsync("set-name --serial POD-1 --name Kept"); // §6.1: survives absence, so it is pushed, not removed
+        await host.RunOkAsync("set-name --serial POD-1 --name Kept"); // docs/service/06-entity-lifecycle.md §6.1: survives absence, so it is pushed, not removed
         var mark = host.Events.Mark();
 
         host.Pods.Unplug("POD-1");

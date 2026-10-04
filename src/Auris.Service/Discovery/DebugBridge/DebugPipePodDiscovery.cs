@@ -16,7 +16,7 @@ namespace Auris.Service.Discovery.DebugBridge;
 /// Debug-bridge discovery source (docs/service/09-debug-bridge.md §9): each connection on the dedicated message-mode pipe is
 /// one Virtual Pod. The connection's preamble plays the role of the USB descriptor — read, validated with the same
 /// <see cref="PodIdentityPolicy"/> as real hardware, and stripped before PodLink ever sees the transport. Compiled only
-/// into AURIS_DEBUG_BRIDGE builds (§10.3): a Release binary contains none of this.
+/// into AURIS_DEBUG_BRIDGE builds (docs/service/10-security.md §10.3): a Release binary contains none of this.
 /// </summary>
 public sealed class DebugPipePodDiscovery(
     IOptions<AurisOptions> options,
@@ -44,7 +44,7 @@ public sealed class DebugPipePodDiscovery(
         if (_stopping.IsCancellationRequested)
         {
             _stopping.Dispose();
-            _stopping = new CancellationTokenSource(); // a restart after a stop (§21 re-enumerate of a dead source)
+            _stopping = new CancellationTokenSource(); // a restart after a stop (docs/service/21-pipe-surface-audit.md §21 re-enumerate of a dead source)
         }
 
         // The first instance is created before returning: a squatted pipe name fails the source's start loudly, and a
@@ -131,7 +131,7 @@ public sealed class DebugPipePodDiscovery(
 
         if (!PodIdentityPolicy.IsAurisPod(in identity, out var rejection))
         {
-            // §9: identical to an unrelated USB device being plugged in — never surfaced, only a debug note.
+            // docs/service/09-debug-bridge.md §9: identical to an unrelated USB device being plugged in — never surfaced, only a debug note.
             logger.LogDebug("Debug bridge connection closed: {Reason}", rejection);
             await pipe.DisposeAsync();
             return;
@@ -148,7 +148,7 @@ public sealed class DebugPipePodDiscovery(
         logger.LogInformation("Virtual Pod {Serial} connected", identity.Serial);
         sink.OnPodArrived(identity.Serial, transport); // ownership of the transport moves to the sink
 
-        // Connection loss is event-driven: a broken pipe fails the pending read or write immediately (§9).
+        // Connection loss is event-driven: a broken pipe fails the pending read or write immediately (docs/service/09-debug-bridge.md §9).
         await transport.Closed;
         logger.LogInformation("Virtual Pod {Serial} disconnected", identity.Serial);
         sink.OnPodDeparted(identity.Serial, transport);
@@ -197,7 +197,7 @@ public sealed class DebugPipePodDiscovery(
             outBufferSize: 4096,
             BuildSecurity());
 
-    /// <summary>§10.3: only the account that started the service may connect, and never from the network.</summary>
+    /// <summary>docs/service/10-security.md §10.3: only the account that started the service may connect, and never from the network.</summary>
     private static PipeSecurity BuildSecurity()
     {
         var security = new PipeSecurity();

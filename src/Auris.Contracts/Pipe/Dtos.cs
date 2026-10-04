@@ -30,10 +30,10 @@ public enum PodStatus
     /// </summary>
     WaitingForLoader,
 
-    /// <summary>A firmware update is running: the Pod is in its loader or restarting, and not an Auris device (§23.6).</summary>
+    /// <summary>A firmware update is running: the Pod is in its loader or restarting, and not an Auris device (docs/service/23-pod-firmware-update.md §23.6).</summary>
     Updating,
 
-    /// <summary>A known Pod is in its USB loader with no update running — a failed update, or the button pressed (§23.4).</summary>
+    /// <summary>A known Pod is in its USB loader with no update running — a failed update, or the button pressed (docs/service/23-pod-firmware-update.md §23.4).</summary>
     InLoader,
 }
 
@@ -85,7 +85,7 @@ public enum AudioStatus
     /// <summary>Present, paired, and the paired Pod is live.</summary>
     Active,
 
-    /// <summary>Absent, but kept because a Pod is paired to it (§6.1).</summary>
+    /// <summary>Absent, but kept because a Pod is paired to it (docs/service/06-entity-lifecycle.md §6.1).</summary>
     Disconnected,
 }
 
@@ -153,7 +153,7 @@ public sealed record AudioInfo(
 /// <summary>
 /// One AurisPair's live state (docs/service/06-entity-lifecycle.md §6.6). <c>PodLive</c> and <c>AudioPresent</c> are the two
 /// halves behind a suspended channel, reported separately so a client can say *which* side is missing rather than only
-/// that the pair is down. <c>SwallowingStaleInput</c> is §3.15: this pair replaced a previous association and is
+/// that the pair is down. <c>SwallowingStaleInput</c> is docs/service/03-macro-architecture.md §3.15: this pair replaced a previous association and is
 /// discarding the old one's in-flight frames until the Pod shows a bracket boundary — a state that is otherwise
 /// invisible, and in which a Pod that looks connected appears to do nothing.
 /// </summary>
@@ -199,7 +199,7 @@ public enum SettingCategory
 /// Which component owns and persists a setting (docs/root/05-interoperability.md §5.2). Every <see cref="SettingInfo"/> Auris Service
 /// returns is <see cref="Service"/>; a client (e.g. Auris Nexus) merging its own local settings into the same list for
 /// display tags them <see cref="Nexus"/> so it knows how to apply a change to the right one — never through Service's
-/// pipe, which owns and mutates real-world state only (root §4.2), not another component's own local preferences.
+/// pipe, which owns and mutates real-world state only (root CLAUDE.md §4.2), not another component's own local preferences.
 /// </summary>
 public enum SettingOwner
 {
@@ -222,7 +222,7 @@ public enum SettingScope
     /// <summary>Auris Service on its own: its shutdown budgets, its audio discovery, its diagnostics.</summary>
     Service,
 
-    /// <summary>Auris Pod on its own. Empty until Pod settings travel the Data channel (root §5.3).</summary>
+    /// <summary>Auris Pod on its own. Empty until Pod settings travel the Data channel (docs/root/05-interoperability.md §5.3).</summary>
     Pod,
 
     /// <summary>The Pod ↔ Service link: USB queues and drains, echo suppression.</summary>
@@ -237,7 +237,7 @@ public enum SettingScope
 /// and its constraint (allowed values or numeric range), and whether changing it needs a restart. A client builds its
 /// settings UI from this instead of hard-coding anything about a specific setting.
 ///
-/// There is no "requires elevation" here. <see cref="IsDeveloperTool"/> is **not an access control** (§18.1 still
+/// There is no "requires elevation" here. <see cref="IsDeveloperTool"/> is **not an access control** (docs/service/18-release-variants.md §18.1 still
 /// holds: a setting only a developer may change is simply absent from the catalog a normal release returns). It is a
 /// display fact, added 2026-09-23: a developer setting may sit inside a user-facing category — the log file size beside
 /// the log level, both under Logging — and a client styles it as developer information there, which it cannot do
@@ -275,7 +275,7 @@ public sealed record SettingInfo(
 /// <summary>
 /// One overridable Pod timing value, for one Pod (docs/service/19-per-pod-overrides.md §19). <c>Value</c> is null when nothing
 /// has been saved for this Pod, which is the normal case: the Pod then runs on <c>PodDefault</c>, its own compiled-in
-/// figure, and Service sends it nothing at all (§18.2). <c>Delivered</c> says whether what is saved has actually
+/// figure, and Service sends it nothing at all (docs/service/18-release-variants.md §18.2). <c>Delivered</c> says whether what is saved has actually
 /// reached the Pod — false wherever the Bulk data channel that would carry it is still unimplemented.
 /// </summary>
 public sealed record PodTunableInfo(
@@ -293,7 +293,7 @@ public sealed record CommandOptionInfo(string Name, bool Required, string Type, 
 
 /// <summary>
 /// One command a client may send (docs/service/05-command-surface.md §5). Nothing here marks a command as restricted:
-/// the catalog a normal release reports is the whole of what it can do (§18.1).
+/// the catalog a normal release reports is the whole of what it can do (docs/service/18-release-variants.md §18.1).
 /// </summary>
 public sealed record CommandInfo(string Verb, string Synopsis, IReadOnlyList<CommandOptionInfo> Options);
 
@@ -355,7 +355,7 @@ public enum DiscoverySourceState
 
 /// <summary>
 /// What happened to <c>state.json</c> at load. <c>Quarantined</c> is the one that matters: a corrupt file is moved
-/// aside and the service starts empty, which is otherwise indistinguishable from a fresh install (§3.7).
+/// aside and the service starts empty, which is otherwise indistinguishable from a fresh install (docs/service/03-macro-architecture.md §3.7).
 /// </summary>
 public sealed record PersistenceInfo(
     string SchemaVersion,
@@ -382,14 +382,14 @@ public enum ReenumerateOutcome
 /// <summary>What <c>re-enumerate</c> did to one discovery source (docs/service/21-pipe-surface-audit.md §21).</summary>
 public sealed record ReenumerateResultInfo(string Name, DiscoverySourceKind Kind, ReenumerateOutcome Outcome, string? Error);
 
-/// <summary>Service health beyond the phase <see cref="ServiceStatusInfo"/> reports (§21).</summary>
+/// <summary>Service health beyond the phase <see cref="ServiceStatusInfo"/> reports (docs/service/21-pipe-surface-audit.md §21).</summary>
 public sealed record HealthInfo(
     IReadOnlyList<DiscoverySourceInfo> Sources,
     bool EventLogSinkRegistered,
     PersistenceInfo Persistence);
 
 /// <summary>
-/// A USB device that was looked at and refused (§21). Without this, "I plugged it in and nothing happened" leaves no
+/// A USB device that was looked at and refused (docs/service/21-pipe-surface-audit.md §21). Without this, "I plugged it in and nothing happened" leaves no
 /// trace anywhere a client can reach: the device is disposed and the reason goes to the log file only.
 /// </summary>
 public sealed record RejectedDeviceInfo(
@@ -403,7 +403,7 @@ public sealed record RejectedDeviceInfo(
 // ---------------------------------------------------------------- AurisPair trace (docs/service/20-trace-stream.md §20)
 
 /// <summary>
-/// How much of an AurisPair's work is streamed (§20.2). The axis is granularity, not interestingness:
+/// How much of an AurisPair's work is streamed (docs/service/20-trace-stream.md §20.2). The axis is granularity, not interestingness:
 /// <see cref="Semantic"/> reports what the user did, <see cref="Frames"/> reports what actually crossed the links.
 /// </summary>
 public enum TraceLevel
@@ -417,7 +417,7 @@ public enum TraceLevel
     Frames,
 }
 
-/// <summary>Why a change bracket ended — the distinction a bare "volume changed" would hide (§20.2).</summary>
+/// <summary>Why a change bracket ended — the distinction a bare "volume changed" would hide (docs/service/20-trace-stream.md §20.2).</summary>
 public enum BracketOutcome
 {
     /// <summary>The Pod closed it with a ChangeEnd, as it should.</summary>
@@ -426,7 +426,7 @@ public enum BracketOutcome
     /// <summary>The sliding change-timeout expired without a ChangeEnd: a Pod that stopped talking mid-gesture.</summary>
     TimedOut,
 
-    /// <summary>Swallowed as residue from a previous pairing (§3.15), or dropped because the pair was not operational.</summary>
+    /// <summary>Swallowed as residue from a previous pairing (docs/service/03-macro-architecture.md §3.15), or dropped because the pair was not operational.</summary>
     Discarded,
 }
 
@@ -446,7 +446,7 @@ public enum TraceOrigin
 }
 
 /// <summary>
-/// One traced frame or decision (§20.3). <c>Bracket</c> is the grouping key a viewer opens a provisional group on,
+/// One traced frame or decision (docs/service/20-trace-stream.md §20.3). <c>Bracket</c> is the grouping key a viewer opens a provisional group on,
 /// and is null for occurrences that are already atomic and will never get a summary. <c>Seq</c> is per pair and
 /// monotonic for that pair's lifetime.
 /// </summary>
@@ -462,10 +462,10 @@ public sealed record TraceFrameInfo(
     bool? Muted);
 
 /// <summary>
-/// One semantic occurrence (§20.2). Carries the span it covers — <c>FirstTs</c>, <c>LastTs</c>, <c>FrameCount</c> —
+/// One semantic occurrence (docs/service/20-trace-stream.md §20.2). Carries the span it covers — <c>FirstTs</c>, <c>LastTs</c>, <c>FrameCount</c> —
 /// so it is unmistakably retrospective even when it arrives after frames from another pair, and so a viewer can tell
 /// it received fewer frames than the summary counts. <c>Partial</c> means tracing was armed mid-bracket, and the
-/// counters missed what had already gone by (§20.5).
+/// counters missed what had already gone by (docs/service/20-trace-stream.md §20.5).
 /// </summary>
 public sealed record TraceSummaryInfo(
     string Serial,
@@ -485,14 +485,14 @@ public sealed record TraceSummaryInfo(
     int FrameCount,
     bool Partial);
 
-/// <summary>What a session's <c>trace</c> subscription now covers (§20.4).</summary>
+/// <summary>What a session's <c>trace</c> subscription now covers (docs/service/20-trace-stream.md §20.4).</summary>
 public sealed record TraceSubscriptionInfo(string Target, TraceLevel Level, IReadOnlyList<string> TracedPairs);
 
-/// <summary>How many trace lines this session missed because it could not keep up (§20.6).</summary>
+/// <summary>How many trace lines this session missed because it could not keep up (docs/service/20-trace-stream.md §20.6).</summary>
 public sealed record TraceDroppedInfo(int Count);
 
 /// <summary>
-/// Which service a client is actually talking to (§21): where its files are, which build variant it is, and which
+/// Which service a client is actually talking to (docs/service/21-pipe-surface-audit.md §21): where its files are, which build variant it is, and which
 /// backends are live. A client could not previously tell a simulated backend from real hardware.
 /// </summary>
 public sealed record EnvironmentInfo(

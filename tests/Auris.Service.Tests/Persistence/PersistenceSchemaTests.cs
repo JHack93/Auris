@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 
 namespace Auris.Service.Tests.Persistence;
 
-/// <summary>docs/service/03-macro-architecture.md §3.7 (Major.Minor schema versioning) and §17.1 (what an audio entity persists).</summary>
+/// <summary>docs/service/03-macro-architecture.md §3.7 (Major.Minor schema versioning) and docs/service/17-audio-endpoint-identity.md §17.1 (what an audio entity persists).</summary>
 public class PersistenceSchemaTests
 {
     private static (JsonFilePersistenceManager Manager, string StateFile) Create()
@@ -37,7 +37,7 @@ public class PersistenceSchemaTests
         var loaded = await manager.LoadAsync(CancellationToken.None);
 
         Assert.Contains("\"schemaVersion\": \"2.2\"", json);
-        Assert.DoesNotContain("endpointId", json, StringComparison.OrdinalIgnoreCase); // the raw ID is live-only (§17.1)
+        Assert.DoesNotContain("endpointId", json, StringComparison.OrdinalIgnoreCase); // the raw ID is live-only (docs/service/17-audio-endpoint-identity.md §17.1)
         Assert.Equal(state.Pods, loaded.Pods);
         Assert.Equal(state.Audios, loaded.Audios);
     }

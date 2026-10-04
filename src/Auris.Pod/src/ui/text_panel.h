@@ -1,7 +1,7 @@
 // A fixed-grid text surface on the round panel: 10 rows of 16 uppercase characters, drawn
 // straight to the CO5300 with no widget toolkit under it.
 //
-// Why not LVGL, which is already the plan for the real UI (§4.4): this surface exists to be
+// Why not LVGL, which is already the plan for the real UI (docs/pod/04-display-rendering.md §4.4): this surface exists to be
 // readable when other things are broken. A diagnostic that runs on the largest subsystem in the
 // build reports "healthy" exactly when the build is healthy, which is the same objection that
 // ruled out a USB debug channel for this job. It is also a fraction of the cost — no heap, no
@@ -36,7 +36,7 @@
 #define TEXT_GREY TEXT_RGB565(0xc618u)
 
 // Brings the panel up, blanks it, and clears the shadow so the first flush paints every row.
-// `beat` is forwarded to co5300_init — see the §3.4 note there.
+// `beat` is forwarded to co5300_init — see the docs/pod/03-multicore.md §3.4 note there.
 void text_panel_init(void (*beat)(void));
 
 // Stages `text` (NUL-terminated, padded or truncated to TEXT_PANEL_COLS) into a row. Nothing
@@ -47,11 +47,11 @@ void text_panel_set_row(uint8_t row, const char *text, uint16_t color);
 // comparison per row and no bus traffic at all.
 //
 // Rows are pipelined across two band buffers: row N+1 is rasterized while row N is still being
-// DMA'd out, which is the same overlap the real LVGL port will want (§4.2) and the reason the
+// DMA'd out, which is the same overlap the real LVGL port will want (docs/pod/04-display-rendering.md §4.2) and the reason the
 // driver underneath exposes begin/wait rather than a blocking flush.
 //
 // Each row is its own write window of 384x24, well inside one partial-flush band — so this
-// surface satisfies §4.3's "keep the changing region small" constraint by construction rather
+// surface satisfies docs/pod/04-display-rendering.md §4.3's "keep the changing region small" constraint by construction rather
 // than by care.
 void text_panel_flush(void);
 

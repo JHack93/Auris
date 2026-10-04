@@ -8,15 +8,15 @@
 @using Auris.Nexus.State
 
 @*
-    §5.2. The full registry, Disconnected Pods included — this is where a Pod you will never plug in again gets
+    docs/nexus/05-screens.md §5.2. The full registry, Disconnected Pods included — this is where a Pod you will never plug in again gets
     forgotten, which is why it must list the ones that are not here.
 
     It is also the natural home for the two "devices that aren't showing up" tools, because that is this page's
-    subject: list-rejected, for "I plugged it in and nothing happened", and a re-enumerate rescan. §5.2 is explicit
+    subject: list-rejected, for "I plugged it in and nothing happened", and a re-enumerate rescan. docs/nexus/05-screens.md §5.2 is explicit
     that neither is mandated — they are here because this is the page where they answer a question the user is
     actually asking, and the rejected strip appears only when Service has something to report.
 
-    Rows reuse the plain list treatment rather than the Dashboard's card-and-preview: §5.2 leaves the choice open,
+    Rows reuse the plain list treatment rather than the Dashboard's card-and-preview: docs/nexus/05-screens.md §5.2 leaves the choice open,
     and a registry that includes Pods with no live values has nothing to put in a device preview for most of them.
 *@
 
@@ -70,7 +70,7 @@
         </div>
     }
 
-    @* §5.2's "I plugged it in and nothing happened" case — shown only when Service actually refused something. *@
+    @* docs/nexus/05-screens.md §5.2's "I plugged it in and nothing happened" case — shown only when Service actually refused something. *@
     @if (_rejected.Count > 0)
     {
         <button class="disclosure mt-md" @onclick="() => _showRejected = !_showRejected">

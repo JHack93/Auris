@@ -17,7 +17,7 @@
 #define CO5300_X_OFFSET 6
 #define CO5300_Y_OFFSET 0
 
-// §4.1's figure. The divider derived from this is what sets the pixel-path transfer time.
+// docs/pod/04-display-rendering.md §4.1's figure. The divider derived from this is what sets the pixel-path transfer time.
 #define CO5300_BUS_HZ (75u * 1000u * 1000u)
 
 // Panel registers used below (MIPI DCS plus CO5300 specifics).
@@ -72,7 +72,7 @@ static void write_cmd(uint8_t reg, const uint8_t *params, uint8_t len)
     cs_release();
 }
 
-// Sleeps in slices, beating between them. See the note on `beat` in co5300.h — this is the §3.4
+// Sleeps in slices, beating between them. See the note on `beat` in co5300.h — this is the docs/pod/03-multicore.md §3.4
 // rule, not caution for its own sake.
 static void beating_sleep_ms(uint32_t ms, void (*beat)(void))
 {
@@ -141,7 +141,7 @@ void co5300_init(void (*beat)(void))
     // STESL with N=471, sent BEFORE TEON: per the datasheet's TE mode table this selects mode 3,
     // one ~35 us pulse per frame in the vertical blanking interval. Deliberate vendor
     // configuration, not an oversight — and moot on this board, where the TE line is not routed
-    // to any readable pin (§4.3, GPIO 18 probed and dead). Kept because changing a panel init
+    // to any readable pin (docs/pod/04-display-rendering.md §4.3, GPIO 18 probed and dead). Kept because changing a panel init
     // sequence that is known to work buys nothing.
     write_cmd(CO5300_REG_STESL, (const uint8_t[]){0x01, 0xd7}, 2);
     write_cmd(CO5300_REG_TEON, (const uint8_t[]){0x00}, 1);

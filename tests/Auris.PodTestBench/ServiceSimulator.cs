@@ -10,7 +10,7 @@ namespace Auris.PodTestBench;
 /// Until this existed the bench only ever spoke when a human typed, so the Pod had never met a
 /// Service that produces traffic unprompted. Two generators live here, and they are deliberately
 /// separate mechanisms rather than one, because they exercise different branches of
-/// <c>src/Auris.Service/CLAUDE.md</c> §3.6:
+/// docs/service/03-macro-architecture.md §3.6:
 /// <list type="bullet">
 /// <item><b>External feed</b> — the endpoint being moved by something else (another app, Windows'
 /// own mixer). Unsolicited, on its own schedule, unrelated to anything the Pod is doing.</item>
@@ -19,7 +19,7 @@ namespace Auris.PodTestBench;
 /// </list>
 /// The suppression window between them is modelled too: while a bracket is open real Service
 /// sends the Pod nothing at all, and an external change landing in that window only becomes
-/// visible at the final resync — §3.6 accepts that tradeoff explicitly. So the external feed goes
+/// visible at the final resync — docs/service/03-macro-architecture.md §3.6 accepts that tradeoff explicitly. So the external feed goes
 /// quiet during a bracket and folds its pending value into the resync, because a bench that kept
 /// talking through a bracket would be testing a Service that does not exist.
 /// </remarks>
@@ -37,14 +37,14 @@ internal sealed class ServiceSimulator(PodDevice device)
     private byte _muted;
     private StateSyncFlags _flags = StateSyncFlags.Paired | StateSyncFlags.AudioAvailable;
 
-    // The identity of that endpoint (§16.4) — what the Pod draws its icon and its name label from.
+    // The identity of that endpoint (docs/service/16-pod-protocol.md §16.4) — what the Pod draws its icon and its name label from.
     // Owned here rather than sent raw from the command loop for the same reason state-sync is:
     // a hand-typed name that the simulator did not know about would silently revert at the next
     // handshake, which is exactly the gap that made the Pod look broken when it was not.
     private AudioNameFlow _flow = AudioNameFlow.Capture;
     private string _alias = "Bench Microphone";
 
-    // The Pod's own name (§16.7). Empty by default, so the Pod shows its built-in fallback.
+    // The Pod's own name (docs/service/16-pod-protocol.md §16.7). Empty by default, so the Pod shows its built-in fallback.
     private string _podName = "";
 
     // Rising-edge tracking for the AudioName triggers below. Starts clear because a Pod that has
@@ -88,9 +88,9 @@ internal sealed class ServiceSimulator(PodDevice device)
 
     /// <summary>Whether a direct <c>ResyncRequest</c> is answered at all. Off models the last
     /// correction the Pod has any way of asking for going unanswered — a Service that is still
-    /// reading the pipe (so nothing stalls, §16.5 never triggers) but whose reply is lost or never
+    /// reading the pipe (so nothing stalls, docs/service/16-pod-protocol.md §16.5 never triggers) but whose reply is lost or never
     /// produced. It is the end of the recovery chain: the mirror is then stale with nothing left
-    /// that can correct it, and the Pod asks once and does not repeat (§2.7).</summary>
+    /// that can correct it, and the Pod asks once and does not repeat (docs/pod/02-usb-transport.md §2.7).</summary>
     public bool AnswerResync
     {
         get { lock (_gate) { return _answerResync; } }
@@ -150,7 +150,7 @@ internal sealed class ServiceSimulator(PodDevice device)
         SendAudioName("identity changed");
     }
 
-    /// <summary>§16.4's triggers, reduced to the two this bench can observe: <c>Paired</c> rising
+    /// <summary>docs/service/16-pod-protocol.md §16.4's triggers, reduced to the two this bench can observe: <c>Paired</c> rising
     /// (a new pairing, or this session coming up at all) and <c>AudioAvailable</c> rising while
     /// paired (the endpoint coming back). A rename is sent directly by <see cref="SetAudioIdentity"/>.
     /// Losing <c>Paired</c> re-arms it, so a Pod told it is orphaned is always re-told what it is
@@ -231,7 +231,7 @@ internal sealed class ServiceSimulator(PodDevice device)
             suppressed = _bracketOpen;
             if (suppressed)
             {
-                // Held back deliberately: §3.6's suppression window. It surfaces at the resync.
+                // Held back deliberately: docs/service/03-macro-architecture.md §3.6's suppression window. It surfaces at the resync.
                 _sawChangeDuringBracket = true;
             }
         }
@@ -256,7 +256,7 @@ internal sealed class ServiceSimulator(PodDevice device)
         switch (id)
         {
             case ControlMessageId.Handshake when RejectHandshake:
-                // As Service does for an incompatible Pod (§16.2): no StateSync ever follows, so a
+                // As Service does for an incompatible Pod (docs/service/16-pod-protocol.md §16.2): no StateSync ever follows, so a
                 // Pod on a trial boot after an update never confirms itself (docs/pod/10-firmware-update.md
                 // §10.5) - the way to test that an unconfirmed image falls back.
                 device.WriteFrame(ControlFrame.Encode(new HandshakeRejected { ExpectedProtocolVersion = ProtocolInfo.Version }));
@@ -265,7 +265,7 @@ internal sealed class ServiceSimulator(PodDevice device)
 
             case ControlMessageId.Handshake:
                 // Real Service sends the composite Paired/AudioAvailable state straight after the
-                // handshake (§6.5) — the Pod emits nothing at all until it arrives. Preceded by
+                // handshake (docs/service/06-entity-lifecycle.md §6.5) — the Pod emits nothing at all until it arrives. Preceded by
                 // AudioName, because the Pod resets its identity on every session boundary and a
                 // new session has been told nothing.
                 lock (_gate)
@@ -369,7 +369,7 @@ internal sealed class ServiceSimulator(PodDevice device)
         }
     }
 
-    /// <summary>Changes the Pod's own name and tells it, as <c>set-name --serial</c> does (§16.7).</summary>
+    /// <summary>Changes the Pod's own name and tells it, as <c>set-name --serial</c> does (docs/service/16-pod-protocol.md §16.7).</summary>
     public void SetPodName(string name)
     {
         lock (_gate)

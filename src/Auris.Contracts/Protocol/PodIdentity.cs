@@ -20,7 +20,7 @@ public static class PodIdentityPolicy
     // formally reserved via a PR to pid.codes (their own process only requires that before
     // public distribution, not for private/dev use). DeviceInterfaceGuid matches the
     // DeviceInterfaceGUIDs value Auris Pod's MS OS 2.0 descriptor publishes on its Control
-    // interface (root §5.3, docs/pod/02-usb-transport.md §2.2).
+    // interface (docs/root/05-interoperability.md §5.3, docs/pod/02-usb-transport.md §2.2).
     // ------------------------------------------------------------------------
     public const ushort VendorId = 0x1209;
     public const ushort ProductId = 0x4155;

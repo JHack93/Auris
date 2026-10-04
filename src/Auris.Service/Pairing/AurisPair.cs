@@ -21,13 +21,13 @@ public enum PairCommandKind
 
 public sealed record PairCommand(PairCommandKind Kind, float Volume = 0, bool Muted = false);
 
-/// <summary>What the Pod is told it is driving (§16.4): the endpoint's saved name, falling back to its Windows name.</summary>
+/// <summary>What the Pod is told it is driving (docs/service/16-pod-protocol.md §16.4): the endpoint's saved name, falling back to its Windows name.</summary>
 public readonly record struct AudioIdentity(string Alias, AudioFlow Flow);
 
 /// <summary>
 /// Wiring between one PodLink and one AudioLink (docs/service/03-macro-architecture.md §3.6). Owns the direct hot-path
-/// actuation channel, the composite StateSync derivation (§6.5), AudioName (§16.4) and echo suppression during
-/// Pod-driven changes (§3.6).
+/// actuation channel, the composite StateSync derivation (docs/service/06-entity-lifecycle.md §6.5), AudioName (docs/service/16-pod-protocol.md §16.4) and echo suppression during
+/// Pod-driven changes (docs/service/03-macro-architecture.md §3.6).
 /// All state below is owned by the single mailbox loop; public methods only enqueue.
 /// </summary>
 public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDisposable
@@ -56,8 +56,8 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     /// <summary>
     /// <paramref name="changeTimeout"/> is read live rather than captured once, so a runtime change to the
-    /// <c>change-timeout-ms</c> setting (§3.8.1) applies to the next re-armed bracket without recreating the pair.
-    /// <paramref name="swallowStaleInput"/> is set when this pair replaces a previous association of the same Pod (§3.15):
+    /// <c>change-timeout-ms</c> setting (docs/service/03-macro-architecture.md §3.8.1) applies to the next re-armed bracket without recreating the pair.
+    /// <paramref name="swallowStaleInput"/> is set when this pair replaces a previous association of the same Pod (docs/service/03-macro-architecture.md §3.15):
     /// input already in flight for the old endpoint must not actuate on the new one.
     /// </summary>
     public AurisPair(PodLink pod, AudioLink audio, IOrchestratorInbox inbox, TimeProvider timeProvider, Func<TimeSpan> changeTimeout, ILogger logger,
@@ -89,14 +89,14 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     /// <summary>
     /// Orchestrator → pair: current liveness of both sides and the paired audio's identity, always sent together as one
-    /// immutable snapshot (the registry that owns them is not readable from this loop, §4.1).
+    /// immutable snapshot (the registry that owns them is not readable from this loop, docs/service/04-concurrency.md §4.1).
     /// </summary>
-    /// <param name="endpointId">The raw endpoint the audio entity currently resolves to (§17.1); null while absent.</param>
+    /// <param name="endpointId">The raw endpoint the audio entity currently resolves to (docs/service/17-audio-endpoint-identity.md §17.1); null while absent.</param>
     public void UpdateAvailability(bool podLive, string? endpointId, AudioIdentity identity) =>
         Post(new Message(MessageKind.Availability, PodLive: podLive, EndpointId: endpointId, Identity: identity));
 
     /// <summary>
-    /// Orchestrator → pair: how much of this pair's work to stream (§20.4). Delivered as a mailbox message like any
+    /// Orchestrator → pair: how much of this pair's work to stream (docs/service/20-trace-stream.md §20.4). Delivered as a mailbox message like any
     /// other input, so the level ends up as a plain field on this loop — no lock, no volatile, and no lookup at emit
     /// time. Off is the default, and while it is Off the pair builds nothing at all.
     /// </summary>
@@ -104,8 +104,8 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     /// <summary>
     /// A pipe command that affects this pair without being addressed to it — a rename, an unpair, a dropped Pod, a
-    /// reload (§20.1). Traced as the cause of whatever the pair does next, so a watcher never sees an effect with no
-    /// visible cause. Deliberately carries no session: which client sent it is not disclosed (§14, events carry no
+    /// reload (docs/service/20-trace-stream.md §20.1). Traced as the cause of whatever the pair does next, so a watcher never sees an effect with no
+    /// visible cause. Deliberately carries no session: which client sent it is not disclosed (docs/service/05-command-surface.md §5, events carry no
     /// originator). Posted rather than emitted here because the tracer belongs to the loop; queued ahead of the effect
     /// it explains, and drained by <see cref="DisposeAsync"/> before a pair being torn down goes away.
     /// </summary>
@@ -181,7 +181,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     }
 
     /// <summary>
-    /// §3.6, §4: when a Pod volume value is taken while newer ones already wait right behind it, only the newest is
+    /// docs/service/03-macro-architecture.md §3.6, docs/service/04-concurrency.md §4: when a Pod volume value is taken while newer ones already wait right behind it, only the newest is
     /// actuated. A backlog forms only when the endpoint is slower than the Pod — a Core Audio call stalling mid-drag, or
     /// a Pod sending faster than any real gesture — and replaying it would keep moving the card long after the finger
     /// stopped. Skipped values are stale by then, so this is not throttling: with no backlog, every value is written.
@@ -243,7 +243,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             _lastSent = null; // a reconnecting Pod always gets a fresh authoritative sync
         }
 
-        // §16.4 AudioName triggers, from the Pod's point of view: Paired sets (a new pair, or the Pod's session becoming
+        // docs/service/16-pod-protocol.md §16.4 AudioName triggers, from the Pod's point of view: Paired sets (a new pair, or the Pod's session becoming
         // live while paired), AudioAvailable sets while paired, or the paired endpoint's identity changes while paired.
         var pairedRising = podLive && !_podLive;
         var audioRising = podLive && _podLive && audioPresent && !_audioPresent;
@@ -330,7 +330,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     private void SendAudioName(AudioIdentity identity)
     {
-        // §22.2 finding 1: the frame used to leave no trace, so §20 could not show which name the Pod was given.
+        // docs/service/22-first-real-pod-run.md §22.2 finding 1: the frame used to leave no trace, so docs/service/20-trace-stream.md §20 could not show which name the Pod was given.
         _tracer.Atomic(TraceOrigin.Pair, "audio-name", $"\"{identity.Alias}\" ({identity.Flow})");
         Pod.TrySend(new AudioName
         {
@@ -341,7 +341,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     private void HandlePodInput(PodInput input)
     {
-        // §16.6: answered unconditionally, so ahead of the operational gate below — the Pod only asks when its mirror is
+        // docs/service/16-pod-protocol.md §16.6: answered unconditionally, so ahead of the operational gate below — the Pod only asks when its mirror is
         // stale, and a suspended pair's flags-only sync is exactly the honest answer. Never bracketed, so suppression
         // does not apply either: a request that raced a new gesture is filtered by the Pod, not withheld here.
         if (input.Kind == PodInputKind.ResyncRequest)
@@ -356,7 +356,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             return;
         }
 
-        // §3.15: this pair replaced a previous association, and frames the Pod sent for the old endpoint can still be in
+        // docs/service/03-macro-architecture.md §3.15: this pair replaced a previous association, and frames the Pod sent for the old endpoint can still be in
         // flight — a drag's remaining deltas, or the ChangeEnd closing a bracket this pair never saw opened. Actuating
         // those on the new endpoint would apply the user's intent for one card to another. Swallow until the Pod shows a
         // bracket boundary: a ChangeStart (a genuinely new gesture, honoured from here on) or a ChangeEnd (the Pod's own
@@ -374,7 +374,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             _tracer.Atomic(TraceOrigin.Pair, "stale-input-swallow-ended", $"ended by {input.Kind}");
             if (input.Kind == PodInputKind.ChangeEnd)
             {
-                Report(); // the swallow ended, which §21 makes visible; nothing is open on this side to close
+                Report(); // the swallow ended, which docs/service/21-pipe-surface-audit.md §21 makes visible; nothing is open on this side to close
                 return;
             }
         }
@@ -391,7 +391,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 _suppressing = true;
                 MarkChangePacket();
                 _tracer.BracketOpen(_lastAudio.Volume, _lastAudio.Muted);
-                Report(); // a bracket opening changes IsChangeInProgress, which clients now see without asking (§21)
+                Report(); // a bracket opening changes IsChangeInProgress, which clients now see without asking (docs/service/21-pipe-surface-audit.md §21)
                 break;
 
             case PodInputKind.ChangeEnd:
@@ -401,7 +401,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 }
                 else
                 {
-                    _tracer.Frame(TraceOrigin.Pod, "change-end", "no bracket was open"); // stray: harmless no-op (§3.6)
+                    _tracer.Frame(TraceOrigin.Pod, "change-end", "no bracket was open"); // stray: harmless no-op (docs/service/03-macro-architecture.md §3.6)
                 }
 
                 break;
@@ -436,7 +436,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         }
 
         // The notification only says "something changed". Core Audio delivers it asynchronously, so its payload can be an
-        // intermediate value from earlier in a drag; the settled value read now is what the Pod must converge to (§3.6).
+        // intermediate value from earlier in a drag; the settled value read now is what the Pod must converge to (docs/service/03-macro-architecture.md §3.6).
         // A late echo then reads the same value as the resync already sent and is skipped as a duplicate.
         _lastAudio = Audio.ReadState();
         _tracer.Frame(TraceOrigin.Audio, "audio-changed", _suppressing ? "held: a change bracket is open" : null,
@@ -477,7 +477,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
         if (!_operational)
         {
-            // §20.2: level 1 is never silent when something happened — a refused command is an occurrence too.
+            // docs/service/20-trace-stream.md §20.2: level 1 is never silent when something happened — a refused command is an occurrence too.
             _tracer.Atomic(TraceOrigin.Command, verb, "refused: pair not operational");
             reply.TrySetResult(CommandResult.Error(CommandStatus.Conflict,
                 $"Pair {Serial}<->{AudioId} is not operational (pod live: {(_podLive ? "yes" : "no")}, audio present: {(_audioPresent ? "yes" : "no")})."));
@@ -487,7 +487,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         _tracer.Atomic(TraceOrigin.Command, verb, volume: command.Kind == PairCommandKind.SetVolume ? command.Volume : null,
            muted: command.Kind == PairCommandKind.SetMute ? command.Muted : null);
 
-        // Actuated immediately like any other write; its confirmation follows the normal (possibly suppressed) path (§3.6).
+        // Actuated immediately like any other write; its confirmation follows the normal (possibly suppressed) path (docs/service/03-macro-architecture.md §3.6).
         switch (command.Kind)
         {
             case PairCommandKind.SetVolume:
@@ -512,7 +512,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     }
 
     /// <summary>
-    /// <paramref name="outcome"/> is what §20.2 refuses to collapse: a bracket the Pod closed with a ChangeEnd and one
+    /// <paramref name="outcome"/> is what docs/service/20-trace-stream.md §20.2 refuses to collapse: a bracket the Pod closed with a ChangeEnd and one
     /// the sliding timeout closed for it mean very different things, and the second is the more interesting.
     /// </summary>
     private void EndSuppression(BracketOutcome outcome)
@@ -525,7 +525,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     }
 
     /// <summary>
-    /// A bracket that ends because the pair lost a side, not because the Pod or the timeout closed it (§20.2). Nothing
+    /// A bracket that ends because the pair lost a side, not because the Pod or the timeout closed it (docs/service/20-trace-stream.md §20.2). Nothing
     /// is resynced — there is nothing operational to resync from — but the trace still says the gesture died, and
     /// releases its id.
     /// </summary>
@@ -560,7 +560,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         if (!force && _lastSent is { } last
             && last.Volume == sync.Volume && last.Muted == sync.Muted && last.Flags == sync.Flags)
         {
-            // §20.2 level 2: a sync skipped as a duplicate and one that was never generated are indistinguishable
+            // docs/service/20-trace-stream.md §20.2 level 2: a sync skipped as a duplicate and one that was never generated are indistinguishable
             // from outside, and telling them apart is most of the value of watching this at all.
             _tracer.Frame(TraceOrigin.Pair, "state-sync-skipped", "identical to the last one sent");
             return false;
@@ -604,7 +604,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         CommandNote,
     }
 
-    /// <summary>Value-type message: Pod input and audio echoes arrive at touch-sampling rate (§4.1).</summary>
+    /// <summary>Value-type message: Pod input and audio echoes arrive at touch-sampling rate (docs/service/04-concurrency.md §4.1).</summary>
     private readonly record struct Message(
         MessageKind Kind,
         PodInput Input = default,

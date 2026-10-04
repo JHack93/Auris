@@ -7,7 +7,7 @@
 // nothing, with no error anywhere.
 //
 // Short on purpose: these sit on a round panel, where the usable width shrinks fast away from the
-// centre (§4.5).
+// centre (docs/pod/04-display-rendering.md §4.5).
 static const char *const s_english[STR_COUNT] = {
     [STR_NO_SERVICE] = "No service",
     [STR_UPDATE_FIRMWARE] = "Update firmware",

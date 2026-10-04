@@ -8,13 +8,13 @@
 @using Auris.Nexus.Components
 
 @*
-    §7.2's Debug tab. Absent from a normal release, not disabled there — this file is outside a Release
+    docs/nexus/07-release-variants.md §7.2's Debug tab. Absent from a normal release, not disabled there — this file is outside a Release
     compilation, mirroring how the commands behind it are not declared in a normal-release Service either.
 
     Two things this deliberately does not do, both because Service deliberately does not do them:
 
     - Tunables are reported against the Pod's own compiled-in defaults and are never correlated or validated
-      against Service's settings (§19). Nexus does not invent that correlation; a blank field means the Pod runs
+      against Service's settings (docs/service/19-per-pod-overrides.md §19). Nexus does not invent that correlation; a blank field means the Pod runs
       on its own default and nothing is sent at all.
     - Injection replays a whole gesture bracket rather than writing a raw value, which is why it reads as
       "makes the Pod behave as though the user touched it" rather than "sets the volume".
@@ -90,7 +90,7 @@
 
         <div class="tunables-footer">
             @* Truthful today: the Bulk data channel that would carry these to a Pod is enumerated but not
-               implemented (root §5.3), so Delivered is false everywhere. Said plainly rather than implied. *@
+               implemented (docs/root/05-interoperability.md §5.3), so Delivered is false everywhere. Said plainly rather than implied. *@
             <span class="meta-faint">
                 @(_tunables.All(t => !t.Delivered) ? T["Dev_TunablesUndelivered"] : "")
             </span>

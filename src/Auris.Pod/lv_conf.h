@@ -63,7 +63,7 @@
     /*AURIS: 48 -> 72 KB on 2026-09-25, provisionally, for the settings panel's and pages' widgets.
      *NOT for a layer: plain `opa` is applied per draw in 8.4 and needs none (only `opa_layered`
      *does), which an earlier version of this comment got wrong. To be sized from the memory
-     *monitor (POD_PERF_MONITOR) rather than guessed (§6.4).*/
+     *monitor (POD_PERF_MONITOR) rather than guessed (docs/pod/06-execution-budget.md §6.4).*/
     #define LV_MEM_SIZE (72U * 1024U)          /*[bytes]*/
 
     /*Set an address for the memory pool instead of allocating it as a normal array. Can be in external SRAM too.*/
@@ -98,7 +98,7 @@
  *150 ms leg of the mute transition got five steps, which is visible banding in a fade rather than a
  *fade, and the one-frame handover between the two legs (below) was a 30 ms hold in the middle of the
  *movement. 16 ms is the panel's own 60 Hz, so there is nothing to gain past it. Affordable because
- *§4.3's constraint is already met: the only animated region is the central disc, ~220 px square,
+ *docs/pod/04-display-rendering.md §4.3's constraint is already met: the only animated region is the central disc, ~220 px square,
  *about 97 KB per frame against a bus that moves 75 MB/s.*/
 #define LV_DISP_DEF_REFR_PERIOD 16      /*[ms]*/
 
@@ -108,7 +108,7 @@
  *flag and the read that follows finds nothing touching. At 30 ms that lost roughly half of quick
  *taps on hardware while slow ones always worked. A finger tap is 40-100 ms, so sampling at 10 ms
  *catches every one several times over. It costs nothing when untouched: the callback checks a flag
- *and the I2C bus is only driven when the controller has raised its interrupt (§5.1).*/
+ *and the I2C bus is only driven when the controller has raised its interrupt (docs/pod/05-touch-interaction.md §5.1).*/
 #define LV_INDEV_DEF_READ_PERIOD 5      /*[ms]*/
 
 /*Use a custom tick source that tells the elapsed time in milliseconds.

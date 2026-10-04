@@ -39,13 +39,13 @@ public static class NexusWebView
 
         view.RootComponents.Add(new RootComponent { Selector = "#app", ComponentType = rootComponent });
 
-        // Nexus's own category: the framework's (Microsoft.*) is filtered to warnings and above in the log (§10).
+        // Nexus's own category: the framework's (Microsoft.*) is filtered to warnings and above in the log (docs/nexus/10-settings-logs.md §10).
         var logger = (services.GetService(typeof(ILoggerFactory)) as ILoggerFactory)?.CreateLogger(typeof(NexusWebView).FullName!);
         view.BlazorWebViewInitialized += (_, e) => ApplyPolicy(e.WebView.CoreWebView2, logger);
 
         view.BlazorWebViewInitializing += (_, e) =>
         {
-            // WebView2's profile beside the rest of this build's files (§3.6, §10); its default, named after the exe,
+            // WebView2's profile beside the rest of this build's files (docs/nexus/03-lifecycle.md §3.6, docs/nexus/10-settings-logs.md §10); its default, named after the exe,
             // would be shared by a Debug and an installed Nexus and left behind by uninstall.
             e.UserDataFolder = Path.Combine(BuildIdentity.LocalFolder, "WebView2");
 #if AURIS_DEV_TOOLS
@@ -68,7 +68,7 @@ public static class NexusWebView
     }
 
     /// <summary>
-    /// §3.5: a normal release is an app, not a browser. Developer tools, the browser context menu, browser shortcuts
+    /// docs/nexus/03-lifecycle.md §3.5: a normal release is an app, not a browser. Developer tools, the browser context menu, browser shortcuts
     /// (F5/Ctrl+R reload, Ctrl+F find, Ctrl+P print, Alt+←/→ history), zoom (Ctrl+wheel, Ctrl+±/0, pinch), swipe
     /// navigation and the link status bar are all off. A build carrying the developer surface (Debug, Dev-Release —
     /// <c>AURIS_DEV_TOOLS</c>) keeps every one of them. Editing shortcuts inside fields (copy, paste, undo, select all)

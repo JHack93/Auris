@@ -30,7 +30,7 @@ public partial class FirmwareTab
         builder.CloseComponent();
     };
 #else
-    // Absent, not refused (§7.1): a normal release installs published firmware only.
+    // Absent, not refused (docs/nexus/07-release-variants.md §7.1): a normal release installs published firmware only.
     private static RenderFragment DevTools => _ => { };
 #endif
 

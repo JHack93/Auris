@@ -4,7 +4,7 @@ using Auris.Nexus.Tests.Infrastructure;
 namespace Auris.Nexus.Tests.Theming;
 
 /// <summary>
-/// §8.3 (backlog F1): every colour in the two theme blocks — backgrounds, surfaces, borders, text, shadows — is a
+/// docs/nexus/08-theming.md §8.3 (backlog F1): every colour in the two theme blocks — backgrounds, surfaces, borders, text, shadows — is a
 /// pure neutral grey. Colour belongs to the semantic set in the theme-invariant block, and a tinted grey creeping back
 /// in is exactly how the UI came to read blue before.
 /// </summary>

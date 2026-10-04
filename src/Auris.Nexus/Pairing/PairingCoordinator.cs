@@ -7,7 +7,7 @@ namespace Auris.Nexus.Pairing;
 
 /// <summary>
 /// The one pairing implementation (docs/nexus/06-pairing-ux.md §6). Pairing can be started from either side — a
-/// Pod's Pairing tab (§5.3) or a card's own detail page (§5.6) — and that is exactly why the call lives here
+/// Pod's Pairing tab (docs/nexus/05-screens.md §5.3) or a card's own detail page (docs/nexus/05-screens.md §5.6) — and that is exactly why the call lives here
 /// rather than inlined into either component: there is one implementation, not two that happen to agree today.
 ///
 /// It also owns the steal. Service's <c>pair</c> replaces *this* Pod's previous association and says nothing about
@@ -20,8 +20,8 @@ public sealed class PairingCoordinator(NexusClient client, NexusState state, ILo
 {
     /// <summary>
     /// Points <paramref name="serial"/> at <paramref name="audioId"/>, stealing the card from whichever Pod holds
-    /// it. Hydrates the new pair immediately afterwards: <c>pair-changed</c> only reports the *next* change (§4),
-    /// so without this pull the device preview (§8.6) stays blank until something happens to move it.
+    /// it. Hydrates the new pair immediately afterwards: <c>pair-changed</c> only reports the *next* change (docs/nexus/04-communication.md §4),
+    /// so without this pull the device preview (docs/nexus/08-theming.md §8.6) stays blank until something happens to move it.
     /// </summary>
     public async Task<PairOutcome> PairAsync(string serial, string audioId, CancellationToken cancellationToken = default)
     {
@@ -50,7 +50,7 @@ public sealed class PairingCoordinator(NexusClient client, NexusState state, ILo
         }
     }
 
-    /// <summary>Releases a Pod's card. The Pod stays known and simply becomes orphaned (§6.2's state model).</summary>
+    /// <summary>Releases a Pod's card. The Pod stays known and simply becomes orphaned (docs/service/06-entity-lifecycle.md §6.2's state model).</summary>
     public async Task<PairOutcome> UnpairAsync(string serial, CancellationToken cancellationToken = default)
     {
         try

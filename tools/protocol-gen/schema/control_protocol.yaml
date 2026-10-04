@@ -23,9 +23,9 @@ header_size: 1
 constants:
   # Volume on the wire is basis points of the Core Audio scalar (0..10000 <=> 0.0..1.0).
   volume_full_scale: 10000
-  # AudioName.Alias capacity in bytes (§16.4) — a display constraint, not a wire one.
+  # AudioName.Alias capacity in bytes (docs/service/16-pod-protocol.md §16.4) — a display constraint, not a wire one.
   audio_alias_length: 24
-  # PodName.Name capacity in bytes (§16.7) — the same display constraint as the alias.
+  # PodName.Name capacity in bytes (docs/service/16-pod-protocol.md §16.7) — the same display constraint as the alias.
   pod_name_length: 24
 
 # Reusable field types beyond the primitive u8/u16/u32.
@@ -67,7 +67,7 @@ enums:
 # Service -> Pod uses 0x01-0x7F, Pod -> Service uses 0x81-0xFF; allocation is append-only
 # (docs/service/16-pod-protocol.md §16.1) — a retired ID is never reused.
 #
-# `pinned: true` marks HandshakeRequest/Handshake/HandshakeRejected (§16.2) and
+# `pinned: true` marks HandshakeRequest/Handshake/HandshakeRejected (docs/service/16-pod-protocol.md §16.2) and
 # EnterLoader/EnterLoaderAck (docs/root/05-interoperability.md §5.7): their IDs are reserved forever and their
 # fields are append-only/fixed-offset forever, never renumbered, reordered or inserted-before.
 # Every other message stays free to evolve.

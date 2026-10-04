@@ -13,7 +13,7 @@ namespace Auris.Contracts.Protocol;
 
 public static class ProtocolInfo
 {
-    /// <summary>Control-channel protocol version carried by <see cref="Handshake"/> (root §5.6).</summary>
+    /// <summary>Control-channel protocol version carried by <see cref="Handshake"/> (docs/root/05-interoperability.md §5.6).</summary>
     public const ushort Version = 3;
 
     /// <summary>
@@ -28,32 +28,32 @@ public static class ProtocolInfo
     /// <summary>Volume on the wire is basis points of the Core Audio scalar (0..10000 ⇔ 0.0..1.0).</summary>
     public const ushort VolumeFullScale = 10000;
 
-    /// <summary><see cref="AudioName.Alias"/> capacity in bytes (§16.4).</summary>
+    /// <summary><see cref="AudioName.Alias"/> capacity in bytes (docs/service/16-pod-protocol.md §16.4).</summary>
     public const int AudioAliasLength = 24;
 }
 
-/// <summary>Service→Pod IDs use 0x01–0x7F, Pod→Service IDs use 0x81–0xFF; allocation is append-only (§16.1).</summary>
+/// <summary>Service→Pod IDs use 0x01–0x7F, Pod→Service IDs use 0x81–0xFF; allocation is append-only (docs/service/16-pod-protocol.md §16.1).</summary>
 public enum ControlMessageId : byte
 {
     // Service -> Pod
-    HandshakeRequest = 0x01, // pinned (§16.2)
+    HandshakeRequest = 0x01, // pinned (docs/service/16-pod-protocol.md §16.2)
     StateSync = 0x02,
     SetVolume = 0x03,
     SetMute = 0x04,
-    HandshakeRejected = 0x05, // pinned (§16.2)
+    HandshakeRejected = 0x05, // pinned (docs/service/16-pod-protocol.md §16.2)
     AudioName = 0x06,
     ServiceStopping = 0x07,
     PodName = 0x08,
-    EnterLoader = 0x09, // pinned (§16.2)
+    EnterLoader = 0x09, // pinned (docs/service/16-pod-protocol.md §16.2)
 
     // Pod -> Service
-    Handshake = 0x81, // pinned (§16.2)
+    Handshake = 0x81, // pinned (docs/service/16-pod-protocol.md §16.2)
     VolumeChanged = 0x82,
     MuteToggled = 0x83,
     ChangeStart = 0x84,
     ChangeEnd = 0x85,
     ResyncRequest = 0x86,
-    EnterLoaderAck = 0x87, // pinned (§16.2)
+    EnterLoaderAck = 0x87, // pinned (docs/service/16-pod-protocol.md §16.2)
 }
 
 /// <summary>docs/service/06-entity-lifecycle.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.</summary>

@@ -16,7 +16,7 @@ namespace Auris.Service.Firmware;
 /// <summary>
 /// The boot ROM's PICOBOOT interface over WinUSB (docs/service/23-pod-firmware-update.md §23.2), ported from the spike's loader
 /// client (branch <c>spike/pod-firmware-update</c>, <c>tools/debug/fw-update-bootsel/PicobootClient</c>) onto
-/// overlapped I/O: the handle is bound to the thread pool, so a transfer holds no thread while it runs (§4.2). The
+/// overlapped I/O: the handle is bound to the thread pool, so a transfer holds no thread while it runs (docs/service/04-concurrency.md §4.2). The
 /// protocol (pico-sdk <c>boot/picoboot.h</c>): a 32-byte command on the bulk OUT pipe, its data in its direction, then a
 /// zero-length ack the other way. Commands are strictly one at a time; an error stalls the endpoint, and the
 /// <c>IF_RESET</c> vendor request clears it.

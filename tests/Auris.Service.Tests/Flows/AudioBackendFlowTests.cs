@@ -10,8 +10,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Auris.Service.Tests.Flows;
 
 /// <summary>
-/// The real audio logic end to end through the full composition: persisted identity across restarts (§17), live renames
-/// (§3.3, §17.4), endpoint failures (§3.5), event-context plumbing (§3.14), and the Core Audio backend wired in DI (§9).
+/// The real audio logic end to end through the full composition: persisted identity across restarts (docs/service/17-audio-endpoint-identity.md §17), live renames
+/// (docs/service/03-macro-architecture.md §3.3, docs/service/17-audio-endpoint-identity.md §17.4), endpoint failures (docs/service/03-macro-architecture.md §3.5), event-context plumbing (docs/service/03-macro-architecture.md §3.14), and the Core Audio backend wired in DI (docs/service/09-debug-bridge.md §9).
 /// </summary>
 public class AudioBackendFlowTests
 {
@@ -185,7 +185,7 @@ public class AudioBackendFlowTests
 
 #if AURIS_DEV_TOOLS
     // Gated on the dev surface only for its probe: the assertion needs a StateSync it can order everything else
-    // against, and force-resync is the one command that produces one on demand (§18.1).
+    // against, and force-resync is the one command that produces one on demand (docs/service/18-release-variants.md §18.1).
     [Fact]
     public async Task WindowsRename_IsNotPushed_WhenASavedNameIsShownInstead()
     {

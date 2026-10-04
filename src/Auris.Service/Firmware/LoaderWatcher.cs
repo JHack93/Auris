@@ -8,9 +8,9 @@ namespace Auris.Service.Firmware;
 
 /// <summary>
 /// Reports boot ROM loaders arriving and leaving (docs/service/23-pod-firmware-update.md §23.2), event-driven through the same
-/// Configuration Manager notifications that watch Pods (§3.2) — no polling. It only reads a loader's serial from its
+/// Configuration Manager notifications that watch Pods (docs/service/03-macro-architecture.md §3.2) — no polling. It only reads a loader's serial from its
 /// device instance IDs and never opens it: deciding whether a loader belongs to a known Pod, and touching it at all, is
-/// the Orchestrator's (§23.4). A loader whose serial cannot be read is not an RP2350 loader and is ignored.
+/// the Orchestrator's (docs/service/23-pod-firmware-update.md §23.4). A loader whose serial cannot be read is not an RP2350 loader and is ignored.
 /// </summary>
 [SupportedOSPlatform("windows8.0")]
 internal sealed class LoaderWatcher(IOrchestratorInbox inbox, ILogger<LoaderWatcher> logger) : IHostedService, IDisposable

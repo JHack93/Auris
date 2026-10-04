@@ -1,13 +1,13 @@
 // The only JavaScript in Auris Nexus, and deliberately the smallest possible amount of it: docs/nexus/02-stack.md
 // §2 chose Blazor Hybrid precisely to avoid a JS translation layer, so nothing here does UI work. What is left is
 // the few things a Blazor component genuinely cannot reach on its own — the OS theme preference, the scroll
-// position of a live log, whether the pointer is still over the page, and a tab strip's chevrons and drag-scrolling. (Window dragging used to live here too; the WPF host does it natively, §3.5.)
+// position of a live log, whether the pointer is still over the page, and a tab strip's chevrons and drag-scrolling. (Window dragging used to live here too; the WPF host does it natively, docs/nexus/03-lifecycle.md §3.5.)
 
 window.aurisTheme = (() => {
     const query = window.matchMedia('(prefers-color-scheme: dark)');
     let subscriber = null;
 
-    // §8.2/§4.1: subscribed, never polled. The listener stays attached for the app's lifetime because "Match OS"
+    // docs/nexus/08-theming.md §8.2, root CLAUDE.md §4.1: subscribed, never polled. The listener stays attached for the app's lifetime because "Match OS"
     // can be re-selected at any time; ThemeService simply stops acting on it while an explicit override is set.
     query.addEventListener('change', e => {
         if (subscriber) {
@@ -29,7 +29,7 @@ window.aurisTheme = (() => {
     };
 })();
 
-// The page's language is the UI language (§9), set by each window's LanguageScope — at first render and on a change.
+// The page's language is the UI language (docs/nexus/09-localization.md §9), set by each window's LanguageScope — at first render and on a change.
 window.aurisLanguage = {
     apply: lang => { document.documentElement.lang = lang; },
 };
@@ -158,14 +158,14 @@ window.aurisTabs = {
 };
 
 window.aurisScroll = {
-    // The trace terminal follows the tail only while the user is already at the bottom (§7.3): scrolling up to
+    // The trace terminal follows the tail only while the user is already at the bottom (docs/nexus/07-release-variants.md §7.3): scrolling up to
     // read something must not be yanked back by the next frame that arrives.
     isAtBottom: element => !element || element.scrollHeight - element.scrollTop - element.clientHeight < 24,
     toBottom: element => { if (element) element.scrollTop = element.scrollHeight; },
 };
 
 window.aurisDock = {
-    // The docked trace terminal's resize handle (§7.3). The drag itself is here, applied straight to the panel's
+    // The docked trace terminal's resize handle (docs/nexus/07-release-variants.md §7.3). The drag itself is here, applied straight to the panel's
     // style so it follows the pointer frame by frame; .NET hears only the final size, once, on release — to render and
     // remember it. A double-click puts the default size back. Attached once per handle element.
     attach: (handle, panel, axis, dotNetRef, min, defaultSize) => {

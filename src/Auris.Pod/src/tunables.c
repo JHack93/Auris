@@ -13,7 +13,7 @@
 // where the answer was measured at ~1 ms. It was 250 ms until 2026-09-25, when one sound card
 // proved slower than the rest to report a change (visible even from Windows' own mixer), and the
 // Pod flashed "unanswered" briefly on it. 400 ms clears that card; both phases wait it out, so the
-// verdict lands about 0.8 s after a gesture — still well short of several seconds (§2.8).
+// verdict lands about 0.8 s after a gesture — still well short of several seconds (docs/pod/02-usb-transport.md §2.8).
 #define DEFAULT_RESYNC_TIMEOUT_MS 2000
 #define DEFAULT_SERVICE_STALL_TIMEOUT_MS 1000
 #define DEFAULT_RESYNC_GRACE_MS 400

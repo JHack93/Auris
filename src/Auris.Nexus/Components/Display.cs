@@ -10,7 +10,7 @@ namespace Auris.Nexus.Components;
 /// </summary>
 public static class Display
 {
-    /// <summary>The name an unnamed Pod goes by — the same default its own screen shows (Service §16.7).</summary>
+    /// <summary>The name an unnamed Pod goes by — the same default its own screen shows (docs/service/16-pod-protocol.md §16.7).</summary>
     public const string DefaultPodName = "Auris Pod";
 
     /// <summary>
@@ -23,7 +23,7 @@ public static class Display
 
     /// <summary>
     /// A card's name: the one saved in Auris if there is one, otherwise Windows' own composed name. The narrower
-    /// halves (<c>EndpointName</c>, <c>AdapterName</c>) are identity detail for the card's own page (§5.6), not a
+    /// halves (<c>EndpointName</c>, <c>AdapterName</c>) are identity detail for the card's own page (docs/nexus/05-screens.md §5.6), not a
     /// display name — <c>FriendlyName</c> is the one Windows itself would show.
     /// </summary>
     public static string AudioName(AudioInfo audio) =>

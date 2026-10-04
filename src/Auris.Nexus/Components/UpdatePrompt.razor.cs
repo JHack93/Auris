@@ -46,7 +46,7 @@ public partial class UpdatePrompt
         }
     }
 
-    /// <summary>The new version's section of the changelog, through the anchor every release carries (§5.8).</summary>
+    /// <summary>The new version's section of the changelog, through the anchor every release carries (docs/nexus/05-screens.md §5.8).</summary>
     private static string Changelog(AppRelease release) => $"{ProductInfo.Repository}/blob/main/CHANGELOG.md#v{release.Version}";
 
     protected override void OnDisposing() => Installer.PromptRequested -= Open;

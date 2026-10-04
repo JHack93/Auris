@@ -83,7 +83,7 @@ public partial class TraceEntryLine
     }
 
     /// <summary>
-    /// The span a summary covers, and — when fewer frames arrived than it counted — the "12 of 15 shown" §7.3
+    /// The span a summary covers, and — when fewer frames arrived than it counted — the "12 of 15 shown" docs/nexus/07-release-variants.md §7.3
     /// asks for, so a partial bracket is never presented as a complete one.
     /// </summary>
     private string? Meta

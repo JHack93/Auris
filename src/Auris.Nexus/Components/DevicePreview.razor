@@ -3,11 +3,11 @@
 @using System.Globalization
 
 @*
-    §8.6's device-preview container. Two things about it are worth keeping straight, because they are easy to
+    docs/nexus/08-theming.md §8.6's device-preview container. Two things about it are worth keeping straight, because they are easy to
     conflate:
 
     The *data* is real and live today. Volume and mute come from PairStateInfo — never PodInfo, which carries no
-    authoritative value for either (§5.1's correction) — pushed by pair-changed and pulled by pair-status. Every
+    authoritative value for either (docs/nexus/05-screens.md §5.1's correction) — pushed by pair-changed and pulled by pair-status. Every
     origin of a change is covered in real time except the intermediate ticks of a gesture still in progress on the
     Pod's own screen, which resolve to their final value on release rather than streaming (Service's echo
     suppression, deliberate). IsChangeInProgress is why this component still knows a gesture is happening, and is

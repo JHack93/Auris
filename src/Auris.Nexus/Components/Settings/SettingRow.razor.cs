@@ -46,7 +46,7 @@ public partial class SettingRow
 
     /// <summary>
     /// A setting's description: a localized <c>SettingDesc_*</c> string when the resources carry one, otherwise the
-    /// catalog's own English text. Only the user settings have one (§9); developer settings stay in English.
+    /// catalog's own English text. Only the user settings have one (docs/nexus/09-localization.md §9); developer settings stay in English.
     /// </summary>
     private string Description
     {

@@ -12,7 +12,7 @@ namespace Auris.Service.Discovery;
 
 /// <summary>
 /// USB Watcher role (docs/service/03-macro-architecture.md §3.2), generalized over every registered
-/// <see cref="IPodDiscoverySource"/> (§9). Pure discovery: Watcher → Orchestrator, nothing else.
+/// <see cref="IPodDiscoverySource"/> (docs/service/09-debug-bridge.md §9). Pure discovery: Watcher → Orchestrator, nothing else.
 /// </summary>
 public sealed class PodWatcher(
     IEnumerable<IPodDiscoverySource> sources,
@@ -63,7 +63,7 @@ public sealed class PodWatcher(
     }
 
     /// <summary>
-    /// §21: re-runs enumeration on every source, and retries <see cref="IPodDiscoverySource.StartAsync"/> on one that
+    /// docs/service/21-pipe-surface-audit.md §21: re-runs enumeration on every source, and retries <see cref="IPodDiscoverySource.StartAsync"/> on one that
     /// failed to start — which is the case this exists for. A source that failed is logged once and then never
     /// mentioned again, leaving the service "ready" with no Pod discovery at all and no cure short of a restart.
     /// </summary>
@@ -121,7 +121,7 @@ public sealed class PodWatcher(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // §21: a failed source must not hold bootstrap hostage, but the service then reaches "ready" without it —
+            // docs/service/21-pipe-surface-audit.md §21: a failed source must not hold bootstrap hostage, but the service then reaches "ready" without it —
             // recorded here so `health` can say so instead of the failure living only in the log file.
             inbox.Post(new SourceHealthChanged(diagnostics.SourceFailed(DiscoverySourceKind.Pod, source.Name, ex.Message)));
             logger.LogError(ex, "Pod discovery source '{Source}' failed to start", source.Name);
@@ -129,7 +129,7 @@ public sealed class PodWatcher(
     }
 }
 
-/// <summary>Audio Watcher role (§3.3): system-wide endpoint presence only.</summary>
+/// <summary>Audio Watcher role (docs/service/03-macro-architecture.md §3.3): system-wide endpoint presence only.</summary>
 public sealed class AudioWatcher(
     IEnumerable<IAudioDiscoverySource> sources,
     IOrchestratorInbox inbox,
@@ -171,7 +171,7 @@ public sealed class AudioWatcher(
         }
     }
 
-    /// <summary>§21, mirroring <see cref="PodWatcher.ReenumerateAsync"/> for audio endpoints.</summary>
+    /// <summary>docs/service/21-pipe-surface-audit.md §21, mirroring <see cref="PodWatcher.ReenumerateAsync"/> for audio endpoints.</summary>
     public async Task<IReadOnlyList<ReenumerateResultInfo>> ReenumerateAsync(CancellationToken cancellationToken)
     {
         var results = new List<ReenumerateResultInfo>();

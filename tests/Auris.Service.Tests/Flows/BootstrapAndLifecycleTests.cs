@@ -6,7 +6,7 @@ using Auris.Service.Tests.Infrastructure;
 
 namespace Auris.Service.Tests.Flows;
 
-/// <summary>docs/service/06-entity-lifecycle.md §6 (entity lifecycle), §7 (startup), §8 (shutdown).</summary>
+/// <summary>docs/service/06-entity-lifecycle.md §6 (entity lifecycle), docs/service/07-startup.md §7 (startup), docs/service/08-shutdown.md §8 (shutdown).</summary>
 public class BootstrapAndLifecycleTests
 {
     [Fact]
@@ -84,13 +84,13 @@ public class BootstrapAndLifecycleTests
 
         var sync = await pod.NextStateSyncAsync();
         Assert.Equal(Sync.Operational, sync.Flags);
-        Sync.AssertVolume(0.6f, sync); // live value comes from hardware, never from the file (§3.7)
+        Sync.AssertVolume(0.6f, sync); // live value comes from hardware, never from the file (docs/service/03-macro-architecture.md §3.7)
 
         await second.Events.WaitForPodStatusAsync("POD-1", PodStatus.Paired);
         var info = await second.GetPodAsync("POD-1");
         Assert.Equal("Desk Pod", info.Name);
         var audio = Assert.Single((AudioInfo[])(await second.RunOkAsync("list-audio")).Data!);
-        Assert.Equal(audio.Id, info.PairedAudioId); // the Service audio ID survived the restart (§17.1)
+        Assert.Equal(audio.Id, info.PairedAudioId); // the Service audio ID survived the restart (docs/service/17-audio-endpoint-identity.md §17.1)
         Assert.Equal("mic", audio.EndpointId);
     }
 

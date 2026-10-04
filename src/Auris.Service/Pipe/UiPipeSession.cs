@@ -50,7 +50,7 @@ public sealed class UiPipeSession : IUiPipeClient
     public bool TryEnqueue(string line) => _outbound.Writer.TryWrite(line);
 
     /// <summary>
-    /// §20.6. The outbound queue is one ordered channel shared by responses, state events and trace lines, so
+    /// docs/service/20-trace-stream.md §20.6. The outbound queue is one ordered channel shared by responses, state events and trace lines, so
     /// "drop the oldest" would mean discarding whatever is at its head — possibly a response or a state event, which
     /// is precisely the divergence the hard disconnect exists to prevent. Dropping the *newest trace line* is the only
     /// variant that leaves those untouched, and the count is delivered before the next trace line that fits, so a
@@ -138,7 +138,7 @@ public sealed class UiPipeSession : IUiPipeClient
             }
             catch (InvalidDataException ex)
             {
-                // Framing is lost; answer once and drop the connection (§10.4).
+                // Framing is lost; answer once and drop the connection (docs/service/10-security.md §10.4).
                 await EnqueueAsync(Format(null, false, null, CommandResult.Error(CommandStatus.InvalidArguments, ex.Message)), ct);
                 return;
             }
@@ -196,7 +196,7 @@ public sealed class UiPipeSession : IUiPipeClient
                 return (CommandResult.Error(CommandStatus.InvalidArguments, "Usage: mode --output <text|json>"), null);
         }
 
-        // --output is a reserved global option (§5): consumed and stripped here, before routing, so no command's own
+        // --output is a reserved global option (docs/service/05-command-surface.md §5): consumed and stripped here, before routing, so no command's own
         // parser/schema ever sees it — it governs only this single response's format, never the connection's mode.
         PipeOutputMode? outputOverride = null;
         if (command.Options.TryGetValue("output", out var requestedOutput))
@@ -252,7 +252,7 @@ public sealed class UiPipeSession : IUiPipeClient
     }
 
     /// <summary>
-    /// A JSON envelope request is always answered with a JSON envelope, whatever the connection mode (§5) — it needs
+    /// A JSON envelope request is always answered with a JSON envelope, whatever the connection mode (docs/service/05-command-surface.md §5) — it needs
     /// the response's <c>id</c> to correlate, which the text formatter has no room for. Otherwise the per-command
     /// --output override wins if given, falling back to the connection's own negotiated mode.
     /// </summary>
@@ -335,7 +335,7 @@ internal sealed class BoundedLineReader(Stream stream, int maxLineBytes)
 }
 
 /// <summary>
-/// A pipe session's bounds (§3.10, §15.2). The queue capacity and line limit are fixed for the session's life and come
+/// A pipe session's bounds (docs/service/03-macro-architecture.md §3.10, docs/service/15-implementation.md §15.2). The queue capacity and line limit are fixed for the session's life and come
 /// from the startup settings — the line limit is mirrored with Nexus and must not change under a live connection; the
 /// close timeout is read each time it is used.
 /// </summary>

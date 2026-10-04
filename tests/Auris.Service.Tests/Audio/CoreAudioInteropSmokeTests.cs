@@ -43,7 +43,7 @@ public class CoreAudioInteropSmokeTests(ITestOutputHelper output)
     /// <summary>
     /// The lineage read from sources that exist when an endpoint arrives (its topology filter, its own property store)
     /// must equal the one read from its device node, which only exists once it has settled — otherwise a live arrival
-    /// and a bootstrap would describe one endpoint differently (§17.3).
+    /// and a bootstrap would describe one endpoint differently (docs/service/17-audio-endpoint-identity.md §17.3).
     /// </summary>
     [Fact]
     public void ArrivalSafeLineage_MatchesTheEndpointNodes()
@@ -134,7 +134,7 @@ public class CoreAudioInteropSmokeTests(ITestOutputHelper output)
                 var state = control.GetState();
                 Assert.InRange(state.Volume, 0f, 1f);
 
-                // §4.2: reads happen inside a pair's mailbox, so they must stay far below human-interaction timescales.
+                // docs/service/04-concurrency.md §4.2: reads happen inside a pair's mailbox, so they must stay far below human-interaction timescales.
                 const int samples = 200;
                 var watch = Stopwatch.StartNew();
                 for (var i = 0; i < samples; i++)

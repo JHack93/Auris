@@ -7,12 +7,12 @@
 @using Auris.Nexus.State
 
 @*
-    §5.6's "Pair with a Pod" picker, the Pairing tab's card picker with the roles reversed: rows are Pods, the
+    docs/nexus/05-screens.md §5.6's "Pair with a Pod" picker, the Pairing tab's card picker with the roles reversed: rows are Pods, the
     currently-paired one shows selected, an already-paired-elsewhere Pod carries the identical steal warning, and Save
     calls the same PairingCoordinator method. There is one pairing implementation; this is the other door into it.
 
     Only Pods that can drive a card are offered (backlog E4): an incompatible Pod is left out rather than shown
-    disabled. A disconnected one stays — pairing while it is absent is valid (§6). The one exception is the Pod this
+    disabled. A disconnected one stays — pairing while it is absent is valid (docs/nexus/06-pairing-ux.md §6). The one exception is the Pod this
     card is paired with now, shown even if it has since become incompatible, because it is the current pairing.
 *@
 

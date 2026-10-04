@@ -55,7 +55,7 @@ public partial class DebugTab
         }
         catch (NexusCommandException ex)
         {
-            // §7.1: a Dev-Release Nexus against a normal-release Service gets unknown-command here, which is
+            // docs/nexus/07-release-variants.md §7.1: a Dev-Release Nexus against a normal-release Service gets unknown-command here, which is
             // ordinary expected behaviour rather than a fault to special-case.
             _tunables = [];
             _tunablesError = ex.ServiceMessage ?? ex.Message;

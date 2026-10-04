@@ -33,7 +33,7 @@ void auris_qspi_init(uint32_t sclk_pin, uint32_t d0_pin, uint32_t baudrate)
     // A whole divider, rounded UP, so the bus never runs faster than `baudrate` and its clock
     // stays even: a fractional divider makes the PIO stretch some cycles and not others, which is
     // jitter on SCLK. At 150 MHz and 75 MHz this is exactly 1, as it always was; at 200 MHz the
-    // exact value 1.33 becomes 2, a 50 MHz bus — still hidden behind drawing (§4.1).
+    // exact value 1.33 becomes 2, a 50 MHz bus — still hidden behind drawing (docs/pod/04-display-rendering.md §4.1).
     const uint32_t per_nibble = baudrate * 2u;
     uint32_t div = (clock_get_hz(clk_sys) + per_nibble - 1u) / per_nibble;
     if (div < 1u)

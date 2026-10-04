@@ -25,7 +25,7 @@ public partial class DeveloperToolsCard
     protected override void OnInitialized() =>
         Subscribe(h => Ui.Changed += h, h => Ui.Changed -= h);
 
-    // Docked, as §7.3 says Open does — at the last docked position rather than always the bottom.
+    // Docked, as docs/nexus/07-release-variants.md §7.3 says Open does — at the last docked position rather than always the bottom.
     private void OpenTrace() => Ui.TraceDock = Ui.TraceDockPreference;
 
     private async Task SaveNowAsync()

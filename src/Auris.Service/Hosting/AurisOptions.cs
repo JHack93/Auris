@@ -14,7 +14,7 @@ public sealed class AurisOptions
     public string? DataDirectory { get; set; }
 
     /// <summary>
-    /// How long the host waits for every hosted service to stop (§8). Deployment configuration rather than a runtime
+    /// How long the host waits for every hosted service to stop (docs/service/08-shutdown.md §8). Deployment configuration rather than a runtime
     /// setting because the host reads it before <c>settings.json</c> is loaded. At least the sum of the SCM phase hints
     /// (<see cref="ShutdownPhaseHints"/>, 17 s by default) so the worst case is never cut short; raised from 15 s on
     /// 2026-09-24 when that gap was found. Still unmeasured, like the hints.
@@ -42,7 +42,7 @@ public sealed class AurisOptions
         public TimeSpan HandshakeTimeout { get; set; } = TimeSpan.FromSeconds(3);
 
         /// <summary>
-        /// Real USB Pod discovery (§3.2). Always on in a deployment; switched off by the test host so parallel test runs
+        /// Real USB Pod discovery (docs/service/03-macro-architecture.md §3.2). Always on in a deployment; switched off by the test host so parallel test runs
         /// never open a physical Pod plugged into the developer's machine.
         /// </summary>
         public bool UsbEnabled { get; set; } = true;
@@ -51,7 +51,7 @@ public sealed class AurisOptions
     public sealed class AudioOptions
     {
         /// <summary>
-        /// Real Core Audio discovery and control (§3.3, §3.5). Always on in a deployment; switched off by the test host so a
+        /// Real Core Audio discovery and control (docs/service/03-macro-architecture.md §3.3, §3.5). Always on in a deployment; switched off by the test host so a
         /// test run never touches the developer's real audio devices. Can run alongside simulated endpoints.
         /// </summary>
         public bool CoreAudioEnabled { get; set; } = true;
@@ -65,13 +65,13 @@ public sealed class AurisOptions
     {
         public bool Enabled { get; set; }
 
-        /// <summary>Generous on purpose: a Handshake reply is typed by hand at the Virtual Pod console (§16.2).</summary>
+        /// <summary>Generous on purpose: a Handshake reply is typed by hand at the Virtual Pod console (docs/service/16-pod-protocol.md §16.2).</summary>
         public TimeSpan HandshakeTimeout { get; set; } = TimeSpan.FromMinutes(10);
     }
 
     /// <summary>
     /// In-process simulated Pods and audio endpoints, for automated tests and hardware-free development. Not the debug
-    /// bridge (§9): nothing here opens any external surface.
+    /// bridge (docs/service/09-debug-bridge.md §9): nothing here opens any external surface.
     /// </summary>
     public sealed class SimulationOptions
     {
@@ -101,7 +101,7 @@ public sealed class AurisOptions
 
         public bool Muted { get; set; }
 
-        /// <summary>Identity metadata reported with the endpoint (§17), e.g. <c>USB\VID_1234&amp;PID_5678\SERIAL</c>.</summary>
+        /// <summary>Identity metadata reported with the endpoint (docs/service/17-audio-endpoint-identity.md §17), e.g. <c>USB\VID_1234&amp;PID_5678\SERIAL</c>.</summary>
         public string? HardwareInstanceId { get; set; }
 
         public Guid? ContainerId { get; set; }

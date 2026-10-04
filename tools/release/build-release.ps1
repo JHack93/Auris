@@ -21,10 +21,10 @@ param(
     # A test build, e.g. two versions to upgrade between: overrides Directory.Build.props' version for this build
     # only (the binaries carry it too), and skips everything a real release must have.
     [string]$LocalVersion,
-    # The GitHub App used for the light installer's browser sign-in (§7). A Client ID is public by design (device
+    # The GitHub App used for the light installer's browser sign-in (docs/setup/07-light-installer.md §7). A Client ID is public by design (device
     # flow uses no secret); pass '' to build a light installer without the browser option.
     [string]$GitHubClientId = 'Iv23liL7t34JiPPi6y2G',
-    # Code signing (§9): off during beta. Reserved so enabling SignPath later fills in one step.
+    # Code signing (docs/setup/09-code-signing.md §9): off during beta. Reserved so enabling SignPath later fills in one step.
     [switch]$Sign
 )
 
@@ -93,7 +93,7 @@ Compress-Archive -Path (Join-Path $stage 'Nexus\*') -DestinationPath $nexusZip
 $serviceSha = (Get-FileHash $serviceZip -Algorithm SHA256).Hash.ToLowerInvariant()
 $nexusSha = (Get-FileHash $nexusZip -Algorithm SHA256).Hash.ToLowerInvariant()
 
-# --- 4. prerequisites for the full installer (§6) ---------------------------------------------------------------
+# --- 4. prerequisites for the full installer (docs/setup/06-prerequisites.md §6) ---------------------------------------------------------------
 # Fetched fresh each release (the .NET link always points at the latest 10.0 patch) and refused unless
 # Authenticode-signed by Microsoft — nothing unverified goes into the installer.
 $prereqs = @(
@@ -112,7 +112,7 @@ foreach ($p in $prereqs) {
     }
 }
 
-# --- 4b. language packs for the full installer (§10.1) ----------------------------------------------------------
+# --- 4b. language packs for the full installer (docs/setup/10.1-language-packs.md §10.1) ----------------------------------------------------------
 # The same pick the light installer makes at install time: per language, the newest published pack for this Nexus's
 # string contract. Only published packs ship: one still only in the repo is reported, not included.
 . (Join-Path $PSScriptRoot 'string-contract.ps1')
@@ -161,7 +161,7 @@ Write-Host 'Compiling light installer...'
 & $iscc @common '/DLight=1' "/DServiceSha256=$serviceSha" "/DNexusSha256=$nexusSha" "/DGitHubClientId=$GitHubClientId" $iss
 if ($LASTEXITCODE -ne 0) { throw 'ISCC (light) failed' }
 
-# --- 6. signing (§9) --------------------------------------------------------------------------------------------
+# --- 6. signing (docs/setup/09-code-signing.md §9) --------------------------------------------------------------------------------------------
 if ($Sign) { throw 'Signing is not configured yet (docs/setup/09-code-signing.md §9: SignPath, once the repo is public)' }
 
 # --- 7. checksums -----------------------------------------------------------------------------------------------

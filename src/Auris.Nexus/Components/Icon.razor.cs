@@ -11,7 +11,7 @@ public partial class Icon
     [Parameter, EditorRequired] public IconName Name { get; set; }
 
     /// <summary>
-    /// The icon's size in CSS pixels at the base root font size (16px). It is rendered in rem (§8.10), so an icon grows
+    /// The icon's size in CSS pixels at the base root font size (16px). It is rendered in rem (docs/nexus/08-theming.md §8.10), so an icon grows
     /// and shrinks with the text beside it when the root size changes; the number only reads as pixels because that
     /// is how every design reference states it.
     /// </summary>

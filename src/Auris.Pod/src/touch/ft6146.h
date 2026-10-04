@@ -7,14 +7,14 @@
 // IRQ-gated, not polled: the GPIO 20 falling edge sets a flag and the I2C bus is touched only when
 // that flag is set, so an untouched panel costs no bus traffic at all (root CLAUDE.md §4.1).
 //
-// Core 1 only, like everything else in the UI path (§3.2).
+// Core 1 only, like everything else in the UI path (docs/pod/03-multicore.md §3.2).
 #pragma once
 
 #include <stdbool.h>
 #include <stdint.h>
 
 // Resets the controller and arms its interrupt. Blocks ~110 ms in the reset sequence, so `beat` is
-// pulsed through it for §3.4's reason — the shared watchdog cannot tell a core asleep in a long
+// pulsed through it for docs/pod/03-multicore.md §3.4's reason — the shared watchdog cannot tell a core asleep in a long
 // routine from a wedged one. May be NULL.
 void ft6146_init(void (*beat)(void));
 

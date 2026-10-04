@@ -2,7 +2,7 @@
     Structural styles only — layout, size, shape, motion. Every color here is a var(--token) from tokens.css, per
     docs/nexus/08-theming.md §8.1. A raw hex value in this file is a bug.
 
-    The class vocabulary is the mockup canvas's (§12), carried over rather than re-derived: .card, .pill, .row,
+    The class vocabulary is the mockup canvas's (docs/nexus/12-design-reference.md §12), carried over rather than re-derived: .card, .pill, .row,
     .seg, .device-frame and the rest keep the names the artboards gave them so the two stay comparable.
 */
 
@@ -13,11 +13,11 @@ html { font-size: var(--root-size); }
 html, body {
     margin: 0;
     height: 100%;
-    overflow: hidden; /* the window itself never scrolls; a page's own scroll container does (§8.9) */
+    overflow: hidden; /* the window itself never scrolls; a page's own scroll container does (docs/nexus/08-theming.md §8.9) */
 }
 
 body {
-    /* §8.4: the actual Windows 11 system font, so the app reads as native on its own platform. */
+    /* docs/nexus/08-theming.md §8.4: the actual Windows 11 system font, so the app reads as native on its own platform. */
     font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
     background: var(--bg);
     color: var(--text);
@@ -45,7 +45,7 @@ h1, h2, h3 { font-weight: 700; }
    counts a programmatic focus with no preceding pointer input as :focus-visible, which boxed every page title. */
 [tabindex="-1"]:focus { outline: none; }
 
-/* ---------------------------------------------------------------- scrollbars (§8.9)
+/* ---------------------------------------------------------------- scrollbars (docs/nexus/08-theming.md §8.9)
    No arrow buttons, transparent track so the themed background shows through, thumb from the existing
    border/faint tokens — which is what makes the contrast correct in both themes without inventing a color.
    No standard scrollbar-width/scrollbar-color here: current Chromium ignores every ::-webkit-scrollbar rule on
@@ -78,7 +78,7 @@ h1, h2, h3 { font-weight: 700; }
     min-height: 0;
 }
 
-/* The column right of the nav rail: page above, docked trace panel below (§7.3). */
+/* The column right of the nav rail: page above, docked trace panel below (docs/nexus/07-release-variants.md §7.3). */
 .app-main {
     flex-grow: 1;
     display: flex;
@@ -97,7 +97,7 @@ h1, h2, h3 { font-weight: 700; }
     min-width: 0;
 }
 
-/* ---------------------------------------------------------------- titlebar (§3.5, §8.5) */
+/* ---------------------------------------------------------------- titlebar (docs/nexus/03-lifecycle.md §3.5, docs/nexus/08-theming.md §8.5) */
 
 .titlebar {
     display: flex;
@@ -166,8 +166,8 @@ h1, h2, h3 { font-weight: 700; }
 /* Close is the one titlebar control that turns red, matching the platform it lives on. */
 .icon-btn.danger-hover:hover { background: var(--danger); color: #fff; }
 
-/* ---------------------------------------------------------------- nav rail (§8.5)
-   Icon-only at rest, labels revealed on hover. §8.7's one worked reference: the rail widens first, and each
+/* ---------------------------------------------------------------- nav rail (docs/nexus/08-theming.md §8.5)
+   Icon-only at rest, labels revealed on hover. docs/nexus/08-theming.md §8.7's one worked reference: the rail widens first, and each
    label only begins to fade in once that growth has mostly settled — growth then reveal, never a snap. The
    delay belongs to the label, not the rail. */
 
@@ -226,7 +226,7 @@ h1, h2, h3 { font-weight: 700; }
 }
 
 :root:not(.pointer-away) .nav-rail:hover .nav-item { width: 10.25rem; }
-/* The one item kept apart from the destinations: pushed to the bottom of the rail's column (§5.8). */
+/* The one item kept apart from the destinations: pushed to the bottom of the rail's column (docs/nexus/05-screens.md §5.8). */
 .nav-item.pinned-bottom { margin-top: auto; }
 .nav-item:hover { background: var(--surface-2); color: var(--text); }
 .nav-item svg { flex-shrink: 0; }
@@ -243,7 +243,7 @@ h1, h2, h3 { font-weight: 700; }
     transition-delay: .18s;
 }
 
-/* Where you are is neutral, not a colour (§8.3, backlog F1): a filled grey pill in the text colour. */
+/* Where you are is neutral, not a colour (docs/nexus/08-theming.md §8.3, backlog F1): a filled grey pill in the text colour. */
 .nav-item.active {
     background: var(--surface-2);
     color: var(--text);
@@ -251,7 +251,7 @@ h1, h2, h3 { font-weight: 700; }
 
 .nav-item.active:hover { background: var(--surface-2); color: var(--text); }
 
-/* ---------------------------------------------------------------- page scroll + width cap (§8.9)
+/* ---------------------------------------------------------------- page scroll + width cap (docs/nexus/08-theming.md §8.9)
    The scroll container spans the window's full width and the capped content is nested inside it, so the
    scrollbar renders at the true window edge rather than floating beside the constrained column. Capping the
    scrolling element itself is the easy way to get this backwards. */
@@ -388,7 +388,7 @@ h1, h2, h3 { font-weight: 700; }
 .stack.tight { gap: .5rem; }
 .row-actions { display: flex; justify-content: flex-end; gap: .5rem; padding-top: .25rem; }
 
-/* ---------------------------------------------------------------- pills, chips, badges (§8.5) */
+/* ---------------------------------------------------------------- pills, chips, badges (docs/nexus/08-theming.md §8.5) */
 
 /* Optical centring (backlog J10). Segoe UI's line box has more room above the letters than below, so a label centred
    by its box reads about a pixel low. Each labelled control moves its text up by --lift (less padding on top, the same
@@ -424,7 +424,7 @@ h1, h2, h3 { font-weight: 700; }
     white-space: nowrap;
 }
 
-/* Icon-only status, for where there is no room for the word (§8.5). The word goes in a title tooltip. */
+/* Icon-only status, for where there is no room for the word (docs/nexus/08-theming.md §8.5). The word goes in a title tooltip. */
 .status-badge {
     width: 1.625rem;
     height: 1.625rem;
@@ -660,7 +660,7 @@ h1, h2, h3 { font-weight: 700; }
 
 .search input::placeholder { color: var(--text-faint); font-weight: 500; }
 
-/* Segmented control — the pill-first shape of §8.5 applied to a small exclusive choice. */
+/* Segmented control — the pill-first shape of docs/nexus/08-theming.md §8.5 applied to a small exclusive choice. */
 .seg {
     display: inline-flex;
     background: var(--surface-2);
@@ -811,7 +811,7 @@ h1, h2, h3 { font-weight: 700; }
 span.row-title + span.row-sub { margin-left: .5rem; }
 .chevron { flex-shrink: 0; opacity: .5; color: var(--text-faint); }
 
-/* A selectable row inside a picker (pairing, §6) — a label wrapping a real radio input. */
+/* A selectable row inside a picker (pairing, docs/nexus/06-pairing-ux.md §6) — a label wrapping a real radio input. */
 .row {
     /* The positioning context for its hidden radio input (below). Without it the input was placed against the
        document, stretched it past the window, and focusing it on a click scrolled the whole window — titlebar
@@ -844,7 +844,7 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 .one-line > :not(:first-child) { flex: 0 1000 auto; }
 .one-line > span.row-title + span.row-sub { margin-left: 0; }
 
-/* The inline steal warning (§6), on the row that would take a card away from another Pod. */
+/* The inline steal warning (docs/nexus/06-pairing-ux.md §6), on the row that would take a card away from another Pod. */
 .row-warning {
     flex-basis: 100%;
     display: flex;
@@ -857,7 +857,7 @@ span.row-title + span.row-sub { margin-left: .5rem; }
     color: var(--warning);
 }
 
-/* A link to the other side of a pairing (§5.5 → Pod, §5.3 → card). */
+/* A link to the other side of a pairing (docs/nexus/05-screens.md §5.5 → Pod, §5.3 → card). */
 .link-chip {
     display: inline-flex;
     align-items: center;
@@ -893,7 +893,7 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 
 .link-chip.muted .pod-avatar { background: var(--surface-2); }
 
-/* The dashed "something was seen and ignored" strip (§5.2's list-rejected). */
+/* The dashed "something was seen and ignored" strip (docs/nexus/05-screens.md §5.2's list-rejected). */
 .disclosure {
     display: flex;
     align-items: center;
@@ -1009,7 +1009,7 @@ span.row-title + span.row-sub { margin-left: .5rem; }
     user-select: text;
 }
 
-/* ---------------------------------------------------------------- device preview (§8.6)
+/* ---------------------------------------------------------------- device preview (docs/nexus/08-theming.md §8.6)
    A fixed round bezel proportioned like the Pod's own 1.43" display. This is a stable component boundary on
    purpose: the icon+arc+value rendering inside it is a placeholder for a future literal render of the Pod's
    screen, and swapping that is a swap inside this frame, never a layout change around it. */
@@ -1064,7 +1064,7 @@ span.row-title + span.row-sub { margin-left: .5rem; }
     50% { box-shadow: 0 0 0 .3125rem var(--primary-bg); }
 }
 
-/* ---------------------------------------------------------------- settings (§5.4) */
+/* ---------------------------------------------------------------- settings (docs/nexus/05-screens.md §5.4) */
 
 .cat-label {
     font-size: .6875rem;
@@ -1230,9 +1230,9 @@ span.row-title + span.row-sub { margin-left: .5rem; }
     to { opacity: 1; transform: none; }
 }
 
-/* ---------------------------------------------------------------- splash (§3.3) */
+/* ---------------------------------------------------------------- splash (docs/nexus/03-lifecycle.md §3.3) */
 
-/* §3.3: the splash window is transparent, so only its rounded card may paint — not the page behind it. */
+/* docs/nexus/03-lifecycle.md §3.3: the splash window is transparent, so only its rounded card may paint — not the page behind it. */
 html:has(.splash), html:has(.splash) body { background: transparent; }
 
 .splash {
@@ -1257,7 +1257,7 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* ---------------------------------------------------------------- trace terminal (§7.3) */
+/* ---------------------------------------------------------------- trace terminal (docs/nexus/07-release-variants.md §7.3) */
 
 .dock-panel {
     flex-shrink: 0;
@@ -1280,7 +1280,7 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
     border-left: 1px solid var(--border);
 }
 
-/* Floating: §7.3's undocked state — the panel is the whole page of a window of its own (Hosting/TraceWindow.cs),
+/* Floating: docs/nexus/07-release-variants.md §7.3's undocked state — the panel is the whole page of a window of its own (Hosting/TraceWindow.cs),
    whose corners, border and shadow are Windows'. */
 .trace-window { height: 100vh; display: flex; }
 .dock-panel.floating { flex-grow: 1; min-width: 0; flex-direction: column; }
@@ -1318,7 +1318,7 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
 }
 
 /* Right dock: the same controls stacked, because 21.25rem will not hold them in a row. Genuinely two layouts over
-   one data source, per §7.3 — not one layout with a CSS flip. */
+   one data source, per docs/nexus/07-release-variants.md §7.3 — not one layout with a CSS flip. */
 .dock-header.stacked {
     flex-direction: column;
     align-items: stretch;
@@ -1390,8 +1390,8 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
 .t-badge.discarded { background: var(--danger-bg); color: var(--danger); }
 .t-badge.partial { background: var(--warning-bg); color: var(--warning); }
 
-/* ---------------------------------------------------------------- utilities (§8.10)
-   Small layout and text helpers shared by many screens — the global half of §8.10's split: anything that is the
+/* ---------------------------------------------------------------- utilities (docs/nexus/08-theming.md §8.10)
+   Small layout and text helpers shared by many screens — the global half of docs/nexus/08-theming.md §8.10's split: anything that is the
    same everywhere lives here, where one edit changes the whole app; a component's own .razor.css holds only what
    is specific to it. */
 
@@ -1419,10 +1419,10 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
 .card.row-card { flex-direction: row; align-items: center; justify-content: space-between; }
 .card.danger-edge { border-color: var(--danger-bg); }
 
-/* A note in the Dev-Release marker's colours rather than a status tone (§7.1's --dev). */
+/* A note in the Dev-Release marker's colours rather than a status tone (docs/nexus/07-release-variants.md §7.1's --dev). */
 .inline-note.tone-dev { color: var(--dev); background: var(--dev-bg); }
 
-/* ---------------------------------------------------------------- notifications (§5.9)
+/* ---------------------------------------------------------------- notifications (docs/nexus/05-screens.md §5.9)
    Toasts bottom-right and the panel from the right are overlays: they push nothing aside, and they sit above every
    region of the window — the nav rail (20) and a docked trace terminal included — but below a dialog (40). */
 

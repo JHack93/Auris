@@ -67,7 +67,7 @@ public sealed class RestartCoordinator : IDisposable
 
     /// <summary>
     /// A Debug build's Service runs under <c>dotnet run</c>, not the Service Control Manager, so Nexus cannot restart it
-    /// (§3.6); a developer restarts it by hand. Installed builds restart it themselves.
+    /// (docs/nexus/03-lifecycle.md §3.6); a developer restarts it by hand. Installed builds restart it themselves.
     /// </summary>
     public bool CanRestartService => !BuildIdentity.IsDebug;
 

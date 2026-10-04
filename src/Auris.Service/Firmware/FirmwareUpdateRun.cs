@@ -12,12 +12,12 @@ public interface ILoaderOpener
     Task<IPicoboot> OpenAsync(string devicePath, CancellationToken cancellationToken);
 }
 
-/// <summary>The waits of one update, read when it starts (§3.8.1: developer tunables).</summary>
+/// <summary>The waits of one update, read when it starts (docs/service/03-macro-architecture.md §3.8.1: developer tunables).</summary>
 public readonly record struct FirmwareUpdateTimeouts(TimeSpan LoaderAck, TimeSpan LoaderWait, TimeSpan Restart);
 
 /// <summary>
 /// One Pod's firmware update, start to finish (docs/service/23-pod-firmware-update.md §23.1): into the loader — by command or by
-/// the user's hands (§23.4) — then the slot write (§23.3) and the trial boot, until the new firmware answers. Runs on
+/// the user's hands (docs/service/23-pod-firmware-update.md §23.4) — then the slot write (docs/service/23-pod-firmware-update.md §23.3) and the trial boot, until the new firmware answers. Runs on
 /// its own task; everything it learns from outside (the Pod's ack, a loader appearing, the Pod coming back) arrives as a
 /// signal from the Orchestrator, and every phase it enters is reported back through <c>report</c>, which posts to the
 /// Orchestrator's mailbox — nothing here touches the registry.
@@ -41,7 +41,7 @@ public sealed class FirmwareUpdateRun
 
     /// <param name="sendEnterLoader">
     /// Asks the Pod to enter its loader; null when it cannot be asked — legacy firmware, or not connected — and the user
-    /// has to do it (§23.4).
+    /// has to do it (docs/service/23-pod-firmware-update.md §23.4).
     /// </param>
     /// <param name="loaderPresent">The Pod's loader, when it is already there: a failed update, or the button pressed.</param>
     public FirmwareUpdateRun(
@@ -155,7 +155,7 @@ public sealed class FirmwareUpdateRun
         }
     }
 
-    /// <summary>§23.4: by command when the firmware has it, otherwise — or when the Pod does not answer — through the user.</summary>
+    /// <summary>docs/service/23-pod-firmware-update.md §23.4: by command when the firmware has it, otherwise — or when the Pod does not answer — through the user.</summary>
     private async Task IntoLoaderAsync(CancellationToken ct)
     {
         if (_loaderPath is not null)
@@ -205,7 +205,7 @@ public sealed class FirmwareUpdateRun
 
         if (_loaderComposite)
         {
-            // §23.2: entered by the button, the loader has its drive on. Hide it first, so the user has nothing to copy
+            // docs/service/23-pod-firmware-update.md §23.2: entered by the button, the loader has its drive on. Hide it first, so the user has nothing to copy
             // files onto during the update; the loader comes back in about a second as a single-interface device.
             var drivePath = _loaderPath!;
             _loaderPath = null;

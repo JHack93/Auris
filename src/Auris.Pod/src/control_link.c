@@ -49,7 +49,7 @@ static bool s_bracket_open;
 // bracket that is already closed on the wire, so they are swallowed until the next ChangeStart.
 static bool s_swallow_until_change_start;
 
-// The resync recovery runs in two timed phases (§2.8), not one:
+// The resync recovery runs in two timed phases (docs/pod/02-usb-transport.md §2.8), not one:
 //
 //   WAIT_RESYNC  - armed on ChangeEnd. Waiting for Service's own post-ChangeEnd StateSync. On
 //                  expiry the Pod asks directly.
@@ -64,7 +64,7 @@ static bool s_swallow_until_change_start;
 // Cancelling it there would mean a user who keeps adjusting every couple of seconds could never
 // find out that nothing they do is landing — and now that the display holds their value instead
 // of snapping back, nothing else would tell them either.
-// Both waits are keyed on DELIVERY, not on a worst case (§2.8). Nothing is expected of Service
+// Both waits are keyed on DELIVERY, not on a worst case (docs/pod/02-usb-transport.md §2.8). Nothing is expected of Service
 // until the frame that prompts it has actually reached the host, and on this transport delivery
 // is observable: a completed transfer means the host took the bytes, because a host with no read
 // pending gets no IN token and the transfer simply never completes. So each phase first waits for
@@ -120,10 +120,10 @@ static void resync_arm(bool change_end_delivered)
         return;
     }
 
-    // The ChangeEnd never left: our own TX queue dropped it (§2.4). This is the one case where
+    // The ChangeEnd never left: our own TX queue dropped it (docs/pod/02-usb-transport.md §2.4). This is the one case where
     // Service genuinely has nothing to answer, because it does not know the gesture ended — it
     // will only lift suppression on its own change-timeout-ms, so the Pod has to wait that out.
-    // The paired-setting relationship in §9 applies here and nowhere else now.
+    // The paired-setting relationship in docs/pod/09-runtime-tunables.md §9 applies here and nowhere else now.
     s_resync_await_delivery = false;
     s_resync_deadline = make_timeout_time_ms(pod_tunables()->resync_timeout_ms);
 }
@@ -257,7 +257,7 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
 
         // A HandshakeRequest is evidence that the session any gesture in flight was addressed to
         // is OVER. The only realistic way one arrives mid-bracket is that the previous Service
-        // died, the Pod has not noticed yet (detection is lazy, §16.5), and a new Service has
+        // died, the Pod has not noticed yet (detection is lazy, docs/service/16-pod-protocol.md §16.5), and a new Service has
         // introduced itself in the gap — so the deltas the user is still producing were already
         // going nowhere. There is nothing worth carrying across.
         //
@@ -364,7 +364,7 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         auris_audio_name_t msg;
         memcpy(&msg, payload, sizeof(msg));
         // Straight into the mirror and on to Core 1. Nothing is emitted in response — an
-        // AudioName is Service telling the Pod what it is driving, not a question (§3.6's
+        // AudioName is Service telling the Pod what it is driving, not a question (docs/service/03-macro-architecture.md §3.6's
         // no-echo rule covers every inbound frame, not only StateSync).
         pod_state_apply_audio_name(state, msg.flow, msg.alias);
         break;
@@ -378,7 +378,7 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
     {
         auris_pod_name_t msg;
         memcpy(&msg, payload, sizeof(msg));
-        // Like AudioName: Service stating a fact, answered with nothing (§3.6's no-echo rule).
+        // Like AudioName: Service stating a fact, answered with nothing (docs/service/03-macro-architecture.md §3.6's no-echo rule).
         pod_state_apply_pod_name(state, msg.name);
         break;
     }
@@ -426,7 +426,7 @@ void control_link_init(pod_state_t *state)
 }
 
 // ---------------------------------------------------------------------------------------------
-// Bus events (§2.7), all called from tud_task() on Core 0.
+// Bus events (docs/pod/02-usb-transport.md §2.7), all called from tud_task() on Core 0.
 //
 // What Windows does, measured on hardware 2026-10-01 (usb_bus_probe.h):
 //   - device disabled in Device Manager: suspend; re-enabled: a new mount, with no resume and no
@@ -515,14 +515,14 @@ void tud_umount_cb(void)
 // at the moment of the next interaction.
 static void check_service_alive(pod_state_t *state)
 {
-    // A suspended bus completes nothing, so a stall then says nothing about Service (§2.7); the
+    // A suspended bus completes nothing, so a stall then says nothing about Service (docs/pod/02-usb-transport.md §2.7); the
     // clock restarts on resume.
     if (state->link_state != POD_LINK_ACTIVE || state->bus_suspended)
     {
         return;
     }
 
-    // Core 0 is woken at least every 500 ms by the watchdog nudge (§3.4) even when idle, so this
+    // Core 0 is woken at least every 500 ms by the watchdog nudge (docs/pod/03-multicore.md §3.4) even when idle, so this
     // is checked often enough without needing a timer of its own.
     if (auris_link_tx_stall_ms() < pod_tunables()->service_stall_timeout_ms)
     {
@@ -536,7 +536,7 @@ static void check_service_alive(pod_state_t *state)
     pod_state_set_link(state, POD_LINK_SERVICE_UNAVAILABLE);
 }
 
-// Enters UNANSWERED (§2.8): the Pod asked Service directly and got nothing back, so it no longer
+// Enters UNANSWERED (docs/pod/02-usb-transport.md §2.8): the Pod asked Service directly and got nothing back, so it no longer
 // knows what its own controls would be editing from. The display drops the controls for a spinner
 // and every touch becomes another request; recovery is an inbound StateSync and nothing else.
 static void enter_unanswered(pod_state_t *state)
@@ -557,8 +557,8 @@ static void enter_unanswered(pod_state_t *state)
 
     // The second request, fired on entry rather than on a timer. Its specific job is the case
     // where the FIRST one never reached the wire at all: send_frame drops the newest frame on a
-    // full TX queue (§2.4), and by now that queue has usually drained. Everything after this is
-    // touch-driven — no heartbeat, per §16.5's principle that state is guaranteed fresh at the
+    // full TX queue (docs/pod/02-usb-transport.md §2.4), and by now that queue has usually drained. Everything after this is
+    // touch-driven — no heartbeat, per docs/service/16-pod-protocol.md §16.5's principle that state is guaranteed fresh at the
     // moment of interaction, not continuously.
     send_frame(AURIS_MSG_RESYNC_REQUEST, NULL, 0);
 }
@@ -570,7 +570,7 @@ static void enter_unanswered(pod_state_t *state)
 // the chance to be delivered — the transfer completing means the host took it (see resync_phase_t).
 // The wait is bounded by the stall timeout, which already means "how long a frame may sit in flight
 // before nobody is reading it": a Service that stopped reading gets no ack and no wait, and the Pod
-// goes to the loader anyway, where Service finds it by its serial (§23.4).
+// goes to the loader anyway, where Service finds it by its serial (docs/service/23-pod-firmware-update.md §23.4).
 static void enter_loader(void)
 {
     if (send_frame(AURIS_MSG_ENTER_LOADER_ACK, NULL, 0))
@@ -584,7 +584,7 @@ static void enter_loader(void)
     }
 
     // Bit 0 disables the loader's mass-storage drive: nothing for the user to copy files onto or
-    // for Explorer to pop up. The loader keeps the Pod's USB serial (§10.2).
+    // for Explorer to pop up. The loader keeps the Pod's USB serial (docs/pod/10-firmware-update.md §10.2).
     rom_reset_usb_boot(0, LOADER_DISABLE_MSD);
 }
 
@@ -625,7 +625,7 @@ static void check_resync_due(pod_state_t *state)
     }
 
     // The request must actually reach the wire before the Pod starts waiting for its answer.
-    // send_frame drops the newest frame when the TX queue is full (§2.4), and disarming on a
+    // send_frame drops the newest frame when the TX queue is full (docs/pod/02-usb-transport.md §2.4), and disarming on a
     // dropped frame would leave the Pod waiting for an answer to a question nobody was ever
     // asked — a silent hole in the one path whose whole job is recovering from silence. Staying
     // armed simply retries on the next poll.
@@ -642,7 +642,7 @@ static void check_resync_due(pod_state_t *state)
 
 // Publishes what the debug screen needs from Core 0 (ipc/events.h's pod_diag_event_t). Called at
 // the end of every poll, which is not a timer: Core 0 wakes on USB traffic and on the watchdog's
-// 500 ms nudge (§3.4), so this rides on wakes that already happen rather than adding a periodic
+// 500 ms nudge (docs/pod/03-multicore.md §3.4), so this rides on wakes that already happen rather than adding a periodic
 // anything (root CLAUDE.md §4.1).
 //
 // The comparison against the last publish is what keeps an idle Pod's screen genuinely idle —
@@ -724,7 +724,7 @@ void control_link_poll(pod_state_t *state)
             continue;
         }
 
-        // A touch in UNANSWERED is only ever a request for the state (§2.8) — it opens no
+        // A touch in UNANSWERED is only ever a request for the state (docs/pod/02-usb-transport.md §2.8) — it opens no
         // bracket, carries no value, and is the one intent that means anything there.
         if ((pod_intent_kind_t)intent.kind == POD_INTENT_RESYNC_REQUEST)
         {
@@ -792,7 +792,7 @@ void control_link_poll(pod_state_t *state)
             // The gesture is over and unconfirmed. The display holds what the user left, and
             // shows nothing about it being pending — on hardware this window is about a
             // millisecond, so an indicator here would flash on every gesture and mean nothing
-            // (§2.8/§4.5).
+            // (docs/pod/02-usb-transport.md §2.8, docs/pod/04-display-rendering.md §4.5).
             pod_state_set_sync_state(state, POD_SYNC_PENDING);
             break;
 

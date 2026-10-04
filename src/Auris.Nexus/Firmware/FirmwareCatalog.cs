@@ -10,7 +10,7 @@ namespace Auris.Nexus.Firmware;
 /// timer (root CLAUDE.md §4.1).
 ///
 /// No protocol-version matching: PC and Pod releases are not coupled, and compatibility comes from keeping both up to
-/// date (root §5.7).
+/// date (docs/root/05-interoperability.md §5.7).
 /// </summary>
 public sealed class FirmwareCatalog : IDisposable
 {
@@ -33,7 +33,7 @@ public sealed class FirmwareCatalog : IDisposable
 
     /// <summary>
     /// The release to offer this Pod, or null. Offered when it is newer than the firmware the Pod reports; to a Pod
-    /// sitting in its loader whatever it reports, since nothing on it is running (Service §23.4). Only once the release
+    /// sitting in its loader whatever it reports, since nothing on it is running (docs/service/23-pod-firmware-update.md §23.4). Only once the release
     /// was confirmed online this run (or the check failed and the cache is all there is).
     /// </summary>
     public PodRelease? OfferFor(PodInfo pod)

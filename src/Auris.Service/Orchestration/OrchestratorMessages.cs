@@ -9,7 +9,7 @@ namespace Auris.Service.Orchestration;
 
 /// <summary>
 /// Everything that enters the Orchestrator's single serialized mailbox (docs/service/03-macro-architecture.md §3.1, docs/service/04-concurrency.md §4).
-/// Payloads are immutable values or one-way handoffs (a transport, a reply slot) — never shared mutable state (§4.1).
+/// Payloads are immutable values or one-way handoffs (a transport, a reply slot) — never shared mutable state (docs/service/04-concurrency.md §4.1).
 /// </summary>
 public abstract record OrchestratorMessage;
 
@@ -26,10 +26,10 @@ public sealed record PodSessionChanged(
     FirmwareVersion? FirmwareVersion,
     string? Detail) : OrchestratorMessage;
 
-/// <summary>A Pod answered <c>EnterLoader</c> (§23.1): its update state starts here.</summary>
+/// <summary>A Pod answered <c>EnterLoader</c> (docs/service/23-pod-firmware-update.md §23.1): its update state starts here.</summary>
 public sealed record PodLoaderAcknowledged(string Serial, int SessionId) : OrchestratorMessage;
 
-/// <summary>A boot ROM loader appeared (§23.2). <paramref name="Composite"/>: entered by the button, its drive still on.</summary>
+/// <summary>A boot ROM loader appeared (docs/service/23-pod-firmware-update.md §23.2). <paramref name="Composite"/>: entered by the button, its drive still on.</summary>
 public sealed record LoaderArrived(string Serial, string Path, bool Composite) : OrchestratorMessage;
 
 public sealed record LoaderDeparted(string Path) : OrchestratorMessage;
@@ -43,12 +43,12 @@ public sealed record AudioEndpointDeparted(string EndpointId) : OrchestratorMess
 
 /// <summary>
 /// An AurisPair's loop reporting itself. <paramref name="Audio"/> is cached on the Pod entry for queries; the full
-/// <paramref name="State"/> snapshot is what becomes a <c>pair-changed</c> event (§21), so a client no longer has to
+/// <paramref name="State"/> snapshot is what becomes a <c>pair-changed</c> event (docs/service/21-pipe-surface-audit.md §21), so a client no longer has to
 /// ask <c>pair-status</c> on a timer to notice the channel suspending or a bracket opening.
 /// </summary>
 public sealed record PairStateReported(string Serial, AudioState? Audio, PairStateInfo State) : OrchestratorMessage;
 
-/// <summary>A discovery source changed state (§21); becomes a <c>source-health-changed</c> event.</summary>
+/// <summary>A discovery source changed state (docs/service/21-pipe-surface-audit.md §21); becomes a <c>source-health-changed</c> event.</summary>
 public sealed record SourceHealthChanged(DiscoverySourceInfo Source) : OrchestratorMessage;
 
 public sealed record CommandReceived(ParsedCommand Command, ICommandCaller Caller, TaskCompletionSource<CommandResult> Reply)
@@ -57,19 +57,19 @@ public sealed record CommandReceived(ParsedCommand Command, ICommandCaller Calle
 public sealed record BootstrapInputsReady(PersistedState State) : OrchestratorMessage;
 
 /// <summary>
-/// A trace subscription changed, so every pair may need re-telling (§20.4). Routed through the mailbox rather than
+/// A trace subscription changed, so every pair may need re-telling (docs/service/20-trace-stream.md §20.4). Routed through the mailbox rather than
 /// applied where the subscription changed, because the pairs are the Orchestrator's to reach.
 /// </summary>
 public sealed record TraceLevelsChanged : OrchestratorMessage;
 
 #if AURIS_DEV_TOOLS
 /// <summary>
-/// §21 <c>drop-pod</c>: detach a live Pod as though it had departed. Carries the reply slot rather than being answered
-/// by the router, because the detach itself belongs to the Orchestrator (§3.1) — the same hand-off ForwardToPair uses.
+/// docs/service/21-pipe-surface-audit.md §21 <c>drop-pod</c>: detach a live Pod as though it had departed. Carries the reply slot rather than being answered
+/// by the router, because the detach itself belongs to the Orchestrator (docs/service/03-macro-architecture.md §3.1) — the same hand-off ForwardToPair uses.
 /// </summary>
 public sealed record PodDropRequested(string Serial, TaskCompletionSource<CommandResult> Reply) : OrchestratorMessage;
 
-/// <summary>§21 <c>reload-state</c>: re-read state.json and reconcile as bootstrap does.</summary>
+/// <summary>docs/service/21-pipe-surface-audit.md §21 <c>reload-state</c>: re-read state.json and reconcile as bootstrap does.</summary>
 public sealed record StateReloadRequested(TaskCompletionSource<CommandResult> Reply) : OrchestratorMessage;
 #endif
 

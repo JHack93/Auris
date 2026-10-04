@@ -37,7 +37,7 @@ for (var i = 0; i < args.Length; i++)
     }
 }
 
-// Required, no default: two instances must never silently share a serial (§9).
+// Required, no default: two instances must never silently share a serial (docs/service/09-debug-bridge.md §9).
 if (serial is null)
 {
     return Usage("--serial is required");

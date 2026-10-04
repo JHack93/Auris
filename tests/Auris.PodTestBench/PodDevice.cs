@@ -26,7 +26,7 @@ internal readonly record struct PipeInfo(byte PipeId, USBD_PIPE_TYPE Type, ushor
 /// </summary>
 /// <remarks>
 /// The Pod is a single non-composite interface carrying four endpoints (src/Auris.Pod/CLAUDE.md
-/// §2.1/§2.3), so one <c>WinUsb_Initialize</c> yields all four pipes on one handle. This bench
+/// §2.1, docs/pod/02-usb-transport.md §2.3), so one <c>WinUsb_Initialize</c> yields all four pipes on one handle. This bench
 /// drives only the Control (Interrupt) pair; the Data (Bulk) pair has no v1 logic behind it.
 /// </remarks>
 internal sealed unsafe class PodDevice : IDisposable

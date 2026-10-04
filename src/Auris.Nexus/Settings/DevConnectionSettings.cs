@@ -9,7 +9,7 @@ namespace Auris.Nexus.Settings;
 /// The pipe connection's timing knobs, as Dev-Release-only settings (docs/nexus/07-release-variants.md §7.2's Developer
 /// Tools category). They exist because a developer chasing a flaky pipe wants to move them, and for no other
 /// reason: a user expects a companion app to reconnect on its own without being configured for it, so a normal
-/// Release build has no such setting to get wrong — the whole file compiles out (§7.1, absent not refused).
+/// Release build has no such setting to get wrong — the whole file compiles out (docs/nexus/07-release-variants.md §7.1, absent not refused).
 ///
 /// The shipped defaults are <see cref="NexusClientOptions"/>'s own; these only override them; the reconnect
 /// policy itself is documented there (docs/nexus/04-communication.md §4).

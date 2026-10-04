@@ -12,7 +12,7 @@ namespace Auris.Service.Hosting;
 
 /// <summary>
 /// Rebuilds the whole Serilog pipeline live when <c>log-retention-days</c>, <c>log-max-file-size-mb</c> or
-/// <c>event-log-verbosity</c> change (§3.8.1) — Serilog's file and Event Log sinks cannot change these on their
+/// <c>event-log-verbosity</c> change (docs/service/03-macro-architecture.md §3.8.1) — Serilog's file and Event Log sinks cannot change these on their
 /// own, so a fresh pipeline is built and swapped into <see cref="Log.Logger"/>, which the
 /// Microsoft.Extensions.Logging provider registered by <c>AddSerilog()</c> reads dynamically on every call, not
 /// just once at startup.
@@ -20,11 +20,11 @@ namespace Auris.Service.Hosting;
 public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwitch levelSwitch, AurisPaths paths, ILogger<LogFileSinkBinder> logger)
     : IHostedService
 {
-    /// <summary>Must match the source Auris Setup registers at install time (§11, §12) — the service name.</summary>
+    /// <summary>Must match the source Auris Setup registers at install time (docs/service/11-logging.md §11, docs/service/12-naming-notes.md §12) — the service name.</summary>
     private const string EventLogSourceName = "AurisService";
 
     /// <summary>
-    /// Whether the Event Log sink is actually active (§21). <c>event-log-verbosity</c> is readable and settable either
+    /// Whether the Event Log sink is actually active (docs/service/21-pipe-surface-audit.md §21). <c>event-log-verbosity</c> is readable and settable either
     /// way, but has no effect at all while the sink is off — so a client showing that setting without this would be
     /// showing a control that does nothing. Read live: Auris Setup may register the source between runs.
     /// </summary>
@@ -32,7 +32,7 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
 
     /// <summary>
     /// Only a real Windows service writes to the Event Log. The source is the installed service's name, so a
-    /// Service run from a console — a Development one beside an installed release (§7 step 0) — would otherwise
+    /// Service run from a console — a Development one beside an installed release (docs/service/07-startup.md §7 step 0) — would otherwise
     /// write entries indistinguishable from the installed one's in Event Viewer. Its file log is its own already.
     /// </summary>
     private static bool WritesEventLog => WindowsServiceHelpers.IsWindowsService();
@@ -44,7 +44,7 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
     /// <summary>
     /// The one place the pipeline shape is described, used identically for the initial build (Program.cs, before
     /// the host — and Settings Manager with it — exists) and every later rebuild here. The Event Log sink is added
-    /// only if its source is already registered (§11) — reading that registration needs no elevation, but creating
+    /// only if its source is already registered (docs/service/11-logging.md §11) — reading that registration needs no elevation, but creating
     /// it does, so this never attempts to create it and never fails when it's absent (expected before install).
     /// </summary>
     public static Serilog.ILogger BuildLogger(AurisPaths paths, LoggingLevelSwitch levelSwitch, int retentionDays, int maxFileSizeMb, LogVerbosity eventLogVerbosity)
@@ -103,8 +103,8 @@ public sealed class LogFileSinkBinder(ISettingsManager settings, LoggingLevelSwi
     /// <summary>
     /// <see cref="System.Diagnostics.EventLog.SourceExists(string)"/> enumerates every log on the machine and
     /// throws <see cref="System.Security.SecurityException"/> if any one of them (e.g. Security) isn't readable
-    /// under the caller's account — which the least-privilege virtual service account (root §4.2) is not. Auris
-    /// Setup registers the source under the standard Application log (§11), so a direct registry read there is
+    /// under the caller's account — which the least-privilege virtual service account (docs/service/10-security.md §10.7) is not. Auris
+    /// Setup registers the source under the standard Application log (docs/service/11-logging.md §11), so a direct registry read there is
     /// both narrower and something the Event Log service itself keeps world-readable, and any failure to read it
     /// — permissions, a locked-down environment — is treated the same as "not registered", never as a startup fault.
     /// </summary>

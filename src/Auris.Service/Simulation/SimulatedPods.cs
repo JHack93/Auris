@@ -110,7 +110,7 @@ public sealed class SimulatedPodDevice
 
     public void EndChange() => Send(new ChangeEnd());
 
-    /// <summary>§16.6: asks Service for the state the Pod never received.</summary>
+    /// <summary>docs/service/16-pod-protocol.md §16.6: asks Service for the state the Pod never received.</summary>
     public void RequestResync() => Send(new ResyncRequest());
 
     public void SendHandshake(ushort? protocolVersion = null, FirmwareVersion? firmwareVersion = null) =>
@@ -189,7 +189,7 @@ public sealed class SimulatedPodDevice
     }
 }
 
-/// <summary>In-process discovery source for simulated Pods (fast tests and simulation runs; not the debug bridge, §9).</summary>
+/// <summary>In-process discovery source for simulated Pods (fast tests and simulation runs; not the debug bridge, docs/service/09-debug-bridge.md §9).</summary>
 public sealed class SimulatedPodDiscovery : IPodDiscoverySource
 {
     private readonly ConcurrentDictionary<string, SimulatedPodDevice> _devices = new(StringComparer.Ordinal);
@@ -213,7 +213,7 @@ public sealed class SimulatedPodDiscovery : IPodDiscoverySource
 
     public Task StartAsync(IPodDiscoverySink sink, CancellationToken cancellationToken)
     {
-        // Live registration first, then enumeration (§7 step 2); the Orchestrator's upsert dedupes any overlap.
+        // Live registration first, then enumeration (docs/service/07-startup.md §7 step 2); the Orchestrator's upsert dedupes any overlap.
         _sink = sink;
         foreach (var device in _devices.Values)
         {

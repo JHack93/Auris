@@ -8,7 +8,7 @@ namespace Auris.Nexus.Trace;
 /// fixes how they relate; this turns that stream into the indented, grouped shape a reader can follow, and does
 /// nothing else — the rendering is the component's job, the grouping rules are here.
 ///
-/// The rules that are not obvious, each straight from §7.3:
+/// The rules that are not obvious, each straight from docs/nexus/07-release-variants.md §7.3:
 /// <list type="bullet">
 /// <item>The grouping key is <c>(serial, bracket)</c>, never arrival order — with <c>--all</c>, several Pods'
 /// brackets interleave, so <c>bracket</c> alone would merge two Pods' gestures into one group.</item>
@@ -38,7 +38,7 @@ public sealed class TraceLog
 
     public event Action? Changed;
 
-    /// <summary>Frames this session was not handed, cumulative — <c>trace-dropped</c>'s counts added up (§7.3).</summary>
+    /// <summary>Frames this session was not handed, cumulative — <c>trace-dropped</c>'s counts added up (docs/nexus/07-release-variants.md §7.3).</summary>
     public int DroppedCount { get; private set; }
 
     public IReadOnlyList<TraceEntry> Entries

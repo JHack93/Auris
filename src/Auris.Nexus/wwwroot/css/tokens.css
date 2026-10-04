@@ -3,11 +3,11 @@
     structural — layout, size, behavior — and reaches a color only through var(--token). Nothing below this file
     may contain a raw hex value, and nothing in app.css may contain one at all.
 
-    §8.2's three modes select between the two blocks via data-theme on the app root. "Match OS" is not a third
+    docs/nexus/08-theming.md §8.2's three modes select between the two blocks via data-theme on the app root. "Match OS" is not a third
     block: ThemeService resolves it to light or dark and writes that, so there is exactly one code path here.
 */
 
-/* §8.3 (backlog F1): every background, surface, border and text token is a pure neutral grey (R = G = B), in both
+/* docs/nexus/08-theming.md §8.3 (backlog F1): every background, surface, border and text token is a pure neutral grey (R = G = B), in both
    themes. Colour comes only from the semantic set below, and only on small details. */
 :root[data-theme="light"] {
     --bg: #f4f4f4;
@@ -37,7 +37,7 @@
 }
 
 :root {
-    /* §8.3: the semantic set — the same in both themes on purpose, and never used interchangeably. A saturated
+    /* docs/nexus/08-theming.md §8.3: the semantic set — the same in both themes on purpose, and never used interchangeably. A saturated
        colour in this app always means something: primary for the action and the chosen option (primary button,
        toggle, radio, focus ring, selected row's edge, the volume arc), secondary for a neutral action, info for
        "something is live or under way", and the three statuses. Active navigation is not one of these: it is neutral. */
@@ -54,7 +54,7 @@
     --danger: #e5555c;
     --danger-bg: rgba(229, 85, 92, .14);
 
-    /* The Dev-Release marker. Not in §8.3's table — it arrived with the Dev-Release mockups, and it is
+    /* The Dev-Release marker. Not in docs/nexus/08-theming.md §8.3's table — it arrived with the Dev-Release mockups, and it is
        deliberately not one of the four semantic colors: "this build carries developer tools" is not a status a
        Pod or a card can be in, and reusing --warning for it would make the two indistinguishable at a glance. */
     --dev: #b5852f;
@@ -66,7 +66,7 @@
     --brand-mark: #ffffff;
     --brand-wave: #202124;
 
-    /* §8.10 / backlog A3: the one value that scales the whole UI — every size in Nexus is rem, measured from this.
+    /* docs/nexus/08-theming.md §8.10 / backlog A3: the one value that scales the whole UI — every size in Nexus is rem, measured from this.
        118.75% of the browser's 16px is 19px, chosen with the user on their screens 2026-09-24. A percentage rather
        than 19px so the root still follows the browser's own base size. */
     --root-size: 118.75%;
@@ -76,13 +76,13 @@
     --radius-card: 1.125rem;
     --radius-pill: 62.4375rem;
 
-    /* The device preview (§8.6): its round screen, and the frame around it. A detail header without a preview
+    /* The device preview (docs/nexus/08-theming.md §8.6): its round screen, and the frame around it. A detail header without a preview
        borrows the frame's outer size to keep its tabs level with one that has it. */
     --device-screen-size: 6.5rem;
     --device-frame-padding: 1rem;
     --device-frame-size: calc(var(--device-screen-size) + 2 * var(--device-frame-padding));
 
-    /* §8.7: motion is a first-class requirement, so its durations and easings are tokens like the colors, rather
+    /* docs/nexus/08-theming.md §8.7: motion is a first-class requirement, so its durations and easings are tokens like the colors, rather
        than the one-off literals the nav rail was mocked up with. This is
        the systematized set, kept to the scale the mockups actually imply — nothing invented beyond what a screen here uses.
        --ease-emphasis is the rail's own cubic-bezier, now named once instead of retyped per transition. */
@@ -93,7 +93,7 @@
     --ease-emphasis: cubic-bezier(.4, 0, .2, 1);
     --ease-standard: ease;
 
-    /* §8.9's content cap. A token because every scrollable page obeys it uniformly, and "uniformly" is only true
+    /* docs/nexus/08-theming.md §8.9's content cap. A token because every scrollable page obeys it uniformly, and "uniformly" is only true
        if changing it is one edit. The detail pages sit narrower than the list pages, as the mockups have them. */
     --content-max: 57.5rem;
     --content-max-narrow: 53.75rem;

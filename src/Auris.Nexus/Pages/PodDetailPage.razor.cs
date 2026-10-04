@@ -27,7 +27,7 @@ public partial class PodDetailPage
     private PairStateInfo? _pair;
 
     /// <summary>
-    /// The stale-input guard (Service §3.15, §21) as developer information — Dev-Release and Debug only. A normal
+    /// The stale-input guard (docs/service/03-macro-architecture.md §3.15, docs/service/21-pipe-surface-audit.md §21) as developer information — Dev-Release and Debug only. A normal
     /// release says nothing about it: nothing on this page lets the user act on it, and it clears by itself.
     /// </summary>
 #if AURIS_DEV_TOOLS
@@ -50,7 +50,7 @@ public partial class PodDetailPage
 #else
     private static readonly bool DevToolsBuild = false;
 
-    // Absent, not refused (§7.1): in a Release build the tab is never offered and the component does not exist.
+    // Absent, not refused (docs/nexus/07-release-variants.md §7.1): in a Release build the tab is never offered and the component does not exist.
     private static RenderFragment DebugTab(PodInfo pod) => _ => { };
 #endif
 
@@ -91,7 +91,7 @@ public partial class PodDetailPage
 
     /// <summary>
     /// Only the request is awaited: the reconnection itself shows in the pill, which Service pushes through handshaking
-    /// and back like any other state (§4). A refusal needs no message — it can only mean the Pod left or is already
+    /// and back like any other state (docs/nexus/04-communication.md §4). A refusal needs no message — it can only mean the Pod left or is already
     /// handshaking, and the pill says so.
     /// </summary>
     private async Task ReconnectAsync()
@@ -118,7 +118,7 @@ public partial class PodDetailPage
     private void Go(string tab) => Nav.NavigateTo($"/pods/{Uri.EscapeDataString(Serial)}/{tab}");
 
     /// <summary>
-    /// §5.3's header wording: a live Pod reads "Connected" rather than repeating the pairing state the page is
+    /// docs/nexus/05-screens.md §5.3's header wording: a live Pod reads "Connected" rather than repeating the pairing state the page is
     /// already about. Anything that is genuinely a fault keeps its own word.
     /// </summary>
     private string StatusWord(PodInfo pod) => pod.Status switch
@@ -134,7 +134,7 @@ public partial class PodDetailPage
             : T["PodDetail_SubLineUnknown", pod.Serial];
 
     /// <summary>
-    /// §6.6 reports the two halves separately so a client can say *which* side is missing, rather than only that
+    /// docs/service/06-entity-lifecycle.md §6.6 reports the two halves separately so a client can say *which* side is missing, rather than only that
     /// the pair is down. Saying "waiting" without saying for what is the version of this that helps nobody.
     /// </summary>
     private string SuspendedReason(PairStateInfo pair) => (pair.PodLive, pair.AudioPresent) switch

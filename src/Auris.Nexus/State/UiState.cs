@@ -14,7 +14,7 @@ public sealed class UiState
     public event Action? Changed;
 
     /// <summary>
-    /// Where the trace terminal is, if anywhere (§7.3). One state that moves, not three separate surfaces: the
+    /// Where the trace terminal is, if anywhere (docs/nexus/07-release-variants.md §7.3). One state that moves, not three separate surfaces: the
     /// panel is hidden, docked bottom, docked right, or floating, and every control switches between those.
     /// </summary>
     public TraceDock TraceDock
@@ -33,7 +33,7 @@ public sealed class UiState
 
     /// <summary>
     /// Where the panel lands when it is next docked — the last docked position, or whatever was picked while it
-    /// floated. §7.3: the floating panel shows the same position control, "so where it'll land is chosen before
+    /// floated. docs/nexus/07-release-variants.md §7.3: the floating panel shows the same position control, "so where it'll land is chosen before
     /// re-docking, not decided for you"; picking a position there must not dock it on the spot.
     /// </summary>
     public TraceDock TraceDockPreference
@@ -52,7 +52,7 @@ public sealed class UiState
 
     private bool _notificationsOpen;
 
-    /// <summary>Whether the notification panel is open (§5.9). Toggled by the bell; closed by a click outside it or Esc.</summary>
+    /// <summary>Whether the notification panel is open (docs/nexus/05-screens.md §5.9). Toggled by the bell; closed by a click outside it or Esc.</summary>
     public bool NotificationsOpen
     {
         get => _notificationsOpen;

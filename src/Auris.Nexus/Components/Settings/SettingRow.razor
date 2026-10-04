@@ -3,7 +3,7 @@
 @using System.Globalization
 
 @*
-    §5.4: no per-setting logic anywhere in the UI layer. This component knows about SettingInfo.Type and its
+    docs/nexus/05-screens.md §5.4: no per-setting logic anywhere in the UI layer. This component knows about SettingInfo.Type and its
     constraint, and about nothing else — it has never heard of "log retention" or "theme". A setting added to
     Service's catalog tomorrow renders here with no change to this file, which is the entire point of SettingInfo
     being self-describing in the first place.
@@ -27,7 +27,7 @@
         <div class="setting-desc">@Description</div>
         @if (Setting.RunningValue is { } running)
         {
-            @* §10: saved, not applied yet — the value still in use is shown, so the row never pretends otherwise. *@
+            @* docs/nexus/10-settings-logs.md §10: saved, not applied yet — the value still in use is shown, so the row never pretends otherwise. *@
             <div class="setting-note">@T["Settings_RestartPending", OptionLabel(running)]</div>
         }
         else if (Setting.RequiresRestart)

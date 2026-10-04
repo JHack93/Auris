@@ -8,7 +8,7 @@ namespace Auris.Service.Diagnostics;
 ///
 /// Subscriptions live here, keyed by session and serial, rather than on the AurisPair instance — pairs are destroyed
 /// and rebuilt by <c>pair</c>/<c>unpair</c>/<c>forget</c>, and a subscription held on the instance would go dark
-/// across a re-pair, which is exactly when §3.15's residue swallowing is worth watching. For the same reason a
+/// across a re-pair, which is exactly when docs/service/03-macro-architecture.md §3.15's residue swallowing is worth watching. For the same reason a
 /// subscription for a Pod that is not paired yet is accepted and simply starts producing once the pair exists.
 ///
 /// Several sessions may trace the same pair at once. Production is driven by the *maximum* level anyone asks for,
@@ -57,7 +57,7 @@ public sealed class TraceSubscriptions
         return level;
     }
 
-    /// <summary>A session disconnected — including abruptly, which is the case that would otherwise leak (§20.4).</summary>
+    /// <summary>A session disconnected — including abruptly, which is the case that would otherwise leak (docs/service/20-trace-stream.md §20.4).</summary>
     public void RemoveSession(Guid sessionId)
     {
         if (_bySession.TryRemove(sessionId, out _))

@@ -96,7 +96,7 @@ public class ControlFrameTests
     [Fact]
     public void HandshakeVersion_IsReadable_FromAnyLengthThatContainsIt()
     {
-        // §16.2 pinned prefix: a future Pod may append fields; an old one may carry fewer.
+        // docs/service/16-pod-protocol.md §16.2 pinned prefix: a future Pod may append fields; an old one may carry fewer.
         byte[] future = [0x81, 0x07, 0x00, 1, 2, 3, 0xAA, 0xBB, 0xCC];
         byte[] minimal = [0x81, 0x09, 0x00];
 

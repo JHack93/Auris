@@ -12,7 +12,7 @@ namespace Auris.Service.Diagnostics;
 ///
 /// Written from watcher, discovery and persistence threads and read from the Orchestrator's loop, so every field is
 /// concurrency-safe on its own — this is a side channel for diagnostics, deliberately not part of the Device Registry's
-/// single-threaded state (§4).
+/// single-threaded state (docs/service/04-concurrency.md §4).
 /// </summary>
 public sealed class ServiceDiagnostics(TimeProvider timeProvider, ISettingsManager? settings = null)
 {
@@ -37,7 +37,7 @@ public sealed class ServiceDiagnostics(TimeProvider timeProvider, ISettingsManag
     public DiscoverySourceInfo SourceFailed(DiscoverySourceKind kind, string name, string error) =>
         SetSource(kind, name, DiscoverySourceState.FailedToStart, error);
 
-    /// <summary>A source that had started stopped reporting on its own (§21).</summary>
+    /// <summary>A source that had started stopped reporting on its own (docs/service/21-pipe-surface-audit.md §21).</summary>
     public DiscoverySourceInfo SourceDied(DiscoverySourceKind kind, string name, string error) =>
         SetSource(kind, name, DiscoverySourceState.Died, error);
 
@@ -52,7 +52,7 @@ public sealed class ServiceDiagnostics(TimeProvider timeProvider, ISettingsManag
         _persistence = new PersistenceLoadFacts(fileSchemaVersion, quarantined, quarantinePath);
 
     /// <summary>
-    /// A USB device was seen and not surfaced as a Pod (§21). Repeats for the same interface path update the existing
+    /// A USB device was seen and not surfaced as a Pod (docs/service/21-pipe-surface-audit.md §21). Repeats for the same interface path update the existing
     /// entry rather than adding another — a device that keeps re-arriving is one device, not a hundred.
     /// </summary>
     public void DeviceRejected(string path, RejectionCategory category, string reason)

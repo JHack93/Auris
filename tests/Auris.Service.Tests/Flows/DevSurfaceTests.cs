@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Auris.Service.Tests.Flows;
 
 /// <summary>
-/// docs/service/18-release-variants.md §18 (release variants) and §19 (per-Pod tunables). The whole point of the design is
+/// docs/service/18-release-variants.md §18 (release variants) and docs/service/19-per-pod-overrides.md §19 (per-Pod tunables). The whole point of the design is
 /// that availability is a property of the build, so this file asserts the opposite thing in each half: what the dev
 /// surface does when it is compiled in, and that a normal release cannot so much as name it.
 /// </summary>
@@ -19,7 +19,7 @@ public class DevSurfaceTests
         ["force-resync", "inject-volume", "inject-mute", "get-pod-tunable", "set-pod-tunable", "reset-pod-tunable"];
 
     /// <summary>
-    /// §10.2 — the half of the install-time bake that must hold in *every* build: the value is read live by the
+    /// docs/service/10-security.md §10.2 — the half of the install-time bake that must hold in *every* build: the value is read live by the
     /// authorizer whether or not this build declares a setting for it. Only the ability to change it over the pipe
     /// is dev-only, which the two build-specific tests below cover from their own side.
     /// </summary>
@@ -47,7 +47,7 @@ public class DevSurfaceTests
         }
 
         // There is no caller the router could refuse: force-resync — the one command that used to demand an elevated
-        // session — now fails only for the reason the Pod's own state gives it, never for who asked (§18.1).
+        // session — now fails only for the reason the Pod's own state gives it, never for who asked (docs/service/18-release-variants.md §18.1).
         Assert.Equal(CommandStatus.Conflict, (await host.RunAsync("force-resync --serial POD-1")).Status);
     }
 
@@ -64,7 +64,7 @@ public class DevSurfaceTests
 
         await host.RunOkAsync("inject-volume --serial POD-1 --level 75");
 
-        // §16.1: the Pod is told to act as the user, so the frame is a SetVolume — never a narrower StateSync.
+        // docs/service/16-pod-protocol.md §16.1: the Pod is told to act as the user, so the frame is a SetVolume — never a narrower StateSync.
         Assert.Equal(VolumeScale.ToWire(0.75f), (await pod.NextAsync<SetVolume>()).Volume);
 
         await host.RunOkAsync("inject-mute --serial POD-1 --state on");
@@ -81,7 +81,7 @@ public class DevSurfaceTests
         await host.RunOkAsync("inject-volume --serial POD-1 --level 10");
         Assert.Equal(VolumeScale.ToWire(0.10f), (await pod.NextAsync<SetVolume>()).Volume);
 
-        // An orphan with nothing saved does not survive absence at all (§6.1), so the Pod is gone rather than offline.
+        // An orphan with nothing saved does not survive absence at all (docs/service/06-entity-lifecycle.md §6.1), so the Pod is gone rather than offline.
         host.Pods.Unplug("POD-1");
         await host.Events.WaitForAsync(PipeEventNames.PodRemoved);
 
@@ -98,7 +98,7 @@ public class DevSurfaceTests
         Assert.Equal(3, all.Count);
         foreach (var tunable in all)
         {
-            Assert.Null(tunable.Value); // §18.2: nothing saved is the normal state, not a missing configuration
+            Assert.Null(tunable.Value); // docs/service/18-release-variants.md §18.2: nothing saved is the normal state, not a missing configuration
             Assert.False(tunable.Delivered);
         }
 
@@ -122,7 +122,7 @@ public class DevSurfaceTests
         Assert.Equal("3500", ((PodTunableInfo)saved.Data!).Value);
         Assert.Contains("not implemented yet", saved.Message);
 
-        // §19.2: saving an override transmits nothing — the Pod is still running on its own defaults.
+        // docs/service/19-per-pod-overrides.md §19.2: saving an override transmits nothing — the Pod is still running on its own defaults.
         Assert.DoesNotContain(ControlMessageId.SetVolume, pod.ReceivedIds);
 
         var other = (IReadOnlyList<PodTunableInfo>)(await host.RunOkAsync("get-pod-tunable --serial POD-2")).Data!;
@@ -164,7 +164,7 @@ public class DevSurfaceTests
         var all = (IReadOnlyList<PodTunableInfo>)(await host.RunOkAsync("reset-pod-tunable --serial POD-1")).Data!;
         Assert.All(all, t => Assert.Null(t.Value));
 
-        // §6.1/§19: an override is a saved attribute, so forget drops it like any other.
+        // docs/service/06-entity-lifecycle.md §6.1, docs/service/19-per-pod-overrides.md §19: an override is a saved attribute, so forget drops it like any other.
         await host.RunOkAsync("set-pod-tunable --serial POD-1 --key resync-timeout-ms --value 3500");
         await host.RunOkAsync("forget --serial POD-1");
         Assert.All(
@@ -187,7 +187,7 @@ public class DevSurfaceTests
             Assert.Equal(CommandStatus.UnknownCommand, (await host.RunAsync($"{verb} --serial POD-1")).Status);
         }
 
-        // §10.2: the security control is baked, so the pipe offers no way to weaken it — not refused, absent.
+        // docs/service/10-security.md §10.2: the security control is baked, so the pipe offers no way to weaken it — not refused, absent.
         Assert.Equal(CommandStatus.NotFound,
             (await host.RunAsync("set-setting --key require-active-console-session --value false")).Status);
     }

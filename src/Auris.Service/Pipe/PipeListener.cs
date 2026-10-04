@@ -9,8 +9,8 @@ namespace Auris.Service.Pipe;
 
 /// <summary>
 /// Pure accept loop on the single command pipe (docs/service/03-macro-architecture.md §3.9). Accepts immediately at
-/// startup — the Command Router answers "initializing" until bootstrap completes (§7 step 5). Registered
-/// before the Orchestrator so the host stops it after the Orchestrator's final broadcast (§8 step 5).
+/// startup — the Command Router answers "initializing" until bootstrap completes (docs/service/07-startup.md §7 step 5). Registered
+/// before the Orchestrator so the host stops it after the Orchestrator's final broadcast (docs/service/08-shutdown.md §8 step 5).
 /// </summary>
 public sealed class PipeListener(
     PipeServerFactory serverFactory,
@@ -88,7 +88,7 @@ public sealed class PipeListener(
 
     private void Accept(NamedPipeServerStream server, CancellationToken stoppingToken)
     {
-        // The caller's id is the session's own, not a fresh one: a session-scoped command such as `trace` (§20.4) has
+        // The caller's id is the session's own, not a fresh one: a session-scoped command such as `trace` (docs/service/20-trace-stream.md §20.4) has
         // to subscribe the connection it actually arrived on, and a log line that names a different id is a wrong lead.
         var sessionId = Guid.NewGuid();
         var session = new UiPipeSession(

@@ -261,7 +261,7 @@ public class NexusClientTests
 
         service.DropConnection();
 
-        // The full re-read is what makes Service's decision not to sequence-number state events safe (§4).
+        // The full re-read is what makes Service's decision not to sequence-number state events safe (docs/nexus/04-communication.md §4).
         var snapshot = await rehydrated.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Single(snapshot.Pods);
         Assert.Equal(NexusConnectionState.Connected, client.State);

@@ -1,7 +1,7 @@
 // What the USB bus does to the Pod, counted: mount, unmount, suspend and resume. Dev builds only
 // (POD_DEV_TOOLS), shown on the Info page.
 //
-// A record, not behaviour: control_link.c owns TinyUSB's bus callbacks and acts on them (§2.7), and
+// A record, not behaviour: control_link.c owns TinyUSB's bus callbacks and acts on them (docs/pod/02-usb-transport.md §2.7), and
 // reports each one here. It is what established, on hardware 2026-10-01, that disabling the device
 // in Device Manager suspends the bus and re-enabling it mounts it again, while a PC sleep suspends
 // and resumes it with no new mount.

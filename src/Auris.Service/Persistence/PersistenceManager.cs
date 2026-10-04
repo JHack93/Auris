@@ -57,9 +57,9 @@ internal sealed class SchemaVersionJsonConverter : JsonConverter<SchemaVersion>
 public sealed record PersistedState(SchemaVersion SchemaVersion, IReadOnlyList<PersistedPod> Pods, IReadOnlyList<PersistedAudio> Audios)
 {
     /// <summary>
-    /// 2.0: audio entities keyed by a Service-generated ID with an identity snapshot (§17), instead of 1's raw endpoint ID.
+    /// 2.0: audio entities keyed by a Service-generated ID with an identity snapshot (docs/service/17-audio-endpoint-identity.md §17), instead of 1's raw endpoint ID.
     /// 2.1 (additive): endpoint and adapter names, slot and form factor in the snapshot.
-    /// 2.2 (additive): per-Pod timing overrides (§19); absent for every Pod that has none, which is the normal case.
+    /// 2.2 (additive): per-Pod timing overrides (docs/service/19-per-pod-overrides.md §19); absent for every Pod that has none, which is the normal case.
     /// </summary>
     public static readonly SchemaVersion CurrentSchemaVersion = new(2, 2);
 
@@ -67,13 +67,13 @@ public sealed record PersistedState(SchemaVersion SchemaVersion, IReadOnlyList<P
 }
 
 /// <summary>
-/// One Pod. <c>Tunables</c> is the optional per-Pod override set of §19 — null for every Pod nobody has tuned, and
-/// on the PC rather than the device on purpose (§18.2), so moving a Pod to another machine leaves its tuning behind.
+/// One Pod. <c>Tunables</c> is the optional per-Pod override set of docs/service/19-per-pod-overrides.md §19 — null for every Pod nobody has tuned, and
+/// on the PC rather than the device on purpose (docs/service/18-release-variants.md §18.2), so moving a Pod to another machine leaves its tuning behind.
 /// </summary>
 public sealed record PersistedPod(string Serial, string? Name, Guid? PairedAudioId, PodTunables? Tunables = null);
 
 /// <summary>
-/// One audio entity (§17.1): its Service-generated ID and the identity metadata it was last seen with. The raw Core
+/// One audio entity (docs/service/17-audio-endpoint-identity.md §17.1): its Service-generated ID and the identity metadata it was last seen with. The raw Core
 /// Audio endpoint ID is deliberately absent — it is a live, session-scoped fact. <c>Slot</c> is
 /// <c>"&lt;filter reference&gt;#&lt;pin&gt;"</c>, e.g. <c>"\waveout2#65536"</c>.
 /// </summary>
@@ -128,7 +128,7 @@ public sealed class JsonFilePersistenceManager(
             var quarantined = AtomicFile.Quarantine(path, timeProvider);
             logger.LogError(ex, "state.json is unreadable; moved to {QuarantinePath} and starting empty", quarantined);
 
-            // §21: an empty registry after a quarantine looks exactly like a fresh install from the pipe. It should not.
+            // docs/service/21-pipe-surface-audit.md §21: an empty registry after a quarantine looks exactly like a fresh install from the pipe. It should not.
             diagnostics.PersistenceLoaded(null, quarantined: true, quarantinePath: quarantined);
             return PersistedState.Empty;
         }
@@ -136,7 +136,7 @@ public sealed class JsonFilePersistenceManager(
         var expected = PersistedState.CurrentSchemaVersion;
         if (state.SchemaVersion.Major != expected.Major)
         {
-            // §3.7: a major change is the installer's migration to perform; never guess at it here. The file is left as is.
+            // docs/service/03-macro-architecture.md §3.7: a major change is the installer's migration to perform; never guess at it here. The file is left as is.
             throw new NotSupportedException(
                 $"state.json has schema version {state.SchemaVersion}, but this Auris Service reads major version {expected.Major}. " +
                 "It must be migrated by the installer (or removed, on a development machine) before the service can start.");

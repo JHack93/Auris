@@ -26,7 +26,7 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
     private Dictionary<string, string> _startup = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// <c>Nexus.Debug</c> for a Debug build (§3.6), so running one never rewrites the installed Nexus's preferences.
+    /// <c>Nexus.Debug</c> for a Debug build (docs/nexus/03-lifecycle.md §3.6), so running one never rewrites the installed Nexus's preferences.
     /// </summary>
     public static string DefaultFilePath { get; } = Path.Combine(Hosting.BuildIdentity.LocalFolder, "settings.json");
 

@@ -5,10 +5,10 @@ namespace Auris.Nexus.Settings;
 /// <summary>
 /// Nexus's own settings, declared in the very shape Service uses for its own over the pipe (docs/root/05-interoperability.md §5.2) —
 /// <see cref="SettingInfo"/>, tagged <see cref="SettingOwner.Nexus"/> — so the Settings screen's generic renderer
-/// (§5.4) merges both sources with no special-casing at all. These never travel the pipe: they are this app's own
-/// preferences, not real-world state Service owns (root §4.2).
+/// (docs/nexus/05-screens.md §5.4) merges both sources with no special-casing at all. These never travel the pipe: they are this app's own
+/// preferences, not real-world state Service owns (root CLAUDE.md §4.2).
 ///
-/// The list is deliberately short. §10: "no fixed list — grows as a genuine UX need is identified". What is here is
+/// The list is deliberately short. docs/nexus/10-settings-logs.md §10: "no fixed list — grows as a genuine UX need is identified". What is here is
 /// only what decisions elsewhere in that document already imply.
 /// </summary>
 public static class LocalSettingsCatalog
@@ -42,13 +42,13 @@ public static class LocalSettingsCatalog
     public static readonly string LogRetentionDaysKey = MirroredSettings.ServiceToLocal[LoggingSettings.RetentionDaysKey];
     public static readonly string LogMaxFileSizeKey = MirroredSettings.ServiceToLocal[LoggingSettings.MaxFileSizeKey];
 
-    /// <summary>Where Nexus's own user-facing settings — theme and language — sit (root §5.2).</summary>
+    /// <summary>Where Nexus's own user-facing settings — theme and language — sit (docs/root/05-interoperability.md §5.2).</summary>
     private const SettingCategory NexusCategory = SettingCategory.General;
 
     /// <summary>
     /// Everything a user is ever shown, plus — in a Dev-Release build only — the connection knobs of
     /// <see cref="DevConnectionSettings"/>. A companion app is expected to keep its own connection up without being
-    /// calibrated for it, so those knobs are not merely hidden from a normal build: they are not in it (§7.1).
+    /// calibrated for it, so those knobs are not merely hidden from a normal build: they are not in it (docs/nexus/07-release-variants.md §7.1).
     /// </summary>
     public static IReadOnlyList<SettingInfo> Defaults { get; } =
     [
@@ -76,12 +76,12 @@ public static class LocalSettingsCatalog
             Category: NexusCategory,
             Owner: SettingOwner.Nexus,
             Type: "select",
-            // "System", then every language actually installed (§9) — each named in itself by
+            // "System", then every language actually installed (docs/nexus/09-localization.md §9) — each named in itself by
             // SettingOptionLabels, so a language pack added later appears here on its own.
             AllowedValues: [UiLanguage.MatchWindows, .. UiLanguage.InstalledHere().Select(c => c.Name)],
             Min: null,
             Max: null,
-            // Applied live (UiLanguageService, §9).
+            // Applied live (UiLanguageService, docs/nexus/09-localization.md §9).
             RequiresRestart: false),
 
         new SettingInfo(
@@ -155,7 +155,7 @@ public static class LocalSettingsCatalog
     ];
 }
 
-/// <summary>§8.2's three theme modes; "Match OS" is the default and tracks <c>prefers-color-scheme</c> by event.</summary>
+/// <summary>docs/nexus/08-theming.md §8.2's three theme modes; "Match OS" is the default and tracks <c>prefers-color-scheme</c> by event.</summary>
 public enum NexusTheme
 {
     MatchOs,

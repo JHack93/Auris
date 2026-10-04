@@ -4,7 +4,7 @@ using Auris.Nexus.Components.Icons;
 namespace Auris.Nexus.Tests.Components;
 
 /// <summary>
-/// Every icon set must draw every name (§8.8) — a missing one would otherwise only show up as a crash on whichever
+/// Every icon set must draw every name (docs/nexus/08-theming.md §8.8) — a missing one would otherwise only show up as a crash on whichever
 /// page first asks for it. New sets are added to <see cref="Sets"/>.
 /// </summary>
 public class IconSetTests

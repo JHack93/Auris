@@ -8,7 +8,7 @@
 // It did that job on 2026-09-20 and is OUT OF THE BUILD since main_screen.c took over. Kept
 // rather than deleted because it is the cheapest way to answer "is the display stack itself
 // healthy?" without a widget tree in the way — add it back to CMakeLists.txt and call it instead
-// of main_screen_show() to find out. Core 1 only, like everything that touches LVGL (§3.2).
+// of main_screen_show() to find out. Core 1 only, like everything that touches LVGL (docs/pod/03-multicore.md §3.2).
 #pragma once
 
 void smoke_screen_show(void);

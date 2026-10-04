@@ -21,7 +21,7 @@
 // The slots (docs/pod/10-firmware-update.md §10.1): the boot ROM runs whichever holds the newer confirmed image, mapped
 // at XIP_BASE, so one build runs from either; an update is written into the other one by Service,
 // through the boot ROM's loader, never by this firmware. Pods that predate the slots hold one image
-// at 0x0 instead, and move to this layout once, at their first update (§10.4). The table itself is
+// at 0x0 instead, and move to this layout once, at their first update (docs/pod/10-firmware-update.md §10.4). The table itself is
 // built from pt.json, which must agree with the numbers below.
 //
 // Why the blob region exists with nothing in it: reserving address space is free, choosing it
@@ -30,7 +30,7 @@
 // deliberately never persisted (docs/pod/09-runtime-tunables.md §9.1). The plausible future occupant that would
 // dominate the sizing is a firmware-update staging area (docs/root/05-interoperability.md §5.3 earmarks the Bulk
 // channel for exactly that), which needs room for a whole image. So the space is named and left
-// alone, per §9.1's own rule that a flash layer with no caller is infrastructure whose hazards
+// alone, per docs/pod/09-runtime-tunables.md §9.1's own rule that a flash layer with no caller is infrastructure whose hazards
 // are easier to get right against a real use than in the abstract.
 #pragma once
 

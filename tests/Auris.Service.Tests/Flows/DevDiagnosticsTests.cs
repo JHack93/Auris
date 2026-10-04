@@ -114,7 +114,7 @@ public class DevDiagnosticsTests
         Assert.Contains(stateFile, result.Message);
     }
 
-    /// <summary>§21: memory mirrors the file afterwards, and every pair is rebuilt — including a working one.</summary>
+    /// <summary>docs/service/21-pipe-surface-audit.md §21: memory mirrors the file afterwards, and every pair is rebuilt — including a working one.</summary>
     [Fact]
     public async Task ReloadState_ReadsTheFileBack_AndRebuildsEveryPair()
     {
@@ -199,7 +199,7 @@ public class DevDiagnosticsTests
             Assert.Equal(CommandStatus.UnknownCommand, (await host.RunAsync(verb)).Status);
         }
 
-        // ...while the normal-release half of §21 is present.
+        // ...while the normal-release half of docs/service/21-pipe-surface-audit.md §21 is present.
         foreach (var verb in new[] { "health", "describe-environment", "list-rejected", "re-enumerate" })
         {
             Assert.Single(catalog, c => c.Verb == verb);
@@ -209,7 +209,7 @@ public class DevDiagnosticsTests
     [Fact]
     public void NormalRelease_HasNoTraceTap()
     {
-        // §20.5: [Conditional] removes the call sites; the level can be set but nothing is ever emitted.
+        // docs/service/20-trace-stream.md §20.5: [Conditional] removes the call sites; the level can be set but nothing is ever emitted.
         var broadcaster = new CountingBroadcaster();
         var tracer = new PairTracer("POD-1", broadcaster, TimeProvider.System) { Level = TraceLevel.Frames };
 

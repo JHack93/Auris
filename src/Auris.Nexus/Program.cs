@@ -27,7 +27,7 @@ public static class Program
             cancellation.Cancel();
         };
 
-        // §10: the log exists before anything else runs, so nothing between here and the settings file loading goes
+        // docs/nexus/10-settings-logs.md §10: the log exists before anything else runs, so nothing between here and the settings file loading goes
         // unrecorded, and a crash anywhere — any thread, or a task nobody awaited — is written before the process goes.
         using var logging = new NexusLogging(NexusLogging.DefaultLogsDirectory);
         logging.Start();
@@ -74,7 +74,7 @@ public static class Program
     }
 
     /// <summary>
-    /// §2, §3.3: one service provider for the whole app — every window's BlazorWebView resolves from it, so a second
+    /// docs/nexus/02-stack.md §2, docs/nexus/03-lifecycle.md §3.3: one service provider for the whole app — every window's BlazorWebView resolves from it, so a second
     /// window is a second view over the same client and state, never a second copy — and a WPF application whose first
     /// window is the splash.
     /// </summary>
@@ -90,7 +90,7 @@ public static class Program
         }
 #endif
 
-        // §9: before anything renders — the splash included — and on the thread that becomes the UI thread.
+        // docs/nexus/09-localization.md §9: before anything renders — the splash included — and on the thread that becomes the UI thread.
         var language = UiLanguage.ApplyAtStartup(LocalSettingsStore.DefaultFilePath);
         Serilog.Log.Information("UI language {Language}", language.Name);
 
@@ -115,10 +115,10 @@ public static class Program
 
     private static int RunApplication(string[] args, NexusLogging logging, ServiceProvider services)
     {
-        // §10: a Nexus relaunched to apply settings waits for the instance it replaces to let go of the lock first.
+        // docs/nexus/10-settings-logs.md §10: a Nexus relaunched to apply settings waits for the instance it replaces to let go of the lock first.
         RestartCoordinator.WaitForPreviousInstance(args, TimeSpan.FromSeconds(30));
 
-        // §3.2: a second launch never opens a window — it asks this instance to come forward, then exits.
+        // docs/nexus/03-lifecycle.md §3.2: a second launch never opens a window — it asks this instance to come forward, then exits.
         var guard = SingleInstanceGuard.Acquire(services.GetRequiredService<ILogger<SingleInstanceGuard>>());
         if (guard is null)
         {
@@ -161,7 +161,7 @@ public static class Program
     }
 
     /// <summary>
-    /// §10: every <c>ILogger&lt;T&gt;</c> goes to the static Serilog pipeline <see cref="NexusLogging"/> owns (and rebuilds
+    /// docs/nexus/10-settings-logs.md §10: every <c>ILogger&lt;T&gt;</c> goes to the static Serilog pipeline <see cref="NexusLogging"/> owns (and rebuilds
     /// when the logging settings change). Through <c>AddLogging</c>, not <c>AddSerilog</c> on the service collection:
     /// the latter registers a logger factory but not <c>ILogger&lt;T&gt;</c> itself, which is how the headless path
     /// first failed to start. The pipeline outlives the container, so the container must not dispose it.
@@ -169,7 +169,7 @@ public static class Program
     private static void UseSerilog(ILoggingBuilder logging) => logging.ClearProviders().AddSerilog(dispose: false);
 
     /// <summary>
-    /// A Debug build skips the SCM step on its own (§3.6); any build can still be told to with the explicit switch,
+    /// A Debug build skips the SCM step on its own (docs/nexus/03-lifecycle.md §3.6); any build can still be told to with the explicit switch,
     /// e.g. a Dev-Release pointed at a development Service.
     /// </summary>
     private static bool SkipServiceStart(string[] args) =>

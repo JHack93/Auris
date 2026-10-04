@@ -62,7 +62,7 @@ public static class TextResponseFormatter
     /// <summary>
     /// One record's properties, one <c>key: value</c> per line. A value that is itself a record — or a list of them —
     /// is written as an indented block rather than through <c>ToString()</c>, which would emit the compiler-generated
-    /// <c>Type { A = 1, B = 2 }</c> form and lose the format entirely (§21: the diagnostics DTOs are the first to nest).
+    /// <c>Type { A = 1, B = 2 }</c> form and lose the format entirely (docs/service/21-pipe-surface-audit.md §21: the diagnostics DTOs are the first to nest).
     /// </summary>
     private static void AppendProperties(StringBuilder sb, object record, string indent)
     {

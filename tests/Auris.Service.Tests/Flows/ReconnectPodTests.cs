@@ -65,12 +65,12 @@ public class ReconnectPodTests
 
         await host.RunOkAsync("reconnect-pod --serial POD-1");
 
-        // The same opening a fresh transport gets, on the one already attached (§16.2).
+        // The same opening a fresh transport gets, on the one already attached (docs/service/16-pod-protocol.md §16.2).
         await pod.NextAsync<HandshakeRequest>();
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Handshaking, mark);
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Paired, mark);
 
-        // Live again: everything a new session is sent, in the same order — name, card name, then the state (§16.7).
+        // Live again: everything a new session is sent, in the same order — name, card name, then the state (docs/service/16-pod-protocol.md §16.7).
         await pod.NextAsync<PodName>();
         await pod.NextAsync<AudioName>();
         var sync = await WaitForStateSyncAsync(pod, Sync.Operational);
@@ -104,7 +104,7 @@ public class ReconnectPodTests
     public async Task Reconnect_IsRefused_ForAPodThatIsNotConnected()
     {
         await using var host = await AurisTestHost.StartAsync(h => h.Pods.PlugIn("POD-1"));
-        await host.RunOkAsync("set-name --serial POD-1 --name Kept"); // survives absence (§6.1), so it is still listed
+        await host.RunOkAsync("set-name --serial POD-1 --name Kept"); // survives absence (docs/service/06-entity-lifecycle.md §6.1), so it is still listed
         host.Pods.Unplug("POD-1");
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Disconnected);
 

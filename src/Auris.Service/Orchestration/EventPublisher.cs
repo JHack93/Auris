@@ -19,8 +19,8 @@ public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager 
     /// <summary>
     /// The last <c>pod-changed</c> snapshot pushed for each Pod. Many independent paths announce a Pod (a session
     /// report, an arrival, a pair's state, a command), and two of them regularly describe the same state: the push is
-    /// skipped when it would repeat the previous one word for word (§22.2, finding 3). Nothing is lost by it — every
-    /// payload is a full snapshot (§14) and a client that connects later reads the current state in full anyway.
+    /// skipped when it would repeat the previous one word for word (docs/service/22-first-real-pod-run.md §22.2, finding 3). Nothing is lost by it — every
+    /// payload is a full snapshot (docs/service/05-command-surface.md §5) and a client that connects later reads the current state in full anyway.
     /// </summary>
     private readonly Dictionary<string, PodInfo> _lastPodPushed = new(StringComparer.Ordinal);
 

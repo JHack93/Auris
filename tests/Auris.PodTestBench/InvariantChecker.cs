@@ -8,7 +8,7 @@ namespace Auris.PodTestBench;
 /// happens.
 /// </summary>
 /// <remarks>
-/// The complementary half of the on-Pod debug screen (<c>src/Auris.Pod/CLAUDE.md</c> §4.9). The
+/// The complementary half of the on-Pod debug screen (docs/pod/04-display-rendering.md §4.9). The
 /// screen reports what the firmware knows about itself — drops, ring depth, stall clock; this
 /// reports what the *wire* proves, which is the only place a frame lost between the two ends shows
 /// up at all. Phase 5 runs for minutes at a rate no one can follow by eye, so the failures it
@@ -18,7 +18,7 @@ namespace Auris.PodTestBench;
 /// (<c>src/Auris.Pod/src/core1/interaction_sim.c</c>): brackets are strictly nested and never
 /// interleave, volume moves in exact <see cref="VolumeStepBp"/> steps, mute alternates, and every
 /// gesture steps from the *displayed* value — the last confirmation if one has arrived, otherwise
-/// where the previous gesture left it (§2.8's three values). Each of those is an equation a dropped
+/// where the previous gesture left it (docs/pod/02-usb-transport.md §2.8's three values). Each of those is an equation a dropped
 /// or reordered frame breaks. A missing delta shows as a double-size step; a missing
 /// <c>ChangeStart</c> shows as a delta outside a bracket; a missing <c>ChangeEnd</c> shows as a
 /// <c>ChangeStart</c> on an open bracket.
@@ -289,7 +289,7 @@ internal sealed class InvariantChecker
     /// survive on purpose: a run that spans a session boundary should still report everything it
     /// saw, and a bracket left open by the previous session must not be charged to this one - the
     /// mirror image of the firmware bug where a stall clock survived the same boundary
-    /// (<c>src/Auris.Pod/CLAUDE.md</c> §2.7).</summary>
+    /// (docs/pod/02-usb-transport.md §2.7).</summary>
     private void Reset()
     {
         _bracketOpen = false;

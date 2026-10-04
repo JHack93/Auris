@@ -10,7 +10,7 @@
 // is uncalibrated: an absolute value can be several degrees off, while differences on one chip are
 // reliable — which is what comparing clock speeds or load needs.
 //
-// Checked from Core 0's loop, which already wakes at least every watchdog nudge (§3.4), so no timer
+// Checked from Core 0's loop, which already wakes at least every watchdog nudge (docs/pod/03-multicore.md §3.4), so no timer
 // of its own. A diagnostic that re-reads no external state and drives no decision, so not the polling
 // root CLAUDE.md §4.1 rules out — and absent from a normal release.
 //

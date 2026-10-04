@@ -85,7 +85,7 @@ public static class ControlFrame
 
     /// <summary>
     /// Reads the protocol version out of a <see cref="Handshake"/> frame of any length that still contains it. The version is
-    /// pinned as the first field forever and later fields are append-only (§16.2), so this works for any past or future
+    /// pinned as the first field forever and later fields are append-only (docs/service/16-pod-protocol.md §16.2), so this works for any past or future
     /// Pod — which is exactly what lets a mismatched Pod be told <see cref="HandshakeRejected"/> instead of looking malformed.
     /// </summary>
     public static bool TryReadHandshakeVersion(ReadOnlySpan<byte> frame, out ushort protocolVersion)

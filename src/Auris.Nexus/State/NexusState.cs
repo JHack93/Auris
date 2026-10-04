@@ -6,7 +6,7 @@ namespace Auris.Nexus.State;
 
 /// <summary>
 /// Nexus's in-memory mirror of Service-owned state — a view, never a second source of truth (root CLAUDE.md §4.2).
-/// It is filled by <see cref="NexusClient.Hydrated"/> and kept current only by pushed events (root §4.1): nothing
+/// It is filled by <see cref="NexusClient.Hydrated"/> and kept current only by pushed events (root CLAUDE.md §4.1): nothing
 /// here ever re-queries on a timer, and nothing here decides anything a screen could not read off Service directly.
 /// </summary>
 public sealed class NexusState : IDisposable
@@ -55,10 +55,10 @@ public sealed class NexusState : IDisposable
 
     public IReadOnlyList<SettingInfo> ServiceSettings => Snapshot(_serviceSettings);
 
-    /// <summary>Service's discovery sources and whether each is running (§5.9), from <c>health</c> and <c>source-health-changed</c>.</summary>
+    /// <summary>Service's discovery sources and whether each is running (docs/nexus/05-screens.md §5.9), from <c>health</c> and <c>source-health-changed</c>.</summary>
     public IReadOnlyList<DiscoverySourceInfo> Sources => Snapshot(_sources);
 
-    /// <summary>Pods with a live PodLink — the Dashboard's subject (§5.1); a <c>Disconnected</c> Pod is registry-only.</summary>
+    /// <summary>Pods with a live PodLink — the Dashboard's subject (docs/nexus/05-screens.md §5.1); a <c>Disconnected</c> Pod is registry-only.</summary>
     public IReadOnlyList<PodInfo> LivePods => Pods.Where(p => p.Status != PodStatus.Disconnected).ToList();
 
     public PodInfo? FindPod(string serial)
@@ -78,7 +78,7 @@ public sealed class NexusState : IDisposable
     }
 
     /// <summary>
-    /// The live volume/mute behind the device-preview container (§8.6), which reads <see cref="PairStateInfo"/> and
+    /// The live volume/mute behind the device-preview container (docs/nexus/08-theming.md §8.6), which reads <see cref="PairStateInfo"/> and
     /// never <see cref="PodInfo"/> — the latter carries no authoritative value for it.
     /// </summary>
     public PairStateInfo? FindPair(string serial)
@@ -90,7 +90,7 @@ public sealed class NexusState : IDisposable
     }
 
     /// <summary>
-    /// The last <c>firmware-update-changed</c> Service pushed for this Pod (§11): the update in progress, or how the last
+    /// The last <c>firmware-update-changed</c> Service pushed for this Pod (docs/nexus/11-updates.md §11): the update in progress, or how the last
     /// one ended. Not part of the hydration snapshot — Service has no command to read it — so a reconnect clears it, and
     /// an update still running shows through the Pod's own status until its next push.
     /// </summary>
@@ -105,7 +105,7 @@ public sealed class NexusState : IDisposable
     /// <summary>An update's state, pushed or returned by the <c>update-firmware</c> this instance sent.</summary>
     public void ApplyFirmwareUpdate(FirmwareUpdateInfo update) => Upsert(_updates, update.Serial, update);
 
-    /// <summary>The Pod currently claiming an endpoint, for §6's "in use" flag and the steal it orchestrates.</summary>
+    /// <summary>The Pod currently claiming an endpoint, for docs/nexus/06-pairing-ux.md §6's "in use" flag and the steal it orchestrates.</summary>
     public string? OwnerOf(string audioId)
     {
         lock (_gate)
@@ -116,7 +116,7 @@ public sealed class NexusState : IDisposable
 
     /// <summary>
     /// Writes one pair's freshly-pulled state into the mirror, or drops it when a Pod no longer has a pair at all.
-    /// This is the hydration half of <c>pair-status</c> (§4): the event stream reports the next change and never
+    /// This is the hydration half of <c>pair-status</c> (docs/nexus/04-communication.md §4): the event stream reports the next change and never
     /// the current value, so a pairing that has just been made or broken needs one explicit pull to be visible.
     /// </summary>
     public void ApplyPair(string serial, PairStateInfo? pair)
@@ -142,7 +142,7 @@ public sealed class NexusState : IDisposable
         {
             ServiceStatus = snapshot.Status;
 
-            // Replaced wholesale, not merged: a snapshot arrives exactly when what was missed is unknowable (§4).
+            // Replaced wholesale, not merged: a snapshot arrives exactly when what was missed is unknowable (docs/nexus/04-communication.md §4).
             _pods.Clear();
             foreach (var pod in snapshot.Pods)
             {

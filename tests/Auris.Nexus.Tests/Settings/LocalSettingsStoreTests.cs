@@ -78,7 +78,7 @@ public class LocalSettingsStoreTests : IDisposable
         Assert.DoesNotContain(store.All(), s => s.Key == "nexus.from-a-newer-build");
     }
 
-    /// <summary>Theme and language apply live (§8.2, §9), so neither is ever pending a restart.</summary>
+    /// <summary>Theme and language apply live (docs/nexus/08-theming.md §8.2, docs/nexus/09-localization.md §9), so neither is ever pending a restart.</summary>
     [Fact]
     public async Task LiveSettingsAreNeverPending()
     {

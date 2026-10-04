@@ -114,7 +114,7 @@ public class EchoSuppressionTests
     }
 
 #if AURIS_DEV_TOOLS
-    // change-timeout-ms is one of Service's own calibrations, editable only where the dev surface exists (§18.2);
+    // change-timeout-ms is one of Service's own calibrations, editable only where the dev surface exists (docs/service/18-release-variants.md §18.2);
     // a normal release runs on its shipped default, which the other tests in this file already exercise.
     [Fact]
     public async Task ChangeTimeoutMsSetting_AppliesLiveToTheNextArmedBracket()
@@ -137,7 +137,7 @@ public class EchoSuppressionTests
     }
 #endif
 
-    /// <summary>§16.6 — the Pod asks when its mirror is stale; the answer is a forced StateSync, never deduplicated.</summary>
+    /// <summary>docs/service/16-pod-protocol.md §16.6 — the Pod asks when its mirror is stale; the answer is a forced StateSync, never deduplicated.</summary>
     [Fact]
     public async Task ResyncRequest_IsAnswered_EvenWhenNothingHasChangedSinceTheLastSync()
     {
@@ -151,7 +151,7 @@ public class EchoSuppressionTests
         Sync.AssertVolume(0.8f, await pod.NextStateSyncAsync()); // identical to the last one sent, and still sent
     }
 
-    /// <summary>§16.6 "unconditionally": a suspended pair answers too, with the flags-only sync that is the honest state.</summary>
+    /// <summary>docs/service/16-pod-protocol.md §16.6 "unconditionally": a suspended pair answers too, with the flags-only sync that is the honest state.</summary>
     [Fact]
     public async Task ResyncRequest_IsAnswered_WhileTheAudioIsUnavailable()
     {
@@ -165,7 +165,7 @@ public class EchoSuppressionTests
         Assert.Equal(StateSyncFlags.Paired, (await pod.NextStateSyncAsync()).Flags);
     }
 
-    /// <summary>A request racing a gesture is answered anyway — the Pod filters it (§16.6); Service withholds nothing.</summary>
+    /// <summary>A request racing a gesture is answered anyway — the Pod filters it (docs/service/16-pod-protocol.md §16.6); Service withholds nothing.</summary>
     [Fact]
     public async Task ResyncRequest_DuringABracket_IsStillAnswered()
     {

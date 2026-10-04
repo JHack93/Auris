@@ -26,7 +26,7 @@ public sealed class PodEntry(PodLink link)
     public FirmwareVersion? FirmwareVersion { get; set; }
 
     /// <summary>
-    /// Why the session is in the state it is, as PodLink reported it (§21): "protocol v3, expected v1", "no Handshake
+    /// Why the session is in the state it is, as PodLink reported it (docs/service/21-pipe-surface-audit.md §21): "protocol v3, expected v1", "no Handshake
     /// within 00:00:05", "malformed Handshake (4 bytes)". Null for the states that explain themselves. Kept because
     /// the alternative — a Pod shown as <c>warning</c> with the reason available only in the log file — is the single
     /// worst blind spot for anyone driving the service through the pipe.
@@ -37,18 +37,18 @@ public sealed class PodEntry(PodLink link)
     public AudioState? LastAudioState { get; set; }
 
     /// <summary>
-    /// The timing overrides saved for this Pod (§19), or null when it runs on its own firmware defaults — which is
+    /// The timing overrides saved for this Pod (docs/service/19-per-pod-overrides.md §19), or null when it runs on its own firmware defaults — which is
     /// the normal case and what a Pod nobody has tuned looks like forever.
     /// </summary>
     public PodTunables? Tunables { get; set; }
 
     /// <summary>
-    /// The phase of the firmware update running on this Pod (§23.6), null when none is. While set, the Pod leaving USB
+    /// The phase of the firmware update running on this Pod (docs/service/23-pod-firmware-update.md §23.6), null when none is. While set, the Pod leaving USB
     /// and its loader arriving are the update going as planned, not a disconnect.
     /// </summary>
     public FirmwareUpdatePhase? UpdatePhase { get; set; }
 
-    /// <summary>The Pod's boot ROM loader is present (§23.4): with no update running, Nexus offers to update it.</summary>
+    /// <summary>The Pod's boot ROM loader is present (docs/service/23-pod-firmware-update.md §23.4): with no update running, Nexus offers to update it.</summary>
     public bool InLoader { get; set; }
 
     /// <summary>Kept in the registry while absent even if nothing about it is saved: an update or a loader still needs it.</summary>
@@ -56,12 +56,12 @@ public sealed class PodEntry(PodLink link)
 
     public bool IsPresent => Link.IsAttached;
 
-    /// <summary>§6.1 — any saved attribute makes the entity survive absence.</summary>
+    /// <summary>docs/service/06-entity-lifecycle.md §6.1 — any saved attribute makes the entity survive absence.</summary>
     public bool IsPersisted => Name is not null || PairedAudioId is not null || Tunables is not null;
 }
 
 /// <summary>
-/// One audio entity (§17.1): a Service-generated ID, the identity snapshot it was last seen with, and — while present —
+/// One audio entity (docs/service/17-audio-endpoint-identity.md §17.1): a Service-generated ID, the identity snapshot it was last seen with, and — while present —
 /// the raw Core Audio endpoint it currently resolves to.
 /// </summary>
 public sealed class AudioEntry(Guid id, AudioIdentitySnapshot identity)
@@ -85,12 +85,12 @@ public sealed class AudioEntry(Guid id, AudioIdentitySnapshot identity)
     public string DisplayName => Name ?? Identity.EndpointName ?? FriendlyName;
 }
 
-/// <summary>An ephemeral entity that turned out to be a persisted one (§17.2): its ID no longer exists.</summary>
+/// <summary>An ephemeral entity that turned out to be a persisted one (docs/service/17-audio-endpoint-identity.md §17.2): its ID no longer exists.</summary>
 public readonly record struct AudioAbsorption(Guid AbsorbedId, AudioEntry Target, AudioMatchTier Tier);
 
 /// <summary>
 /// Sub-module of the Orchestrator (docs/service/03-macro-architecture.md §3.1): the two sibling keyed collections of known
-/// Pods and audio entities. Orchestrator-thread only. Every insertion is an idempotent upsert (§7 step 2).
+/// Pods and audio entities. Orchestrator-thread only. Every insertion is an idempotent upsert (docs/service/07-startup.md §7 step 2).
 /// </summary>
 public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<DeviceRegistry> logger)
 {
@@ -127,9 +127,9 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
     }
 
     /// <summary>
-    /// A present endpoint was reported, for the first time or again with changed metadata (a rename included, §17.4).
+    /// A present endpoint was reported, for the first time or again with changed metadata (a rename included, docs/service/17-audio-endpoint-identity.md §17.4).
     /// Already bound: its snapshot is refreshed. Otherwise it becomes an ephemeral entity, and the whole set is reconciled
-    /// with persisted entities (§17.2). Returns the entity the endpoint is now bound to, and every absorption that happened.
+    /// with persisted entities (docs/service/17-audio-endpoint-identity.md §17.2). Returns the entity the endpoint is now bound to, and every absorption that happened.
     /// </summary>
     public (AudioEntry Entry, IReadOnlyList<AudioAbsorption> Absorptions) BindArrivedAudio(AudioEndpointInfo info)
     {
@@ -170,7 +170,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
     public IEnumerable<PodEntry> PodsPairedTo(Guid audioId) => _pods.Values.Where(p => p.PairedAudioId == audioId);
 
     /// <summary>
-    /// §7 step 3: merges persisted entities into whatever live discovery already reported. Endpoints that arrived before
+    /// docs/service/07-startup.md §7 step 3: merges persisted entities into whatever live discovery already reported. Endpoints that arrived before
     /// persisted state was known were created as ephemeral entities; each one that now resolves to a persisted entity is
     /// absorbed into it.
     /// </summary>
@@ -204,7 +204,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
         return Reconcile();
     }
 
-    /// <summary>§6.1 — drops absent entities that carry nothing worth remembering. Returns what was removed.</summary>
+    /// <summary>docs/service/06-entity-lifecycle.md §6.1 — drops absent entities that carry nothing worth remembering. Returns what was removed.</summary>
     public (IReadOnlyList<string> Pods, IReadOnlyList<Guid> Audios) PruneEphemeral()
     {
         var pods = _pods.Values.Where(p => !p.IsPresent && !p.IsPersisted && !p.IsHeldByFirmwareUpdate).Select(p => p.Serial).ToList();
@@ -218,7 +218,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
 
 #if AURIS_DEV_TOOLS
     /// <summary>
-    /// §21 <c>reload-state</c>: drops every attribute that lives in <c>state.json</c>, so re-applying the file is a
+    /// docs/service/21-pipe-surface-audit.md §21 <c>reload-state</c>: drops every attribute that lives in <c>state.json</c>, so re-applying the file is a
     /// genuine reload rather than a merge — an association removed from the file on disk must actually disappear.
     /// Live facts (a Pod's transport, an endpoint's binding) are untouched: they are not what the file describes.
     /// </summary>
@@ -252,11 +252,11 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
 
     public PodInfo ToInfo(PodEntry pod)
     {
-        // §6.2: connectivity/handshake facts come from the PodLink session; Orphaned/Paired/PairedAudioUnavailable are
+        // docs/service/06-entity-lifecycle.md §6.2: connectivity/handshake facts come from the PodLink session; Orphaned/Paired/PairedAudioUnavailable are
         // derived here from the association and the paired endpoint's presence, never stored on the link.
         var status = pod switch
         {
-            // §23.6: an update owns the Pod's status for its duration — its leaving USB is part of the plan.
+            // docs/service/23-pod-firmware-update.md §23.6: an update owns the Pod's status for its duration — its leaving USB is part of the plan.
             { UpdatePhase: FirmwareUpdatePhase.WaitingForLoader } => PodStatus.WaitingForLoader,
             { UpdatePhase: not null } => PodStatus.Updating,
             { InLoader: true } => PodStatus.InLoader,
@@ -280,7 +280,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
         var status = audio switch
         {
             { IsPresent: false } => AudioStatus.Disconnected,
-            _ when pairedPods.Any(p => p.IsLive) => AudioStatus.Active, // §6.3: the paired Pod's liveness, read through the pairing
+            _ when pairedPods.Any(p => p.IsLive) => AudioStatus.Active, // docs/service/06-entity-lifecycle.md §6.3: the paired Pod's liveness, read through the pairing
             _ => AudioStatus.Idle,
         };
 
@@ -292,9 +292,9 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
     }
 
     /// <summary>
-    /// Runs the §17.2 cascade over every present ephemeral entity against every absent persisted one, and absorbs each
+    /// Runs the docs/service/17-audio-endpoint-identity.md §17.2 cascade over every present ephemeral entity against every absent persisted one, and absorbs each
     /// match: the persisted entity takes over the live binding and the observed snapshot, the ephemeral one ceases to exist.
-    /// An ephemeral entity carries nothing saved (§6.1) — no pairing, no name — so absorbing it loses nothing, whenever it
+    /// An ephemeral entity carries nothing saved (docs/service/06-entity-lifecycle.md §6.1) — no pairing, no name — so absorbing it loses nothing, whenever it
     /// happens.
     /// </summary>
     private IReadOnlyList<AudioAbsorption> Reconcile()
@@ -328,7 +328,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
     }
 
     /// <summary>
-    /// §17.2: a snapshot follows what is observed, so legitimate drift doesn't erode future matches. A value that could not be
+    /// docs/service/17-audio-endpoint-identity.md §17.2: a snapshot follows what is observed, so legitimate drift doesn't erode future matches. A value that could not be
     /// read this time keeps the last known one rather than erasing it.
     /// </summary>
     private void Refresh(AudioEntry entry, AudioIdentitySnapshot observed)

@@ -23,7 +23,7 @@ public sealed class StartupSequence(
     public event Action<StartupStep>? Progress;
 
     /// <summary>
-    /// Skips the SCM step (§3.3 step 2). For a developer running Auris Service straight from `dotnet run`, which is
+    /// Skips the SCM step (docs/nexus/03-lifecycle.md §3.3 step 2). For a developer running Auris Service straight from `dotnet run`, which is
     /// a live Service that the Service Control Manager has never heard of — the pipe is up, but there is no
     /// <c>AurisService</c> to query or start. Never set in a real launch, where the absence of the service is
     /// exactly the failure this step exists to report.
@@ -37,7 +37,7 @@ public sealed class StartupSequence(
         await uiState.LoadAsync(cancellationToken);
 
 #if AURIS_DEV_TOOLS
-        // Dev-Release only (§7.2): a developer's connection-timing overrides, applied before the first connect.
+        // Dev-Release only (docs/nexus/07-release-variants.md §7.2): a developer's connection-timing overrides, applied before the first connect.
         // In a normal build these settings do not exist, and this line is not in the binary — a user's Nexus
         // reconnects on its shipped policy with nothing to configure.
         client.Options = DevConnectionSettings.Apply(client.Options, settings);
@@ -66,7 +66,7 @@ public sealed class StartupSequence(
             Report(StartupStep.Hydrating);
             state.Apply(snapshot);
 
-            // Root §5.2: Service's values of the mirrored settings are authoritative. Pulled once here; reconnects and
+            // docs/root/05-interoperability.md §5.2: Service's values of the mirrored settings are authoritative. Pulled once here; reconnects and
             // setting-changed pushes keep them current from now on. Never fails startup.
             await mirror.SyncFromServiceAsync(cancellationToken);
 

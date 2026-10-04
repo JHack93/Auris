@@ -41,7 +41,7 @@ public sealed class TraceController : IDisposable
 
     public TraceLog Log => _log.Value;
 
-    /// <summary>Null means <c>--all</c>: every Pod, with serials interleaved (§7.3's grouping key).</summary>
+    /// <summary>Null means <c>--all</c>: every Pod, with serials interleaved (docs/nexus/07-release-variants.md §7.3's grouping key).</summary>
     public string? Serial { get; private set; }
 
     public TraceLevel Level { get; private set; } = TraceLevel.Semantic;
@@ -70,7 +70,7 @@ public sealed class TraceController : IDisposable
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            // A Dev-Release Nexus pointed at a normal-release Service gets `unknown-command` here, which §7.1
+            // A Dev-Release Nexus pointed at a normal-release Service gets `unknown-command` here, which docs/nexus/07-release-variants.md §7.1
             // calls expected behaviour rather than a fault — so it is reported to the user and nothing more.
             Subscription = null;
             Error = ex.Message;

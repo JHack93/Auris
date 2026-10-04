@@ -16,7 +16,7 @@
 // that parks a core, and the window has to clear it comfortably or every settings write becomes
 // a watchdog hazard. From the other side, this is a physical control: 1.5 s of frozen panel is
 // squarely "something is broken" rather than "it hiccuped", and since recovery costs a
-// re-enumeration and Handshake anyway (§3.4), tightening further buys less real responsiveness
+// re-enumeration and Handshake anyway (docs/pod/03-multicore.md §3.4), tightening further buys less real responsiveness
 // than it appears to.
 //
 // MEASURED ON HARDWARE 2026-09-20: one commit - erase, 16 page programs, and the cross-core

@@ -10,10 +10,10 @@ namespace Auris.Service.Discovery.Usb;
 
 /// <summary>
 /// Control channel over the Pod's Interrupt IN/OUT endpoints (docs/root/05-interoperability.md §5.3). Truly asynchronous: the device handle
-/// is opened overlapped and bound to the thread pool's completion port, so no thread is ever blocked on USB I/O (§4.2).
+/// is opened overlapped and bound to the thread pool's completion port, so no thread is ever blocked on USB I/O (docs/service/04-concurrency.md §4.2).
 /// Designed for one concurrent reader and one concurrent writer, which is how PodLink uses it.
 /// </summary>
-[SupportedOSPlatform("windows8.0")] // holds a DeviceHandleNotification (§3.2); only ever constructed by WinUsbPodDeviceOpener
+[SupportedOSPlatform("windows8.0")] // holds a DeviceHandleNotification (docs/service/03-macro-architecture.md §3.2); only ever constructed by WinUsbPodDeviceOpener
 internal sealed class WinUsbPodTransport : IPodTransport
 {
     private static readonly unsafe IOCompletionCallback OnCompletion = Complete;
@@ -32,7 +32,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
 
     /// <summary>
     /// No further transfers may be submitted and the handles are closed (or about to be). Deliberately distinct from
-    /// <see cref="_disposed"/>: a query-remove (§3.2) closes the handles from a PnP callback that cannot wait for the
+    /// <see cref="_disposed"/>: a query-remove (docs/service/03-macro-architecture.md §3.2) closes the handles from a PnP callback that cannot wait for the
     /// drain, and the ordinary teardown still has to run afterwards to unregister and free what is left.
     /// </summary>
     private bool _closed;
@@ -88,7 +88,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
             cancellationToken.ThrowIfCancellationRequested();
             if (IsClosed(error))
             {
-                // §22.2, finding 4: which of the codes read as "closed" it was is otherwise lost here — the session
+                // docs/service/22-first-real-pod-run.md §22.2, finding 4: which of the codes read as "closed" it was is otherwise lost here — the session
                 // only learns that the transport ended. Information, like the "transport closed" line the Orchestrator
                 // writes right after it: once per disconnect, and wanted precisely on an installed Service.
                 _logger.LogInformation("Pod {Serial} transport closed on read: {Error} ({Code})", _serial, error, (uint)error);
@@ -120,7 +120,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
     }
 
     /// <summary>
-    /// The PnP registration this transport answers query-remove through (§3.2). Set once, right after construction,
+    /// The PnP registration this transport answers query-remove through (docs/service/03-macro-architecture.md §3.2). Set once, right after construction,
     /// because the notification needs the transport and the transport needs the handle: the cycle is broken by
     /// attaching rather than by passing it in.
     /// </summary>
@@ -128,7 +128,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
 
     /// <summary>
     /// Windows is asking whether we will let the device go, from a PnP callback that blocks the removal until it
-    /// returns (§3.2). Everything here is synchronous and bounded for that reason: cancel outstanding I/O, close both
+    /// returns (docs/service/03-macro-architecture.md §3.2). Everything here is synchronous and bounded for that reason: cancel outstanding I/O, close both
     /// handles, return. There is deliberately no waiting for the drain — a transfer still completing will come back
     /// as <c>ERROR_OPERATION_ABORTED</c> or <c>ERROR_INVALID_HANDLE</c>, which <see cref="IsClosed"/> already reads as
     /// a closed transport, so the read loop ends and the session tears down on its own thread the way it would for
@@ -326,7 +326,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
         /// Once the transport is closed there is nothing to cancel: closing cancelled everything outstanding, and the
         /// device handle may already be disposed, on which <c>CancelIoEx</c>'s <see cref="SafeHandle"/> overload throws
         /// <see cref="ObjectDisposedException"/> — from inside the token's callback, into whoever cancelled it (a
-        /// session tearing down after a query-remove, §3.2). The check skips the common case; the catch covers a close
+        /// session tearing down after a query-remove, docs/service/03-macro-architecture.md §3.2). The check skips the common case; the catch covers a close
         /// landing between the check and the call, which the transfer's gate does not exclude.
         /// </summary>
         private void CancelSubmitted()

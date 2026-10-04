@@ -6,7 +6,7 @@
 @using Auris.Nexus.State
 
 @*
-    §7.2's Developer Tools category, as far as it is made of *actions* rather than settings — the trace terminal's
+    docs/nexus/07-release-variants.md §7.2's Developer Tools category, as far as it is made of *actions* rather than settings — the trace terminal's
     single entry point, save-now, and reload-state. All three are global rather than Pod-scoped, which is exactly
     why they live on Settings and not on a Pod's Debug tab; drop-pod, being Pod-scoped, went the other way by the
     same reasoning.
@@ -14,7 +14,7 @@
     This whole file is outside a Release compilation (see the csproj's Dev/ exclusion), so there is no hidden
     section here to reveal — in a normal build the type does not exist.
 
-    §7.3's "exactly one entry point, Open, which brings it up docked" is honoured literally: one button, and it
+    docs/nexus/07-release-variants.md §7.3's "exactly one entry point, Open, which brings it up docked" is honoured literally: one button, and it
     opens the panel docked. There is no "open in a window" alternative to choose between, because undocking is a
     state the panel moves into afterwards, not a different way of opening it.
 *@

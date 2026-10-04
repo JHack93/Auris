@@ -200,13 +200,13 @@ while (true)
                 var alias = string.Join(' ', parts[2..]);
                 // Routed through the simulator for the same reason state-sync is: a raw send left
                 // the simulator unaware, so the name silently reverted at the next handshake and
-                // was never sent on the triggers real Service uses (§16.4).
+                // was never sent on the triggers real Service uses (docs/service/16-pod-protocol.md §16.4).
                 service.SetAudioIdentity(flow, alias);
                 break;
             }
 
             case "pod-name":
-                // Empty (no argument) is the unnamed Pod, which shows its own default (§16.7).
+                // Empty (no argument) is the unnamed Pod, which shows its own default (docs/service/16-pod-protocol.md §16.7).
                 service.SetPodName(string.Join(' ', parts[1..]));
                 break;
 

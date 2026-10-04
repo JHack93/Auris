@@ -36,7 +36,7 @@ typedef struct
 // exactly, so slot n always starts and ends inside one sector, and the last slot of a sector ends
 // precisely on its boundary. A three-page slot would fit five times into a sector and leave a
 // ragged page that a sixth record would spill out of - safe only if someone remembers to check.
-// The same reasoning as the one-transfer-one-frame rule in §2.3: prefer a shape that cannot
+// The same reasoning as the one-transfer-one-frame rule in docs/pod/02-usb-transport.md §2.3: prefer a shape that cannot
 // express the bad state over a guard that has to notice it.
 //
 // One record per slot, and one slot per page at the current size, for two further reasons:
@@ -67,7 +67,7 @@ enum
 // because there is nowhere left to append, and every save erases. That case is deliberately not
 // implemented - it would be untested code for a situation that, at 8 bytes of payload, is a
 // factor of ~500 away. A record approaching sector size is also the signal that this is no longer
-// settings but a blob, which §9.3's blob region already exists to hold. See §9.5.
+// settings but a blob, which docs/pod/09-runtime-tunables.md §9.3's blob region already exists to hold. See docs/pod/09-runtime-tunables.md §9.5.
 _Static_assert(sizeof(settings_record_t) <= FLASH_SECTOR_SIZE,
                "settings record outgrew a sector - see docs/pod/09-runtime-tunables.md §9.5 for the whole-sector rule");
 

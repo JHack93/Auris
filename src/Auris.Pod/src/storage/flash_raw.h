@@ -23,7 +23,7 @@ bool pod_flash_raw_core1_init(void);
 //     false without touching flash, so the image that is currently executing is unreachable from
 //     here by construction.
 //   - Each takes ONE lock acquisition and parks the other core for its own duration only. Never
-//     hoist a loop of these inside a single lock (§3.4).
+//     hoist a loop of these inside a single lock (docs/pod/03-multicore.md §3.4).
 //   - A false return means nothing was written and what was there is intact.
 
 // Erase one 4 KB sector. flash_offset must be sector-aligned. This is the ~54 ms operation.

@@ -22,7 +22,7 @@ public partial class TraceWindowRoot
     {
         if (firstRender)
         {
-            // Its own page, so its own theme attachment (§8.2) — the main window's does not reach this document.
+            // Its own page, so its own theme attachment (docs/nexus/08-theming.md §8.2) — the main window's does not reach this document.
             await Theme.InitializeAsync(JS);
         }
     }

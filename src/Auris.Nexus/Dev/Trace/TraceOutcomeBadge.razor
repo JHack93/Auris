@@ -2,7 +2,7 @@
 @inherits NexusComponentBase
 @using Auris.Contracts.Pipe
 
-@* How a bracket ended (§7.3) — completed, timed out, discarded — or that it is still open. *@
+@* How a bracket ended (docs/nexus/07-release-variants.md §7.3) — completed, timed out, discarded — or that it is still open. *@
 @if (IsAtomic(Entry) && Entry.Summary is { Outcome: BracketOutcome.Completed })
 {
     @* An atomic occurrence that simply happened has no bracket outcome to report. *@
@@ -17,6 +17,6 @@ else if (Entry.Summary is { } summary)
 }
 else
 {
-    @* A bracket that is open: stamped on its frames before any summary exists for it (§7.3). *@
+    @* A bracket that is open: stamped on its frames before any summary exists for it (docs/nexus/07-release-variants.md §7.3). *@
     <span class="t-badge live">@T["Trace_Live"]</span>
 }

@@ -57,7 +57,7 @@ public sealed class PodLink : IAsyncDisposable
     /// <summary>Set by Pairing Manager: the AurisPair when paired, null when orphan.</summary>
     public void SetInputSink(IPodInputSink? sink) => Volatile.Write(ref _sink, sink);
 
-    /// <summary>Starts a fresh session on <paramref name="transport"/>; its first act is always <see cref="HandshakeRequest"/> (§16.2).</summary>
+    /// <summary>Starts a fresh session on <paramref name="transport"/>; its first act is always <see cref="HandshakeRequest"/> (docs/service/16-pod-protocol.md §16.2).</summary>
     public void Attach(IPodTransport transport)
     {
         if (_session is not null)
@@ -83,7 +83,7 @@ public sealed class PodLink : IAsyncDisposable
     /// <summary>
     /// Non-blocking enqueue of one outbound frame. Safe from any thread. False when detached, saturated, or when the
     /// Pod has not (yet) passed the compatibility check — an unverified Pod is only ever sent the pinned handshake
-    /// messages (§16.2), which the session sends itself.
+    /// messages (docs/service/16-pod-protocol.md §16.2), which the session sends itself.
     /// </summary>
     public bool TrySend<T>(in T message)
         where T : unmanaged, IControlMessage =>
@@ -102,7 +102,7 @@ public sealed class PodLink : IAsyncDisposable
     /// Queues <see cref="EnterLoader"/> (docs/service/23-pod-firmware-update.md §23.1): the Pod shows its updating screen, answers
     /// <see cref="EnterLoaderAck"/> — reported as <see cref="PodLoaderAcknowledged"/> — and reboots into its loader.
     /// Pinned, so it goes out whatever protocol version the session negotiated, an incompatible one included (root
-    /// §5.7); it needs only a Handshake to have arrived, so the Pod is known to be listening. Safe from any thread.
+    /// docs/root/05-interoperability.md §5.7); it needs only a Handshake to have arrived, so the Pod is known to be listening. Safe from any thread.
     /// </summary>
     public bool TrySendEnterLoader() =>
         Volatile.Read(ref _session) is { HandshakeSeen: true } session && session.Enqueue(new EnterLoader());
@@ -124,7 +124,7 @@ public sealed class PodLink : IAsyncDisposable
         private FirmwareVersion? _firmwareVersion;
         private volatile bool _compatible;
 
-        /// <summary>A <see cref="Handshake"/> whose version prefix was readable has arrived — compatible or not (§16.2).</summary>
+        /// <summary>A <see cref="Handshake"/> whose version prefix was readable has arrived — compatible or not (docs/service/16-pod-protocol.md §16.2).</summary>
         private volatile bool _handshakeSeen;
 
         private volatile bool _disposing;
@@ -188,7 +188,7 @@ public sealed class PodLink : IAsyncDisposable
         /// HandshakeRequest as a session boundary (docs/pod/02-usb-transport.md §2.7), so this side forgets the previous
         /// handshake before asking: until the answer, nothing is sent to the Pod but the pinned handshake messages
         /// (<see cref="TrySend{T}"/> checks compatibility) and whatever it still sends from the old session is dropped as
-        /// arriving before the Handshake (§16.2) — exactly what a fresh session does with a dead one's leftovers.
+        /// arriving before the Handshake (docs/service/16-pod-protocol.md §16.2) — exactly what a fresh session does with a dead one's leftovers.
         /// </summary>
         public bool RestartHandshake()
         {
@@ -265,7 +265,7 @@ public sealed class PodLink : IAsyncDisposable
                         continue;
                     }
 
-                    // §10.4: malformed input is a soft error scoped to this Pod.
+                    // docs/service/10-security.md §10.4: malformed input is a soft error scoped to this Pod.
                     Report(PodSessionState.Warning, $"malformed frame ({read} bytes, first byte 0x{buffer[0]:X2})");
                     continue;
                 }
@@ -281,7 +281,7 @@ public sealed class PodLink : IAsyncDisposable
         }
 
         /// <summary>
-        /// §16.2: a frame the endpoint hardware was already holding when the previous Service process died arrives on
+        /// docs/service/16-pod-protocol.md §16.2: a frame the endpoint hardware was already holding when the previous Service process died arrives on
         /// this session — possibly even ahead of our own <see cref="HandshakeRequest"/>, since the Pod cannot recall it.
         /// It belongs to a session that is over, so it is neither dispatched nor allowed to report anything: a dead
         /// session's leftovers must not make a fresh session look faulty.
@@ -318,7 +318,7 @@ public sealed class PodLink : IAsyncDisposable
                     Forward(new PodInput(PodInputKind.ResyncRequest));
                     return;
 
-                // §23.1: the Pod's updating screen is on its panel and it is rebooting into its loader. Pinned, so it is
+                // docs/service/23-pod-firmware-update.md §23.1: the Pod's updating screen is on its panel and it is rebooting into its loader. Pinned, so it is
                 // taken from an incompatible session too — that is the session most likely to be updated.
                 case ControlMessageId.EnterLoaderAck when ControlFrame.TryDecode<EnterLoaderAck>(frame, out _):
                     _owner._logger.LogInformation("Pod {Serial} session {SessionId}: entering its loader", _owner.Serial, _id);
@@ -344,11 +344,11 @@ public sealed class PodLink : IAsyncDisposable
                 return;
             }
 
-            // The version prefix read: this session has its Handshake, so the §16.2 pre-handshake drop lifts from here —
+            // The version prefix read: this session has its Handshake, so the docs/service/16-pod-protocol.md §16.2 pre-handshake drop lifts from here —
             // including for an incompatible Pod, whose own later frames are then answered by the dispatcher as usual.
             _handshakeSeen = true;
 
-            // Root §5.6: the single isolated compatibility policy step. The version prefix is pinned (§16.2), so a Pod of
+            // docs/root/05-interoperability.md §5.6: the single isolated compatibility policy step. The version prefix is pinned (docs/service/16-pod-protocol.md §16.2), so a Pod of
             // any other version can always be told which version this Service expects, whatever the rest of its layout.
             if (!PodCompatibilityPolicy.IsCompatible(version))
             {
@@ -356,9 +356,9 @@ public sealed class PodLink : IAsyncDisposable
                 _handshakeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 Enqueue(new HandshakeRejected { ExpectedProtocolVersion = ProtocolInfo.Version });
 
-                // Handshake is pinned (§16.2): its firmware version sits at the same offset at every protocol version,
+                // Handshake is pinned (docs/service/16-pod-protocol.md §16.2): its firmware version sits at the same offset at every protocol version,
                 // so it is readable here even though the rest of this Pod's protocol is not. A firmware update needs
-                // it — it is what tells a Pod that can be put into its loader from one that needs the button (§23.4).
+                // it — it is what tells a Pod that can be put into its loader from one that needs the button (docs/service/23-pod-firmware-update.md §23.4).
                 FirmwareVersion? firmware = frame.Length >= 6 ? new FirmwareVersion(frame[3], frame[4], frame[5]) : null;
                 Report(PodSessionState.Incompatible, $"protocol v{version}, expected v{ProtocolInfo.Version}", version, firmware);
                 return;

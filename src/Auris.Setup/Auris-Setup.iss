@@ -11,7 +11,7 @@
   #error NumericVersion is required (ISCC /DNumericVersion=0.1.0.0)
 #endif
 #ifndef StringContract
-  #error StringContract is required (ISCC /DStringContract=1) — the Nexus string contract language packs must match (§10)
+  #error StringContract is required (ISCC /DStringContract=1) — the Nexus string contract language packs must match (docs/setup/10.1-language-packs.md §10.1)
 #endif
 #ifndef Light
   #define Light "0"
@@ -19,7 +19,7 @@
 #ifndef Repo
   #define Repo "JHack93/Auris"
 #endif
-; The GitHub App used for the browser sign-in (§7 step 3). Public by design; empty disables that option.
+; The GitHub App used for the browser sign-in (docs/setup/07-light-installer.md §7 step 3). Public by design; empty disables that option.
 #ifndef GitHubClientId
   #define GitHubClientId ""
 #endif
@@ -27,11 +27,11 @@
 #define Tag "v" + AppVersion
 #define ServiceZip "Auris.Service-" + AppVersion + "-dev.zip"
 #define NexusZip "Auris.Nexus-" + AppVersion + "-dev.zip"
-; Optional packages (§10.1): the rolling release that holds them, and where language packs go under {app}\Nexus.
+; Optional packages (docs/setup/10.1-language-packs.md §10.1): the rolling release that holds them, and where language packs go under {app}\Nexus.
 #define PackagesTag "packages"
 #define LanguagePacksDir "Packages\Languages"
 ; Which installer this is, recorded in the uninstall entry so Auris Nexus updates with the same variant, and the name
-; of the copy kept for Modify (§11, package cache).
+; of the copy kept for Modify (docs/setup/11-implementation.md §11, package cache).
 #if Light == "1"
   #define Variant "light"
 #else
@@ -56,7 +56,7 @@
 
 [Setup]
 ; Dev variant's identity. A normal (non-Dev) installer, when one exists, decides whether it shares this AppId —
-; which is the coexistence question still open in §10.
+; which is the coexistence question still open in docs/setup/10-open-items.md §10.
 AppId={{6BC613DE-019E-49FC-90D0-C7D5985211C3}
 AppName=Auris
 AppVersion={#AppVersion}
@@ -111,7 +111,7 @@ Source: "install-packages.ps1"; Flags: dontcopy
 Source: "github-download.ps1"; Flags: dontcopy
 Source: "language-packs.ps1"; Flags: dontcopy
 #else
-; Language packs picked at release-build time (§10): the list, and each pack's zip.
+; Language packs picked at release-build time (docs/setup/10.1-language-packs.md §10.1): the list, and each pack's zip.
 Source: "{#PayloadDir}\packages\packs.tsv"; Flags: dontcopy
 Source: "{#PayloadDir}\packages\*.zip"; Flags: dontcopy skipifsourcedoesntexist
 Source: "{#PayloadDir}\Service\*"; DestDir: "{app}\Service"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -160,11 +160,11 @@ var
   UserModePage: TInputOptionWizardPage;
   NeedDotNet, NeedWebView2: Boolean;
   UninstallDeleteData: Boolean;
-  { /QUICK (§11): Auris Nexus's one-click update — an upgrade that asks nothing, unless GitHub access does. }
+  { /QUICK (docs/setup/11-implementation.md §11): Auris Nexus's one-click update — an upgrade that asks nothing, unless GitHub access does. }
   QuickMode: Boolean;
   { Clean install: offered when saved data exists, off by default; the data goes before provisioning recreates it. }
   CleanPage: TInputOptionWizardPage;
-  { Language packs (§10): the page, what can be installed (parallel arrays, one entry per language), and the
+  { Language packs (docs/setup/10.1-language-packs.md §10.1): the page, what can be installed (parallel arrays, one entry per language), and the
     languages the existing installation has, as ";it;fr;". }
   LanguagePage: TInputOptionWizardPage;
   PackCultures, PackAssets, PackHashes: TArrayOfString;
@@ -276,7 +276,7 @@ begin
     Log('Could not delete ' + Folder + ' after ' + IntToStr(Attempt) + ' attempts');
 end;
 
-{ ---------- prerequisites (§6) ---------- }
+{ ---------- prerequisites (docs/setup/06-prerequisites.md §6) ---------- }
 
 { Service needs Microsoft.NETCore.App 10.x; Nexus (a WPF app since 2026-09-24) also needs
   Microsoft.WindowsDesktop.App 10.x — both read from the published runtimeconfig.json files. The Windows Desktop
@@ -333,7 +333,7 @@ begin
     Result := Name + ' installer failed with exit code ' + IntToStr(ResultCode) + '.';
 end;
 
-{ ---------- single-user / multi-user (§5 step 7) ---------- }
+{ ---------- single-user / multi-user (docs/setup/05-install-steps.md §5 step 7) ---------- }
 
 { On upgrade, the previous answer is the default. Spaces are stripped so both Service's writer and
   PowerShell's ConvertTo-Json (which pads after the colon) are recognised. }
@@ -351,7 +351,7 @@ begin
   end;
 end;
 
-{ ---------- GitHub access, light installer only (§7) ---------- }
+{ ---------- GitHub access, light installer only (docs/setup/07-light-installer.md §7) ---------- }
 #if Light == "1"
 
 function ReleaseApiUrl: String;
@@ -427,7 +427,7 @@ begin
     Result := Trim(Output.StdOut[0]);
 end;
 
-{ GitHub device flow (§7 step 3). The waiting loop is the flow itself — GitHub offers no push for "the user
+{ GitHub device flow (docs/setup/07-light-installer.md §7 step 3). The waiting loop is the flow itself — GitHub offers no push for "the user
   approved" — and it is bounded by the code's own expiry. }
 function DeviceFlowLogin: String;
 var
@@ -574,7 +574,7 @@ begin
   end;
 end;
 
-{ provision.ps1 may restrict the install folder's permissions (§5), and upgrade wipes its Service\ and Nexus\,
+{ provision.ps1 may restrict the install folder's permissions (docs/setup/05-install-steps.md §5), and upgrade wipes its Service\ and Nexus\,
   so the folder must be Auris's alone: a new or empty folder, or the previous Auris installation. }
 function CheckInstallDir(const Dir: String): Boolean;
 begin
@@ -645,7 +645,7 @@ begin
   if Value < 0 then Result := -1 else if Value > 0 then Result := 1 else Result := 0;
 end;
 
-{ SemVer 2.0 precedence (§2): core numerically; a release outranks any pre-release of it; pre-release
+{ SemVer 2.0 precedence (docs/setup/02-versioning.md §2): core numerically; a release outranks any pre-release of it; pre-release
   identifiers compared one by one, numeric ones numerically and below alphanumeric ones, and a shorter
   list below a longer one it prefixes. Build metadata (+...) is ignored. }
 function CompareSemVer(A, B: String): Integer;
@@ -751,7 +751,7 @@ begin
   if ClosingForUninstall then Confirm := False;
 end;
 
-{ ---------- language packs (§10) ---------- }
+{ ---------- language packs (docs/setup/10.1-language-packs.md §10.1) ---------- }
 
 procedure AddPreviousLanguagesIn(const Folder: String);
 var
@@ -915,7 +915,7 @@ begin
     MsgBox('Some language packs could not be installed; Auris Nexus shows English instead:' + #13#10#13#10 + Failed, mbError, MB_OK);
 end;
 
-{ ---------- packages-only update (§10.1) ---------- }
+{ ---------- packages-only update (docs/setup/10.1-language-packs.md §10.1) ---------- }
 
 { /PACKAGES=<folder>: Auris Nexus downloaded packages.json and the packs it wants there; install-packages.ps1 checks
   everything in it and updates the installed packs, and Setup ends without touching anything else. Run by the copy
@@ -1200,7 +1200,7 @@ begin
 end;
 
 { After Inno has written its uninstall entry. The variant tells Auris Nexus which installer to download for an
-  update (§11); ModifyPath and NoModify=0 are what give Apps & Features a Modify button. }
+  update (docs/setup/11-implementation.md §11); ModifyPath and NoModify=0 are what give Apps & Features a Modify button. }
 procedure WriteUninstallEntryExtras;
 begin
   RegWriteStringValue(HKLM64, UninstallKey, 'AurisInstallerVariant', '{#Variant}');
@@ -1249,7 +1249,7 @@ begin
   RemovePreviousInstallDir;
 end;
 
-{ ---------- uninstall (§5) ---------- }
+{ ---------- uninstall (docs/setup/05-install-steps.md §5) ---------- }
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var

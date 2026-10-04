@@ -6,7 +6,7 @@
     What a screen shows while Nexus is reconnecting or has given up (docs/nexus/04-communication.md §4):
     a banner rather than a blocking screen.
 
-    The reasoning matters more than the markup. The reconnect loop never gives up (§4): after twelve attempts the
+    The reasoning matters more than the markup. The reconnect loop never gives up (docs/nexus/04-communication.md §4): after twelve attempts the
     state goes Disconnected so the UI can say so, and attempts continue at the capped delay until Service comes
     back. A modal or an empty screen would therefore be wrong twice over — it would hide state that is still
     perfectly good to read, and it would imply an end to something that has no end. So: the state stays on screen,

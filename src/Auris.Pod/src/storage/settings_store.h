@@ -12,7 +12,7 @@
 // Writing a record to a FIXED address therefore means erasing 4 KB for two dozen bytes, every
 // time. Appending into a still-erased slot needs no erase at all, so only the save that lands on
 // the first slot of a sector pays for one. The cost is bimodal, not averaged: most saves are a
-// page program, and one in SLOTS_PER_SECTOR is an erase plus a program. See §9.5.
+// page program, and one in SLOTS_PER_SECTOR is an erase plus a program. See docs/pod/09-runtime-tunables.md §9.5.
 //
 // A power cut cannot lose settings, at any point in the sequence. The previous record stays whole
 // and readable in its own slot until the new one is fully written AND read back verified; a torn

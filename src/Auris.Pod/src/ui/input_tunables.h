@@ -1,7 +1,7 @@
 // Input and interaction calibration — the numbers that decide how the Pod feels rather than what
 // it does.
 //
-// A THIRD group, deliberately not folded into either of the two in tunables.h (§9):
+// A THIRD group, deliberately not folded into either of the two in tunables.h (docs/pod/09-runtime-tunables.md §9):
 //
 //   SERVICE-OWNED (tunables.h)      one half of a relationship whose other half lives on the PC.
 //   POD-OWNED, PERSISTED (pod_settings.h)  preferences a user picks, which must survive a reboot
@@ -11,7 +11,7 @@
 //
 // They are not persisted, and that is a decision rather than an omission. pod_settings' record
 // shape IS the on-flash layout — its size selects the slot size and therefore where every record
-// in the journal lives (§9.5) — so growing it costs a POD_SETTINGS_LAYOUT_VERSION bump and a
+// in the journal lives (docs/pod/09-runtime-tunables.md §9.5) — so growing it costs a POD_SETTINGS_LAYOUT_VERSION bump and a
 // migration, which is a lot to spend on values that change when a developer measures something,
 // not when a user prefers something. If they ever do become user-facing, moving them into that
 // record is the right answer and this file's accessors are already the shape it needs.

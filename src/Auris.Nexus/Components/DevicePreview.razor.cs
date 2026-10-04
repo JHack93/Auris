@@ -88,7 +88,7 @@ public partial class DevicePreview
             return PreviewState.PodOffline;
         }
 
-        // A firmware update (§11): the Pod shows its own updating screen, or nothing, and has no values to mirror.
+        // A firmware update (docs/nexus/11-updates.md §11): the Pod shows its own updating screen, or nothing, and has no values to mirror.
         if (StatusPresentation.IsInFirmwareUpdate(Pod.Status))
         {
             return PreviewState.Firmware;

@@ -54,7 +54,7 @@ public class VirtualPodCommandsTests
     [InlineData("raw")]
     [InlineData("raw 8")]
     [InlineData("raw zz")]
-    [InlineData("volume 42")] // no convenience commands (§9.1)
+    [InlineData("volume 42")] // no convenience commands (docs/service/09-debug-bridge.md §9.1)
     public void InvalidLines_AreRejectedWithAMessage(string line)
     {
         Assert.False(VirtualPodCommands.TryParse(line, out _, out var error));

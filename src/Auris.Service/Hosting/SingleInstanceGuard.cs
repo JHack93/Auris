@@ -1,7 +1,7 @@
 namespace Auris.Service.Hosting;
 
 /// <summary>
-/// Primary single-instance guard (§7 step 0): an exclusive lock on a file inside the data directory,
+/// Primary single-instance guard (docs/service/07-startup.md §7 step 0): an exclusive lock on a file inside the data directory,
 /// held for the whole process lifetime and released by the OS if the process dies. The data directory
 /// (state.json, settings.json, logs) and the Pods' USB devices are the resources that must never be
 /// shared — not the pipe name, which is only a configuration value, so a development instance with its

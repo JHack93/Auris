@@ -5,7 +5,7 @@ namespace Auris.Nexus.Components;
 /// <summary>
 /// How wide a number field is drawn (backlog D6): wide enough for the longest value its range allows, so "30000" is
 /// never clipped and "5" does not sit in a box made for six digits. Returned as a <c>num-N</c> class (N characters,
-/// app.css) rather than an inline width, per §8.10.
+/// app.css) rather than an inline width, per docs/nexus/08-theming.md §8.10.
 /// </summary>
 public static class NumberField
 {

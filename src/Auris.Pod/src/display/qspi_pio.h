@@ -3,7 +3,7 @@
 // Moves bytes and nothing else — it knows no panel registers, no geometry, no colours. co5300.c
 // sits on top and owns all of that.
 //
-// Owned by Core 1 (the render core, §3.2): every function here must be called from Core 1 only.
+// Owned by Core 1 (the render core, docs/pod/03-multicore.md §3.2): every function here must be called from Core 1 only.
 // The claim calls in auris_qspi_init are multicore-safe, but the state machine, the DMA channel
 // and the busy flag have exactly one user by design, and a second caller would corrupt a
 // transfer in flight rather than merely race for it.

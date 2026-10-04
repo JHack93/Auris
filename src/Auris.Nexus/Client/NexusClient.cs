@@ -61,14 +61,14 @@ public sealed class NexusClient : IAsyncDisposable
     public event Action<DiscoverySourceInfo>? SourceHealthChanged;
     public event Action<FirmwareUpdateInfo>? FirmwareUpdateChanged;
 
-    /// <summary>Every event as it arrived, before typing — the trace terminal's raw feed (§7.3) and a debug aid.</summary>
+    /// <summary>Every event as it arrived, before typing — the trace terminal's raw feed (docs/nexus/07-release-variants.md §7.3) and a debug aid.</summary>
     public event Action<PipeEvent>? RawEvent;
 
     // ---- Connection lifecycle -------------------------------------------------------------------------------
 
     /// <summary>
     /// Connects, waits out Service's own <see cref="ServicePhase.Initializing"/> phase within a bounded budget
-    /// (§3.3 step 3), hydrates, and from then on keeps the connection up by itself.
+    /// (docs/nexus/03-lifecycle.md §3.3 step 3), hydrates, and from then on keeps the connection up by itself.
     /// </summary>
     public async Task<NexusSnapshot> ConnectAsync(CancellationToken cancellationToken = default)
     {
@@ -169,7 +169,7 @@ public sealed class NexusClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// The full re-read of §3.3 step 4 / §4: lists first, then <c>pair-status</c> for every paired Pod, since
+    /// The full re-read of docs/nexus/03-lifecycle.md §3.3 step 4 / docs/nexus/04-communication.md §4: lists first, then <c>pair-status</c> for every paired Pod, since
     /// <c>pair-changed</c> hands a newly-subscribed client nothing about the state as it stands right now.
     /// </summary>
     public async Task<NexusSnapshot> HydrateAsync(ServiceStatusInfo? status = null, CancellationToken cancellationToken = default)
@@ -192,7 +192,7 @@ public sealed class NexusClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// Discovery-source health for the snapshot (§5.9). Best effort: a Service that cannot answer <c>health</c> still
+    /// Discovery-source health for the snapshot (docs/nexus/05-screens.md §5.9). Best effort: a Service that cannot answer <c>health</c> still
     /// hydrates, with no sources known, rather than failing the whole re-read over a diagnostic.
     /// </summary>
     private async Task<IReadOnlyList<DiscoverySourceInfo>> TrySourcesAsync(CancellationToken cancellationToken)
@@ -210,7 +210,7 @@ public sealed class NexusClient : IAsyncDisposable
 
     /// <summary>
     /// Watches the live connection and, on an unexpected drop, reconnects with bounded backoff and re-runs the same
-    /// hydration startup does (§4). A graceful <c>service-stopping</c> is not special-cased: the connection closing
+    /// hydration startup does (docs/nexus/04-communication.md §4). A graceful <c>service-stopping</c> is not special-cased: the connection closing
     /// afterwards looks the same from here, and reconnecting is the right answer either way once Service is back.
     /// </summary>
     private async Task SuperviseAsync()
@@ -341,7 +341,7 @@ public sealed class NexusClient : IAsyncDisposable
     }
 
     /// <summary>
-    /// The one pairing implementation (§6), called identically from a Pod's Pairing tab and from a Sound Card's own
+    /// The one pairing implementation (docs/nexus/06-pairing-ux.md §6), called identically from a Pod's Pairing tab and from a Sound Card's own
     /// detail page. An endpoint already claimed by another Pod is stolen here, not refused: Service's <c>pair</c>
     /// only clears *this* Pod's previous association, so the target's current owner is unpaired first. Not atomic —
     /// accepted for a local single-desktop tool, and the resulting broadcasts are authoritative regardless.
@@ -369,12 +369,12 @@ public sealed class NexusClient : IAsyncDisposable
     public Task ForgetAsync(string serial, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("forget", ("serial", serial)), cancellationToken);
 
-    /// <summary>Restarts the handshake on a connected Pod's link, recovering one that believes Service is gone (Service §14).</summary>
+    /// <summary>Restarts the handshake on a connected Pod's link, recovering one that believes Service is gone (docs/service/14-open-items.md §14).</summary>
     public Task ReconnectPodAsync(string serial, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("reconnect-pod", ("serial", serial)), cancellationToken);
 
     /// <summary>
-    /// Starts a firmware update from a file already staged (§11). Service checks the image before touching the Pod and
+    /// Starts a firmware update from a file already staged (docs/nexus/11-updates.md §11). Service checks the image before touching the Pod and
     /// answers at once; the update then reports itself through <see cref="FirmwareUpdateChanged"/> and the Pod's status.
     /// </summary>
     public async Task<FirmwareUpdateInfo> UpdateFirmwareAsync(string serial, string path, string version, CancellationToken cancellationToken = default) =>
@@ -382,7 +382,7 @@ public sealed class NexusClient : IAsyncDisposable
             await InvokeAsync(CommandLine.Build("update-firmware", ("serial", serial), ("path", path), ("version", version)), cancellationToken),
             "update-firmware");
 
-    /// <summary>Only while the update waits for the user to put the Pod into its loader (Service §23.4).</summary>
+    /// <summary>Only while the update waits for the user to put the Pod into its loader (docs/service/23-pod-firmware-update.md §23.4).</summary>
     public Task CancelFirmwareUpdateAsync(string serial, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("cancel-firmware-update", ("serial", serial)), cancellationToken);
 
@@ -413,7 +413,7 @@ public sealed class NexusClient : IAsyncDisposable
 
     // ---- Diagnostics (docs/service/21-pipe-surface-audit.md §21) ------------------------------------------------------
     //
-    // §5.1 settled that these are reached for when a screen's own state looks wrong, not placed as a standing row
+    // docs/nexus/05-screens.md §5.1 settled that these are reached for when a screen's own state looks wrong, not placed as a standing row
     // of buttons. They live here so a screen that decides it needs one has it; which screen, and when, is that
     // screen author's call.
 
@@ -421,13 +421,13 @@ public sealed class NexusClient : IAsyncDisposable
         Deserialize<HealthInfo>(await InvokeAsync("health", cancellationToken), "health");
 
     /// <summary>
-    /// Among other things, what build Service is (§7.1): the way a Dev-Release Nexus can tell it is talking to a
+    /// Among other things, what build Service is (docs/nexus/07-release-variants.md §7.1): the way a Dev-Release Nexus can tell it is talking to a
     /// normal-release Service, and explain a Debug tab whose every action comes back <c>unknown-command</c>.
     /// </summary>
     public async Task<EnvironmentInfo> DescribeEnvironmentAsync(CancellationToken cancellationToken = default) =>
         Deserialize<EnvironmentInfo>(await InvokeAsync("describe-environment", cancellationToken), "describe-environment");
 
-    /// <summary>USB devices Service saw and refused — the "I plugged it in and nothing happened" case (§5.2).</summary>
+    /// <summary>USB devices Service saw and refused — the "I plugged it in and nothing happened" case (docs/nexus/05-screens.md §5.2).</summary>
     public async Task<IReadOnlyList<RejectedDeviceInfo>> ListRejectedAsync(CancellationToken cancellationToken = default) =>
         Deserialize<List<RejectedDeviceInfo>>(await InvokeAsync("list-rejected", cancellationToken), "list-rejected");
 
@@ -442,7 +442,7 @@ public sealed class NexusClient : IAsyncDisposable
     }
 
 #if AURIS_DEV_TOOLS
-    // ---- Dev-Release surface (§7.2) -------------------------------------------------------------------------
+    // ---- Dev-Release surface (docs/nexus/07-release-variants.md §7.2) -------------------------------------------------------------------------
     //
     // Compiled out of a Release build entirely, mirroring the identical gate on Service's side: these commands are
     // not declared in a normal-release Service either, so a normal Nexus has nothing to call and no way to call it.
@@ -476,11 +476,11 @@ public sealed class NexusClient : IAsyncDisposable
     public Task ResetPodTunableAsync(string serial, string? key = null, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("reset-pod-tunable", ("serial", serial), ("key", key)), cancellationToken);
 
-    /// <summary>Pod-scoped, so it belongs on the Debug tab beside injection rather than in Developer Tools (§7.2).</summary>
+    /// <summary>Pod-scoped, so it belongs on the Debug tab beside injection rather than in Developer Tools (docs/nexus/07-release-variants.md §7.2).</summary>
     public Task DropPodAsync(string serial, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("drop-pod", ("serial", serial)), cancellationToken);
 
-    /// <summary>Global, not Pod-scoped — Settings' Developer Tools category is its home (§7.2).</summary>
+    /// <summary>Global, not Pod-scoped — Settings' Developer Tools category is its home (docs/nexus/07-release-variants.md §7.2).</summary>
     public Task SaveNowAsync(CancellationToken cancellationToken = default) =>
         InvokeAsync("save-now", cancellationToken);
 
@@ -488,7 +488,7 @@ public sealed class NexusClient : IAsyncDisposable
         InvokeAsync("reload-state", cancellationToken);
 
     /// <summary>
-    /// Subscribes this connection's trace stream (§7.3): one Pod or <c>--all</c>, at one verbosity, after which the
+    /// Subscribes this connection's trace stream (docs/nexus/07-release-variants.md §7.3): one Pod or <c>--all</c>, at one verbosity, after which the
     /// events below arrive until the subscription changes or the connection drops. There is no polling counterpart,
     /// and two terminals may watch the same Pod at different levels without interfering — Service filters delivery
     /// per session, so a subscription here is never exclusive.
@@ -508,13 +508,13 @@ public sealed class NexusClient : IAsyncDisposable
 
     /// <summary>
     /// Trace lines this session could not be handed. Shown, never absorbed: paired with a summary's frame count it
-    /// is what lets the terminal say "12 of 15 shown" instead of presenting a partial bracket as complete (§7.3).
+    /// is what lets the terminal say "12 of 15 shown" instead of presenting a partial bracket as complete (docs/nexus/07-release-variants.md §7.3).
     /// </summary>
     public event Action<TraceDroppedInfo>? TraceDropped;
 #endif
 
     /// <summary>
-    /// Escape hatch for a raw command string (root §4.3's "same surface, different usage pattern"), and the seam a
+    /// Escape hatch for a raw command string (root CLAUDE.md §4.3's "same surface, different usage pattern"), and the seam a
     /// not-yet-typed command is reached through without inventing a parallel client.
     /// </summary>
     public async Task<PipeResponse> SendAsync(string command, CancellationToken cancellationToken = default)
@@ -543,7 +543,7 @@ public sealed class NexusClient : IAsyncDisposable
 
     /// <summary>
     /// <see cref="PipeResponse.Data"/> is <c>object?</c> on the wire; which shape it actually carries is a property
-    /// of the command that produced it (§4), so every typed method above names its own here.
+    /// of the command that produced it (docs/nexus/04-communication.md §4), so every typed method above names its own here.
     /// </summary>
     private static T Deserialize<T>(object? data, string command)
     {

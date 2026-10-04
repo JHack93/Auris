@@ -31,7 +31,7 @@ public sealed class OrchestratorMailbox : IOrchestratorInbox, ICommandDispatcher
     public void Complete() => _channel.Writer.TryComplete();
 }
 
-/// <summary>Rendezvous for the independent bootstrap reads (§7 step 1) and the resulting ready signal.</summary>
+/// <summary>Rendezvous for the independent bootstrap reads (docs/service/07-startup.md §7 step 1) and the resulting ready signal.</summary>
 public sealed class BootstrapCoordinator
 {
     private readonly TaskCompletionSource _podDiscovery = new(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -36,7 +36,7 @@ public partial class Splash
         }
 
         // The theme is resolved before anything is drawn for real, so the splash never flashes light and then
-        // repaints dark on a machine set to dark (§8.2).
+        // repaints dark on a machine set to dark (docs/nexus/08-theming.md §8.2).
         await Theme.InitializeAsync(JS);
 
         if (!_started)
@@ -65,7 +65,7 @@ public partial class Splash
             return;
         }
 
-        // §3.3 step 4: the main window opens already populated. StartupSequence has applied the snapshot, so the
+        // docs/nexus/03-lifecycle.md §3.3 step 4: the main window opens already populated. StartupSequence has applied the snapshot, so the
         // Dashboard's first render is the real state — never an empty grid that fills in a moment later.
         Shell.ShowMain();
     }

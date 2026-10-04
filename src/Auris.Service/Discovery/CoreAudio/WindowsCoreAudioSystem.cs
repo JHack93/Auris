@@ -17,7 +17,7 @@ namespace Auris.Service.Discovery.CoreAudio;
 
 /// <summary>
 /// MMDevice API and Configuration Manager access behind <see cref="ICoreAudioSystem"/> (docs/service/03-macro-architecture.md §3.3,
-/// §3.5, §17). COM objects are created in, and used from, the multithreaded apartment: every thread that touches them is
+/// §3.5, docs/service/17-audio-endpoint-identity.md §17). COM objects are created in, and used from, the multithreaded apartment: every thread that touches them is
 /// a thread-pool thread (MTA by default in .NET) and a Windows Service has no message pump an STA would need.
 /// </summary>
 [SupportedOSPlatform("windows6.0.6000")] // MMDevice API (Vista); the .NET 10 runtime itself already requires Windows 10
@@ -31,7 +31,7 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
 
     /// <summary>
     /// Fixed for this instance's life — a developer setting read from the startup snapshot, because the lineage is part of
-    /// an endpoint's identity (§17.3) and must describe every endpoint of one run the same way.
+    /// an endpoint's identity (docs/service/17-audio-endpoint-identity.md §17.3) and must describe every endpoint of one run the same way.
     /// </summary>
     private readonly int _maxAncestorDepth;
 
@@ -131,7 +131,7 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
                 formFactor = ReadUInt32(store, PInvoke.PKEY_AudioEndpoint_FormFactor);
 
                 // The endpoint's own Container ID, which can differ from its hardware node's: an HDMI endpoint belongs to
-                // the monitor, its HD Audio function to the PC. Kept with the endpoint, so readable on arrival (§17.3).
+                // the monitor, its HD Audio function to the PC. Kept with the endpoint, so readable on arrival (docs/service/17-audio-endpoint-identity.md §17.3).
                 containerId = ReadGuid(store, PInvoke.PKEY_Device_ContainerId);
             }
             finally
@@ -139,7 +139,7 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
                 Release(store);
             }
 
-            // §17.3, finding A of the 2026-10-01 live run: Core Audio announces an arriving endpoint before its own
+            // docs/service/17-audio-endpoint-identity.md §17.3, finding A of the 2026-10-01 live run: Core Audio announces an arriving endpoint before its own
             // device node (SWD\MMDEVAPI\…) exists, so the hardware is found from the topology filter it is wired to,
             // which belongs to the hardware function and is already there. The endpoint node is the fallback.
             var (slot, filterInterface) = ReadTopology(device);
@@ -284,7 +284,7 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
     }
 
     /// <summary>
-    /// Reads the endpoint's Container ID and walks its PnP ancestry to the hardware node (§17.3), starting from the
+    /// Reads the endpoint's Container ID and walks its PnP ancestry to the hardware node (docs/service/17-audio-endpoint-identity.md §17.3), starting from the
     /// endpoint's own software device (<c>SWD\MMDEVAPI\…</c>). Only the fallback: that node does not exist yet when an
     /// endpoint arrives (<see cref="ReadFilterHardware"/>).
     /// </summary>
@@ -327,7 +327,7 @@ internal sealed unsafe class WindowsCoreAudioSystem : ICoreAudioSystem
         }
 
         // Read back from the node: the interface property keeps the interface path's casing, and an identity must be
-        // spelled the way the node walk spells it (§17).
+        // spelled the way the node walk spells it (docs/service/17-audio-endpoint-identity.md §17).
         return ReadDeviceId(devInst) is { } canonical
             ? AudioHardwareLineage.SelectHardwareInstance(Ancestors(devInst, [canonical]))
             : null;

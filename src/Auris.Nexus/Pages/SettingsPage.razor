@@ -11,12 +11,12 @@
 @using Auris.Nexus.State
 
 @*
-    §5.4. A scaffold, not a catalogue: this page renders whatever SettingsView hands it and knows nothing about
+    docs/nexus/05-screens.md §5.4. A scaffold, not a catalogue: this page renders whatever SettingsView hands it and knows nothing about
     any individual setting. Service's live catalog and Nexus's own local settings arrive merged and already
     grouped — which is what the two components sharing one SettingInfo shape buys, and why applying a change is
     the one thing that looks at Owner (down the pipe, or into the local file).
 
-    §10's consequence is visible here and needs no code: a normal release shows one Service category, because a
+    docs/nexus/10-settings-logs.md §10's consequence is visible here and needs no code: a normal release shows one Service category, because a
     normal-release Service returns only its Logging settings. The Dev-Release extras below are compiled out
     entirely rather than hidden.
 *@
@@ -50,7 +50,7 @@
             </div>
         }
 
-        @* A normal release shows what it has and says nothing about a build the user cannot get (§9's copy rule). *@
+        @* A normal release shows what it has and says nothing about a build the user cannot get (docs/nexus/09-localization.md §9's copy rule). *@
         @if (DevToolsBuild)
         {
             <p class="hint">@T["Settings_DevBuildNote"]</p>
@@ -58,7 +58,7 @@
     }
 </div>
 
-@* §10: saving a restart-required setting asks at once. Later leaves the layout's RestartBanner up until it happens. *@
+@* docs/nexus/10-settings-logs.md §10: saving a restart-required setting asks at once. Later leaves the layout's RestartBanner up until it happens. *@
 <ConfirmDialog Visible="_promptRestart"
                Title="@T["Restart_PromptTitle"]"
                Body="@T[Restart.DescriptionKey]"

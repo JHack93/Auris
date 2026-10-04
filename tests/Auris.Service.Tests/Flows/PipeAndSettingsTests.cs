@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Auris.Service.Tests.Flows;
 
-/// <summary>docs/service/03-macro-architecture.md §3.8 (settings), §3.9–§3.11 and §5 (pipe surface), over a real named pipe.</summary>
+/// <summary>docs/service/03-macro-architecture.md §3.8 (settings), §3.9–§3.11 and docs/service/05-command-surface.md §5 (pipe surface), over a real named pipe.</summary>
 public class PipeAndSettingsTests
 {
     [Fact]
@@ -172,10 +172,10 @@ public class PipeAndSettingsTests
 
         // Two logging settings in a normal release — detail and retention, the only ones a user is asked about. A build
         // carrying the dev surface adds the deeper logging knobs (file size, Event Log detail), still under Logging but
-        // flagged as developer tools, plus change-timeout-ms (§18.2) and require-active-console-session (§10.2).
+        // flagged as developer tools, plus change-timeout-ms (docs/service/18-release-variants.md §18.2) and require-active-console-session (docs/service/10-security.md §10.2).
 #if AURIS_DEV_TOOLS
         // Plus the D3 developer tunables (2026-09-24), all under Developer; the debug-bridge one only where the bridge is;
-        // and the firmware update's three waits (§23, 2026-10-03).
+        // and the firmware update's three waits (docs/service/23-pod-firmware-update.md §23, 2026-10-03).
 #if AURIS_DEBUG_BRIDGE
         Assert.Equal(22, all.Count);
 #else

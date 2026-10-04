@@ -26,7 +26,7 @@ public enum UpdateJobStage
 }
 
 /// <summary>
-/// Where an update stands. A failure carries a resource key and the underlying message, as firmware jobs do (§9).
+/// Where an update stands. A failure carries a resource key and the underlying message, as firmware jobs do (docs/nexus/09-localization.md §9).
 /// </summary>
 public sealed record UpdateJob(UpdateJobKind Kind, UpdateJobStage Stage, string Label, string? ErrorKey = null, string? ErrorDetail = null);
 

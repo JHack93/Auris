@@ -6,7 +6,7 @@ using Auris.Service.Tests.Infrastructure;
 
 namespace Auris.Service.Tests.Flows;
 
-/// <summary>docs/service/03-macro-architecture.md §3.4–§3.6 (links and pairs), §4 (arbitration), §6.2–§6.5 (states).</summary>
+/// <summary>docs/service/03-macro-architecture.md §3.4–§3.6 (links and pairs), docs/service/04-concurrency.md §4 (arbitration), docs/service/06-entity-lifecycle.md §6.2–§6.5 (states).</summary>
 public class PairingFlowTests
 {
     private static async Task<(AurisTestHost Host, SimulatedPodDevice Pod, SimulatedAudioEndpoint Mic)> StartPairedAsync(float volume = 0.5f)
@@ -82,7 +82,7 @@ public class PairingFlowTests
 
         Assert.Equal(StateSyncFlags.Paired, (await pod.NextStateSyncAsync()).Flags);
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.PairedAudioUnavailable);
-        Assert.Equal(0, mic.SubscriberCount); // live subscription only while fully operational (§6.4)
+        Assert.Equal(0, mic.SubscriberCount); // live subscription only while fully operational (docs/service/06-entity-lifecycle.md §6.4)
         Assert.Equal(CommandStatus.Conflict, (await host.RunAsync("set-volume --serial POD-1 --level 10")).Status);
 
         var audio = Assert.Single((AudioInfo[])(await host.RunOkAsync("list-audio")).Data!);
@@ -116,7 +116,7 @@ public class PairingFlowTests
     }
 
     /// <summary>
-    /// §3.15 — a Pod mid-drag when its association is re-pointed. The tail of that gesture belongs to the endpoint the
+    /// docs/service/03-macro-architecture.md §3.15 — a Pod mid-drag when its association is re-pointed. The tail of that gesture belongs to the endpoint the
     /// user was actually looking at, and must not land on the new one.
     /// </summary>
     [Fact]
@@ -155,7 +155,7 @@ public class PairingFlowTests
         await spk.WaitForStateAsync(s => Math.Abs(s.Volume - 0.4f) < 0.001f);
     }
 
-    /// <summary>§3.15 — the Pod is told "paired with nothing" first, so it drops its controls and closes any bracket.</summary>
+    /// <summary>docs/service/03-macro-architecture.md §3.15 — the Pod is told "paired with nothing" first, so it drops its controls and closes any bracket.</summary>
     [Fact]
     public async Task Repairing_TellsThePodItIsUnpairedBeforeTheNewPairing()
     {
@@ -242,7 +242,7 @@ public class PairingFlowTests
             h.Pods.PlugIn("GOOD");
         });
 
-        // Only after the handshake: a frame arriving before it is dropped by design (§16.2), not flagged, so sending
+        // Only after the handshake: a frame arriving before it is dropped by design (docs/service/16-pod-protocol.md §16.2), not flagged, so sending
         // straight after bootstrap raced BAD's own handshake and occasionally waited for a warning that never comes.
         await host.Events.WaitForPodStatusAsync("BAD", PodStatus.Orphaned);
         var mark = host.Events.Mark();

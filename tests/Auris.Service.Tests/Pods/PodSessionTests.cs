@@ -125,13 +125,13 @@ public class PodSessionTests
         pod.EndChange();
         pod.SendHandshake();
 
-        // Same read loop, so the touches were dropped (§16.2) before the Handshake made the Pod live.
+        // Same read loop, so the touches were dropped (docs/service/16-pod-protocol.md §16.2) before the Handshake made the Pod live.
         Assert.Equal(Flows.Sync.Operational, (await pod.NextStateSyncAsync()).Flags);
         Assert.Equal(0.5f, mic.State.Volume);
     }
 
     /// <summary>
-    /// §16.2 — a frame the endpoint hardware still held when the previous Service died lands on the next session, even
+    /// docs/service/16-pod-protocol.md §16.2 — a frame the endpoint hardware still held when the previous Service died lands on the next session, even
     /// ahead of its <c>HandshakeRequest</c>. Dropping it must cost the fresh session nothing, including its state: a
     /// dead session's leftovers, well-formed or not, must never be the thing that reports this Pod as faulty.
     /// </summary>
@@ -151,7 +151,7 @@ public class PodSessionTests
         Assert.Equal(PodStatus.Orphaned, (await host.GetPodAsync("POD-1")).Status);
     }
 
-    /// <summary>§16.6 — a legal Pod→Service message. An orphan has no pair to answer it, but it is not a soft error.</summary>
+    /// <summary>docs/service/16-pod-protocol.md §16.6 — a legal Pod→Service message. An orphan has no pair to answer it, but it is not a soft error.</summary>
     [Fact]
     public async Task ResyncRequest_FromAnOrphanPod_IsNotAWarning()
     {

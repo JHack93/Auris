@@ -5,13 +5,13 @@ namespace Auris.Service.Pods;
 /// <summary>
 /// Byte-level control-channel transport to one Pod (docs/service/09-debug-bridge.md §9).
 /// Implementations: WinUSB, debug-bridge pipe (AURIS_DEBUG_BRIDGE builds), in-memory simulation.
-/// Implementations must be genuinely asynchronous — no blocking calls wrapped in Task.Run (§4.2).
+/// Implementations must be genuinely asynchronous — no blocking calls wrapped in Task.Run (docs/service/04-concurrency.md §4.2).
 /// </summary>
 public interface IPodTransport : IAsyncDisposable
 {
     /// <summary>
     /// How long a PodLink waits for the <see cref="Handshake"/> reply on this transport. Assigned by the discovery source
-    /// that constructs the transport, never by PodLink (§16.2).
+    /// that constructs the transport, never by PodLink (docs/service/16-pod-protocol.md §16.2).
     /// </summary>
     TimeSpan HandshakeTimeout { get; }
 
@@ -45,7 +45,7 @@ public interface IPodDiscoverySink
 
     /// <summary>
     /// The source named <paramref name="source"/> stopped working on its own and will report nothing more until it is
-    /// restarted (§21). Raised from the error the source just observed, never by checking on it.
+    /// restarted (docs/service/21-pipe-surface-audit.md §21). Raised from the error the source just observed, never by checking on it.
     /// </summary>
     void OnSourceFailed(string source, string error);
 }
@@ -59,7 +59,7 @@ public interface IPodDiscoverySource
     string Name { get; }
 
     /// <summary>
-    /// Registers for live notifications first, then reports every already-present Pod (§7 step 2).
+    /// Registers for live notifications first, then reports every already-present Pod (docs/service/07-startup.md §7 step 2).
     /// The returned task completes once the initial enumeration has been reported.
     /// </summary>
     Task StartAsync(IPodDiscoverySink sink, CancellationToken cancellationToken);
@@ -67,13 +67,13 @@ public interface IPodDiscoverySource
     Task StopAsync(CancellationToken cancellationToken);
 
     /// <summary>
-    /// Whether this source can repeat its enumeration on demand (§21). False by default: a source that cannot is
+    /// Whether this source can repeat its enumeration on demand (docs/service/21-pipe-surface-audit.md §21). False by default: a source that cannot is
     /// reported as such by <c>re-enumerate</c> rather than silently doing nothing.
     /// </summary>
     bool CanReenumerate => false;
 
     /// <summary>
-    /// Re-runs the §7 step 2 enumeration against the sink registered at start, without restarting live notifications.
+    /// Re-runs the docs/service/07-startup.md §7 step 2 enumeration against the sink registered at start, without restarting live notifications.
     /// Every arrival it reports is an idempotent upsert, so a Pod already attached is a no-op and only something the
     /// service missed actually changes anything. Completes once the re-enumeration has been processed, as
     /// <see cref="StartAsync"/> does.

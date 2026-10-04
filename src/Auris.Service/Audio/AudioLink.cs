@@ -9,9 +9,9 @@ public interface IAudioStateObserver
 
 /// <summary>
 /// Manipulation of, and live subscription to, one paired audio endpoint (docs/service/03-macro-architecture.md §3.5). Identified by
-/// the Service-generated audio ID (§17.1); the raw Core Audio endpoint it currently resolves to is supplied at each
+/// the Service-generated audio ID (docs/service/17-audio-endpoint-identity.md §17.1); the raw Core Audio endpoint it currently resolves to is supplied at each
 /// activation, since it can change across reconnects. The subscription is active only while its AurisPair is fully
-/// operational (§6.4). Used exclusively from its AurisPair's mailbox loop, so it carries no synchronization of its own.
+/// operational (docs/service/06-entity-lifecycle.md §6.4). Used exclusively from its AurisPair's mailbox loop, so it carries no synchronization of its own.
 /// </summary>
 public sealed class AudioLink : IDisposable
 {
@@ -93,7 +93,7 @@ public sealed class AudioLink : IDisposable
         }
     }
 
-    /// <summary>Returns the event context the write was tagged with (§3.14 plumbing).</summary>
+    /// <summary>Returns the event context the write was tagged with (docs/service/03-macro-architecture.md §3.14 plumbing).</summary>
     public Guid SetVolume(float volume)
     {
         var control = Control;
@@ -111,7 +111,7 @@ public sealed class AudioLink : IDisposable
         return eventContext;
     }
 
-    /// <summary>Returns the event context the write was tagged with (§3.14 plumbing).</summary>
+    /// <summary>Returns the event context the write was tagged with (docs/service/03-macro-architecture.md §3.14 plumbing).</summary>
     public Guid SetMute(bool muted)
     {
         var control = Control;

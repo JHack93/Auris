@@ -32,7 +32,7 @@ public partial class SoundCardsPage
     private void Refresh() =>
         _all = [.. State.Audio
             .OrderBy(a => !a.Present)
-            // Microphones first: they are the reason this product exists (root §2), and an output endpoint is
+            // Microphones first: they are the reason this product exists (root CLAUDE.md §2), and an output endpoint is
             // usually already covered by the keyboard's own media keys.
             .ThenBy(a => a.Flow == AudioFlow.Capture ? 0 : 1)
             .ThenBy(Display.AudioName, StringComparer.CurrentCultureIgnoreCase)];

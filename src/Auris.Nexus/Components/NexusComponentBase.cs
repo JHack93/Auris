@@ -7,7 +7,7 @@ namespace Auris.Nexus.Components;
 /// <summary>
 /// The base every Razor component in Nexus derives from, for exactly two reasons.
 ///
-/// The first is <see cref="T"/>: §9 makes every UI string a keyed lookup, and a component that had to
+/// The first is <see cref="T"/>: docs/nexus/09-localization.md §9 makes every UI string a keyed lookup, and a component that had to
 /// <c>@inject</c> the localizer itself would forget to. Injecting it once here means a missing key is impossible
 /// to get by omission — a component either has the localizer or does not compile.
 ///

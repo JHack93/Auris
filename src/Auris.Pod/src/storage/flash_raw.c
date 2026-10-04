@@ -35,7 +35,7 @@
 //   The display freezes too. Invisible at ~45 ms. If a future blob write commits many sectors,
 //   anything it wants to show has to be drawn BETWEEN calls, not during one.
 //
-// The lockout travels over the SIO FIFO, which §3.3 reserves for exactly this kind of rare
+// The lockout travels over the SIO FIFO, which docs/pod/03-multicore.md §3.3 reserves for exactly this kind of rare
 // control-plane use. It does not collide with the cross-core rings: those ring doorbells
 // (SIO_IRQ_BELL), a different NVIC line from the FIFO's (ipc/event_ring.c).
 typedef struct

@@ -21,7 +21,7 @@ public sealed class FirmwareUpdateManager(
     TimeProvider time,
     ILoggerFactory loggers)
 {
-    /// <summary>The first firmware that understands <c>EnterLoader</c> (§23.4); anything older needs the user's hands.</summary>
+    /// <summary>The first firmware that understands <c>EnterLoader</c> (docs/service/23-pod-firmware-update.md §23.4); anything older needs the user's hands.</summary>
     public static readonly FirmwareVersion FirstWithEnterLoader = new(0, 6, 0);
 
     private readonly ILogger _logger = loggers.CreateLogger<FirmwareUpdateManager>();
@@ -33,7 +33,7 @@ public sealed class FirmwareUpdateManager(
     public bool IsLoaderPresent(string serial) => _loaders.Values.Any(l => string.Equals(l.Serial, serial, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
-    /// §23.1 step 1: the image was already checked (<see cref="FirmwareImage"/>), so the Pod may now be touched. A Pod
+    /// docs/service/23-pod-firmware-update.md §23.1 step 1: the image was already checked (<see cref="FirmwareImage"/>), so the Pod may now be touched. A Pod
     /// whose firmware understands EnterLoader and is connected is put into its loader by command; any other — legacy,
     /// silent, not connected — waits for the user.
     /// </summary>
@@ -134,7 +134,7 @@ public sealed class FirmwareUpdateManager(
         }
     }
 
-    /// <summary>Service is stopping: every run stops where it is, which leaves a Pod in its loader, retryable (§23.1).</summary>
+    /// <summary>Service is stopping: every run stops where it is, which leaves a Pod in its loader, retryable (docs/service/23-pod-firmware-update.md §23.1).</summary>
     public Task StopAllAsync() => Task.WhenAll(_runs.Values.Select(run => run.StopAsync()));
 
     private (string Path, bool Composite)? LoaderOf(string serial)

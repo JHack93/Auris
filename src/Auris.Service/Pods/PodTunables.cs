@@ -28,15 +28,15 @@ public sealed record PodTunableDefinition(
     Func<PodTunables, ushort?, PodTunables> Write);
 
 /// <summary>
-/// The catalog of Pod values a Dev-Release may override (§19.1). Deliberately separate from the Settings Manager's
-/// own catalog (§3.8.1), because these are not Service's behaviour: they are one Pod's, held here only because the
+/// The catalog of Pod values a Dev-Release may override (docs/service/19-per-pod-overrides.md §19.1). Deliberately separate from the Settings Manager's
+/// own catalog (docs/service/03-macro-architecture.md §3.8.1), because these are not Service's behaviour: they are one Pod's, held here only because the
 /// Pod has nowhere to keep them.
 /// </summary>
 public static class PodTunableCatalog
 {
     /// <summary>
     /// The clamp bounds the firmware itself applies (<c>tunables.c</c>). Service rejects rather than clamps: a
-    /// developer who typed an impossible number should be told, not quietly given a different one (§18.2).
+    /// developer who typed an impossible number should be told, not quietly given a different one (docs/service/18-release-variants.md §18.2).
     /// </summary>
     public const ushort MinMs = 200;
 
@@ -45,7 +45,7 @@ public static class PodTunableCatalog
     /// <summary>
     /// Keys, and the firmware defaults as of <c>src/Auris.Pod/src/tunables.c</c>. Those defaults are reported so a
     /// developer can see what an override departs from, and are used for nothing else — no value here is compared
-    /// against, derived from, or validated against any Service setting (§18.2). A firmware change that moves one of
+    /// against, derived from, or validated against any Service setting (docs/service/18-release-variants.md §18.2). A firmware change that moves one of
     /// them makes the figure shown here stale, and nothing but the display is affected.
     /// </summary>
     public static IReadOnlyList<PodTunableDefinition> All { get; } =

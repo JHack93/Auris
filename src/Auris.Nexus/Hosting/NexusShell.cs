@@ -21,7 +21,7 @@ public sealed class NexusShell(IServiceProvider services, NexusWindow window, Ui
         _splash.Show();
     }
 
-    /// <summary>§3.3 step 4. The main window becomes the application's main window before the splash closes, so
+    /// <summary>docs/nexus/03-lifecycle.md §3.3 step 4. The main window becomes the application's main window before the splash closes, so
     /// closing the splash is never taken for the app shutting down.</summary>
     public void ShowMain() => Application.Current.Dispatcher.Invoke(() =>
     {
@@ -34,7 +34,7 @@ public sealed class NexusShell(IServiceProvider services, NexusWindow window, Ui
         NexusWindow.RestoreBounds(_main, uiState);
         window.Attach(_main);
 
-        // §10: where the window was left, saved as soon as a move or resize ends and on every maximise/restore — so a
+        // docs/nexus/10-settings-logs.md §10: where the window was left, saved as soon as a move or resize ends and on every maximise/restore — so a
         // crash or a power loss loses nothing — and once more on close.
         var main = _main;
         MoveResizeWatcher.OnMoveResizeEnded(main, () => _ = window.SaveBoundsAsync(main, uiState));
@@ -42,7 +42,7 @@ public sealed class NexusShell(IServiceProvider services, NexusWindow window, Ui
 
         // The close-time save runs while the window still exists — the one moment its bounds are readable. If it has
         // to write, the first close is held back until the write has finished, then repeated: blocking on it here
-        // instead would deadlock, because its continuation needs this same UI thread (root §10.1). If nothing changed
+        // instead would deadlock, because its continuation needs this same UI thread (root CLAUDE.md §10.1). If nothing changed
         // since the last save it completes at once, and the close simply goes ahead — repeating it from inside this
         // handler is not allowed while the window is still closing.
         var boundsSaved = false;
@@ -72,7 +72,7 @@ public sealed class NexusShell(IServiceProvider services, NexusWindow window, Ui
         _splash?.Close();
         _splash = null;
 #if AURIS_DEV_TOOLS
-        // §7.3: the undocked trace terminal is a window owned by this one, opened and closed by the dock state.
+        // docs/nexus/07-release-variants.md §7.3: the undocked trace terminal is a window owned by this one, opened and closed by the dock state.
         services.GetRequiredService<TraceWindowHost>().Attach(_main);
 #endif
         logger.LogInformation("Main window opened");
@@ -81,7 +81,7 @@ public sealed class NexusShell(IServiceProvider services, NexusWindow window, Ui
     /// <summary>The splash's Quit, after a startup failure the user chose not to retry.</summary>
     public void Quit() => Application.Current.Dispatcher.Invoke(() => Application.Current.Shutdown());
 
-    /// <summary>§3.2: a second launch asked this instance to come forward.</summary>
+    /// <summary>docs/nexus/03-lifecycle.md §3.2: a second launch asked this instance to come forward.</summary>
     public void BringToFront() => Application.Current.Dispatcher.Invoke(() =>
     {
         Window? target = _main ?? (Window?)_splash;

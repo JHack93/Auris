@@ -21,24 +21,24 @@ extern "C" {
 
 typedef enum {
     // Service -> Pod
-    AURIS_MSG_HANDSHAKE_REQUEST = 0x01, /* pinned, §16.2 */
+    AURIS_MSG_HANDSHAKE_REQUEST = 0x01, /* pinned, docs/service/16-pod-protocol.md §16.2 */
     AURIS_MSG_STATE_SYNC = 0x02,
     AURIS_MSG_SET_VOLUME = 0x03,
     AURIS_MSG_SET_MUTE = 0x04,
-    AURIS_MSG_HANDSHAKE_REJECTED = 0x05, /* pinned, §16.2 */
+    AURIS_MSG_HANDSHAKE_REJECTED = 0x05, /* pinned, docs/service/16-pod-protocol.md §16.2 */
     AURIS_MSG_AUDIO_NAME = 0x06,
     AURIS_MSG_SERVICE_STOPPING = 0x07,
     AURIS_MSG_POD_NAME = 0x08,
-    AURIS_MSG_ENTER_LOADER = 0x09, /* pinned, §16.2 */
+    AURIS_MSG_ENTER_LOADER = 0x09, /* pinned, docs/service/16-pod-protocol.md §16.2 */
 
     // Pod -> Service
-    AURIS_MSG_HANDSHAKE = 0x81, /* pinned, §16.2 */
+    AURIS_MSG_HANDSHAKE = 0x81, /* pinned, docs/service/16-pod-protocol.md §16.2 */
     AURIS_MSG_VOLUME_CHANGED = 0x82,
     AURIS_MSG_MUTE_TOGGLED = 0x83,
     AURIS_MSG_CHANGE_START = 0x84,
     AURIS_MSG_CHANGE_END = 0x85,
     AURIS_MSG_RESYNC_REQUEST = 0x86,
-    AURIS_MSG_ENTER_LOADER_ACK = 0x87, /* pinned, §16.2 */
+    AURIS_MSG_ENTER_LOADER_ACK = 0x87, /* pinned, docs/service/16-pod-protocol.md §16.2 */
 } auris_control_message_id_t;
 
 // docs/service/06-entity-lifecycle.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.

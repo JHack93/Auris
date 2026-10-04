@@ -6,11 +6,11 @@ using System.Windows.Shell;
 namespace Auris.Nexus.Hosting;
 
 /// <summary>
-/// §7.3's undocked trace terminal: a real OS window of its own, not a panel floating inside the main one. It is a
+/// docs/nexus/07-release-variants.md §7.3's undocked trace terminal: a real OS window of its own, not a panel floating inside the main one. It is a
 /// view and nothing more — it hosts the same TraceTerminalPanel over the same service provider, so the subscription,
 /// the history and the pipe connection all stay where they were (Trace/TraceController.cs); closing this window
 /// loses none of them. Owned by the main window, so it stays above it, minimises with it and closes with it.
-/// Chrome as the main window's (§3.5): no caption, standard styles underneath, the panel's header is the drag region.
+/// Chrome as the main window's (docs/nexus/03-lifecycle.md §3.5): no caption, standard styles underneath, the panel's header is the drag region.
 /// </summary>
 public sealed class TraceWindow : Window
 {
@@ -30,7 +30,7 @@ public sealed class TraceWindow : Window
         MinHeight = MinimumHeight;
         Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x14));
 
-        // Where it was last left (§7.3). The first time, and whenever that place is on no connected monitor any more,
+        // Where it was last left (docs/nexus/07-release-variants.md §7.3). The first time, and whenever that place is on no connected monitor any more,
         // it opens on the monitor the main window is on, in the main window's bottom-right corner where the eye
         // already is — kept inside that monitor's work area, and shrunk if the monitor is smaller than the window.
         WindowStartupLocation = WindowStartupLocation.Manual;

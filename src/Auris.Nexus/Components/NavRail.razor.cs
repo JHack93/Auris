@@ -25,7 +25,7 @@ public partial class NavRail
         new("/cards", IconName.SoundCards, "Nav_SoundCards"),
         new("/settings", IconName.Settings, "Nav_Settings"),
 
-        // §5.8: pinned to the very bottom of the rail, apart from the destinations above it.
+        // docs/nexus/05-screens.md §5.8: pinned to the very bottom of the rail, apart from the destinations above it.
         new("/info", IconName.Info, "Nav_Info", PinnedBottom: true),
     ];
 

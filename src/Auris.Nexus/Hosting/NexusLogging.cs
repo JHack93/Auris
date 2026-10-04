@@ -10,8 +10,8 @@ namespace Auris.Nexus.Hosting;
 
 /// <summary>
 /// Nexus's own log file (docs/nexus/10-settings-logs.md §10): <c>%LocalAppData%\Auris\Nexus\logs\nexus-YYYYMMDD.log</c>
-/// (<c>Nexus.Debug</c> for a Debug build, §3.6), written through Serilog behind Microsoft.Extensions.Logging exactly as
-/// Auris Service does. Detail, retention and file size come from the mirrored logging settings (root §5.2); the level
+/// (<c>Nexus.Debug</c> for a Debug build, docs/nexus/03-lifecycle.md §3.6), written through Serilog behind Microsoft.Extensions.Logging exactly as
+/// Auris Service does. Detail, retention and file size come from the mirrored logging settings (docs/root/05-interoperability.md §5.2); the level
 /// applies live through a switch, and the other two rebuild the pipeline, since Serilog's file sink cannot change them
 /// on its own.
 ///
@@ -127,7 +127,7 @@ public sealed class NexusLogging : IDisposable
                 retainedFileCountLimit: null,
                 retainedFileTimeLimit: TimeSpan.FromDays(_retentionDays),
                 // A second Nexus in another login session writes to its own profile; within one session there is only
-                // ever one instance (§3.2). Shared anyway, so a lingering process on its way out never blocks the new one.
+                // ever one instance (docs/nexus/03-lifecycle.md §3.2). Shared anyway, so a lingering process on its way out never blocks the new one.
                 shared: true)
             .CreateLogger();
 

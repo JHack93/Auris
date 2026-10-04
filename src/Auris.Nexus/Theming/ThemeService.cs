@@ -6,8 +6,8 @@ namespace Auris.Nexus.Theming;
 
 /// <summary>
 /// docs/nexus/08-theming.md §8.2's three modes. "Match OS" is the default and stays subscribed to
-/// <c>prefers-color-scheme</c> for the app's lifetime (root §4.1: subscribed, never polled); an explicit override
-/// lives in Nexus's own local settings (§10) and is the only thing that stops the OS preference from applying.
+/// <c>prefers-color-scheme</c> for the app's lifetime (root CLAUDE.md §4.1: subscribed, never polled); an explicit override
+/// lives in Nexus's own local settings (docs/nexus/10-settings-logs.md §10) and is the only thing that stops the OS preference from applying.
 ///
 /// The resolved theme — always <c>light</c> or <c>dark</c>, never <c>match-os</c> — is written to
 /// <c>data-theme</c> on the document root, which is the one attribute the token block in tokens.css keys off.
@@ -15,7 +15,7 @@ namespace Auris.Nexus.Theming;
 public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeService> logger) : IDisposable
 {
     // Every page currently showing Nexus — the splash, the main window, the undocked trace window — each with the
-    // reference its own JS runtime was handed. Touched only from the UI thread, where every renderer runs (§2).
+    // reference its own JS runtime was handed. Touched only from the UI thread, where every renderer runs (docs/nexus/02-stack.md §2).
     private readonly Dictionary<IJSRuntime, DotNetObjectReference<ThemeService>> _pages = new(ReferenceEqualityComparer.Instance);
     private static readonly TimeSpan PageTimeout = TimeSpan.FromSeconds(2);
     private string _osTheme = "light";
@@ -70,7 +70,7 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
 
     /// <summary>
     /// Records the user's choice through the local settings store rather than holding it here — the Settings
-    /// screen writes the same key through the same generic path (§5.4), so a change from either place lands once
+    /// screen writes the same key through the same generic path (docs/nexus/05-screens.md §5.4), so a change from either place lands once
     /// and is picked up by <see cref="OnSettingChanged"/>.
     /// </summary>
     public Task SetPreferenceAsync(NexusTheme theme, CancellationToken cancellationToken = default) =>

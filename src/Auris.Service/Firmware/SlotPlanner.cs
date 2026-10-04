@@ -4,13 +4,13 @@ namespace Auris.Service.Firmware;
 
 /// <summary>What an update writes, decided from the Pod's flash alone (docs/service/23-pod-firmware-update.md §23.3).</summary>
 /// <param name="Slot">0 (A) or 1 (B).</param>
-/// <param name="WritePartitionTable">The Pod is still on the single-image layout: the one-time move to slots (§10.4).</param>
+/// <param name="WritePartitionTable">The Pod is still on the single-image layout: the one-time move to slots (docs/pod/10-firmware-update.md §10.4).</param>
 public readonly record struct SlotPlan(int Slot, bool WritePartitionTable, string Reason);
 
 public static class SlotPlanner
 {
     /// <summary>
-    /// The §23.3 rules, in order. <paramref name="partitionTable"/> is the start of flash (at least the table's own
+    /// The docs/service/23-pod-firmware-update.md §23.3 rules, in order. <paramref name="partitionTable"/> is the start of flash (at least the table's own
     /// length), <paramref name="slotA"/>/<paramref name="slotB"/> the first sector of each slot.
     /// </summary>
     /// <exception cref="FirmwareImageException">The Pod's flash is in a state the rules cannot place an image into safely.</exception>

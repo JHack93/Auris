@@ -14,14 +14,14 @@
 #define BAND_PIXELS (BAND_W * BAND_H)
 
 // The grid is centred, and its width is bounded by the CHORD at its outermost row, not by the
-// panel's 466 px diameter (§4.5). The top row's upper edge sits 121 px above centre, where the
+// panel's 466 px diameter (docs/pod/04-display-rendering.md §4.5). The top row's upper edge sits 121 px above centre, where the
 // visible chord is ~398 px — so 384 px of text fits with room to spare, and a wider grid would
 // start losing its first and last characters into the bezel.
 // Centred, then rounded DOWN to an even origin for the 2-pixel addressing rule below.
 #define BAND_X0 (((CO5300_WIDTH - BAND_W) / 2) & ~1)                    // 40
 #define GRID_Y0 (((CO5300_HEIGHT - TEXT_PANEL_ROWS * CELL_H) / 2) & ~1) // 112
 
-// The panel addresses in 2-pixel units (§4.3). These hold for every row by construction, but they
+// The panel addresses in 2-pixel units (docs/pod/04-display-rendering.md §4.3). These hold for every row by construction, but they
 // are exactly the kind of constraint that survives until someone retunes a constant, so the
 // compiler checks them rather than a comment asking nicely.
 _Static_assert((BAND_X0 & 1) == 0, "window x1 must be even");

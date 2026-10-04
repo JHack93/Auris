@@ -20,7 +20,7 @@ public sealed class PipeServerFactory(IOptions<AurisOptions> options)
     public NamedPipeServerStream Create()
     {
         // The first instance claims the name exclusively: if another process already owns it, fail loudly
-        // instead of silently sharing (pipe-squatting defense; also a crude single-instance guard, §14).
+        // instead of silently sharing (pipe-squatting defense; also a crude single-instance guard, docs/service/07-startup.md §7).
         var first = Interlocked.Increment(ref _instancesCreated) == 1;
         var pipeOptions = PipeOptions.Asynchronous | (first ? PipeOptions.FirstPipeInstance : PipeOptions.None);
 
@@ -60,7 +60,7 @@ public sealed class PipeServerFactory(IOptions<AurisOptions> options)
     }
 }
 
-/// <summary>Runtime per-connection check, applied after the DACL (§10.1).</summary>
+/// <summary>Runtime per-connection check, applied after the DACL (docs/service/10-security.md §10.1).</summary>
 public interface IPipeClientAuthorizer
 {
     bool IsAllowed(NamedPipeServerStream pipe, out string? reason);
@@ -97,7 +97,7 @@ public sealed class ActiveConsoleSessionAuthorizer(ISettingsManager settings, IL
 }
 
 /// <summary>
-/// Identifies the caller of a command for the log, and nothing more (§10.2, §18.1). The impersonation this type
+/// Identifies the caller of a command for the log, and nothing more (docs/service/10-security.md §10.2, docs/service/18-release-variants.md §18.1). The impersonation this type
 /// used to perform is gone with the privilege gate it served: a command's availability is a property of the
 /// build, not of the token on the other end of the pipe.
 /// </summary>

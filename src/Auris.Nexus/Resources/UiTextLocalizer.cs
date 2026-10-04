@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace Auris.Nexus.Resources;
 
 /// <summary>
-/// The localizer every component is given (§9). The framework's one reads <see cref="CultureInfo.CurrentUICulture"/>,
+/// The localizer every component is given (docs/nexus/09-localization.md §9). The framework's one reads <see cref="CultureInfo.CurrentUICulture"/>,
 /// which cannot be changed for the whole UI once it is running; this one reads the language from
 /// <see cref="UiLanguageService"/>, which is what lets the language switch without a restart.
 ///
