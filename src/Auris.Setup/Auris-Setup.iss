@@ -176,6 +176,7 @@ var
   AccessChecked, AccessGranted: Boolean;
   GitHubToken: String;
   MicrosoftDownloadPage: TDownloadWizardPage;
+  GitHubDownloadPage: TOutputMarqueeProgressWizardPage;
 
 function SetEnvironmentVariable(lpName, lpValue: String): BOOL;
   external 'SetEnvironmentVariableW@kernel32.dll stdcall';
@@ -1015,6 +1016,7 @@ begin
   AccessStatusLabel.Caption := '';
 
   MicrosoftDownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Downloading prerequisites from Microsoft...', nil);
+  GitHubDownloadPage := CreateOutputMarqueeProgressPage(SetupMessage(msgWizardPreparing), 'Downloading Auris from GitHub...');
   { After GitHub access: the light installer needs it to read the list of packs. }
   LanguagePage := CreateInputOptionPage(AccessPage.ID,
 #else
@@ -1116,17 +1118,24 @@ begin
       if not Result then Exit;
     end;
 
-    WizardForm.StatusLabel.Caption := 'Downloading Auris from GitHub...';
-    if not DownloadFromGitHub(ErrorText) then
-    begin
-      MsgBox('Downloading Auris failed:' + #13#10#13#10 + ErrorText, mbError, MB_OK);
-      Result := False;
-      Exit;
-    end;
+    { A page of its own while downloading: otherwise the Ready page stays up with an Install button that looks
+      clickable — and in /QUICK, where the click was made for the user, looks like it is waiting for one. }
+    GitHubDownloadPage.Show;
+    try
+      GitHubDownloadPage.Animate;
+      if not DownloadFromGitHub(ErrorText) then
+      begin
+        MsgBox('Downloading Auris failed:' + #13#10#13#10 + ErrorText, mbError, MB_OK);
+        Result := False;
+        Exit;
+      end;
 
-    { A language that fails to download is not worth stopping for: InstallPacks reports it and Nexus shows English. }
-    if not DownloadPacks(ErrorText) then
-      Log('Downloading language packs failed: ' + ErrorText);
+      { A language that fails to download is not worth stopping for: InstallPacks reports it and Nexus shows English. }
+      if not DownloadPacks(ErrorText) then
+        Log('Downloading language packs failed: ' + ErrorText);
+    finally
+      GitHubDownloadPage.Hide;
+    end;
   end;
 #endif
 end;

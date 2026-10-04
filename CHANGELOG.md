@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+### Fixed
+- The light installer shows that it is downloading Auris, instead of staying on a page whose Install button looks
+  like it is waiting for a click — most noticeable during a one-click update.
+
 <a id="v0.7.1-beta.1"></a>
 
 ## [0.7.1-beta.1] — 2026-10-04
