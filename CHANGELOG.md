@@ -11,9 +11,18 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.7.1-beta.1"></a>
+
+## [0.7.1-beta.1] — 2026-10-04
+
 ### Fixed
 - Updates to the English texts are offered like those of any other language, also on an installation that has never
   had an English language pack.
+
+### Known issues
+- If Nexus loses its connection to Auris Service during a firmware update, the Firmware tab shows that the Pod is
+  updating but not how far along it is, until the next step of the update.
+- Update and other notifications are shown in red, the colour of errors, even when they only bring news.
 
 <a id="v0.7.0-beta.1"></a>
 
@@ -191,7 +200,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.7.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.7.1-beta.1...HEAD
+[0.7.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.1-beta.1
 [0.7.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.0-beta.1
 [0.6.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.6.0-beta.1
 [0.5.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.5.0-beta.1
