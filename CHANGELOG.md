@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.7.2-beta.1"></a>
+
+## [0.7.2-beta.1] — 2026-10-06
+
 ### Fixed
 - The light installer shows that it is downloading Auris, instead of staying on a page whose Install button looks
   like it is waiting for a click — most noticeable during a one-click update.
@@ -214,7 +218,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.7.1-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.7.2-beta.1...HEAD
+[0.7.2-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.2-beta.1
 [0.7.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.1-beta.1
 [0.7.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.0-beta.1
 [0.6.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.6.0-beta.1
