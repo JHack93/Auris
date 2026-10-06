@@ -28,7 +28,9 @@ Download the upstream variable font and its codepoints file (both from
     python gen_icons.py <path to>/MaterialSymbolsRounded[...].codepoints
 
 That writes the header and prints the `fonttools` and `lv_font_conv` invocations to
-run next. The codepoints file is read rather than hardcoded because Material Symbols
+run next. Run them from this folder, with the font files copied into it, exactly as printed:
+`lv_font_conv` records its arguments in the generated file's `Opts:` line, so an absolute
+`--font` or `-o` path would publish the developer's own folders. The codepoints file is read rather than hardcoded because Material Symbols
 reassigned values from the legacy Material Icons set (`mic` is `e31d`, not `e029`).
 
 ## Text fonts

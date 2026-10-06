@@ -31,7 +31,19 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $repo = 'JHack93/Auris'
-$iscc = '<ProgramFiles>\Inno Setup 6\ISCC.exe'
+# Inno Setup 6's compiler: from PATH, else from Inno Setup's own uninstall entry, which records where it went
+# (per-user or machine-wide install, either registry view). Never a machine's folder (docs/setup/08-release-pipeline.md §8).
+$iscc = Get-Command 'ISCC.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+if (-not $iscc) {
+    $iscc = foreach ($hive in 'HKCU:\SOFTWARE', 'HKLM:\SOFTWARE', 'HKLM:\SOFTWARE\WOW6432Node') {
+        $entry = Get-ItemProperty "$hive\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1" -ErrorAction SilentlyContinue
+        if ($entry -and $entry.InstallLocation -and (Test-Path (Join-Path $entry.InstallLocation 'ISCC.exe'))) {
+            Join-Path $entry.InstallLocation 'ISCC.exe'
+        }
+    }
+    $iscc = $iscc | Select-Object -First 1
+}
+if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found: install it, or put ISCC.exe on PATH (docs/setup/08-release-pipeline.md §8)' }
 
 # --- 1. version -------------------------------------------------------------------------------------------------
 $version = ([xml](Get-Content -Raw (Join-Path $repoRoot 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1

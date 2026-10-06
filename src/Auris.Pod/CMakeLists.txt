@@ -1,17 +1,11 @@
 ﻿# Auris Pod firmware. Toolchain confirmed working end-to-end (docs/pod/07-toolchain-build.md §7):
-# pico-sdk 2.3.1, picotool 2.3.1, ARM GNU Toolchain 15.2.1 (xPack), all under D:\.
+# pico-sdk 2.3.1 (found through PICO_SDK_PATH), picotool 2.3.1, ARM GNU Toolchain 15.2.1 (xPack).
 # Board: WaveShare RP2350 Touch AMOLED 1.43". Declared as pico2 until 2026-09-20, copying the
 # vendor's own top-level CMakeLists.txt - which is wrong about the flash size, harmlessly for
 # their demos and not harmlessly for ours. See boards/waveshare_rp2350_touch_amoled_143.h.
 
 set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards)
 set(PICO_BOARD waveshare_rp2350_touch_amoled_143 CACHE STRING "Board type")
-
-# Falls back to the confirmed dev-machine install if PICO_SDK_PATH isn't set in the
-# environment (docs/pod/07-toolchain-build.md §7); an explicit env var or -DPICO_SDK_PATH= still wins.
-if (NOT DEFINED ENV{PICO_SDK_PATH} AND NOT DEFINED PICO_SDK_PATH)
-    set(PICO_SDK_PATH "<ProgramFiles>/RaspberryPi/pico-sdk")
-endif ()
 
 cmake_minimum_required(VERSION 3.13)
 

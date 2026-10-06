@@ -15,7 +15,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). The wi
 - **USB descriptors**: compute every MS OS 2.0 length from named constants; `bcdDevice` stays `0x0001` forever (never tied to the firmware version); never request idle suspend ([§2.2, §2.4](../../docs/pod/02-usb-transport.md)).
 - **The flash map is a contract** with every Pod in the field (settings at `0xFF0000`, blob region at `0x800000`, A/B slots) ([§9.3](../../docs/pod/09-runtime-tunables.md)).
 - **Generated files are never hand-edited**: `generated/auris_protocol.h` (`tools/protocol-gen`), icon/text fonts (`tools/icon-gen`), `pt.bin`.
-- **Test on the Dev-Release build** (`build-devrel/`) until an SWD probe exists; Debug is `-O0` ([§7.2](../../docs/pod/07-toolchain-build.md)). Build through a multi-line `vcvarsall.bat` script ([§7](../../docs/pod/07-toolchain-build.md)). Drive hardware tests yourself; ask the user only for physical actions.
+- **Test on the Dev-Release build** (`build-devrel/`) until an SWD probe exists; Debug is `-O0` ([§7.2](../../docs/pod/07-toolchain-build.md)). Build through a multi-line `vcvarsall.bat` script, with tools found through `PICO_SDK_PATH`, `PATH` and `vswhere`, never a machine's folders ([§7](../../docs/pod/07-toolchain-build.md)). Drive hardware tests yourself; ask the user only for physical actions.
 
 ## Chapters
 
@@ -26,7 +26,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). The wi
 | 4 | [Display & UI](../../docs/pod/04-display-rendering.md) | Panel/bus facts, buffers, tearing, LVGL integration, main screen layout and views, colours, icons/fonts, settings panel, rotation, brightness, debug screen | USB/protocol work |
 | 5 | [Touch](../../docs/pod/05-touch-interaction.md) | FT6146, hit areas, tap vs drag, arc behaviour, delta quantisation, touch defects and fixes | — |
 | 6 | [Execution budget](../../docs/pod/06-execution-budget.md) | Performance work: code in SRAM, clocks, memory, **render benchmark results**, temperature, Info-page diagnostics | Feature work with no perf angle |
-| 7 | [Toolchain & build](../../docs/pod/07-toolchain-build.md) | Building, toolchain paths (both machines), flashing, **beta releases**, Debug/Dev-Release/Release variants, clock per variant | Code changes only |
+| 7 | [Toolchain & build](../../docs/pod/07-toolchain-build.md) | Building, toolchain versions and how each tool is found, flashing, **beta releases**, Debug/Dev-Release/Release variants, clock per variant | Code changes only |
 | 8 | [Open items](../../docs/pod/08-open-product-decisions.md) | Starting Pod work; product decisions awaiting the user | — |
 | 9 | [Tunables & storage](../../docs/pod/09-runtime-tunables.md) | Tunables ownership, persisted settings, the flash map, the settings journal, what flash writes do to USB | — |
 | 10 | [Firmware update](../../docs/pod/10-firmware-update.md) | Loader entry, A/B slots, address translation, TBYB confirm, Pods in the field | — |

@@ -1,21 +1,30 @@
 # 7. Toolchain & Build Environment
 
-Verified working end-to-end (configure *and* build, not just configure) as of 2026-09-15, across every debug brick built since. [root §7](../../CLAUDE.md)'s `D:\` install-location constraint applies; this is the Pod-specific detail that constraint defers here.
+Verified working end-to-end (configure *and* build, not just configure) as of 2026-09-15, across every debug brick built since, and on a second machine 2026-10-02. Install locations are each developer's own; nothing in the repo names a machine's folders ([root §7](../../CLAUDE.md)).
 
-- **pico-sdk 2.3.1** at `<ProgramFiles>\RaspberryPi\pico-sdk`; **picotool 2.3.1** at `<ProgramFiles>\RaspberryPi\picotool-2.3.1` (its CMake package hardcodes the binary path as a sibling unversioned `picotool\` folder — fixed by copying `picotool.exe` there); **ARM GNU Toolchain 15.2.1** (xPack) at `<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1`, validated against pico-sdk 2.3.1 from a real from-scratch build.
-- **Second dev machine (work PC, set up 2026-10-02), no D: software drive**: the same versions under `<ProgramFiles>` instead — `xpack-arm-none-eabi-gcc-15.2.1-1.1`, `RaspberryPi\pico-sdk` (2.3.1, cloned with submodules), `RaspberryPi\picotool-2.3.1` plus the sibling `picotool\` copy; Visual Studio 2026 Community at `<ProgramFiles>\Microsoft Visual Studio\18\Community`, the Windows 11 SDK 10.0.26100 at its default `<WindowsKits>\10`, CMake 4.4.3 and Ninja 1.13.2 from winget. User environment variables `PICO_SDK_PATH` and `picotool_DIR` point at the C: copies, overriding `CMakeLists.txt`'s D: fallback; `tools/release/build-pod-release.ps1` looks under D: first, then C:. A Release build of the real project was verified there the same day.
-- The Windows SDK (for `rc.exe`, needed by pico-sdk's host-side `pioasm`/`elf2uf2` tools) lives at `<WindowsKits>\10\`, not the default `C:\...` location — already installed, no new install needed.
-- **Any RP2350/pico-sdk CMake build on this machine needs a real Developer Command Prompt environment (`vcvarsall.bat`)**, not just `cl.exe` on `PATH` — `vcvarsall.bat` wires up `rc.exe`/`link.exe`/`INCLUDE`/`LIB` for the *host*-side tools pico-sdk builds for itself (`pioasm`, `elf2uf2` — these run on the PC, a separate requirement from the ARM cross-compiler). Must run as a real multi-line script, not a one-line `cmd /c "A && B && C"` — `%PATH%` inside a single command line expands once, up front, silently discarding `vcvarsall.bat`'s additions if the ARM toolchain is layered on in the same line:
+- **Versions**: **pico-sdk 2.3.1** (cloned with submodules), **picotool 2.3.1** (prebuilt), **ARM GNU Toolchain 15.2.1** (xPack), validated together from a real from-scratch build; Visual Studio 2026 with the C++ x64 tools and a Windows 10/11 SDK, CMake and Ninja.
+- **How each tool is found**, by the CMake build and by `tools/release/build-pod-release.ps1` alike:
+
+  | Tool | Found through |
+  |---|---|
+  | pico-sdk | `PICO_SDK_PATH` (environment, or `-DPICO_SDK_PATH=`) — required, there is no fallback |
+  | `arm-none-eabi-gcc` | `PATH`, or `PICO_TOOLCHAIN_PATH` (pico-sdk's own variable) |
+  | `picotool` | `picotool_DIR` when it holds `picotool.exe`, else `PATH` |
+  | `vcvarsall.bat` | `vswhere` (latest Visual Studio with the C++ x64 tools) |
+
+  The release script refuses any version other than the three above.
+- **picotool 2.3.1's CMake package hardcodes the executable** as a sibling unversioned `picotool\` folder beside its own: copy `picotool.exe` there.
+- **Any RP2350/pico-sdk CMake build needs a real Developer Command Prompt environment (`vcvarsall.bat`)**, not just `cl.exe` on `PATH` — `vcvarsall.bat` wires up `rc.exe`/`link.exe`/`INCLUDE`/`LIB` for the *host*-side tools pico-sdk builds for itself (`pioasm`, `elf2uf2` — these run on the PC, a separate requirement from the ARM cross-compiler). Must run as a real multi-line script, not a one-line `cmd /c "A && B && C"` — `%PATH%` inside a single command line expands once, up front, silently discarding `vcvarsall.bat`'s additions if the ARM toolchain is layered on in the same line:
 
   ```bat
   @echo off
-  call "<ProgramFiles>\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat" x64
-  set PATH=<ProgramFiles>\xpack-arm-none-eabi-gcc-15.2.1-1.1\bin;<ProgramFiles>\RaspberryPi\picotool-2.3.1;%PATH%
+  call "<Visual Studio>\VC\Auxiliary\Build\vcvarsall.bat" x64
+  set PATH=<arm-none-eabi-gcc>\bin;<picotool>;%PATH%
   cmake -G Ninja -S "<project dir>" -B "<project dir>\build"
   cmake --build "<project dir>\build"
   ```
 
-- **Reading the vendor PDFs on this machine**: pdftotext/pdftoppm are not installed; pypdf works (it is how the panel's native 60 Hz refresh was confirmed from `AMOLED Display datasheet.pdf`). Reference material is Waveshare's published material for the board ([root §6](../root/06-repository-structure.md) says where to get it).
+- **Reading the vendor PDFs**: pypdf works (it is how the panel's native 60 Hz refresh was confirmed from `AMOLED Display datasheet.pdf`). Reference material is Waveshare's published material for the board ([root §6](../root/06-repository-structure.md) says where to get it).
 - Flashing: BOOTSEL drag-and-drop (`.uf2`) throughout — no SWD probe, no UART wiring exists yet (user's call, revisit only if bring-up genuinely gets stuck without it; [§3.5](03-multicore.md) already flags this blocks proper dual-core SWD debugging).
 - Repo convention: throwaway hardware-bring-up "bricks" live under `tools/debug/`, one folder per topic, each a standalone CMake target with its own `README.md` stating what it proves and its pass/fail criteria while the question is open. Once its finding is written into the owning chapter, the brick may be deleted — but **keep a working reference implementation where the knowledge is arithmetic or byte-level** ([§2](02-usb-transport.md): the USB knowledge was lost once because a working brick was deleted after its prose write-up). Throwaway bricks are not reverted or cleaned up unless asked.
 - **LVGL 8.4.0 is vendored in-repo** at `src/Auris.Pod/lib/lvgl/` ([§4.4](04-display-rendering.md), and `lib/lvgl/README.auris.md` for provenance). Upstream's own CMake is not used; `CMakeLists.txt` builds the same file list minus the examples and demos targets, which fail on the now-empty globs. No other new toolchain requirement — the icon-font pipeline's Node and `fonttools` (`tools/icon-gen/README.md`) are developer tools, not build dependencies, since generated output is committed.
@@ -32,7 +41,7 @@ Firmware is released on GitHub on its own, apart from the PC-side release ([setu
 - **Changelog (2026-09-29)**: `CHANGELOG.md` beside this file, one section per firmware version, naming the GitHub
   release that ships it; written for users. The release script takes the version's section as the release notes and
   refuses to build without one ([setup §8](../setup/08-release-pipeline.md)).
-- **Build**: `tools/release/build-pod-release.ps1 -Beta <N>` — a clean Release build in `artifacts/pod-release/<label>/` (the developer's `build/` is never used), with the §7 toolchain setup and its log kept beside the image. `-Publish` creates the release from pushed, clean `HEAD`; `-Replace` rebuilds an existing one in place. Refuses a tag that already exists. Outward-facing, so run only on the user's go-ahead, after the built image has been flashed and checked.
+- **Build**: `tools/release/build-pod-release.ps1 -Beta <N>` — a clean Release build in `artifacts/pod-release/<label>/` (the developer's `build/` is never used), with the §7 toolchain setup and its log kept beside the image. `-Publish` creates the release from pushed, clean `HEAD`; `-Replace` rebuilds an existing one in place. Refuses a tag that already exists. `-Local` (instead of `-Beta`) builds the same into `artifacts/pod-release/<version>[-dev]-local/` without the changelog and GitHub checks, and can never publish: the way to test the script and the toolchain. Outward-facing, so run only on the user's go-ahead, after the built image has been flashed and checked.
 
 ## 7.2 Build Variants (added 2026-09-28)
 

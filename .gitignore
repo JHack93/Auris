@@ -65,6 +65,8 @@ desktop.ini
 # ---------- Secrets / configurazioni locali ----------
 *.local.json
 appsettings.*.local.json
+# Each developer's own machine notes for Claude Code (install paths, drives): never committed (root CLAUDE.md §7)
+CLAUDE.local.md
 .env
 .env.*
 

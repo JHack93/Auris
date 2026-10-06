@@ -4,6 +4,8 @@
       tools\release\build-pod-release.ps1 -Beta 1            build into artifacts\pod-release\<version>-beta.<n>\
       tools\release\build-pod-release.ps1 -Beta 1 -Publish   ...then create the GitHub pre-release with gh
       tools\release\build-pod-release.ps1 -Beta 1 -Replace   ...or rebuild an EXISTING release in place
+      tools\release\build-pod-release.ps1 -Local             local test build into artifacts\pod-release\<version>-local\:
+                                                             no changelog or GitHub checks, never published
 
     The firmware version comes from src/Auris.Pod/src/pod_version.h and nowhere else; it is what the Pod reports in
     its Handshake and carries no pre-release marker. "beta.N" exists only on GitHub, in the tag
@@ -17,31 +19,70 @@
     render benchmark). Its tag and file name carry "-dev" (pod-v<version>-dev-beta.<N>). Without -Dev the tools are
     compiled out explicitly, whatever the CMake default.
 #>
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Release')]
 param(
-    [Parameter(Mandatory)][ValidateRange(1, 999)][int]$Beta,
+    [Parameter(Mandatory, ParameterSetName = 'Release')][ValidateRange(1, 999)][int]$Beta,
+    [Parameter(Mandatory, ParameterSetName = 'Local')][switch]$Local,
     [switch]$Dev,
-    [switch]$Publish,
-    [switch]$Replace
+    [Parameter(ParameterSetName = 'Release')][switch]$Publish,
+    [Parameter(ParameterSetName = 'Release')][switch]$Replace
 )
 
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $repo = 'JHack93/Auris'
 $podRoot = Join-Path $repoRoot 'src\Auris.Pod'
-# Toolchain locations: docs/pod/07-toolchain-build.md §7. The same layout under <ProgramFiles> on the main dev machine and
-# under <ProgramFiles> on one without a D: software drive; the first that exists wins.
-function Find-Tool([string]$relative) {
-    foreach ($root in '<ProgramFiles>', '<ProgramFiles>') {
-        $path = Join-Path $root $relative
-        if (Test-Path $path) { return $path }
+# Toolchain discovery (docs/pod/07-toolchain-build.md §7): each tool is found the standard way for it, never by a
+# machine's folder names, and a release is refused unless every version is the validated one.
+function Stop-Toolchain([string]$message) { throw "$message (docs/pod/07-toolchain-build.md §7)" }
+function Get-ToolDir([string]$envName, [string]$exe) {
+    $fromEnv = [Environment]::GetEnvironmentVariable($envName)
+    if ($fromEnv) {
+        foreach ($dir in $fromEnv, (Join-Path $fromEnv 'bin')) {
+            if (Test-Path (Join-Path $dir $exe)) { return (Resolve-Path $dir).Path }
+        }
+        Stop-Toolchain "$envName is '$fromEnv' but holds no $exe"
     }
-    throw "$relative not found under <ProgramFiles> or <ProgramFiles> (docs/pod/07-toolchain-build.md §7)"
+    $command = Get-Command $exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $command) { Stop-Toolchain "$exe not found: put it on PATH or set $envName" }
+    return Split-Path $command.Source
 }
-$vcvars = Find-Tool 'Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat'
-$armBin = Find-Tool 'xpack-arm-none-eabi-gcc-15.2.1-1.1\bin'
-$picotool = Find-Tool 'RaspberryPi\picotool-2.3.1'
-$picoSdk = Find-Tool 'RaspberryPi\pico-sdk'
+
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+if (-not (Test-Path $vswhere)) { Stop-Toolchain 'Visual Studio Installer (vswhere.exe) not found' }
+$vcvars = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+    -find 'VC\Auxiliary\Build\vcvarsall.bat' | Select-Object -First 1
+if (-not $vcvars) { Stop-Toolchain 'No Visual Studio with the C++ x64 build tools found' }
+
+$armBin = Get-ToolDir 'PICO_TOOLCHAIN_PATH' 'arm-none-eabi-gcc.exe'
+$armVersion = & (Join-Path $armBin 'arm-none-eabi-gcc.exe') -dumpversion
+if ($armVersion -ne '15.2.1') { Stop-Toolchain "arm-none-eabi-gcc $armVersion in $armBin, expected 15.2.1" }
+
+# picotool's prebuilt release keeps its CMake package beside the executable, so one folder serves PATH and
+# picotool_DIR; a picotool_DIR set elsewhere (a source install's lib\cmake\picotool) is passed through as it is.
+$picotool = if ($env:picotool_DIR -and (Test-Path (Join-Path $env:picotool_DIR 'picotool.exe'))) {
+    (Resolve-Path $env:picotool_DIR).Path
+} else {
+    $command = Get-Command 'picotool.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $command) { Stop-Toolchain 'picotool.exe not found: put it on PATH or set picotool_DIR' }
+    Split-Path $command.Source
+}
+$picotoolPackage = if ($env:picotool_DIR) { $env:picotool_DIR } else { $picotool }
+$picotoolVersion = & (Join-Path $picotool 'picotool.exe') version
+if ($picotoolVersion -notmatch '^picotool v2\.3\.1\b') { Stop-Toolchain "'$picotoolVersion' in $picotool, expected picotool v2.3.1" }
+
+$picoSdk = $env:PICO_SDK_PATH
+if (-not $picoSdk -or -not (Test-Path (Join-Path $picoSdk 'pico_sdk_version.cmake'))) {
+    Stop-Toolchain "PICO_SDK_PATH ('$picoSdk') does not point at a pico-sdk"
+}
+$sdkCmake = [IO.File]::ReadAllText((Join-Path $picoSdk 'pico_sdk_version.cmake'))
+$sdkVersion = foreach ($name in 'MAJOR', 'MINOR', 'REVISION') {
+    if ($sdkCmake -notmatch "set\(PICO_SDK_VERSION_$name (\d+)\)") { Stop-Toolchain "PICO_SDK_VERSION_$name not found in $picoSdk" }
+    $Matches[1]
+}
+$sdkVersion = $sdkVersion -join '.'
+if ($sdkVersion -ne '2.3.1') { Stop-Toolchain "pico-sdk $sdkVersion at $picoSdk, expected 2.3.1" }
+Write-Host "Toolchain: arm-none-eabi-gcc $armVersion, picotool 2.3.1, pico-sdk $sdkVersion"
 
 # --- 1. version -------------------------------------------------------------------------------------------------
 $header = [IO.File]::ReadAllText((Join-Path $podRoot 'src\pod_version.h'))
@@ -50,32 +91,34 @@ $parts = foreach ($name in 'MAJOR', 'MINOR', 'PATCH') {
     $Matches[1]
 }
 $version = $parts -join '.'
-$label = if ($Dev) { "$version-dev-beta.$Beta" } else { "$version-beta.$Beta" }
+$label = "$version$(if ($Dev) { '-dev' })$(if ($Local) { '-local' } else { "-beta.$Beta" })"
 $devTools = if ($Dev) { 'ON' } else { 'OFF' }
 # Only a Dev-Release runs above the RP2350's rated 150 MHz (src/Auris.Pod/CLAUDE.md 7.2).
 $clockMhz = if ($Dev) { '220' } else { '150' }
 $tag = "pod-v$label"
-Write-Host "Auris Pod $version ($tag)" -ForegroundColor Cyan
+Write-Host "Auris Pod $version $(if ($Local) { '- local test build' } else { "($tag)" })" -ForegroundColor Cyan
 
-# The release notes are this version's section of the firmware's own changelog (it is versioned apart from the PC
-# software), checked before anything is built. The fixed line after it says how to install.
-. (Join-Path $PSScriptRoot 'changelog.ps1')
-$notes = (Get-ChangelogSection (Join-Path $podRoot 'CHANGELOG.md') $version $tag) + "`n`n---`n" +
-    "Beta firmware for Auris Pod (reports version $version)$(if ($Dev) { ', Dev-Release: developer tools included' }). " +
-    'Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive.'
-# Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
-# (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
-$notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"
-[IO.File]::WriteAllText($notesFile, $notes, [Text.UTF8Encoding]::new($false))
+if (-not $Local) {
+    # The release notes are this version's section of the firmware's own changelog (it is versioned apart from the PC
+    # software), checked before anything is built. The fixed line after it says how to install.
+    . (Join-Path $PSScriptRoot 'changelog.ps1')
+    $notes = (Get-ChangelogSection (Join-Path $podRoot 'CHANGELOG.md') $version $tag) + "`n`n---`n" +
+        "Beta firmware for Auris Pod (reports version $version)$(if ($Dev) { ', Dev-Release: developer tools included' }). " +
+        'Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive.'
+    # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
+    # (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
+    $notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"
+    [IO.File]::WriteAllText($notesFile, $notes, [Text.UTF8Encoding]::new($false))
 
-if ($Publish -and $Replace) { throw '-Publish and -Replace are exclusive' }
-$ErrorActionPreference = 'Continue'
-& gh release view $tag --repo $repo *> $null
-$exists = $LASTEXITCODE -eq 0
-$ErrorActionPreference = 'Stop'
-$global:LASTEXITCODE = 0
-if ($exists -and -not $Replace) { throw "Release $tag already exists on GitHub; use the next -Beta, or -Replace it" }
-if ($Replace -and -not $exists) { throw "Release $tag does not exist; nothing to replace (use -Publish)" }
+    if ($Publish -and $Replace) { throw '-Publish and -Replace are exclusive' }
+    $ErrorActionPreference = 'Continue'
+    & gh release view $tag --repo $repo *> $null
+    $exists = $LASTEXITCODE -eq 0
+    $ErrorActionPreference = 'Stop'
+    $global:LASTEXITCODE = 0
+    if ($exists -and -not $Replace) { throw "Release $tag already exists on GitHub; use the next -Beta, or -Replace it" }
+    if ($Replace -and -not $exists) { throw "Release $tag does not exist; nothing to replace (use -Publish)" }
+}
 
 $out = Join-Path $repoRoot "artifacts\pod-release\$label"
 $build = Join-Path $out 'build'
@@ -91,7 +134,7 @@ $script = Join-Path $out 'build.cmd'
 call "$vcvars" x64 >nul || exit /b 1
 set PATH=$armBin;$picotool;%PATH%
 set PICO_SDK_PATH=$picoSdk
-set picotool_DIR=$picotool
+set picotool_DIR=$picotoolPackage
 cmake -G Ninja -S "$podRoot" -B "$build" -DCMAKE_BUILD_TYPE=Release -DPOD_DEV_TOOLS=$devTools -DPOD_SYS_CLK_MHZ=$clockMhz || exit /b 1
 cmake --build "$build" || exit /b 1
 "@, [Text.Encoding]::ASCII)
@@ -118,6 +161,11 @@ Write-Host "Built in $out" -ForegroundColor Green
 '  {0,-40} {1,8:N1} KB' -f (Split-Path $uf2 -Leaf), ((Get-Item $uf2).Length / 1KB)
 
 # --- 4. publish -------------------------------------------------------------------------------------------------
+if ($Local) {
+    Write-Host ''
+    Write-Host 'Local test build: not publishable.'
+    return
+}
 if (-not ($Publish -or $Replace)) {
     Write-Host ''
     Write-Host 'Not published. Flash it and check it first, then re-run with -Publish (or -Replace).'
