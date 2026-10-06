@@ -184,6 +184,9 @@ function GetTickCount: DWORD;
   external 'GetTickCount@kernel32.dll stdcall';
 #endif
 
+function LCIDToLocaleName(Locale: DWORD; lpName: String; cchName: Integer; dwFlags: DWORD): Integer;
+  external 'LCIDToLocaleName@kernel32.dll stdcall';
+
 { ---------- helpers ---------- }
 
 function PowerShellExe: String;
@@ -827,6 +830,46 @@ begin
   end;
 end;
 
+{ Windows' display language as a culture name ('it-it'), or '' if Windows cannot name it. }
+function DisplayCulture: String;
+var
+  Name: String;
+  Count: Integer;
+begin
+  Name := StringOfChar(' ', 85); { LOCALE_NAME_MAX_LENGTH }
+  Count := LCIDToLocaleName(GetUILanguage, Name, 85, 0);
+  if Count > 1 then
+    Result := Lowercase(Copy(Name, 1, Count - 1)) { the count includes the terminating null }
+  else
+    Result := '';
+end;
+
+{ A fresh install has no languages of its own to keep, so it ticks the pack for Windows' display language, walking
+  up its parents (it-IT, then it) — otherwise a silent or clicked-through install on an Italian Windows ends English-only. }
+procedure TickDisplayLanguage;
+var
+  Culture: String;
+  I, Dash: Integer;
+begin
+  Culture := DisplayCulture;
+  Log('Windows display language: ' + Culture);
+  while Culture <> '' do
+  begin
+    for I := 0 to GetArrayLength(PackCultures) - 1 do
+      if PackCultures[I] = Culture then
+      begin
+        LanguagePage.Values[I] := True;
+        Log('Ticked language pack ' + Culture + ' for the display language');
+        Exit;
+      end;
+    Dash := 0;
+    for I := Length(Culture) downto 1 do
+      if (Dash = 0) and (Culture[I] = '-') then Dash := I;
+    if Dash = 0 then Exit;
+    Culture := Copy(Culture, 1, Dash - 1);
+  end;
+end;
+
 { Once per run, when the language page is reached. Not being able to list packs never stops the install: Nexus
   then has English, which it always has. }
 procedure LoadPacks;
@@ -851,6 +894,7 @@ begin
   ExtractTemporaryFile('packs.tsv');
 #endif
   ParsePackList(ExpandConstant('{tmp}\packs.tsv'));
+  if InstalledDir = '' then TickDisplayLanguage;
 end;
 
 function IsPackSelected(const I: Integer): Boolean;

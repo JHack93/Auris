@@ -18,6 +18,8 @@ still to come.
   news such as an available update — instead of showing everything in the red of errors.
 - Nexus's startup screen opens in the theme chosen in Settings, instead of following Windows' theme until the main
   window appears.
+- A first install of Auris pre-selects the language pack for Windows' display language, so a silent or quick install
+  on an Italian Windows is no longer left in English only.
 
 ### Known issues
 - If Nexus loses its connection to Auris Service during a firmware update, the Firmware tab shows that the Pod is
