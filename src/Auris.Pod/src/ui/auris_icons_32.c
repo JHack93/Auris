@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 32 px
  * Bpp: 4
- * Opts: --font MS-opsz24.ttf --range 0xE250=>0xE920 --size 32 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h -o src\Auris.Pod\src\ui\auris_icons_32.c
+ * Opts: --font MS-opsz24.ttf --range 0xE250=>0xE920 --size 32 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h -o ../../src/Auris.Pod/src/ui/auris_icons_32.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

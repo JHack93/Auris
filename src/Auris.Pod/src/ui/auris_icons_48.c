@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 48 px
  * Bpp: 4
- * Opts: --font msr48.ttf --range 0xE1AE=>0xE930 --range 0xE41A=>0xE931 --range 0xEA07=>0xE932 --range 0xE88E=>0xE933 --range 0xE16F=>0xE938 --range 0xF4F3=>0xE939 --range 0xE4F5=>0xE93A --range 0xF654=>0xE93B --range 0xE629=>0xE93C --size 48 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h -o ..\..\src\Auris.Pod\src\ui\auris_icons_48.c
+ * Opts: --font msr48.ttf --range 0xE1AE=>0xE930 --range 0xE41A=>0xE931 --range 0xEA07=>0xE932 --range 0xE88E=>0xE933 --range 0xE16F=>0xE938 --range 0xF4F3=>0xE939 --range 0xE4F5=>0xE93A --range 0xF654=>0xE93B --range 0xE629=>0xE93C --size 48 --bpp 4 --format lvgl --no-compress --lv-include lvgl.h -o ../../src/Auris.Pod/src/ui/auris_icons_48.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE
