@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text.Json;
 using Auris.Nexus.Resources;
 
 namespace Auris.Nexus.Settings;
@@ -79,28 +78,10 @@ public static class UiLanguage
     public static CultureInfo ApplyAtStartup(string settingsFilePath)
     {
         Windows = CultureInfo.CurrentUICulture;
-        var culture = Resolve(ReadStored(settingsFilePath), InstalledHere(), Windows);
+        var culture = Resolve(LocalSettingsStore.Peek(settingsFilePath, LocalSettingsCatalog.LanguageKey), InstalledHere(), Windows);
         CultureInfo.DefaultThreadCurrentUICulture = culture;
         CultureInfo.CurrentUICulture = culture;
         return culture;
     }
 
-    private static string? ReadStored(string settingsFilePath)
-    {
-        try
-        {
-            if (!File.Exists(settingsFilePath))
-            {
-                return null;
-            }
-
-            var stored = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(settingsFilePath));
-            return stored?.FirstOrDefault(p => p.Key.Equals(LocalSettingsCatalog.LanguageKey, StringComparison.OrdinalIgnoreCase)).Value;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            // The store reports an unreadable file itself when it loads; here it only means "no choice made".
-            return null;
-        }
-    }
 }

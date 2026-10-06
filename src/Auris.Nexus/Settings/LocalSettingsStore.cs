@@ -113,6 +113,29 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
         Loaded?.Invoke();
     }
 
+    /// <summary>
+    /// One stored value read straight from the file, for what must be decided before the store is loaded — the UI
+    /// language and the splash's theme (docs/nexus/03-lifecycle.md §3.3). Null when the file or the key is missing or unreadable:
+    /// the store reports an unreadable file itself when it loads, so here it only means "no choice made".
+    /// </summary>
+    public static string? Peek(string filePath, string key)
+    {
+        try
+        {
+            if (!File.Exists(filePath))
+            {
+                return null;
+            }
+
+            var stored = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(filePath));
+            return stored?.FirstOrDefault(p => p.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>True once <see cref="LoadAsync"/> has run, for a consumer created after <see cref="Loaded"/> was raised.</summary>
     public bool IsLoaded { get; private set; }
 

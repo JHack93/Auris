@@ -36,6 +36,29 @@ public class LocalSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task Peek_ReadsAStoredValueWithoutLoadingTheStore()
+    {
+        var store = NewStore();
+        await store.SetAsync(LocalSettingsCatalog.ThemeKey, "light");
+
+        // What the splash relies on: the value as saved, before any store has loaded the file.
+        Assert.Equal("light", LocalSettingsStore.Peek(store.FilePath, LocalSettingsCatalog.ThemeKey));
+    }
+
+    [Fact]
+    public async Task Peek_IsNullForAMissingFileOrKeyOrAnUnreadableFile()
+    {
+        var path = Path.Combine(_directory, "settings.json");
+        Assert.Null(LocalSettingsStore.Peek(path, LocalSettingsCatalog.ThemeKey));
+
+        await NewStore().SetAsync(LocalSettingsCatalog.LanguageKey, "it");
+        Assert.Null(LocalSettingsStore.Peek(path, LocalSettingsCatalog.ThemeKey));
+
+        await File.WriteAllTextAsync(path, "{ not json");
+        Assert.Null(LocalSettingsStore.Peek(path, LocalSettingsCatalog.ThemeKey));
+    }
+
+    [Fact]
     public async Task RejectsAValueOutsideTheDeclaredChoices() =>
         await Assert.ThrowsAsync<ArgumentException>(() => NewStore().SetAsync(LocalSettingsCatalog.ThemeKey, "sepia"));
 

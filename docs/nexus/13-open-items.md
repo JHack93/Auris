@@ -2,7 +2,6 @@
 
 Only what is still open. Closed items are deleted once their outcome is written into the chapter it belongs to.
 
-- **The splash ignores the saved theme** (user, 2026-10-05): with Light chosen in Settings, closing and reopening Nexus shows a dark splash, then the main window in the correct light theme. The splash must open in the saved theme like every other window ([§3.3](03-lifecycle.md), [§8.2](08-theming.md)).
 - **App and package updates — live checks owed** ([§11.1–§11.3](11-updates.md)): an update offered from a published release, Update with a real UAC prompt from an unelevated Nexus, a package update; then the light variant's update path including a sign-in during `/QUICK` (needs an older published light installer).
 - **Restart through the SCM** ([§10](10-settings-logs.md)): the restart-required prompt's Service path is unexercised on an installed build.
 - **Window behaviour by hand**: resize/snap/maximise of the WPF chrome on the user's desktop, including a mixed-DPI one ([§3.5](03-lifecycle.md)).

@@ -56,8 +56,11 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
         _pages[js] = self;
         _osTheme = await js.InvokeAsync<string>("aurisTheme.subscribe", self);
 
-        // Re-read for every new page: the splash attaches before the settings file has loaded.
-        Preference = Parse(settings.Get(LocalSettingsCatalog.ThemeKey));
+        // Re-read for every new page. The splash attaches before the store has loaded, so it reads the file itself:
+        // the store's defaults would show Match OS to a user who chose Light.
+        Preference = Parse(settings.IsLoaded
+            ? settings.Get(LocalSettingsCatalog.ThemeKey)
+            : LocalSettingsStore.Peek(settings.FilePath, LocalSettingsCatalog.ThemeKey));
         if (!_settingsAttached)
         {
             settings.SettingChanged += OnSettingChanged;

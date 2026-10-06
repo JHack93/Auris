@@ -8,7 +8,7 @@
 
 ## 8.2 Light / Dark / Match-OS
 
-Three modes, Match OS the default: reads `prefers-color-scheme` at startup and stays subscribed to its change event (not polled) unless the user set an explicit override (local setting, [§10](10-settings-logs.md)). Applied via a `data-theme` attribute on the root element, selecting between two token blocks.
+Three modes, Match OS the default: reads `prefers-color-scheme` at startup and stays subscribed to its change event (not polled) unless the user set an explicit override (local setting, [§10](10-settings-logs.md)). Applied via a `data-theme` attribute on the root element, selecting between two token blocks. The splash attaches before the local settings store has loaded, so it reads the saved choice straight from the file (`LocalSettingsStore.Peek`, as the UI language does) — the store's default would show Match OS to a user who chose Light.
 
 ## 8.3 Palette
 
