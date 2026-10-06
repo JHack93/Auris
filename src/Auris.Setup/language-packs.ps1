@@ -1,4 +1,4 @@
-<#
+﻿<#
     Auris Setup — picks the language packs a Nexus build can use (docs/setup/10.1-language-packs.md §10.1).
 
       language-packs.ps1 -IndexPath packages.json -Contract 4 -OutFile packs.tsv

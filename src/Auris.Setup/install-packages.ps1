@@ -1,4 +1,4 @@
-<#
+﻿<#
     Auris Setup — packages-only update (docs/setup/10.1-language-packs.md §10.1), run elevated by the installer's /PACKAGES mode.
 
       install-packages.ps1 -Source <folder> -NexusDir <{app}\Nexus> -Contract 4

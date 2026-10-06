@@ -1,4 +1,4 @@
-# Dot-sourced by the release scripts: one version's section of a changelog, used as its GitHub release notes
+﻿# Dot-sourced by the release scripts: one version's section of a changelog, used as its GitHub release notes
 # (docs/setup/08-release-pipeline.md §8). The PC software and the Pod firmware each keep their own changelog, since they are
 # versioned separately; both follow Keep a Changelog, with one "## [<version>] ..." heading per release.
 #

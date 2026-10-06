@@ -1,4 +1,4 @@
-<#
+﻿<#
     Auris Setup — the provisioning steps an installer must perform once, as Administrator
     (docs/setup/05-install-steps.md §5). Called by Auris-Setup.iss; also runnable by hand from an elevated
     PowerShell, which is the point of keeping it a script rather than inline installer code.

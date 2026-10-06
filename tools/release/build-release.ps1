@@ -1,4 +1,4 @@
-<#
+﻿<#
     Builds one Auris beta release (docs/setup/03-release-layout.md §3, docs/setup/08-release-pipeline.md §8):
 
       tools\release\build-release.ps1              build everything into artifacts\release\<version>\

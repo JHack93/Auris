@@ -28,5 +28,9 @@ indent_size = 2
 [*.{html,css,js,ts,json}]
 indent_size = 2
 
+# PowerShell: Windows PowerShell 5.1 reads a BOM-less script as ANSI, mangling every non-ASCII character
+[*.ps1]
+charset = utf-8-bom
+
 [*.md]
 trim_trailing_whitespace = false

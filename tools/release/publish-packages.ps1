@@ -1,4 +1,4 @@
-<#
+﻿<#
     Publishes Auris's optional packages (docs/setup/10.1-language-packs.md §10.1, docs/nexus/09-localization.md §9):
 
       tools\release\publish-packages.ps1            build the packages and the new index into artifacts\packages\

@@ -1,4 +1,4 @@
-<#
+﻿<#
     Builds one Auris Pod firmware beta release (docs/pod/07-toolchain-build.md §7.1):
 
       tools\release\build-pod-release.ps1 -Beta 1            build into artifacts\pod-release\<version>-beta.<n>\
