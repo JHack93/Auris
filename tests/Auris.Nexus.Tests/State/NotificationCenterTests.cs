@@ -171,4 +171,25 @@ public class NotificationCenterTests
         Assert.Equal(new NotificationText("K", 1, "a"), new NotificationText("K", 1, "a"));
         Assert.NotEqual(new NotificationText("K", 1), new NotificationText("K", 2));
     }
+
+    [Fact]
+    public void ActiveTone_IsTheMostSevereActiveCondition_AndNullWithoutOne()
+    {
+        var center = new NotificationCenter();
+        Assert.Null(center.ActiveTone);
+
+        center.RaiseCondition("info", NotificationTone.Info, Down, Restored);
+        Assert.Equal(NotificationTone.Info, center.ActiveTone);
+
+        center.RaiseCondition("danger", NotificationTone.Danger, Down, Restored);
+        center.RaiseCondition("warning", NotificationTone.Warning, Down, Restored);
+        Assert.Equal(NotificationTone.Danger, center.ActiveTone);
+
+        center.Resolve("danger");
+        Assert.Equal(NotificationTone.Warning, center.ActiveTone);
+
+        center.Resolve("warning");
+        center.Resolve("info");
+        Assert.Null(center.ActiveTone);
+    }
 }

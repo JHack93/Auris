@@ -1427,7 +1427,10 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
    region of the window — the nav rail (20) and a docked trace terminal included — but below a dialog (40). */
 
 .bell { position: relative; }
-.bell-active { color: var(--danger); }
+.bell-danger { color: var(--danger); }
+.bell-warning { color: var(--warning); }
+.bell-success { color: var(--success); }
+.bell-info { color: var(--info); }
 
 .bell-count {
     position: absolute;
@@ -1472,7 +1475,10 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
     animation: toast-in var(--dur-base) var(--ease-emphasis);
 }
 
-.notification.active { border-color: var(--danger); }
+.notification.tone-danger-border { border-color: var(--danger); }
+.notification.tone-warning-border { border-color: var(--warning); }
+.notification.tone-success-border { border-color: var(--success); }
+.notification.tone-info-border { border-color: var(--info); }
 
 .notification-icon {
     display: flex;

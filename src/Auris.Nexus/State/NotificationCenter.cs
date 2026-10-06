@@ -10,6 +10,7 @@ public enum NotificationKind
     Condition,
 }
 
+/// <summary>Declared from least to most severe: <see cref="NotificationCenter.ActiveTone"/> takes the highest.</summary>
 public enum NotificationTone
 {
     Info,
@@ -98,6 +99,9 @@ public sealed class NotificationCenter(TimeProvider? timeProvider = null)
     public int UnreadCount => Read(items => items.Where(n => !n.IsRead)).Count;
 
     public bool HasActive => Read(items => items.Where(n => n.IsActive)).Count > 0;
+
+    /// <summary>The most severe tone among the active conditions, or null when none is active: what the bell shows.</summary>
+    public NotificationTone? ActiveTone => Read(items => items.Where(n => n.IsActive)).Select(n => (NotificationTone?)n.Tone).Max();
 
     /// <summary>Something happened. Its toast hides by itself; it stays in the panel's history.</summary>
     public Guid RaiseEvent(NotificationTone tone, NotificationText title, string? detail = null)

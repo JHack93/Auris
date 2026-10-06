@@ -6,7 +6,7 @@ namespace Auris.Nexus.Components;
 public partial class NotificationBell
 {
     private int _unread;
-    private bool _active;
+    private NotificationTone? _tone;
 
     [Inject] private NotificationCenter Notifications { get; set; } = default!;
 
@@ -23,8 +23,17 @@ public partial class NotificationBell
     protected override void OnParametersSet()
     {
         _unread = Notifications.UnreadCount;
-        _active = Notifications.HasActive;
+        _tone = Notifications.ActiveTone;
     }
+
+    private string? ActiveClass => _tone switch
+    {
+        null => null,
+        NotificationTone.Danger => "bell-danger",
+        NotificationTone.Warning => "bell-warning",
+        NotificationTone.Success => "bell-success",
+        _ => "bell-info",
+    };
 
     private void Toggle()
     {

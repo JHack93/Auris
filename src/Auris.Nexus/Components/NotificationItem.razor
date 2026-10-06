@@ -6,7 +6,7 @@
     what it says. Its action is offered only while it is active: a resolved condition has nothing left to fix.
 *@
 
-<div class="notification @(Toast ? "toast" : null) @(Item.IsActive ? "active" : null)" role="@(Toast ? "status" : null)"
+<div class="notification @(Toast ? "toast" : null) @ActiveClass" role="@(Toast ? "status" : null)"
      @onmouseenter="() => Hover.InvokeAsync(true)" @onmouseleave="() => Hover.InvokeAsync(false)">
     <span class="notification-icon @ToneClass"><Icon Name="@IconFor" Size="16" /></span>
 

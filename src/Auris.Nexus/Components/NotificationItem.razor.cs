@@ -28,6 +28,9 @@ public partial class NotificationItem
         _ => "tone-info",
     };
 
+    /// <summary>An active condition's border, in the tone it was raised with: an info condition must not read as an error.</summary>
+    private string? ActiveClass => Item.IsActive ? $"{ToneClass}-border" : null;
+
     private IconName IconFor => Tone switch
     {
         NotificationTone.Success => IconName.StatusOk,

@@ -1,13 +1,13 @@
 @inherits NexusComponentBase
 
 @*
-    docs/nexus/05-screens.md §5.9. The bell: an unread count, and the filled bell in the danger tone while any condition is still active, so a
-    dismissed toast never hides that something is still wrong. A click opens the panel, and a second click closes it.
+    docs/nexus/05-screens.md §5.9. The bell: an unread count, and the filled bell while any condition is still active, in the most severe active
+    tone, so a dismissed toast never hides a live condition and an info one never reads as an error. A click opens the panel, and a second click closes it.
 *@
 
-<button class="icon-btn bell @(_active ? "bell-active" : null)" @onclick="Toggle" aria-expanded="@(Ui.NotificationsOpen ? "true" : "false")"
+<button class="icon-btn bell @ActiveClass" @onclick="Toggle" aria-expanded="@(Ui.NotificationsOpen ? "true" : "false")"
         title="@Label" aria-label="@Label">
-    <Icon Name="@(_active ? IconName.NotificationsActive : IconName.Notifications)" Size="18" />
+    <Icon Name="@(_tone is not null ? IconName.NotificationsActive : IconName.Notifications)" Size="18" />
     @if (_unread > 0)
     {
         <span class="bell-count">@(_unread > 9 ? "9+" : _unread.ToString())</span>
