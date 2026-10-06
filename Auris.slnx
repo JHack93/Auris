@@ -12,6 +12,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Auris.Nexus.Tests/Auris.Nexus.Tests.csproj" />
+    <Project Path="tests/Auris.Repo.Tests/Auris.Repo.Tests.csproj" />
     <Project Path="tests/Auris.Service.Tests/Auris.Service.Tests.csproj" />
     <Project Path="tests/Auris.VirtualPod.Tests/Auris.VirtualPod.Tests.csproj" />
   </Folder>
