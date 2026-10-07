@@ -3,7 +3,7 @@
 `tools/release/build-release.ps1` (PowerShell), run by hand; output in `artifacts/release/<version>/` (git-ignored). Pod firmware has its own script, `build-pod-release.ps1` ([pod §7.1](../pod/07-toolchain-build.md)); language packs `publish-packages.ps1` ([§10.1](10.1-language-packs.md)).
 
 1. Read the version from `Directory.Build.props`. Refuse if the tag already exists, or if `CHANGELOG.md` has no section for it; no `[<version>]:` link reference at the end pointing at this tag (without it the heading renders as plain text); an `[Unreleased]` compare link not starting from this tag; or no `<a id="v<version>"></a>` anchor (own line, then a blank line, above the heading), which Auris Nexus's Info page links to ([nexus §5.8](../nexus/05-screens.md)).
-2. `dotnet publish` Service and Nexus with `-c Dev-Release`, `-r win-x64 --self-contained false` (the RID drops other platforms' native files; zips ≈ 1.4 MB Service, 1.7 MB Nexus; full installer ≈ 34 MB, almost all .NET; light ≈ 2 MB).
+2. `dotnet publish` Service and Nexus with `-c Dev-Release`, `-r win-x64 --self-contained false` (the RID drops other platforms' native files; as of 0.8.0-beta.1, zips ≈ 1.5 MB Service, 8.4 MB Nexus; full installer ≈ 66 MB, mostly the bundled .NET Desktop Runtime; light ≈ 2 MB).
 3. Zip them, compute SHA-256s, write `SHA256SUMS.txt`.
 4. Compile both installers with `ISCC`, passing version and hashes. `ISCC.exe` is taken from `PATH`, else from Inno Setup 6's uninstall entry (`InstallLocation`, per-user or machine-wide); no machine's folder is written in the script.
 5. **Signing** — optional step, disabled for now ([§9](09-code-signing.md)).
