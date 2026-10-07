@@ -487,7 +487,7 @@ h1, h2, h3 { font-weight: 700; }
 /* An icon-only button is a circle: icon-only elements share their X and Y size (backlog B6/J4). Sized in whole rem so
    it is a whole number of pixels at the 19px root (2rem = 38px): sized by padding it came to 37.625px, the far edges
    fell between pixels, the ring antialiased wider there, and a circled glyph looked off-centre (backlog J8). The
-   16px glyph (19px) then sits the same 9.5px from every edge. Its own layer snaps the whole circle to the pixel grid
+   22px glyph (26.125px) then sits the same 5.94px from every edge. Its own layer snaps the whole circle to the pixel grid
    as one piece, as .status-badge. It has no text to lift. */
 .btn.icon-only {
     --lift: 0em;
@@ -645,6 +645,8 @@ h1, h2, h3 { font-weight: 700; }
     width: 13.75rem;
     flex-shrink: 0;
 }
+
+.search svg { flex-shrink: 0; }
 
 .search input {
     border: none;
@@ -880,9 +882,13 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 .link-chip.muted { color: var(--text-faint); }
 .link-chip.muted:hover { background: var(--surface-2); }
 
+/* Circle and glyph must both be whole pixels with an even difference, or the glyph (snapped to the pixel grid)
+   sits half a pixel off the circle's centre — measured over CDP 2026-10-07: 26.125/19px was 0.5px off on each axis
+   wherever the badge landed, 27/19px exactly centred. At the 19px root the glyph is 1rem (Size 16, the only whole-
+   pixel size near it), so the circle is 27/19 of it: 27px, a 4px gap all round. */
 .pod-avatar {
-    width: 1.125rem;
-    height: 1.125rem;
+    width: calc(1rem * 27 / 19);
+    height: calc(1rem * 27 / 19);
     border-radius: 50%;
     background: var(--primary-bg);
     display: flex;

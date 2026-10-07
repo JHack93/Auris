@@ -17,7 +17,7 @@
         <div class="hstack-center">
             <span class="mono device-code">@device.UserCode</span>
             <button class="btn icon-only" @onclick="CopyCode" title="@T["GitHub_CopyCode"]" aria-label="@T["GitHub_CopyCode"]">
-                <Icon Name="@(_copied ? IconName.Saved : IconName.Copy)" Size="15" />
+                <Icon Name="@(_copied ? IconName.Saved : IconName.Copy)" Size="22" />
             </button>
             <a class="btn primary" href="@device.VerificationUri" target="_blank" rel="noopener">
                 @T["GitHub_Open"]

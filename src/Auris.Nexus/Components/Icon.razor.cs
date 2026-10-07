@@ -19,9 +19,17 @@ public partial class Icon
 
     [Parameter] public string? Class { get; set; }
 
-    private IconGlyph _glyph = default!;
+    // Unique per instance: the glyph's IdToken becomes this, so two copies of a masked glyph never share an id.
+    private readonly string _id = "icon-" + Guid.NewGuid().ToString("N");
 
-    protected override void OnParametersSet() => _glyph = Icons.Get(Name);
+    private IconGlyph _glyph = default!;
+    private string _markup = "";
+
+    protected override void OnParametersSet()
+    {
+        _glyph = Icons.Get(Name);
+        _markup = _glyph.Markup.Replace(IconGlyph.IdToken, _id, StringComparison.Ordinal);
+    }
 
     private string SizeRem => (Size / 16.0).ToString("0.####", CultureInfo.InvariantCulture) + "rem";
 

@@ -22,13 +22,13 @@
         <h1>@T["Cards_Title"]</h1>
         <span class="spacer"></span>
         <div class="search">
-            <Icon Name="IconName.Search" Size="13" />
+            <Icon Name="IconName.Search" Size="16" />
             <input type="search" placeholder="@T["Cards_Search"]" @bind="_filter" @bind:event="oninput"
                    aria-label="@T["Cards_Search"]" />
         </div>
         <button class="btn icon-only" @onclick="RescanAsync" disabled="@_rescanning"
                 title="@T["Common_Rescan"]" aria-label="@T["Common_Rescan"]">
-            <Icon Name="IconName.Rescan" Size="16" Class="@(_rescanning ? "spinner" : null)" />
+            <Icon Name="IconName.Rescan" Size="22" Class="@(_rescanning ? "spinner" : null)" />
         </button>
     </div>
     <p class="page-sub">@T["Cards_Sub"]</p>
@@ -68,7 +68,7 @@
                         <a class="link-chip @(StatusPresentation.IsAbsent(owner.Status) ? "muted" : null)"
                            href="@($"/pods/{Uri.EscapeDataString(owner.Serial)}")"
                            @onclick:stopPropagation="true">
-                            <span class="pod-avatar"><Icon Name="IconName.Pod" Size="10" /></span>
+                            <span class="pod-avatar"><Icon Name="IconName.Pod" Size="16" /></span>
                             @Display.PodName(owner)
                         </a>
                     }

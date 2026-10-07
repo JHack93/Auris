@@ -54,9 +54,16 @@ public sealed class FluentIconSet : IIconSet
     // A Pod: its round screen and the volume arc, open at the bottom like the Pod's own slider.
     private static readonly IconGlyph OnePod = Stroke(1.5, """<circle cx="12" cy="12" r="8.75"/><path d="M8.46 15.54A5 5 0 1 1 15.54 15.54"/>""");
 
-    // Creating a Pod: the Pod's screen and arc at 7.75 around (10.5, 10.5), a plus clear of it at the bottom right, as
-    // Fluent draws its "add" variants.
-    private static readonly IconGlyph CreatePodGlyph = Stroke(1.5, """<circle cx="10.5" cy="10.5" r="7.75"/><path d="M7.37 13.63A4.43 4.43 0 1 1 13.63 13.63"/><path d="M18.5 15v7M15 18.5h7"/>""");
+    // Creating a Pod: OnePod unchanged and centred, two filled sparkles over its top right, the ring carved away around
+    // them as Fluent's sparkle variants do. The sparkles' midpoint sits on the 45° radius at 8.6 from the centre, each
+    // 3.9 off it on the perpendicular: the big one (r 4.5) upper left, the small one (r 2.3) lower right. Each is four
+    // quadratic curves through its tips, control points 0.16 r from the centre. The viewBox grows evenly around (12, 12)
+    // until the big sparkle's top tip fits, so the Pod stays centred (docs/nexus/08-theming.md §8.8).
+    private const string Sparkles = "M15.32 -1.34Q16.04 2.44 19.82 3.16Q16.04 3.88 15.32 7.66Q14.6 3.88 10.82 3.16Q14.6 2.44 15.32 -1.34ZM20.84 6.38Q21.21 8.31 23.14 8.68Q21.21 9.04 20.84 10.98Q20.47 9.04 18.54 8.68Q20.47 8.31 20.84 6.38Z";
+
+    private static readonly IconGlyph CreatePodGlyph = new("-1.75 -1.75 27.5 27.5", IconPaint.Stroke,
+        $"""<defs><mask id="{IconGlyph.IdToken}" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff" stroke="none"/><path d="{Sparkles}" fill="#000" stroke="#000" stroke-width="3.4"/></mask></defs><g mask="url(#{IconGlyph.IdToken})"><circle cx="12" cy="12" r="8.75"/><path d="M8.46 15.54A5 5 0 1 1 15.54 15.54"/></g><path d="{Sparkles}" fill="currentColor" stroke-width="0.6"/>""",
+        1.5);
 
     // Two Pods: the detailed one top-left, a second one behind it at 45°, 88% the size and only its outline, cut back
     // where it passes behind with a gap (the arc stops on the circle of radius 8.56 around the front one).

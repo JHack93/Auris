@@ -93,7 +93,14 @@ public enum IconPaint
 /// One drawing: the SVG content, the grid it is drawn on, how it is painted, and whether it turns — a spinner is a
 /// property of the drawing, not something every caller has to remember to ask for.
 /// </summary>
-public sealed record IconGlyph(string ViewBox, IconPaint Paint, string Markup, double StrokeWidth = 0, bool Spins = false);
+public sealed record IconGlyph(string ViewBox, IconPaint Paint, string Markup, double StrokeWidth = 0, bool Spins = false)
+{
+    /// <summary>
+    /// Stands in the markup for an element id (a mask, say). <see cref="Icon"/> replaces it with an id of its own, so
+    /// the same glyph drawn twice on a page never repeats an id.
+    /// </summary>
+    public const string IdToken = "{id}";
+}
 
 /// <summary>
 /// A complete icon set. The one in use is registered once (<c>AddNexusUi</c>); <see cref="Icon"/> draws whatever it

@@ -23,6 +23,8 @@ still to come.
 ### Changed
 - A Pod put into update mode (BOOT) no longer raises a firmware notification when it already has the latest firmware.
   Its Firmware tab still offers to reinstall it.
+- Bigger icons in round buttons (Rescan, View Pod, View card, Copy code), in the search boxes, and in the Pod badges
+  on the Sound Cards list.
 
 <a id="v0.7.2-beta.1"></a>
 

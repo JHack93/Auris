@@ -28,12 +28,17 @@ public class IconSetTests
         var glyph = new FluentIconSet().Get(name);
 
         // Parses as SVG content, and paints only in the icon's own colour: a hard-coded fill or stroke would break
-        // the currentColor rule that keeps status colours in tokens.css.
+        // the currentColor rule that keeps status colours in tokens.css. A mask's black and white are exempt: they cut
+        // the drawing, they never show.
         var root = XElement.Parse($"<svg xmlns=\"http://www.w3.org/2000/svg\">{glyph.Markup}</svg>");
-        var painted = root.Descendants().SelectMany(e => e.Attributes())
+        var painted = root.Descendants()
+            .Where(e => !e.AncestorsAndSelf().Any(a => a.Name.LocalName == "mask"))
+            .SelectMany(e => e.Attributes())
             .Where(a => a.Name.LocalName is "fill" or "stroke" && a.Value is not ("none" or "currentColor"));
         Assert.Empty(painted);
-        Assert.Matches(@"^0 0 (20|24) (20|24)$", glyph.ViewBox);
+
+        // Fluent's grids, or a square box of a glyph's own (Create Pod's, docs/nexus/08-theming.md §8.8).
+        Assert.Matches(@"^(-?[\d.]+) \1 ([\d.]+) \2$", glyph.ViewBox);
         if (glyph.Paint == IconPaint.Stroke)
         {
             Assert.True(glyph.StrokeWidth > 0);
