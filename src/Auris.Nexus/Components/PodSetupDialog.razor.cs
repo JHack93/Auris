@@ -48,6 +48,9 @@ public partial class PodSetupDialog
     private bool _wasVisible;
     private bool _holding;
     private PodDetectionInfo? _detection;
+
+    /// <summary>Counts pushed snapshots, so a start's answer never replaces one that arrived while it was awaited.</summary>
+    private int _pushes;
     private List<PodCandidate> _visible = [];
     private bool _showKnown;
     private string? _picked;
@@ -140,7 +143,7 @@ public partial class PodSetupDialog
 
         try
         {
-            _detection = await Client.StartPodDetectionAsync();
+            await StartDetectionAsync();
             _holding = true;
             _step = SetupStep.Board;
             Derive();
@@ -160,6 +163,7 @@ public partial class PodSetupDialog
     /// <summary>Pushed by Service to this connection only; arrives on the pipe's read loop.</summary>
     private void OnDetectionChanged(PodDetectionInfo info) => InvokeAsync(() =>
     {
+        _pushes++;
         _detection = info;
         if (info.State == PodDetectionState.Ended)
         {
@@ -203,12 +207,27 @@ public partial class PodSetupDialog
     {
         try
         {
-            _detection = await Client.StartPodDetectionAsync();
+            await StartDetectionAsync();
             Derive();
         }
         catch (Exception ex) when (ex is NexusCommandException or NexusConnectionLostException)
         {
             Logger.LogWarning(ex, "Couldn't restart Pod detection");
+        }
+    }
+
+    /// <summary>
+    /// Starts (or reopens) detection. Its answer is the snapshot taken as it started — empty, since the devices
+    /// already present are read a moment later — and the push that lists them can be handled before this resumes:
+    /// a pushed snapshot is newer, so the answer counts only when none arrived meanwhile.
+    /// </summary>
+    private async Task StartDetectionAsync()
+    {
+        var before = _pushes;
+        var answer = await Client.StartPodDetectionAsync();
+        if (_pushes == before)
+        {
+            _detection = answer;
         }
     }
 
