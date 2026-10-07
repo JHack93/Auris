@@ -30,6 +30,12 @@ public sealed class FirmwareUpdateManager(
 
     public string? LoaderPathOf(string serial) => LoaderOf(serial)?.Path;
 
+    /// <summary>Every loader present, one per serial — Pod setup's starting candidates (docs/root/05-interoperability.md §5.8).</summary>
+    public IEnumerable<(string Serial, string Path)> PresentLoaders() =>
+        _loaders.GroupBy(l => l.Value.Serial, StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.First().Key));
+
+    public bool IsRunning(string serial) => _runs.ContainsKey(serial);
+
     public bool IsLoaderPresent(string serial) => _loaders.Values.Any(l => string.Equals(l.Serial, serial, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
@@ -61,18 +67,54 @@ public sealed class FirmwareUpdateManager(
             info => inbox.Post(new FirmwareUpdateReported(info)),
             loggers.CreateLogger<FirmwareUpdateRun>());
 
-        var inLoader = LoaderOf(pod.Serial) is not null;
-        var firstPhase = inLoader ? FirmwareUpdatePhase.Writing
+        return Begin(run, pod.Serial, image, automatic);
+    }
+
+    /// <summary>
+    /// A Pod setup (docs/root/05-interoperability.md §5.8): the board is already in its loader, picked by the user from the detection
+    /// session, which has checked it. Same run as an update, in setup mode: erase to factory, then install into slot A.
+    /// </summary>
+    public CommandResult StartSetup(string serial, (string Path, bool Composite) loader, FirmwareImage image, FactorySetup setup)
+    {
+        if (_runs.ContainsKey(serial))
+        {
+            return CommandResult.Error(CommandStatus.Conflict, $"Board {serial} is already being written.");
+        }
+
+        var current = settings.Current;
+        var run = new FirmwareUpdateRun(
+            serial,
+            image,
+            sendEnterLoader: null,
+            loader,
+            opener,
+            PodPartitionTable.Bytes,
+            new FirmwareUpdateTimeouts(
+                TimeSpan.FromMilliseconds(current.FirmwareLoaderAckTimeoutMs),
+                TimeSpan.FromSeconds(current.FirmwareLoaderWaitTimeoutS),
+                TimeSpan.FromSeconds(current.FirmwareRestartTimeoutS)),
+            time,
+            info => inbox.Post(new FirmwareUpdateReported(info)),
+            loggers.CreateLogger<FirmwareUpdateRun>(),
+            setup);
+        return Begin(run, serial, image, automatic: false);
+    }
+
+    private CommandResult Begin(FirmwareUpdateRun run, string serial, FirmwareImage image, bool automatic)
+    {
+        var inLoader = LoaderOf(serial) is not null;
+        var firstPhase = run.IsSetup ? FirmwareUpdatePhase.Erasing
+            : inLoader ? FirmwareUpdatePhase.Writing
             : automatic ? FirmwareUpdatePhase.EnteringLoader
             : FirmwareUpdatePhase.WaitingForLoader;
 
-        _runs.Add(pod.Serial, run);
-        _logger.LogInformation("Pod {Serial}: firmware update to {Version} started ({How})",
-            pod.Serial, image.Version, inLoader ? "already in its loader" : automatic ? "by command" : "through the user");
+        _runs.Add(serial, run);
+        _logger.LogInformation("Pod {Serial}: firmware {Kind} to {Version} started ({How})",
+            serial, run.IsSetup ? "setup" : "update", image.Version, inLoader ? "already in its loader" : automatic ? "by command" : "through the user");
         run.Start();
         return CommandResult.Ok(
-            new FirmwareUpdateInfo(pod.Serial, firstPhase, image.Version, firstPhase == FirmwareUpdatePhase.Writing ? 0 : null, null),
-            $"Updating Pod {pod.Serial} to firmware {image.Version}.");
+            new FirmwareUpdateInfo(serial, firstPhase, image.Version, firstPhase is FirmwareUpdatePhase.Writing or FirmwareUpdatePhase.Erasing ? 0 : null, null),
+            run.IsSetup ? $"Setting up board {serial} with firmware {image.Version}." : $"Updating Pod {serial} to firmware {image.Version}.");
     }
 
     public CommandResult Cancel(string serial)
@@ -137,7 +179,7 @@ public sealed class FirmwareUpdateManager(
     /// <summary>Service is stopping: every run stops where it is, which leaves a Pod in its loader, retryable (docs/service/23-pod-firmware-update.md §23.1).</summary>
     public Task StopAllAsync() => Task.WhenAll(_runs.Values.Select(run => run.StopAsync()));
 
-    private (string Path, bool Composite)? LoaderOf(string serial)
+    public (string Path, bool Composite)? LoaderOf(string serial)
     {
         foreach (var (path, loader) in _loaders)
         {

@@ -30,7 +30,8 @@ public interface IUiPipeClient
 /// Registry and broadcaster of connected UI Pipe Sessions (docs/service/03-macro-architecture.md §3.11). Called from the
 /// Pipe Listener (register), sessions (unregister) and the Orchestrator (broadcast) — hence concurrent collections.
 /// </summary>
-public sealed class UiPipeRegistry(TraceSubscriptions subscriptions, ILogger<UiPipeRegistry> logger) : IEventBroadcaster, ITraceBroadcaster
+public sealed class UiPipeRegistry(TraceSubscriptions subscriptions, IOrchestratorInbox inbox, ILogger<UiPipeRegistry> logger)
+    : IEventBroadcaster, ITraceBroadcaster
 {
     private readonly ConcurrentDictionary<Guid, IUiPipeClient> _clients = new();
 
@@ -40,7 +41,12 @@ public sealed class UiPipeRegistry(TraceSubscriptions subscriptions, ILogger<UiP
 
     public void Unregister(Guid id)
     {
-        _clients.TryRemove(id, out _);
+        if (!_clients.TryRemove(id, out _))
+        {
+            return; // a slow client is unregistered, then its session ends and unregisters again
+        }
+
+        inbox.Post(new PipeClientDisconnected(id)); // docs/root/05-interoperability.md §5.8: a killed Nexus must not keep the Pod-setup lock
 
         // docs/service/20-trace-stream.md §20.4: a dev terminal that was killed rather than closed must not leave its pairs tracing for nobody.
         subscriptions.RemoveSession(id);
@@ -84,6 +90,21 @@ public sealed class UiPipeRegistry(TraceSubscriptions subscriptions, ILogger<UiP
                 Unregister(client.Id);
                 _ = client.CloseAsync();
             }
+        }
+    }
+
+    public void SendTo(Guid clientId, string eventName, object? data)
+    {
+        if (!_clients.TryGetValue(clientId, out var client) || client.Mode != PipeOutputMode.Json)
+        {
+            return;
+        }
+
+        if (!client.TryEnqueue(JsonSerializer.Serialize(new PipeEvent(eventName, data), PipeProtocol.JsonOptions)))
+        {
+            logger.LogWarning("Pipe client {ClientId} is not draining its queue; disconnecting", client.Id);
+            Unregister(client.Id);
+            _ = client.CloseAsync();
         }
     }
 

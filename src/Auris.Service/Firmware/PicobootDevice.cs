@@ -30,7 +30,7 @@ internal sealed class PicobootDevice : IPicoboot
         CmdExitXip = 0x06, CmdReboot2 = 0x0a, CmdGetInfo = 0x8b;
 
     private const byte GetInfoSys = 1;
-    private const uint SysInfoBootInfo = 0x0040;
+    private const uint SysInfoChipInfo = 0x0001, SysInfoFlashDevInfo = 0x0008, SysInfoBootInfo = 0x0040;
 
     /// <summary>A bulk transfer that has not completed in this long has failed (WinUSB's own pipe timeout).</summary>
     private const uint PipeTimeoutMs = 10_000;
@@ -191,6 +191,40 @@ internal sealed class PicobootDevice : IPicoboot
 
         var partition = (sbyte)reply[8 + 2]; // diagnostic partition, boot type, then the partition booted
         return new LoaderBootInfo(partition >= 0 ? partition : -1);
+    }
+
+    /// <summary>
+    /// <c>GET_INFO</c> with CHIP_INFO and FLASH_DEV_INFO in one call: the words come in flag order — package, device ID,
+    /// wafer ID, then the flash device info (pico/bootrom.h).
+    /// </summary>
+    public async Task<LoaderChipInfo> GetChipInfoAsync(CancellationToken cancellationToken)
+    {
+        var args = new byte[16];
+        args[0] = GetInfoSys;
+        BinaryPrimitives.WriteUInt32LittleEndian(args.AsSpan(4), SysInfoChipInfo | SysInfoFlashDevInfo);
+        var reply = new byte[32];
+        await CommandAsync(CmdGetInfo, args, (uint)reply.Length, reply, cancellationToken, exactLength: false);
+        return ParseChipInfo(reply);
+    }
+
+    /// <summary>
+    /// Exposed for tests. The count covers the flags word and the four after it. The chip ID is wafer ID then device ID, high word first, as picotool prints it. The flash size
+    /// is 4 KB shifted by the CS0 size field (bits 8–11), which is 0 when no flash was detected.
+    /// </summary>
+    internal static LoaderChipInfo ParseChipInfo(ReadOnlySpan<byte> reply)
+    {
+        var words = BinaryPrimitives.ReadUInt32LittleEndian(reply);
+        var flags = BinaryPrimitives.ReadUInt32LittleEndian(reply[4..]);
+        if (words < 5 || (flags & (SysInfoChipInfo | SysInfoFlashDevInfo)) != (SysInfoChipInfo | SysInfoFlashDevInfo))
+        {
+            throw new IOException($"The loader did not report chip and flash info (flags 0x{flags:x}).");
+        }
+
+        var deviceId = BinaryPrimitives.ReadUInt32LittleEndian(reply[12..]);
+        var waferId = BinaryPrimitives.ReadUInt32LittleEndian(reply[16..]);
+        var flashDevInfo = BinaryPrimitives.ReadUInt32LittleEndian(reply[20..]);
+        var sizeField = (int)((flashDevInfo >> 8) & 0xf);
+        return new LoaderChipInfo(((ulong)waferId << 32) | deviceId, sizeField == 0 ? null : 4096L << sizeField);
     }
 
     public Task RebootAsync(uint flags, uint delayMs, uint param0, uint param1, CancellationToken cancellationToken)
@@ -413,16 +447,21 @@ internal sealed class PicobootDevice : IPicoboot
 [SupportedOSPlatform("windows8.0")]
 internal static unsafe class LoaderDeviceResolver
 {
-    public static string? ResolveSerial(string interfacePath, out bool composite)
+    public static string? ResolveSerial(string interfacePath, out bool composite) => ResolveSerial(interfacePath, out composite, out _);
+
+    /// <param name="deviceId">The device instance ID the serial was looked for in, for a log line when there is none.</param>
+    public static string? ResolveSerial(string interfacePath, out bool composite, out string? deviceId)
     {
         composite = false;
+        deviceId = null;
         if (ReadInterfaceInstanceId(interfacePath) is not { } instanceId)
         {
             return null;
         }
 
         composite = LoaderSerial.IsComposite(instanceId);
-        return LoaderSerial.FromInstanceIds(instanceId, composite ? ReadParentInstanceId(instanceId) : null);
+        deviceId = composite ? ReadParentInstanceId(instanceId) : instanceId;
+        return LoaderSerial.FromInstanceIds(instanceId, composite ? deviceId : null);
     }
 
     private static string? ReadInterfaceInstanceId(string interfacePath)

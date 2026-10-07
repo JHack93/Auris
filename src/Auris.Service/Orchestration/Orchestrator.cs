@@ -21,6 +21,7 @@ public sealed class Orchestrator(
     DeviceRegistry registry,
     PairingManager pairing,
     FirmwareUpdateManager firmware,
+    PodSetupManager podSetup,
     CommandRouter router,
     EventPublisher publisher,
     TraceSubscriptions traceSubscriptions,
@@ -152,9 +153,29 @@ public sealed class Orchestrator(
                 break;
             case LoaderArrived arrived:
                 OnLoaderPresenceChanged(firmware.OnLoaderArrived(arrived));
+                if (!firmware.IsRunning(arrived.Serial))
+                {
+                    podSetup.OnLoaderArrived(arrived.Serial, arrived.Path);
+                }
+
                 break;
             case LoaderDeparted departed:
-                OnLoaderPresenceChanged(firmware.OnLoaderDeparted(departed.Path));
+                var gone = firmware.OnLoaderDeparted(departed.Path);
+                OnLoaderPresenceChanged(gone);
+                if (gone is not null && !firmware.IsLoaderPresent(gone))
+                {
+                    podSetup.OnLoaderDeparted(gone);
+                }
+
+                break;
+            case PodDetectionTimedOut timedOut:
+                podSetup.OnTimedOut(timedOut.Window);
+                break;
+            case PodCandidateRead read:
+                podSetup.OnCandidateRead(read);
+                break;
+            case PipeClientDisconnected disconnected:
+                podSetup.OnClientDisconnected(disconnected.ClientId);
                 break;
             case FirmwareUpdateReported reported:
                 OnFirmwareUpdateReported(reported.Info);
@@ -385,6 +406,7 @@ public sealed class Orchestrator(
     {
         firmware.OnReported(info);
         publisher.FirmwareUpdateChanged(info);
+        podSetup.OnFirmwareUpdateReported(info);
         if (registry.TryGetPod(info.Serial, out var pod))
         {
             pod.UpdatePhase = info.Phase is FirmwareUpdatePhase.Done or FirmwareUpdatePhase.Failed or FirmwareUpdatePhase.Cancelled

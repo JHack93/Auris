@@ -175,11 +175,12 @@ public class PipeAndSettingsTests
         // flagged as developer tools, plus change-timeout-ms (docs/service/18-release-variants.md §18.2) and require-active-console-session (docs/service/10-security.md §10.2).
 #if AURIS_DEV_TOOLS
         // Plus the D3 developer tunables (2026-09-24), all under Developer; the debug-bridge one only where the bridge is;
-        // and the firmware update's three waits (docs/service/23-pod-firmware-update.md §23, 2026-10-03).
+        // the firmware update's three waits (docs/service/23-pod-firmware-update.md §23, 2026-10-03); and Pod setup's detection timeout and
+        // erase block (docs/root/05-interoperability.md §5.8, 2026-10-07).
 #if AURIS_DEBUG_BRIDGE
-        Assert.Equal(22, all.Count);
+        Assert.Equal(24, all.Count);
 #else
-        Assert.Equal(21, all.Count);
+        Assert.Equal(23, all.Count);
 #endif
         Assert.All(all.Where(s => s.Category == SettingCategory.Developer), s => Assert.True(s.IsDeveloperTool));
         // Backlog D4: every Developer setting names its scope; nothing outside Developer does.

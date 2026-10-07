@@ -57,6 +57,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<DeviceRegistry>();
         services.AddSingleton<PairingManager>();
         services.AddSingleton<FirmwareUpdateManager>();
+        services.AddSingleton<PodSetupManager>();
         services.AddSingleton<AssociationArbiter>();
         services.AddSingleton<EventPublisher>();
         services.AddSingleton<CommandRouter>();

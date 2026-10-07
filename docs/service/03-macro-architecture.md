@@ -125,6 +125,7 @@ Runtime settings — **implemented (2026-09-14)**, `SettingsManager.Definitions`
 - **Audio:** the hardware-lineage depth ([§17.3](17-audio-endpoint-identity.md)).
 - **Debug bridge:** the preamble timeout, only in `AURIS_DEBUG_BRIDGE` builds.
 - **Firmware update (2026-10-03, [§23](23-pod-firmware-update.md)):** `firmware-loader-ack-timeout-ms` (2000, how long a Pod has to answer `EnterLoader`), `firmware-loader-wait-timeout-s` (300, how long an update waits for the user's BOOT + RESET) and `firmware-restart-timeout-s` (30, from the reboot into the new image until it handshakes; also bounds the loader appearing after an ack). Scope `PodService`; read when an update starts.
+- **Pod setup (2026-10-07, [root §5.8](../root/05-interoperability.md)):** `pod-detection-timeout-s` (120, how long detection lists newly found boards) and `pod-setup-erase-block-kb` (256, the most one loader command reads or erases during the factory erase — erasing runs at ~12 s/MB, and WinUSB's transfer timeout is 10 s). Scope `PodService`; read when detection or a setup starts.
 
 The host's own shutdown cap cannot be one of them, because the host reads it before `settings.json` is loaded. It is deployment configuration instead (`Auris:ShutdownTimeout`), raised from 15 s to 20 s so it covers the 17 s the hints add up to.
 

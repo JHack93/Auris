@@ -8,6 +8,9 @@ namespace Auris.Service.Orchestration;
 public interface IEventBroadcaster
 {
     void Broadcast(string eventName, object? data);
+
+    /// <summary>To one connection only, for an event that concerns no other client (docs/root/05-interoperability.md §5.8).</summary>
+    void SendTo(Guid clientId, string eventName, object? data);
 }
 
 /// <summary>
@@ -68,6 +71,9 @@ public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager 
     public void SourceHealthChanged(DiscoverySourceInfo source) => broadcaster.Broadcast(PipeEventNames.SourceHealthChanged, source);
 
     public void FirmwareUpdateChanged(FirmwareUpdateInfo info) => broadcaster.Broadcast(PipeEventNames.FirmwareUpdateChanged, info);
+
+    /// <summary>Only to the session's owner: a Nexus that was refused the lock has moved on and acts on none of it.</summary>
+    public void PodDetectionChanged(Guid owner, PodDetectionInfo info) => broadcaster.SendTo(owner, PipeEventNames.PodDetectionChanged, info);
 
     /// <summary>Removes ephemeral absent entities and announces the removals.</summary>
     public void PruneAndAnnounce()

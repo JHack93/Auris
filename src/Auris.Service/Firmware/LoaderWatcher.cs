@@ -47,10 +47,12 @@ internal sealed class LoaderWatcher(IOrchestratorInbox inbox, ILogger<LoaderWatc
     /// <summary>Called from a PnP callback on an arbitrary thread: it only reads two properties and posts.</summary>
     private void OnArrived(string path)
     {
-        var serial = LoaderDeviceResolver.ResolveSerial(path, out var composite);
+        var serial = LoaderDeviceResolver.ResolveSerial(path, out var composite, out var deviceId);
         if (serial is null)
         {
-            logger.LogDebug("Ignoring loader interface {Path}: no serial", path);
+            // docs/root/05-interoperability.md §5.8: only the RP2350 boot ROM (2E8A:000F) is ever a candidate. Logged with its ID, so a board
+            // that never shows up in Pod setup can be diagnosed.
+            logger.LogInformation("Ignoring loader {DeviceId}: not an RP2350 boot ROM loader (2E8A:000F) with a serial", deviceId ?? path);
             return;
         }
 

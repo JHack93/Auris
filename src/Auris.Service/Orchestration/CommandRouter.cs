@@ -31,6 +31,7 @@ public sealed class CommandRouter
     private readonly DeviceRegistry _registry;
     private readonly PairingManager _pairing;
     private readonly FirmwareUpdateManager _firmware;
+    private readonly PodSetupManager _podSetup;
     private readonly ILoaderOpener _loaderOpener;
     private readonly AssociationArbiter _arbiter;
     private readonly EventPublisher _publisher;
@@ -49,6 +50,7 @@ public sealed class CommandRouter
         DeviceRegistry registry,
         PairingManager pairing,
         FirmwareUpdateManager firmware,
+        PodSetupManager podSetup,
         ILoaderOpener loaderOpener,
         AssociationArbiter arbiter,
         EventPublisher publisher,
@@ -65,6 +67,7 @@ public sealed class CommandRouter
         _registry = registry;
         _pairing = pairing;
         _firmware = firmware;
+        _podSetup = podSetup;
         _loaderOpener = loaderOpener;
         _arbiter = arbiter;
         _publisher = publisher;
@@ -113,6 +116,16 @@ public sealed class CommandRouter
                 ]),
             new("cancel-firmware-update", "cancel-firmware-update --serial <serial>", CancelFirmwareUpdate,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            // docs/root/05-interoperability.md §5.8: Pod setup, session-scoped to the connection that started detection.
+            new("start-pod-detection", "start-pod-detection", ctx => Done(_podSetup.Start(ctx.Caller.Id))),
+            new("stop-pod-detection", "stop-pod-detection", ctx => Done(_podSetup.Stop(ctx.Caller.Id))),
+            new("setup-pod", "setup-pod --serial <serial> --path <uf2 file> --version <x.y.z>", SetupPod,
+                Options:
+                [
+                    CommandOptionDefinition.Text("serial", required: true),
+                    CommandOptionDefinition.Text("path", required: true),
+                    CommandOptionDefinition.Text("version", required: true),
+                ]),
             new("set-volume", "set-volume --serial <serial> --level <0-100>", SetVolume,
                 Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.Range("level", 0, 100)]),
             new("set-mute", "set-mute --serial <serial> --state <on|off|toggle>", SetMute,
@@ -533,6 +546,21 @@ public sealed class CommandRouter
 
         _pairing.NoteCommand(pod.Serial, "update-firmware", $"the Pod is being updated to firmware {image.Version}");
         return Done(_firmware.Start(pod, image));
+    }
+
+    private ValueTask<CommandResult?> SetupPod(CommandContext ctx)
+    {
+        FirmwareImage image;
+        try
+        {
+            image = FirmwareImage.Load(ctx.Command.Require("path"), ctx.Command.Require("version"));
+        }
+        catch (FirmwareImageException ex)
+        {
+            return Done(CommandResult.Error(CommandStatus.InvalidArguments, ex.Message));
+        }
+
+        return Done(_podSetup.Setup(ctx.Caller.Id, ctx.Command.Require("serial"), image));
     }
 
 #if AURIS_DEV_TOOLS

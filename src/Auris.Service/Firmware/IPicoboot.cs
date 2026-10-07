@@ -7,6 +7,13 @@ namespace Auris.Service.Firmware;
 public readonly record struct LoaderBootInfo(int LastBootedPartition);
 
 /// <summary>
+/// What the boot ROM reports about the chip and its flash (<c>get_sys_info</c> CHIP_INFO and FLASH_DEV_INFO), read during
+/// Pod-setup detection (docs/root/05-interoperability.md §5.8). <c>ChipId</c> is the 64-bit unique ID as picotool prints
+/// it; <c>FlashSizeBytes</c> is the CS0 size the ROM detected, null when it reports none.
+/// </summary>
+public readonly record struct LoaderChipInfo(ulong ChipId, long? FlashSizeBytes);
+
+/// <summary>
 /// The RP2350 boot ROM's USB loader (PICOBOOT), the commands the firmware update uses (src/Auris.Service/CLAUDE.md
 /// §23.2) — the seam the slot rules are tested through. The loader enforces nothing about where it writes: every rule is
 /// the caller's (docs/service/23-pod-firmware-update.md §23.3). Addresses are XIP addresses. A failed command throws <see cref="IOException"/>.
@@ -26,6 +33,8 @@ public interface IPicoboot : IAsyncDisposable
     Task<byte[]> ReadAsync(uint address, uint size, CancellationToken cancellationToken);
 
     Task<LoaderBootInfo> GetBootInfoAsync(CancellationToken cancellationToken);
+
+    Task<LoaderChipInfo> GetChipInfoAsync(CancellationToken cancellationToken);
 
     /// <summary>REBOOT2. The loader answers, then reboots after <paramref name="delayMs"/>.</summary>
     Task RebootAsync(uint flags, uint delayMs, uint param0, uint param1, CancellationToken cancellationToken);

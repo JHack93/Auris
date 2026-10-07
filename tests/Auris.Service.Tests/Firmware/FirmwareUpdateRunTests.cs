@@ -18,11 +18,11 @@ public class FirmwareUpdateRunTests
     private readonly Channel<FirmwareUpdateInfo> _reports = Channel.CreateUnbounded<FirmwareUpdateInfo>();
     private readonly FakeLoaders _loaders = new();
 
-    private FirmwareUpdateRun Run(Func<bool>? sendEnterLoader, (string, bool)? loaderPresent = null)
+    private FirmwareUpdateRun Run(Func<bool>? sendEnterLoader, (string, bool)? loaderPresent = null, FactorySetup? setup = null)
     {
         var image = FirmwareImage.Parse(TestImages.Uf2(TestImages.Image(sectors: 3)), "0.6.0");
         var run = new FirmwareUpdateRun(Serial, image, sendEnterLoader, loaderPresent, _loaders, PodPartitionTable.Bytes, Timeouts,
-            _time, info => _reports.Writer.TryWrite(info), NullLogger.Instance);
+            _time, info => _reports.Writer.TryWrite(info), NullLogger.Instance, setup);
         run.Start();
         return run;
     }
@@ -238,6 +238,69 @@ public class FirmwareUpdateRunTests
         }
 
         Assert.True(condition());
+    }
+
+    private static readonly FactorySetup Setup = new(FakePicoboot.FlashSize, 256 * 1024);
+
+    [Fact]
+    public async Task Setup_ErasesEverything_ThenInstallsIntoSlotAWithTheTable()
+    {
+        var board = _loaders.Pod("loader");
+        board.Place(0x30_0000, [0x12, 0x34]);                              // anything in slot B
+        board.Place(PodFlashLayout.ProtectedStart + 0x1000, [0x56]);       // settings or blob: a setup clears them too
+        board.Place((uint)FakePicoboot.FlashSize - 1, [0x00]);
+
+        var run = Run(null, ("loader", false), Setup);
+
+        var first = await NextPhaseAsync();
+        Assert.Equal(FirmwareUpdatePhase.Erasing, first.Phase);
+        Assert.Equal(FirmwareUpdatePhase.Restarting, (await UntilAsync(FirmwareUpdatePhase.Restarting)).Phase);
+
+        var image = TestImages.Image(sectors: 3);
+        Assert.Equal(PodPartitionTable.Bytes.ToArray(), board.At(0, PodPartitionTable.Bytes.Length));
+        Assert.Equal(image, board.At(PodFlashLayout.SlotAOffset, image.Length));
+        Assert.DoesNotContain(board.At(PodFlashLayout.SlotAOffset + (uint)image.Length, FakePicoboot.FlashSize - (int)PodFlashLayout.SlotAOffset - image.Length), b => b != 0xFF);
+        Assert.Equal((PicobootReboot.TypeFlashUpdate, PodFlashLayout.XipBase + PodFlashLayout.SlotAOffset), board.Rebooted);
+
+        run.OnPodHandshake(new FirmwareVersion(0, 6, 0));
+        Assert.Equal(FirmwareUpdatePhase.Done, (await NextPhaseAsync(FirmwareUpdatePhase.Restarting)).Phase);
+    }
+
+    [Fact]
+    public async Task Setup_ReportsErasingProgressThenWriting()
+    {
+        Run(null, ("loader", false), Setup);
+
+        var phases = new List<(FirmwareUpdatePhase Phase, int? Percent)>();
+        using var guard = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        FirmwareUpdateInfo info;
+        do
+        {
+            info = await _reports.Reader.ReadAsync(guard.Token);
+            phases.Add((info.Phase, info.Percent));
+        }
+        while (info.Phase is not (FirmwareUpdatePhase.Restarting or FirmwareUpdatePhase.Failed));
+
+        var erasing = phases.Where(p => p.Phase == FirmwareUpdatePhase.Erasing).Select(p => p.Percent).ToList();
+        Assert.Equal(0, erasing[0]);
+        Assert.Equal(100, erasing[^1]);
+        var firstWrite = phases.FindIndex(p => p.Phase == FirmwareUpdatePhase.Writing);
+        Assert.True(firstWrite > phases.FindLastIndex(p => p.Phase == FirmwareUpdatePhase.Erasing), "writing starts only after erasing ends");
+    }
+
+    [Fact]
+    public async Task Setup_InterruptedWhileErasing_FailsWithNothingBootableAndNoRestart()
+    {
+        _loaders.Configure = pod => pod.FailAtOperation = 1; // the bootable range is erased, then the next erase fails
+        var board = _loaders.Pod("loader");
+        board.Place(0x40_0000, [0x00]);
+
+        Run(null, ("loader", false), Setup);
+
+        var failed = await UntilAsync(FirmwareUpdatePhase.Done);
+        Assert.Equal(FirmwareUpdatePhase.Failed, failed.Phase);
+        Assert.DoesNotContain(board.At(0, (int)(PodFlashLayout.SlotAOffset + PodFlashLayout.SectorSize)), b => b != 0xFF);
+        Assert.Null(board.Rebooted);
     }
 
     /// <summary>One fake Pod flash per loader path, so a test can see which loader was opened and what it was told.</summary>

@@ -18,6 +18,8 @@ internal sealed class FakePicoboot : IPicoboot
 
     public LoaderBootInfo BootInfo { get; set; } = new(-1);
 
+    public LoaderChipInfo ChipInfo { get; set; } = new(0x716f4da814d79f65, 16L * 1024 * 1024);
+
     /// <summary>Flips a byte in what <see cref="ReadAsync"/> returns for this address, to make a verify fail.</summary>
     public uint? CorruptReadAt { get; set; }
 
@@ -65,6 +67,8 @@ internal sealed class FakePicoboot : IPicoboot
     }
 
     public Task<LoaderBootInfo> GetBootInfoAsync(CancellationToken cancellationToken) => Task.FromResult(BootInfo);
+
+    public Task<LoaderChipInfo> GetChipInfoAsync(CancellationToken cancellationToken) => Task.FromResult(ChipInfo);
 
     public Task RebootAsync(uint flags, uint delayMs, uint param0, uint param1, CancellationToken cancellationToken)
     {

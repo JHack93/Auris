@@ -95,21 +95,20 @@ public enum PodDetectionState
     /// <summary>The detection window closed: no new candidates, departures still remove them, the session stays held.</summary>
     TimedOut,
 
-    /// <summary>A setup is running on a picked candidate; progress arrives through <c>firmware-update-changed</c>.</summary>
+    /// <summary>A setup is running on a picked candidate; progress arrives through <c>firmware-update-changed</c>. Its end ends the session.</summary>
     SettingUp,
 
-    /// <summary>The session is over and its lock released: the owner stopped it or its connection dropped.</summary>
+    /// <summary>The session is over and its lock released: the owner stopped it, its connection dropped, or its setup ended.</summary>
     Ended,
 }
 
 /// <summary>
-/// A board found in its USB loader during detection. <c>FlashSizeBytes</c> and <c>ChipId</c> (the 64-bit unique ID, hex)
-/// are null when the board could not be read — typically <c>InUse</c>, held by another program.
+/// A board found in its USB loader during detection. <c>FlashSizeBytes</c> is null when the board could not be read —
+/// typically <c>InUse</c>, held by another program. No chip ID: the loader's serial is the chip's unique ID already.
 /// </summary>
 public sealed record PodCandidate(
     string Serial,
     long? FlashSizeBytes,
-    string? ChipId,
     bool IsKnownPod,
     bool InUse);
 

@@ -109,6 +109,15 @@ public sealed record ServiceSettings
 
     /// <summary>From the reboot into a new image until it must have answered a handshake (docs/service/23-pod-firmware-update.md §23.1); ~2 s measured.</summary>
     public int FirmwareRestartTimeoutS { get; init; } = 30;
+
+    /// <summary>How long a Pod-setup detection accepts new candidates before its window closes (docs/root/05-interoperability.md §5.8).</summary>
+    public int PodDetectionTimeoutS { get; init; } = 120;
+
+    /// <summary>
+    /// The most a Pod setup's erase reads or erases in one loader command, in KB (docs/root/05-interoperability.md §5.8). Erasing runs
+    /// at ~12 s/MB, so 256 KB is ~3 s against WinUSB's 10 s transfer timeout; 1 MB exceeded it on the Pod.
+    /// </summary>
+    public int PodSetupEraseBlockKb { get; init; } = 256;
 }
 
 public interface ISettingsManager
@@ -281,6 +290,11 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             s => s.FirmwareLoaderWaitTimeoutS, (s, v) => s with { FirmwareLoaderWaitTimeoutS = v }, 10, 3600),
         Tunable("firmware-restart-timeout-s", SettingScope.PodService, "How long new firmware has to start and answer after an update, in seconds.",
             s => s.FirmwareRestartTimeoutS, (s, v) => s with { FirmwareRestartTimeoutS = v }, 5, 600),
+        // docs/root/05-interoperability.md §5.8: Pod setup.
+        Tunable("pod-detection-timeout-s", SettingScope.PodService, "How long Pod-setup detection lists newly found boards, in seconds.",
+            s => s.PodDetectionTimeoutS, (s, v) => s with { PodDetectionTimeoutS = v }, 10, 3600),
+        Tunable("pod-setup-erase-block-kb", SettingScope.PodService, "The most a Pod setup erases in one loader command, in KB (rounded down to 4 KB sectors).",
+            s => s.PodSetupEraseBlockKb, (s, v) => s with { PodSetupEraseBlockKb = v }, 4, 1024),
 #if AURIS_DEBUG_BRIDGE
         Tunable("debug-bridge-preamble-timeout-ms", SettingScope.PodService, "How long a Virtual Pod connection may take to identify itself.",
             s => s.DebugBridgePreambleTimeoutMs, (s, v) => s with { DebugBridgePreambleTimeoutMs = v }, 100, 60_000),

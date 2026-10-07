@@ -16,6 +16,12 @@ public interface ILoaderOpener
 public readonly record struct FirmwareUpdateTimeouts(TimeSpan LoaderAck, TimeSpan LoaderWait, TimeSpan Restart);
 
 /// <summary>
+/// A Pod setup instead of an update (docs/root/05-interoperability.md §5.8): the whole flash is erased to factory, then the image is
+/// installed into slot A with the partition table — whatever the board held before.
+/// </summary>
+public readonly record struct FactorySetup(long FlashBytes, uint EraseBlockBytes);
+
+/// <summary>
 /// One Pod's firmware update, start to finish (docs/service/23-pod-firmware-update.md §23.1): into the loader — by command or by
 /// the user's hands (docs/service/23-pod-firmware-update.md §23.4) — then the slot write (docs/service/23-pod-firmware-update.md §23.3) and the trial boot, until the new firmware answers. Runs on
 /// its own task; everything it learns from outside (the Pod's ack, a loader appearing, the Pod coming back) arrives as a
@@ -32,6 +38,7 @@ public sealed class FirmwareUpdateRun
     private readonly ILoaderOpener _opener;
     private readonly ReadOnlyMemory<byte> _partitionTable;
     private readonly FirmwareUpdateTimeouts _timeouts;
+    private readonly FactorySetup? _setup;
     private readonly TimeProvider _time;
     private readonly Action<FirmwareUpdateInfo> _report;
     private readonly ILogger _logger;
@@ -44,6 +51,7 @@ public sealed class FirmwareUpdateRun
     /// has to do it (docs/service/23-pod-firmware-update.md §23.4).
     /// </param>
     /// <param name="loaderPresent">The Pod's loader, when it is already there: a failed update, or the button pressed.</param>
+    /// <param name="setup">Set for a Pod setup, whose board is always already in its loader.</param>
     public FirmwareUpdateRun(
         string serial,
         FirmwareImage image,
@@ -54,7 +62,8 @@ public sealed class FirmwareUpdateRun
         FirmwareUpdateTimeouts timeouts,
         TimeProvider time,
         Action<FirmwareUpdateInfo> report,
-        ILogger logger)
+        ILogger logger,
+        FactorySetup? setup = null)
     {
         _serial = serial;
         _image = image;
@@ -66,6 +75,7 @@ public sealed class FirmwareUpdateRun
         _time = time;
         _report = report;
         _logger = logger;
+        _setup = setup;
         (_loaderPath, _loaderComposite) = loaderPresent is { } loader ? (loader.Path, loader.Composite) : (null, false);
     }
 
@@ -74,6 +84,8 @@ public sealed class FirmwareUpdateRun
     public string Version => _image.Version;
 
     public bool Automatic { get; }
+
+    public bool IsSetup => _setup is not null;
 
     public FirmwareUpdatePhase Phase => _phase;
 
@@ -201,7 +213,7 @@ public sealed class FirmwareUpdateRun
 
     private async Task WriteAsync(CancellationToken ct)
     {
-        Enter(FirmwareUpdatePhase.Writing, percent: 0);
+        Enter(_setup is null ? FirmwareUpdatePhase.Writing : FirmwareUpdatePhase.Erasing, percent: 0);
 
         if (_loaderComposite)
         {
@@ -223,12 +235,36 @@ public sealed class FirmwareUpdateRun
 
         await using var loader = await _opener.OpenAsync(_loaderPath!, ct);
         var writer = new SlotWriter(loader, _partitionTable);
-        var plan = await writer.PlanAsync(ct);
+        SlotPlan plan;
+        if (_setup is { } setup)
+        {
+            _logger.LogInformation("Board {Serial}: erasing {Bytes} bytes of flash to factory for a Pod setup", _serial, setup.FlashBytes);
+            var lastErase = -1;
+            await new FactoryEraser(loader, setup.FlashBytes, setup.EraseBlockBytes).EraseAsync(
+                new InlineProgress<int>(percent =>
+                {
+                    if (percent != lastErase)
+                    {
+                        lastErase = percent;
+                        Enter(FirmwareUpdatePhase.Erasing, percent);
+                    }
+                }),
+                ct);
+
+            // Erased flash: the table goes in first, then slot A — the migration's order (docs/pod/10-firmware-update.md §10.4).
+            plan = new SlotPlan(0, WritePartitionTable: true, "Pod setup onto erased flash");
+            Enter(FirmwareUpdatePhase.Writing, percent: 0);
+        }
+        else
+        {
+            plan = await writer.PlanAsync(ct);
+        }
+
         _logger.LogInformation("Pod {Serial}: writing firmware {Version} into slot {Slot} ({Reason})",
             _serial, _image.Version, PodFlashLayout.SlotName(plan.Slot), plan.Reason);
 
         var last = -1;
-        var progress = new InlineProgress(p =>
+        var progress = new InlineProgress<WriteProgress>(p =>
         {
             // One report per percent at most: a full image is ~190 steps, each worth an event to nobody.
             if (p.Percent != last)
@@ -301,8 +337,8 @@ public sealed class FirmwareUpdateRun
 
     private readonly record struct Signal(SignalKind Kind, string? Path = null, bool Composite = false, FirmwareVersion? Firmware = null);
 
-    private sealed class InlineProgress(Action<WriteProgress> onReport) : IProgress<WriteProgress>
+    private sealed class InlineProgress<T>(Action<T> onReport) : IProgress<T>
     {
-        public void Report(WriteProgress value) => onReport(value);
+        public void Report(T value) => onReport(value);
     }
 }
