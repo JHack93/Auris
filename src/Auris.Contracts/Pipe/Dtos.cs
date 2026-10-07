@@ -46,6 +46,12 @@ public enum FirmwareUpdatePhase
     /// <summary>The Pod was asked to enter its loader and is showing its updating screen.</summary>
     EnteringLoader,
 
+    /// <summary>
+    /// Pod setup only: erasing the whole flash before the install (docs/root/05-interoperability.md §5.8);
+    /// <see cref="FirmwareUpdateInfo.Percent"/> moves.
+    /// </summary>
+    Erasing,
+
     /// <summary>Writing the image into the Pod's flash; <see cref="FirmwareUpdateInfo.Percent"/> moves.</summary>
     Writing,
 
@@ -66,7 +72,7 @@ public enum FirmwareUpdatePhase
 }
 
 /// <summary>
-/// One firmware update's state. <c>Percent</c> covers writing and verifying (0–100), null in the other phases;
+/// One firmware update's state. <c>Percent</c> covers erasing, writing and verifying (0–100), null in the other phases;
 /// <c>Error</c> is prose for a human, set only when <c>Phase</c> is <see cref="FirmwareUpdatePhase.Failed"/>.
 /// </summary>
 public sealed record FirmwareUpdateInfo(
@@ -75,6 +81,42 @@ public sealed record FirmwareUpdateInfo(
     string Version,
     int? Percent,
     string? Error);
+
+/// <summary>
+/// Where a Pod-setup session is (docs/root/05-interoperability.md §5.8). Every state but <see cref="Ended"/> means the
+/// session — the lock that lets one pipe connection at a time set up a Pod — is held; detection is only the window in
+/// which arriving loaders become candidates.
+/// </summary>
+public enum PodDetectionState
+{
+    /// <summary>Loaders that arrive are checked and listed.</summary>
+    Detecting,
+
+    /// <summary>The detection window closed: no new candidates, departures still remove them, the session stays held.</summary>
+    TimedOut,
+
+    /// <summary>A setup is running on a picked candidate; progress arrives through <c>firmware-update-changed</c>.</summary>
+    SettingUp,
+
+    /// <summary>The session is over and its lock released: the owner stopped it or its connection dropped.</summary>
+    Ended,
+}
+
+/// <summary>
+/// A board found in its USB loader during detection. <c>FlashSizeBytes</c> and <c>ChipId</c> (the 64-bit unique ID, hex)
+/// are null when the board could not be read — typically <c>InUse</c>, held by another program.
+/// </summary>
+public sealed record PodCandidate(
+    string Serial,
+    long? FlashSizeBytes,
+    string? ChipId,
+    bool IsKnownPod,
+    bool InUse);
+
+/// <summary>A whole Pod-setup session snapshot; carried by <c>pod-detection-changed</c>.</summary>
+public sealed record PodDetectionInfo(
+    PodDetectionState State,
+    IReadOnlyList<PodCandidate> Candidates);
 
 /// <summary>Audio endpoint states as surfaced to clients (docs/service/06-entity-lifecycle.md §6.3).</summary>
 public enum AudioStatus

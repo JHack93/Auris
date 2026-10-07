@@ -110,6 +110,13 @@ public static class PipeEventNames
     public const string FirmwareUpdateChanged = "firmware-update-changed";
 
     /// <summary>
+    /// The Pod-setup session moved (docs/root/05-interoperability.md §5.8): a state change, or a candidate came, went or
+    /// changed. Carries a full <see cref="PodDetectionInfo"/> snapshot, sent only to the connection holding the session; the last one
+    /// is Ended.
+    /// </summary>
+    public const string PodDetectionChanged = "pod-detection-changed";
+
+    /// <summary>
     /// One frame or decision an AurisPair handled (docs/service/20-trace-stream.md §20). Dev builds only, and only to a
     /// session that asked for level <c>frames</c>.
     /// </summary>
