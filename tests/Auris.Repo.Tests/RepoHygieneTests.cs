@@ -57,4 +57,34 @@ public class RepoHygieneTests
         Assert.True(hits.Count == 0,
             "Machine-specific paths belong in the developer's CLAUDE.local.md, not the repo:\n" + string.Join("\n", hits));
     }
+
+    [Fact]
+    public void EmbeddedResourcesAreTracked()
+    {
+        // A resource present only on the machine that made it builds there and nowhere else: *.bin once swallowed
+        // Service's embedded partition table (docs/service/23-pod-firmware-update.md §23.8).
+        var tracked = TrackedFiles.All.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missing = new List<string>();
+        foreach (var project in TrackedFiles.All.Where(path => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
+        {
+            var projectDir = Path.GetDirectoryName(project)!; // a tracked file always has a directory, if only ""
+            var xml = System.Xml.Linq.XDocument.Load(Path.Combine(TrackedFiles.Root, project));
+            foreach (var item in xml.Descendants().Where(e => e.Name.LocalName == "EmbeddedResource"))
+            {
+                var include = (string?)item.Attribute("Include");
+                if (include is null || include.Contains('*') || include.Contains('$'))
+                {
+                    continue; // globs and computed paths name no single file
+                }
+
+                var path = Path.Combine(projectDir, include).Replace('\\', '/');
+                if (!tracked.Contains(path))
+                {
+                    missing.Add($"{project}: {include}");
+                }
+            }
+        }
+
+        Assert.True(missing.Count == 0, "Embedded resources not tracked by git (check .gitignore):\n" + string.Join("\n", missing));
+    }
 }
