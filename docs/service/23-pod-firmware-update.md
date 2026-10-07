@@ -82,6 +82,7 @@ Decided with the user before building: the pipe contract, the version check thro
 - **Contract** (`Auris.Contracts`):
   - `update-firmware --serial S --path P --version X.Y.Z` and `cancel-firmware-update --serial S` ([§15.4](15-implementation.md));
   - the `firmware-update-changed` event, carrying a `FirmwareUpdateInfo` (phase, version, percent, error);
+  - `list-firmware-updates` (added 2026-10-08), its pull-side counterpart: each running update's last report, so a client that reconnects mid-update shows its progress at once rather than at the next push. A finished one is not listed — the Pod's status and firmware version already say how it ended;
   - three new `PodStatus` values ([§6.2](06-entity-lifecycle.md)).
 - **Pure logic, unit-tested against a fake loader holding a full 16 MB flash** whose programming ANDs bits as real NOR does (`tests/Auris.Service.Tests/Firmware/`):
   - `FirmwareImage` (§23.5);

@@ -194,7 +194,25 @@ public sealed class NexusClient : IAsyncDisposable
             }
         }
 
-        return new NexusSnapshot(status, pods, audio, pairs, await TrySourcesAsync(cancellationToken));
+        return new NexusSnapshot(status, pods, audio, pairs, await TrySourcesAsync(cancellationToken), await TryFirmwareUpdatesAsync(cancellationToken));
+    }
+
+    /// <summary>
+    /// The firmware updates still running, for the snapshot (docs/nexus/11-updates.md §11): their progress is otherwise unknown until
+    /// Service's next push. Best effort: a Service from before <c>list-firmware-updates</c> refuses it, and the Firmware tab
+    /// then shows only the Pod's status until that push.
+    /// </summary>
+    private async Task<IReadOnlyList<FirmwareUpdateInfo>> TryFirmwareUpdatesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await ListFirmwareUpdatesAsync(cancellationToken);
+        }
+        catch (NexusCommandException ex)
+        {
+            _logger.LogDebug(ex, "Couldn't read running firmware updates during hydration");
+            return [];
+        }
     }
 
     /// <summary>
@@ -328,6 +346,9 @@ public sealed class NexusClient : IAsyncDisposable
 
     public async Task<IReadOnlyList<AudioInfo>> ListAudioAsync(CancellationToken cancellationToken = default) =>
         Deserialize<List<AudioInfo>>(await InvokeAsync("list-audio", cancellationToken), "list-audio");
+
+    public async Task<IReadOnlyList<FirmwareUpdateInfo>> ListFirmwareUpdatesAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<List<FirmwareUpdateInfo>>(await InvokeAsync("list-firmware-updates", cancellationToken), "list-firmware-updates");
 
     public async Task<PairStateInfo> PairStatusAsync(string serial, CancellationToken cancellationToken = default) =>
         Deserialize<PairStateInfo>(

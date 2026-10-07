@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+### Fixed
+- If Auris Nexus loses its connection to Auris Service during a firmware update or while Auris Pod Creator is working,
+  it shows how far along the update is as soon as it reconnects, instead of waiting for the update's next step.
+
 <a id="v0.8.0-beta.1"></a>
 
 ## [0.8.0-beta.1] — 2026-10-07

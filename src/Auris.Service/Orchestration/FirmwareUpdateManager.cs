@@ -28,6 +28,9 @@ public sealed class FirmwareUpdateManager(
     private readonly Dictionary<string, FirmwareUpdateRun> _runs = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string Serial, bool Composite)> _loaders = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Each running update's last report, for a client that missed the pushes (docs/service/23-pod-firmware-update.md §23.1).</summary>
+    private readonly Dictionary<string, FirmwareUpdateInfo> _latest = new(StringComparer.OrdinalIgnoreCase);
+
     public string? LoaderPathOf(string serial) => LoaderOf(serial)?.Path;
 
     /// <summary>Every loader present, one per serial — Pod setup's starting candidates (docs/root/05-interoperability.md §5.8).</summary>
@@ -35,6 +38,9 @@ public sealed class FirmwareUpdateManager(
         _loaders.GroupBy(l => l.Value.Serial, StringComparer.OrdinalIgnoreCase).Select(g => (g.Key, g.First().Key));
 
     public bool IsRunning(string serial) => _runs.ContainsKey(serial);
+
+    /// <summary>Where every running update is now, as last reported; a finished one is not listed.</summary>
+    public IReadOnlyList<FirmwareUpdateInfo> Running() => [.. _latest.Values.OrderBy(u => u.Serial, StringComparer.Ordinal)];
 
     public bool IsLoaderPresent(string serial) => _loaders.Values.Any(l => string.Equals(l.Serial, serial, StringComparison.OrdinalIgnoreCase));
 
@@ -108,12 +114,14 @@ public sealed class FirmwareUpdateManager(
             : automatic ? FirmwareUpdatePhase.EnteringLoader
             : FirmwareUpdatePhase.WaitingForLoader;
 
+        var first = new FirmwareUpdateInfo(serial, firstPhase, image.Version, firstPhase is FirmwareUpdatePhase.Writing or FirmwareUpdatePhase.Erasing ? 0 : null, null);
         _runs.Add(serial, run);
+        _latest[serial] = first;
         _logger.LogInformation("Pod {Serial}: firmware {Kind} to {Version} started ({How})",
             serial, run.IsSetup ? "setup" : "update", image.Version, inLoader ? "already in its loader" : automatic ? "by command" : "through the user");
         run.Start();
         return CommandResult.Ok(
-            new FirmwareUpdateInfo(serial, firstPhase, image.Version, firstPhase is FirmwareUpdatePhase.Writing or FirmwareUpdatePhase.Erasing ? 0 : null, null),
+            first,
             run.IsSetup ? $"Setting up board {serial} with firmware {image.Version}." : $"Updating Pod {serial} to firmware {image.Version}.");
     }
 
@@ -134,12 +142,17 @@ public sealed class FirmwareUpdateManager(
     {
         if (info.Phase is FirmwareUpdatePhase.Done or FirmwareUpdatePhase.Failed or FirmwareUpdatePhase.Cancelled)
         {
+            _latest.Remove(info.Serial);
             if (_runs.Remove(info.Serial))
             {
                 var level = info.Phase == FirmwareUpdatePhase.Failed ? LogLevel.Warning : LogLevel.Information;
                 _logger.Log(level, "Pod {Serial}: firmware update to {Version} {Outcome}{Detail}",
                     info.Serial, info.Version, info.Phase.ToString().ToLowerInvariant(), info.Error is null ? "" : $": {info.Error}");
             }
+        }
+        else if (_runs.ContainsKey(info.Serial))
+        {
+            _latest[info.Serial] = info;
         }
     }
 

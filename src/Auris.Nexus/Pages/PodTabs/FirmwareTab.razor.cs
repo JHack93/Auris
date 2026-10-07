@@ -68,8 +68,8 @@ public partial class FirmwareTab
     private Task UpdateAsync() => Updates.UpdateAsync(Pod.Serial);
 
     /// <summary>
-    /// What is running right now, in order: Nexus's own part, then Service's as it last reported it, then — after a
-    /// reconnect, when Service's progress is not known until its next push — the Pod's status alone.
+    /// What is running right now, in order: Nexus's own part, then Service's as it last reported it, then the Pod's
+    /// status alone — for a Service too old to list its running updates on a reconnect, until its next push.
     /// </summary>
     private Progress? ProgressOf(FirmwareJob? job, FirmwareUpdateInfo? update)
     {

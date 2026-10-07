@@ -246,6 +246,20 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AReconnect_RestoresTheProgressOfAnUpdateStillRunning()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0", PodStatus.Updating));
+        Assert.Null(rig.State.FindFirmwareUpdate("POD-1")); // this Service lists none yet: the old-Service fallback
+        rig.Service.On("list-firmware-updates", new[] { new FirmwareUpdateInfo("POD-1", FirmwareUpdatePhase.Writing, "0.7.0", 42, null) });
+
+        rig.State.Apply(await rig.Client.HydrateAsync());
+
+        var update = rig.State.FindFirmwareUpdate("POD-1");
+        Assert.Equal(FirmwareUpdatePhase.Writing, update?.Phase);
+        Assert.Equal(42, update?.Percent);
+    }
+
+    [Fact]
     public async Task APodMidUpdate_StaysOnTheDashboard()
     {
         var rig = await StartAsync(Published(), Pod("0.6.0", PodStatus.Updating) with { Connected = false });

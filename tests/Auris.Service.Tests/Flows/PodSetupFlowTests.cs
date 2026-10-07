@@ -221,6 +221,22 @@ public class PodSetupFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ListFirmwareUpdates_GivesARunningOnesLastReport_AndDropsItOnceItEnds()
+    {
+        using var image = new TempImage();
+        await SetUpBoardAsync(image);
+
+        var running = Assert.IsAssignableFrom<IReadOnlyList<FirmwareUpdateInfo>>((await _host.RunOkAsync("list-firmware-updates")).Data);
+        var update = Assert.Single(running);
+        Assert.Equal(Board, update.Serial);
+        Assert.Equal(FirmwareUpdatePhase.Restarting, update.Phase);
+
+        await UntilTheSetupEndsAsync();
+
+        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<FirmwareUpdateInfo>>((await _host.RunOkAsync("list-firmware-updates")).Data));
+    }
+
+    [Fact]
     public async Task AStopDuringASetup_DoesNotReleaseTheLockBeforeTheSetupEnds()
     {
         using var image = new TempImage();

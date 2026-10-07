@@ -116,6 +116,7 @@ public sealed class CommandRouter
                 ]),
             new("cancel-firmware-update", "cancel-firmware-update --serial <serial>", CancelFirmwareUpdate,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
+            new("list-firmware-updates", "list-firmware-updates", ctx => Done(CommandResult.Ok(_firmware.Running()))),
             // docs/root/05-interoperability.md §5.8: Pod setup, session-scoped to the connection that started detection.
             new("start-pod-detection", "start-pod-detection", ctx => Done(_podSetup.Start(ctx.Caller.Id))),
             new("stop-pod-detection", "stop-pod-detection", ctx => Done(_podSetup.Stop(ctx.Caller.Id))),

@@ -91,8 +91,8 @@ public sealed class NexusState : IDisposable
 
     /// <summary>
     /// The last <c>firmware-update-changed</c> Service pushed for this Pod (docs/nexus/11-updates.md §11): the update in progress, or how the last
-    /// one ended. Not part of the hydration snapshot — Service has no command to read it — so a reconnect clears it, and
-    /// an update still running shows through the Pod's own status until its next push.
+    /// one ended. A reconnect replaces it with the updates still running (<c>list-firmware-updates</c>): how one ended while
+    /// disconnected is not kept, since the Pod's own status and firmware version already say it.
     /// </summary>
     public FirmwareUpdateInfo? FindFirmwareUpdate(string serial)
     {
@@ -168,6 +168,10 @@ public sealed class NexusState : IDisposable
             }
 
             _updates.Clear();
+            foreach (var update in snapshot.FirmwareUpdates)
+            {
+                _updates[update.Serial] = update;
+            }
         }
 
         Changed?.Invoke();
