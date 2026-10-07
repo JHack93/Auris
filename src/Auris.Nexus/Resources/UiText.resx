@@ -1009,7 +1009,7 @@
     <value>Updated to firmware {0}.</value>
   </data>
   <data name="Firmware_Failed" xml:space="preserve">
-    <value>The update failed: {0}</value>
+    <value>The update failed.</value>
   </data>
   <data name="Firmware_Cancelled" xml:space="preserve">
     <value>Update cancelled. Nothing on the Pod changed.</value>
@@ -1018,19 +1018,19 @@
     <value>There is no firmware to install.</value>
   </data>
   <data name="Firmware_ErrorDownload" xml:space="preserve">
-    <value>The download failed: {0}</value>
+    <value>The download failed. Check the connection and try again.</value>
   </data>
   <data name="Firmware_ErrorChecksum" xml:space="preserve">
     <value>The download didn&apos;t match its published checksum, so it wasn&apos;t installed.</value>
   </data>
   <data name="Firmware_ErrorStaging" xml:space="preserve">
-    <value>The firmware couldn&apos;t be saved for installing: {0}</value>
+    <value>The firmware couldn&apos;t be saved for installing.</value>
   </data>
   <data name="Firmware_ErrorRefused" xml:space="preserve">
-    <value>The update didn&apos;t start: {0}</value>
+    <value>The update didn&apos;t start.</value>
   </data>
   <data name="Firmware_ErrorFile" xml:space="preserve">
-    <value>This file can&apos;t be installed: {0}</value>
+    <value>This file can&apos;t be installed.</value>
   </data>
   <data name="Firmware_LoaderTitle" xml:space="preserve">
     <value>Put {0} into update mode</value>

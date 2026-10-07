@@ -1,0 +1,13 @@
+@*
+    The technical reason behind a user-facing message — an exception's text, Service's own wording — shown only in a
+    developer build, in the Dev-Release colours (docs/nexus/09-localization.md §9: UI copy says what happened, never the
+    internals; docs/nexus/07-release-variants.md §7.1). A normal release compiles it to nothing; the log keeps the detail
+    for every build.
+*@
+@if (Shown is { } text)
+{
+    <div class="inline-note tone-dev">
+        <Icon Name="IconName.DevNote" Size="13" />
+        <span class="grow">@text</span>
+    </div>
+}

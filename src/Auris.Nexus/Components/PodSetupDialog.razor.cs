@@ -301,7 +301,7 @@ public partial class PodSetupDialog
         {
             // Nexus's own part failed — download, checksum, or Service refusing the file — so the board was never
             // touched and Service still holds the session: Close gives it back.
-            Finish(false, [T[key, job.ErrorDetail ?? ""]], sessionEnded: false);
+            Finish(false, [T[key]], sessionEnded: false, job.ErrorDetail);
             return;
         }
 
@@ -311,7 +311,7 @@ public partial class PodSetupDialog
                 Finish(true, [T["PodSetup_DoneDetail", update.Version, serial]], sessionEnded: true);
                 return;
             case FirmwareUpdatePhase.Failed or FirmwareUpdatePhase.Cancelled:
-                Finish(false, [update.Error ?? "", T["PodSetup_ReplugHint"]], sessionEnded: true);
+                Finish(false, [T["PodSetup_ReplugHint"]], sessionEnded: true, update.Error);
                 return;
         }
 
@@ -341,14 +341,15 @@ public partial class PodSetupDialog
     }
 
     /// <param name="sessionEnded">Service ran the creation, which ends its session whatever the outcome.</param>
-    private void Finish(bool success, string[] lines, bool sessionEnded)
+    /// <param name="detail">The technical reason, shown only by <see cref="DevDetail"/>.</param>
+    private void Finish(bool success, string[] lines, bool sessionEnded, string? detail = null)
     {
         if (sessionEnded)
         {
             _holding = false;
         }
 
-        _outcome = new Outcome(success, success ? T["PodSetup_DoneTitle"] : T["PodSetup_FailedTitle"], [.. lines.Where(l => l.Length > 0)]);
+        _outcome = new Outcome(success, success ? T["PodSetup_DoneTitle"] : T["PodSetup_FailedTitle"], [.. lines.Where(l => l.Length > 0)], detail);
         _step = SetupStep.Outcome;
         if (_picked is { } serial)
         {
@@ -422,5 +423,5 @@ public partial class PodSetupDialog
 
     private sealed record Phase(string Label, IconName Icon, string Tone, int? Percent);
 
-    private sealed record Outcome(bool Success, string Title, string[] Lines);
+    private sealed record Outcome(bool Success, string Title, string[] Lines, string? Detail = null);
 }

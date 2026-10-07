@@ -224,6 +224,7 @@
                             <p>@line</p>
                         }
                     </div>
+                    <DevDetail Text="@outcome.Detail" />
                     <div class="row-actions center">
                         <button class="btn primary" @onclick="CloseAsync">@(outcome.Success ? T["PodSetup_Done"] : T["Common_Close"])</button>
                     </div>

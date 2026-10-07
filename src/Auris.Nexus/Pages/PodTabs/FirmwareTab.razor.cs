@@ -106,13 +106,13 @@ public partial class FirmwareTab
     {
         if (job is { Stage: FirmwareJobStage.Failed, ErrorKey: { } key })
         {
-            return new Outcome("tone-danger", IconName.Error, T[key, job.ErrorDetail ?? ""], CanRetry: true);
+            return new Outcome("tone-danger", IconName.Error, T[key], CanRetry: true, job.ErrorDetail);
         }
 
         return update?.Phase switch
         {
             FirmwareUpdatePhase.Done => new Outcome("tone-success", IconName.StatusOk, T["Firmware_Done", update.Version], CanRetry: false),
-            FirmwareUpdatePhase.Failed => new Outcome("tone-danger", IconName.Error, T["Firmware_Failed", update.Error ?? ""], CanRetry: true),
+            FirmwareUpdatePhase.Failed => new Outcome("tone-danger", IconName.Error, T["Firmware_Failed"], CanRetry: true, update.Error),
             FirmwareUpdatePhase.Cancelled => new Outcome("tone-neutral", IconName.StatusIdle, T["Firmware_Cancelled"], CanRetry: false),
             _ => null,
         };
@@ -120,5 +120,6 @@ public partial class FirmwareTab
 
     private sealed record Progress(string Label, int? Percent);
 
-    private sealed record Outcome(string Tone, IconName Icon, string Text, bool CanRetry);
+    /// <param name="Detail">The technical reason, for <see cref="Components.DevDetail"/>; never part of <paramref name="Text"/>.</param>
+    private sealed record Outcome(string Tone, IconName Icon, string Text, bool CanRetry, string? Detail = null);
 }

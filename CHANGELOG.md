@@ -19,6 +19,8 @@ still to come.
 
 ### Fixed
 - A status that takes two lines on a Pod's round preview, such as the update mode one, is centred inside it.
+- A failed firmware update says what failed in your language, without a technical error text in English (which could
+  include a file path with your user name).
 - Screen readers announce switches that are off and tabs that are not selected as such; they were read with no state.
 
 ### Changed
