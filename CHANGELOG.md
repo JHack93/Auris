@@ -38,6 +38,10 @@ still to come.
 - Bigger icons in round buttons (Rescan, View Pod, View card, Copy code), in the search boxes, and in the Pod badges
   on the Sound Cards list.
 
+### Known issues
+- If Nexus loses its connection to Auris Service during a firmware update, the Firmware tab shows that the Pod is
+  updating but not how far along it is, until the next step of the update.
+
 <a id="v0.7.2-beta.1"></a>
 
 ## [0.7.2-beta.1] — 2026-10-06
