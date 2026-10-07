@@ -85,6 +85,8 @@ Verified on the Pod with picotool standing in for Service's loader client, and `
 - a settings save from a slot;
 - drag-and-drop installs in both layouts.
 
+Putting legacy firmware (up to 0.5.0) back on a Pod for a test: `picotool erase -a`, then `picotool reboot -u -f` — the loader keeps the partition table it read at boot until it restarts, and refuses the image meanwhile — then `picotool load -x`. Loaded onto a board that still has the A/B table, picotool puts it in partition 1, where a single-image build hangs and only BOOT brings the board back (2026-10-07). Legacy firmware ignores `enter-loader` and has no picotool reset interface, so each trip to the loader is a BOOT press.
+
 ## 10.7 Pods already in the field
 
 Service updates every Pod it can, best effort ([root §5.7](../root/05-interoperability.md), [service §23.4](../service/23-pod-firmware-update.md)):
