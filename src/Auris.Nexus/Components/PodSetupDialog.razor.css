@@ -5,7 +5,7 @@
 
 .setup-steps {
     display: flex;
-    gap: .5rem;
+    gap: var(--space-2);
 }
 
 .setup-steps span {
@@ -19,22 +19,22 @@
 
 .setup-step-label {
     margin-top: -1rem;
-    font-size: 1.3rem;
+    font-size: var(--text-sm);
     color: var(--text-faint);
 }
 
 .setup-list {
     display: flex;
     flex-direction: column;
-    gap: .7rem;
+    gap: var(--space-3);
 }
 
 .setup-option {
     display: flex;
     align-items: center;
-    gap: 1.4rem;
+    gap: var(--space-7);
     width: 100%;
-    padding: 1.2rem 1.9rem;
+    padding: var(--space-6) var(--space-10);
     border: 1px solid var(--border);
     border-radius: var(--radius-pill);
     background: var(--surface);
@@ -55,25 +55,25 @@
 .setup-option.in-use:hover { border-color: var(--border); }
 .setup-option.in-use ::deep > :not(.icon-link) { opacity: .5; }
 
-.setup-option-title { display: block; font-size: 1.5rem; }
-.setup-option-sub { font-size: 1.4rem; color: var(--text-muted); }
+.setup-option-title { display: block; font-size: var(--text-base); }
+.setup-option-sub { font-size: var(--text-md); color: var(--text-muted); }
 
-.setup-serial { font-family: var(--mono, 'Cascadia Code', Consolas, monospace); font-size: 1.4rem; color: var(--text-muted); }
+.setup-serial { font-family: var(--mono, 'Cascadia Code', Consolas, monospace); font-size: var(--text-md); color: var(--text-muted); }
 
 ::deep .setup-picked-mark { color: var(--primary); }
 
 .setup-search {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    font-size: 1.4rem;
+    gap: var(--space-5);
+    font-size: var(--text-md);
     color: var(--text-muted);
 }
 
 .setup-check {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: var(--space-5);
 }
 
 .setup-more { align-self: flex-start; }
@@ -86,28 +86,28 @@
 .setup-phases {
     display: flex;
     flex-direction: column;
-    gap: .5rem;
+    gap: var(--space-2);
 }
 
 .setup-phase {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    font-size: 1.5rem;
+    gap: var(--space-5);
+    font-size: var(--text-base);
 }
 
 .setup-phase.done ::deep svg { color: var(--success); }
 .setup-phase.now ::deep svg { color: var(--primary); }
 .setup-phase.next { color: var(--text-faint); }
 
-.setup-percent { font-size: 1.4rem; color: var(--text-muted); }
+.setup-percent { font-size: var(--text-md); color: var(--text-muted); }
 
-.setup-phase-bar { margin: 0 0 .5rem 2.7rem; width: calc(100% - 2.7rem); }
+.setup-phase-bar { margin: 0 0 var(--space-2) var(--space-14); width: calc(100% - 2.7rem); }
 
 .setup-busy {
     display: flex;
     justify-content: center;
-    padding: 1.9rem 0;
+    padding: var(--space-10) 0;
     color: var(--primary);
 }
 
@@ -115,7 +115,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: .7rem;
+    gap: var(--space-3);
     text-align: center;
 }
 

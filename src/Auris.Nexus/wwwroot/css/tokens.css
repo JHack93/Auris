@@ -74,6 +74,36 @@
     --hairline: 1px;
 
     --radius-card: 2.1rem;
+    /* docs/nexus/08-theming.md §8.1: the type scale. Every font size is one of these; a genuinely one-off size (the
+       GitHub device code, the bell's count) stays a literal beside its element. */
+    --text-2xs: 1.1rem;
+    --text-xs: 1.2rem;
+    --text-sm: 1.3rem;
+    --text-md: 1.4rem;
+    --text-base: 1.5rem;
+    --text-lg: 1.7rem;
+    --text-xl: 1.8rem;
+    --text-2xl: 1.9rem;
+    --text-title: 2.6rem;
+
+    /* docs/nexus/08-theming.md §8.1: the spacing scale for gaps, padding and margins. Every step is an even number of pixels,
+       so a padding round a glyph keeps it centred; each is named by half its pixel count (--space-4 is 8px). */
+    --space-1: .2rem;
+    --space-2: .4rem;
+    --space-3: .6rem;
+    --space-4: .8rem;
+    --space-5: 1rem;
+    --space-6: 1.2rem;
+    --space-7: 1.4rem;
+    --space-8: 1.6rem;
+    --space-10: 2rem;
+    --space-12: 2.4rem;
+    --space-14: 2.8rem;
+    --space-16: 3.2rem;
+    --space-18: 3.6rem;
+    --space-20: 4rem;
+    --space-24: 4.8rem;
+
     /* docs/nexus/08-theming.md §8.8: the icon sizes, each applied by a class of the same name (app.css). Every one is an even number
        of pixels, as is every circle an icon sits in, so a glyph lands centred in its circle (docs/nexus/08-theming.md §8.10). A slot
        that needs one step off the scale derives it from these (calc(var(--icon-2xl) + .2rem)), never a free number. */

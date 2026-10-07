@@ -1,1 +1,1 @@
-.dock-controls { display: inline-flex; align-items: center; gap: .7rem; }
+.dock-controls { display: inline-flex; align-items: center; gap: var(--space-3); }

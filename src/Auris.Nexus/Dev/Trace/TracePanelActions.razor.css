@@ -1,1 +1,1 @@
-.panel-actions { display: inline-flex; align-items: center; gap: .7rem; }
+.panel-actions { display: inline-flex; align-items: center; gap: var(--space-3); }

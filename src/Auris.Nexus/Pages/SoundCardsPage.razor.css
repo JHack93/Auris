@@ -1,1 +1,1 @@
-.not-paired { font-size: 1.3rem; color: var(--text-faint); padding: .4rem 1.1rem; }
+.not-paired { font-size: var(--text-sm); color: var(--text-faint); padding: var(--space-2) var(--space-5); }

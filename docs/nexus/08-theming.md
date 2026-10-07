@@ -2,7 +2,7 @@
 
 ## 8.1 Token Architecture
 
-`wwwroot/css/tokens.css` owns the **semantic theme variables** — colours, the root size, the shared sizes (radii, icon and logo sizes, the device preview, content widths) and the motion scale (§8.7) — as custom properties named for their role, never their value. Every stylesheet consumes `var(--token)`; none contains a raw colour. Font sizes and spacing are one-decimal rem literals beside the element they belong to (§8.10), not tokens.
+`wwwroot/css/tokens.css` owns the **semantic theme variables** — colours, the root size, the type scale (`--text-*`), the spacing scale (`--space-*`), the shared sizes (radii, icon and logo sizes, the device preview, content widths) and the motion scale (§8.7) — as custom properties named for their role, never their value. Every stylesheet consumes `var(--token)`; none contains a raw colour. Every font size is a `--text-*` step and every gap, padding and margin a `--space-*` step, so one edit changes the whole app's rhythm; a genuinely one-off size (the GitHub device code, the bell's count, a negative margin) stays a one-decimal literal beside its element. The spacing steps are even pixels, named by half their pixel count (`--space-4` is 8px), so a padding round a glyph keeps it centred (§8.10). Both scales were set 2026-10-07 from the values then in use, each moved to its nearest step (most by 1px).
 
 **Two layers** (user, 2026-09-24): **`wwwroot/css/app.css` keeps every general style** — the shared vocabulary (`.card`, `.pill`, `.row`, `.btn`, `.seg`, …), page structure, and a small set of layout/text utilities (`.grow`, `.fill`, `.mt-lg`, `.item-title`, …) — because those change the whole app's look in one edit. A component's `.razor.css` holds **only what is specific to that component and cannot be generalised**. When in doubt, it is general.
 
@@ -63,7 +63,7 @@ Every Pod card (and the detail headers) contains a fixed round bezel proportione
 
 Every scrollable page's content is **capped at a max-width and centred**, uniformly. The **scroll container spans the full width** and the capped content sits inside it, so the scrollbar renders at the window edge (easy to get backwards by capping the scrolling element). Scrollbars are **custom-styled everywhere**: no arrow buttons, a transparent track, a thumb from `--border`/`--text-faint` (idle/hover).
 
-**Every page keeps its header in view.** The title block (a list page's title and sub-line, Info's logo head, a detail page's whole header including tabs) is `.page-top`: sticky inside the page's scroll container. Its background spans the scroll container exactly (a size container, `100cqw`), and its lower edge is a fade — solid for its first stretch, starting .5rem below the last line of text — that comes in over the first 1.25rem of scrolling (a scroll-driven animation, no script) and is absent at rest.
+**Every page keeps its header in view.** The title block (a list page's title and sub-line, Info's logo head, a detail page's whole header including tabs) is `.page-top`: sticky inside the page's scroll container. Its background spans the scroll container exactly (a size container, `100cqw`), and its lower edge is a fade — solid for its first stretch, starting 1rem below the last line of text — that comes in over the first 2.4rem of scrolling (a scroll-driven animation, no script) and is absent at rest.
 
 ## 8.10 Blazor Component and CSS Rules
 

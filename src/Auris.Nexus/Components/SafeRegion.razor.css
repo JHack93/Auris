@@ -1,11 +1,11 @@
 .region-error {
     display: flex;
     align-items: center;
-    gap: 1.2rem;
-    margin: 2.8rem;
-    padding: 1.7rem 2.1rem;
+    gap: var(--space-6);
+    margin: var(--space-14);
+    padding: var(--space-8) var(--space-10);
     border-radius: var(--radius-pill);
     color: var(--danger);
     background: var(--danger-bg);
-    font-size: 1.5rem;
+    font-size: var(--text-base);
 }

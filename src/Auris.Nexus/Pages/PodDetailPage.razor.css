@@ -3,7 +3,7 @@
    is whole and even (its line height, app.css), so the glyph centres in it. A grid, not a flex row: a flex item's
    aspect-ratio does not widen it from a stretched height, while a grid stretches first and sizes the width from the
    result. */
-.status-group { display: inline-grid; grid-auto-flow: column; align-items: stretch; gap: .7rem; }
+.status-group { display: inline-grid; grid-auto-flow: column; align-items: stretch; gap: var(--space-3); }
 .status-group .reconnect { width: auto; height: auto; aspect-ratio: 1; }
 
 /* The sync arrows turned 45° clockwise, by the user's choice (2026-09-30). ::deep because the glyph is Icon's own

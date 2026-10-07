@@ -1,4 +1,4 @@
-.firmware-progress { display: flex; flex-direction: column; gap: .7rem; padding-top: 1.2rem; }
+.firmware-progress { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-6); }
 .muted-text { color: var(--text-faint); }
 /* The available version in the same face as the installed one beside it (.kv-value.mono), without the words after it. */
 .version { font-family: var(--mono, 'Cascadia Code', Consolas, monospace); }

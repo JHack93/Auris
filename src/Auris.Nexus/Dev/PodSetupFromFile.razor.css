@@ -1,7 +1,7 @@
 .from-file {
     display: flex;
     align-items: center;
-    gap: 1rem;
-    font-size: 1.4rem;
+    gap: var(--space-5);
+    font-size: var(--text-md);
     color: var(--dev);
 }
