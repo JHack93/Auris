@@ -63,7 +63,7 @@
             break;
 
         case ControlKind.Toggle:
-            <button class="toggle @(IsOn ? "on" : null)" role="switch" aria-checked="@IsOn"
+            <button class="toggle @(IsOn ? "on" : null)" role="switch" aria-checked="@(IsOn ? "true" : "false")"
                     aria-label="@Label" disabled="@Busy"
                     @onclick="ToggleAsync"></button>
             break;

@@ -102,21 +102,21 @@
                         @* The tabs close the header's text column, beside the preview rather than under it. *@
                         <TabStrip>
                             <button class="tab @(_tab == "general" ? "active" : null)" role="tab"
-                                    aria-selected="@(_tab == "general")" @onclick='() => Go("general")'>
+                                    aria-selected="@(_tab == "general" ? "true" : "false")" @onclick='() => Go("general")'>
                                 @T["PodDetail_TabGeneral"]
                             </button>
                             <button class="tab @(_tab == "pairing" ? "active" : null)" role="tab"
-                                    aria-selected="@(_tab == "pairing")" @onclick='() => Go("pairing")'>
+                                    aria-selected="@(_tab == "pairing" ? "true" : "false")" @onclick='() => Go("pairing")'>
                                 @T["PodDetail_TabPairing"]
                             </button>
                             <button class="tab @(_tab == "firmware" ? "active" : null)" role="tab"
-                                    aria-selected="@(_tab == "firmware")" @onclick='() => Go("firmware")'>
+                                    aria-selected="@(_tab == "firmware" ? "true" : "false")" @onclick='() => Go("firmware")'>
                                 @T["PodDetail_TabFirmware"]
                             </button>
                             @if (DevToolsBuild)
                             {
                                 <button class="tab @(_tab == "debug" ? "active" : null)" role="tab"
-                                        aria-selected="@(_tab == "debug")" @onclick='() => Go("debug")'>
+                                        aria-selected="@(_tab == "debug" ? "true" : "false")" @onclick='() => Go("debug")'>
                                     @T["PodDetail_TabDebug"] <span class="dev-chip">@T["Dev_Badge"]</span>
                                 </button>
                             }

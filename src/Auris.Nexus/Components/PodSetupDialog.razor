@@ -92,7 +92,7 @@
                         <span class="spacer"></span>
                         <span class="setup-check">
                             @T["PodSetup_ShowExisting"]
-                            <button class="toggle @(_showKnown ? "on" : null)" role="switch" aria-checked="@_showKnown"
+                            <button class="toggle @(_showKnown ? "on" : null)" role="switch" aria-checked="@(_showKnown ? "true" : "false")"
                                     aria-label="@T["PodSetup_ShowExisting"]" @onclick="ToggleKnown"></button>
                         </span>
                     </div>
@@ -123,7 +123,7 @@
                             @foreach (var release in _showOlder ? _releases : _releases.Take(1))
                             {
                                 <div class="setup-option @(release == _release ? "picked" : null)" @onclick="() => Choose(release)"
-                                     role="radio" aria-checked="@(release == _release)" tabindex="0">
+                                     role="radio" aria-checked="@(release == _release ? "true" : "false")" tabindex="0">
                                     <span class="radio @(release == _release ? "on" : null)"></span>
                                     <span class="grow setup-option-title">
                                         @release.Version

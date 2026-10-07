@@ -46,7 +46,7 @@
         <div class="tune-row">
             <div class="inject-label">@T["Dev_Mute"]</div>
             <div class="grow"></div>
-            <button class="toggle @(_muted ? "on" : null)" role="switch" aria-checked="@_muted"
+            <button class="toggle @(_muted ? "on" : null)" role="switch" aria-checked="@(_muted ? "true" : "false")"
                     aria-label="@T["Dev_Mute"]" @onclick="() => _muted = !_muted"></button>
             <button class="btn" @onclick="InjectMuteAsync" disabled="@_busy">@T["Dev_Inject"]</button>
         </div>

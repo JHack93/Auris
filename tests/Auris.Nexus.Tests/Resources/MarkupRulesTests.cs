@@ -48,6 +48,22 @@ public partial class MarkupRulesTests
     }
 
     /// <summary>
+    /// A state attribute is the string "true" or "false", never a bare bool: Blazor drops an attribute bound to false,
+    /// so an off switch or an unselected tab reached assistive technology with no state at all (found 2026-10-07).
+    /// </summary>
+    [Fact]
+    public void NoAriaState_IsBoundToABareBool()
+    {
+        var found = NexusSource.Files(".razor")
+            .SelectMany(file => AriaState().Matches(File.ReadAllText(file))
+                .Where(m => !m.Groups["value"].Value.Contains("\"true\"", StringComparison.Ordinal))
+                .Select(m => $"{NexusSource.Relative(file)}: {m.Value}"))
+            .ToList();
+
+        Assert.True(found.Count == 0, "ARIA states bound to a bool (write @(x ? \"true\" : \"false\")):\n" + string.Join("\n", found));
+    }
+
+    /// <summary>
     /// rem for every size, so the root font size scales the whole UI; px only for hairlines — at most 2.5px, and only
     /// on the properties hairlines are drawn with (borders, outlines, shadows, a 1px divider's own height or width).
     /// Comments are ignored: prose may mention pixels.
@@ -92,6 +108,10 @@ public partial class MarkupRulesTests
 
     [GeneratedRegex(@"^\s*@(code|functions)\b", RegexOptions.Multiline)]
     private static partial Regex CodeBlock();
+
+    /// <summary>An ARIA state bound to an expression; the value runs to the attribute's closing quote.</summary>
+    [GeneratedRegex("""aria-(?:checked|selected|pressed|expanded)="(?<value>@[^"]*(?:"[^"]*"[^"]*)*?)"(?=[\s/>])""")]
+    private static partial Regex AriaState();
 
     [GeneratedRegex(@"/\*.*?\*/", RegexOptions.Singleline)]
     private static partial Regex CssComment();

@@ -49,11 +49,11 @@
                         @* Same header shape as a Pod's, so the tabs start at the same height on both pages. *@
                         <TabStrip>
                             <button class="tab @(_tab == "general" ? "active" : null)" role="tab"
-                                    aria-selected="@(_tab == "general")" @onclick='() => Go("general")'>
+                                    aria-selected="@(_tab == "general" ? "true" : "false")" @onclick='() => Go("general")'>
                                 @T["CardDetail_TabGeneral"]
                             </button>
                             <button class="tab @(_tab == "pairing" ? "active" : null)" role="tab"
-                                    aria-selected="@(_tab == "pairing")" @onclick='() => Go("pairing")'>
+                                    aria-selected="@(_tab == "pairing" ? "true" : "false")" @onclick='() => Go("pairing")'>
                                 @T["CardDetail_TabPairing"]
                             </button>
                         </TabStrip>

@@ -19,6 +19,7 @@ still to come.
 
 ### Fixed
 - A status that takes two lines on a Pod's round preview, such as the update mode one, is centred inside it.
+- Screen readers announce switches that are off and tabs that are not selected as such; they were read with no state.
 
 ### Changed
 - A Pod put into update mode (BOOT) no longer raises a firmware notification when it already has the latest firmware.
