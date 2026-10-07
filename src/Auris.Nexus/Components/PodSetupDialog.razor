@@ -45,20 +45,35 @@
                     <div class="setup-list">
                         @foreach (var candidate in _visible)
                         {
-                            <button class="setup-option @(candidate.Serial == _picked ? "picked" : null)" disabled="@candidate.InUse"
-                                    @onclick="() => Pick(candidate.Serial)">
-                                <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Size="20" />
-                                <span class="grow">
-                                    <span class="setup-option-title">@(candidate.IsKnownPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
-                                    <span class="setup-option-sub setup-serial">
-                                        @candidate.Serial · @(candidate.InUse ? T["PodSetup_BoardInUse"] : FlashSize(candidate))
+                            @* A board another program holds can't be picked; its refresh searches again, which reads
+                               every board afresh, so it becomes pickable once that program has let go. *@
+                            @if (candidate.InUse)
+                            {
+                                <div class="setup-option in-use">
+                                    <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Size="20" />
+                                    <span class="grow">
+                                        <span class="setup-option-title">@(candidate.IsKnownPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
+                                        <span class="setup-option-sub setup-serial">@candidate.Serial · @T["PodSetup_BoardInUse"]</span>
                                     </span>
-                                </span>
-                                @if (candidate.Serial == _picked)
-                                {
-                                    <Icon Name="IconName.StatusOk" Size="16" Class="setup-picked-mark" />
-                                }
-                            </button>
+                                    <button class="icon-link" @onclick="SearchAgainAsync" title="@T["Common_Rescan"]" aria-label="@T["Common_Rescan"]">
+                                        <Icon Name="IconName.Rescan" Size="15" />
+                                    </button>
+                                </div>
+                            }
+                            else
+                            {
+                                <button class="setup-option @(candidate.Serial == _picked ? "picked" : null)" @onclick="() => Pick(candidate.Serial)">
+                                    <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Size="20" />
+                                    <span class="grow">
+                                        <span class="setup-option-title">@(candidate.IsKnownPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
+                                        <span class="setup-option-sub setup-serial">@candidate.Serial · @FlashSize(candidate)</span>
+                                    </span>
+                                    @if (candidate.Serial == _picked)
+                                    {
+                                        <Icon Name="IconName.StatusOk" Size="16" Class="setup-picked-mark" />
+                                    }
+                                </button>
+                            }
                         }
                     </div>
                     <div class="setup-search">
@@ -83,6 +98,7 @@
                     </div>
                     <div class="row-actions">
                         <button class="btn" @onclick="CloseAsync">@T["Common_Cancel"]</button>
+                        <span class="spacer"></span>
                         <button class="btn primary" disabled="@(_picked is null)" @onclick="ToFirmware">@T["PodSetup_Next"]</button>
                     </div>
                     break;
@@ -133,6 +149,8 @@
                     }
                     @DevFromFile
                     <div class="row-actions">
+                        <button class="btn" @onclick="CloseAsync">@T["Common_Cancel"]</button>
+                        <span class="spacer"></span>
                         <button class="btn" @onclick="ToBoard">@T["Common_Back"]</button>
                         <button class="btn primary" disabled="@(_release is null && _file is null)" @onclick="ToReady">@T["PodSetup_Next"]</button>
                     </div>
@@ -164,6 +182,8 @@
                         </span>
                     </div>
                     <div class="row-actions">
+                        <button class="btn" @onclick="CloseAsync">@T["Common_Cancel"]</button>
+                        <span class="spacer"></span>
                         <button class="btn" @onclick="BackToFirmware">@T["Common_Back"]</button>
                         <button class="btn danger" @onclick="CreateAsync">@T["PodSetup_Create"]</button>
                     </div>

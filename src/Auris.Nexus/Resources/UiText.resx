@@ -1195,7 +1195,7 @@
     <value>Create a Pod</value>
   </data>
   <data name="PodSetup_InUse" xml:space="preserve">
-    <value>The Auris Service's Pod creation feature is currently in use.</value>
+    <value>Auris Pod creation is currently in use.</value>
   </data>
   <data name="PodSetup_BootHint" xml:space="preserve">
     <value>Hold BOOT on a device while you plug it in or reset it, and it will appear here.</value>

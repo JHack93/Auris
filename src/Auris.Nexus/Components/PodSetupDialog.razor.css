@@ -49,6 +49,12 @@
 .setup-option:disabled { opacity: .5; cursor: default; }
 .setup-option:disabled:hover { border-color: var(--border); }
 
+/* A board another program holds: dimmed like a disabled option, except its refresh, the one thing to do with it.
+   ::deep because the glyph is Icon's own markup. */
+.setup-option.in-use { cursor: default; }
+.setup-option.in-use:hover { border-color: var(--border); }
+.setup-option.in-use ::deep > :not(.icon-link) { opacity: .5; }
+
 .setup-option-title { display: block; font-size: .8125rem; }
 .setup-option-sub { font-size: .71875rem; color: var(--text-muted); }
 

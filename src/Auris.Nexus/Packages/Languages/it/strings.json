@@ -388,7 +388,7 @@
   "Common_Close": "Chiudi",
   "PodSetup_Open": "Crea Pod",
   "PodSetup_Title": "Crea un Pod",
-  "PodSetup_InUse": "La funzione di creazione dei Pod di Auris Service è attualmente in uso.",
+  "PodSetup_InUse": "La creazione di Auris Pod è attualmente in uso.",
   "PodSetup_BootHint": "Tieni premuto BOOT su un dispositivo mentre lo colleghi o lo riavvii, e comparirà qui.",
   "PodSetup_BoardPod": "Auris Pod",
   "PodSetup_BoardBlank": "RP2350",
