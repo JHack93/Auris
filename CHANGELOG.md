@@ -17,6 +17,9 @@ still to come.
   firmware version you choose (the latest by default) and starts it, showing each step as it goes. Another Auris Nexus
   window is told when the feature is already in use.
 
+### Fixed
+- A status that takes two lines on a Pod's round preview, such as the update mode one, is centred inside it.
+
 ### Changed
 - A Pod put into update mode (BOOT) no longer raises a firmware notification when it already has the latest firmware.
   Its Firmware tab still offers to reinstall it.

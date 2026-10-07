@@ -1052,7 +1052,8 @@ span.row-title + span.row-sub { margin-left: .5rem; }
 }
 
 .device-value { font-size: .8125rem; font-weight: 700; }
-.device-note { font-size: .65625rem; font-weight: 600; color: var(--text-faint); }
+/* A label can wrap ("In modalità aggiornamento"): its lines centre in the round screen and stay clear of the ring. */
+.device-note { font-size: .65625rem; font-weight: 600; color: var(--text-faint); text-align: center; max-width: 78%; }
 .device-caption { font-size: .71875rem; color: var(--text-faint); text-align: center; }
 
 /* A gesture in flight (PairStateInfo.IsChangeInProgress): the ring breathes rather than sitting still, so a
