@@ -25,6 +25,7 @@ public partial class PairingTab
     private string? _selected;
     private string? _committed;
     private string? _message;
+    private string? _detail;
     private bool _failed;
     private bool _busy;
 
@@ -64,18 +65,21 @@ public partial class PairingTab
     {
         _selected = audioId;
         _message = null;
+        _detail = null;
     }
 
     private void Reset()
     {
         _selected = _committed;
         _message = null;
+        _detail = null;
     }
 
     private async Task SaveAsync()
     {
         _busy = true;
         _message = null;
+        _detail = null;
 
         var outcome = _selected is { } audioId
             ? await Pairing.PairAsync(Pod.Serial, audioId)
@@ -86,7 +90,8 @@ public partial class PairingTab
 
         if (!outcome.Succeeded)
         {
-            _message = T["Error_CommandFailed", outcome.Error ?? ""];
+            _message = T["Error_CommandFailed"];
+            _detail = outcome.Error;
             return;
         }
 

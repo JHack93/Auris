@@ -88,7 +88,7 @@ public sealed class RestartCoordinator : IDisposable
     };
 
     /// <summary>
-    /// Restarts what is pending. Returns an error to show, or null. When Nexus itself is pending this relaunches it and
+    /// Restarts what is pending. Returns the resource key of the error to show, or null. When Nexus itself is pending this relaunches it and
     /// shuts this process down, so on success nothing after the call runs in this instance.
     /// </summary>
     public async Task<string?> RestartNowAsync()
@@ -100,8 +100,8 @@ public sealed class RestartCoordinator : IDisposable
             if (outcome is ServiceStartOutcome.Failed or ServiceStartOutcome.TimedOut)
             {
                 return outcome == ServiceStartOutcome.TimedOut
-                    ? "Auris Service did not restart in time."
-                    : "Couldn't restart Auris Service. This account may lack permission to stop and start it.";
+                    ? "Restart_ErrorTimeout"
+                    : "Restart_ErrorFailed";
             }
         }
 

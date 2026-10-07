@@ -79,7 +79,7 @@
         <div>
             <div class="kv-row">
                 <div class="kv-label">@T["Info_UpdateStatus"]</div>
-                <div class="kv-value grow" title="@Checker.Error">@UpdateStatus</div>
+                <div class="kv-value grow" title="@DevDetail.Only(Checker.Error)">@UpdateStatus</div>
                 <button class="icon-link" @onclick="CheckAsync" disabled="@(Checker.State == UpdateCheckState.Checking)"
                         title="@T["Info_CheckNow"]" aria-label="@T["Info_CheckNow"]">
                     <Icon Name="IconName.Rescan" Size="15" />
@@ -112,7 +112,7 @@
                 {
                     <div class="inline-note tone-danger mt-note">
                         <Icon Name="IconName.Error" Size="13" />
-                        <span class="grow" title="@job.ErrorDetail">@T[job.ErrorKey ?? "Update_ErrorDownload"]</span>
+                        <span class="grow" title="@DevDetail.Only(job.ErrorDetail)">@T[job.ErrorKey ?? "Update_ErrorDownload"]</span>
                     </div>
                 }
             }

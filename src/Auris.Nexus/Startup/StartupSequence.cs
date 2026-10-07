@@ -53,9 +53,8 @@ public sealed class StartupSequence(
         {
             return StartupResult.Failure(
                 StartupStep.StartingService,
-                outcome == ServiceStartOutcome.TimedOut
-                    ? "Auris Service did not start in time."
-                    : "Couldn't start Auris Service. It may not be installed, or this account may lack permission to start it.");
+                outcome == ServiceStartOutcome.TimedOut ? "Splash_ErrorStartTimeout" : "Splash_ErrorStart",
+                $"Service start: {outcome}");
         }
 
         try
@@ -86,7 +85,7 @@ public sealed class StartupSequence(
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogError(ex, "Startup failed while connecting to Auris Service");
-            return StartupResult.Failure(StartupStep.Connecting, ex.Message);
+            return StartupResult.Failure(StartupStep.Connecting, "Splash_ErrorConnect", ex.Message);
         }
     }
 
@@ -106,9 +105,11 @@ public enum StartupStep
     Ready,
 }
 
-public sealed record StartupResult(bool Succeeded, StartupStep FailedAt, string? Error, NexusSnapshot? Snapshot)
+/// <param name="ErrorKey">The resource key of what the splash says on failure.</param>
+/// <param name="Error">The technical reason: for the log, the headless harness and a developer build's splash.</param>
+public sealed record StartupResult(bool Succeeded, StartupStep FailedAt, string? ErrorKey, string? Error, NexusSnapshot? Snapshot)
 {
-    public static StartupResult Success(NexusSnapshot snapshot) => new(true, StartupStep.Ready, null, snapshot);
+    public static StartupResult Success(NexusSnapshot snapshot) => new(true, StartupStep.Ready, null, null, snapshot);
 
-    public static StartupResult Failure(StartupStep step, string error) => new(false, step, error, null);
+    public static StartupResult Failure(StartupStep step, string errorKey, string error) => new(false, step, errorKey, error, null);
 }

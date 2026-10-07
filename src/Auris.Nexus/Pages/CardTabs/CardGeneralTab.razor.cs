@@ -14,6 +14,7 @@ public partial class CardGeneralTab
     private string _nameField = "";
     private string _savedName = "";
     private string? _message;
+    private string? _detail;
     private bool _busy;
 
     private bool _nameDirty => _nameField != _savedName;
@@ -38,6 +39,7 @@ public partial class CardGeneralTab
     {
         _busy = true;
         _message = null;
+        _detail = null;
         try
         {
             await Client.SetAudioNameAsync(Card.Id, _nameField);
@@ -45,7 +47,8 @@ public partial class CardGeneralTab
         }
         catch (NexusCommandException ex)
         {
-            _message = T["Error_CommandFailed", ex.ServiceMessage ?? ex.Message];
+            _message = T["Error_CommandFailed"];
+            _detail = ex.ServiceMessage ?? ex.Message;
         }
         finally
         {

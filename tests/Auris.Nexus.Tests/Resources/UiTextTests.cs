@@ -73,6 +73,26 @@ public partial class UiTextTests
     }
 
     /// <summary>The category heading key is built from the enum, so no literal ever names it.</summary>
+    /// <summary>
+    /// An error message says what failed in the user's language; the technical reason goes to DevDetail, never into
+    /// a placeholder, where an exception's English text and paths reached the user (docs/nexus/09-localization.md §9).
+    /// Trace_ is the dev-only trace terminal, where the reason is the point.
+    /// </summary>
+    [Fact]
+    public void NoErrorMessage_TakesTheTechnicalReasonAsAPlaceholder()
+    {
+        var found = System.Xml.Linq.XDocument.Load(Path.Combine(NexusSourceRoot(), "Resources", "UiText.resx")).Root!
+            .Elements("data")
+            .Select(e => (Name: (string)e.Attribute("name")!, Value: (string?)e.Element("value") ?? ""))
+            .Where(d => (d.Name.Contains("Error", StringComparison.Ordinal) || d.Name.Contains("Failed", StringComparison.Ordinal))
+                        && !d.Name.StartsWith("Trace_", StringComparison.Ordinal)
+                        && d.Value.Contains('{'))
+            .Select(d => $"{d.Name} = {d.Value}")
+            .ToList();
+
+        Assert.True(found.Count == 0, "Error messages with a placeholder (show the reason with DevDetail instead):\n" + string.Join("\n", found));
+    }
+
     [Fact]
     public void EverySettingCategory_HasAHeading()
     {

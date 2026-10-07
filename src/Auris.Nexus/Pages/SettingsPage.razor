@@ -43,11 +43,12 @@
         {
             <div class="inline-note tone-danger">
                 <Icon Name="IconName.Error" Size="13" />
-                <span class="grow">@T["Error_CommandFailed", error]</span>
+                <span class="grow">@error.Text</span>
                 <button class="icon-link" aria-label="@T["Error_Dismiss"]" @onclick="() => _error = null">
                     <Icon Name="IconName.Dismiss" Size="13" />
                 </button>
             </div>
+            <DevDetail Text="@error.Detail" />
         }
 
         @* A normal release shows what it has and says nothing about a build the user cannot get (docs/nexus/09-localization.md §9's copy rule). *@

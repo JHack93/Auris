@@ -100,7 +100,7 @@ public partial class GitHubSignIn
         }
     }
 
-    /// <summary>What GitHub refused is worded by its key; a network failure carries its own message.</summary>
+    /// <summary>What GitHub refused is worded by its key; a network failure's own message is only a detail (<see cref="DevDetail"/>).</summary>
     private static (string Key, string Detail) ErrorOf(Exception ex) =>
         ex is GitHubSignInException signIn ? (signIn.Key, "") : ("GitHub_ErrorNetwork", ex.Message);
 

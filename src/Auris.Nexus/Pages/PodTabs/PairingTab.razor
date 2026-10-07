@@ -99,6 +99,7 @@
             <Icon Name="@(_failed ? IconName.Error : IconName.Saved)" Size="13" />
             <span>@message</span>
         </div>
+        <DevDetail Text="@_detail" />
     }
 
     <div class="row-actions">

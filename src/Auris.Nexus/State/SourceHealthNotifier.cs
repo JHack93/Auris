@@ -1,5 +1,6 @@
 using Auris.Contracts.Pipe;
 using Auris.Nexus.Client;
+using Auris.Nexus.Components;
 using Microsoft.Extensions.Logging;
 
 namespace Auris.Nexus.State;
@@ -51,7 +52,8 @@ public sealed class SourceHealthNotifier : IDisposable
                 NotificationTone.Danger,
                 new NotificationText(pods ? "Notify_PodDiscoveryDown" : "Notify_AudioDiscoveryDown"),
                 new NotificationText(pods ? "Notify_PodDiscoveryRestored" : "Notify_AudioDiscoveryRestored"),
-                source.Error is { Length: > 0 } error ? $"{source.Name}: {error}" : source.Name,
+                // Which source and why are internals: a developer build shows them, the user gets the sentence and the action.
+                DevDetail.Only(source.Error is { Length: > 0 } error ? $"{source.Name}: {error}" : source.Name),
                 new NotificationAction(new NotificationText("Notify_RestartDiscovery"), () => RestartAsync(source.Kind)));
         }
 

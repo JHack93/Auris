@@ -29,7 +29,7 @@
                 case UpdateJobStage.Failed:
                     <div class="inline-note tone-danger mt-note">
                         <Icon Name="IconName.Error" Size="13" />
-                        <span class="grow" title="@job.ErrorDetail">@T[job.ErrorKey ?? "Update_ErrorDownload"]</span>
+                        <span class="grow" title="@DevDetail.Only(job.ErrorDetail)">@T[job.ErrorKey ?? "Update_ErrorDownload"]</span>
                     </div>
                     break;
             }

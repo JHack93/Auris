@@ -34,7 +34,7 @@
                     <span class="muted-text">@T["Firmware_SignInToCheck"]</span>
                     break;
                 case UpdateCheckState.Failed:
-                    <span class="muted-text" title="@Catalog.Error">@T["Firmware_CheckFailed"]</span>
+                    <span class="muted-text" title="@DevDetail.Only(Catalog.Error)">@T["Firmware_CheckFailed"]</span>
                     break;
                 default:
                     <span class="muted-text">@T["Firmware_Checking"]</span>

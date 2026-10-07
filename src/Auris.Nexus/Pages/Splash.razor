@@ -31,7 +31,8 @@
 
         @if (_error is { } error)
         {
-            <div class="splash-error">@error</div>
+            <div class="splash-error">@error.Text</div>
+            <DevDetail Text="@error.Detail" />
             <div class="hstack tight">
                 <button class="btn" @onclick="() => Shell.Quit()">@T["Common_Quit"]</button>
                 <button class="btn primary" @onclick="RunAsync">@T["Common_Retry"]</button>

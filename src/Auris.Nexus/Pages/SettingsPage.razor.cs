@@ -21,7 +21,7 @@ public partial class SettingsPage
     private IReadOnlyList<SettingsCategoryGroup> _groups = [];
     private bool _loaded;
     private bool _busy;
-    private string? _error;
+    private UiError? _error;
     private bool _promptRestart;
 
     [Inject] private RestartCoordinator Restart { get; set; } = default!;
@@ -45,7 +45,7 @@ public partial class SettingsPage
             // Nexus's own local settings still loaded, so the page is worth showing even when Service's half
             // could not be fetched — a settings screen that refuses to open because the pipe hiccuped is worse
             // than one that is briefly short of a category.
-            _error = ex.ServiceMessage ?? ex.Message;
+            _error = new UiError(T["Error_CommandFailed"], ex.ServiceMessage ?? ex.Message);
         }
 
         _groups = Settings.Grouped();
@@ -72,7 +72,7 @@ public partial class SettingsPage
         }
         catch (NexusCommandException ex)
         {
-            _error = ex.ServiceMessage ?? ex.Message;
+            _error = new UiError(T["Error_CommandFailed"], ex.ServiceMessage ?? ex.Message);
         }
         finally
         {
@@ -92,7 +92,7 @@ public partial class SettingsPage
         }
         catch (NexusCommandException ex)
         {
-            _error = ex.ServiceMessage ?? ex.Message;
+            _error = new UiError(T["Error_CommandFailed"], ex.ServiceMessage ?? ex.Message);
         }
         finally
         {
@@ -112,7 +112,7 @@ public partial class SettingsPage
     {
         _promptRestart = false;
         _busy = true;
-        _error = await Restart.RestartNowAsync();
+        _error = await Restart.RestartNowAsync() is { } failure ? new UiError(T[failure]) : null;
         _busy = false;
     }
 
@@ -128,7 +128,7 @@ public partial class SettingsPage
         {
             builder.OpenComponent<DeveloperToolsCard>(0);
             builder.AddComponentParameter(1, nameof(DeveloperToolsCard.OnError),
-                EventCallback.Factory.Create<string>(this, e => _error = e));
+                EventCallback.Factory.Create<string>(this, e => _error = new UiError(T["Error_CommandFailed"], e)));
             builder.CloseComponent();
         };
 #else

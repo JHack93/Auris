@@ -17,7 +17,7 @@ namespace Auris.Nexus.Pages;
 public partial class Splash
 {
     private string _status = "";
-    private string? _error;
+    private UiError? _error;
     private bool _started;
 
     protected override void OnInitialized()
@@ -55,7 +55,7 @@ public partial class Splash
 
         if (!result.Succeeded)
         {
-            _error = result.Error;
+            _error = new UiError(T[result.ErrorKey ?? "Splash_ErrorConnect"], result.Error);
             _status = T["Splash_Failed"];
 
             // Not optional: RunAsync is reached from OnAfterRenderAsync as well as from the Retry button, and only

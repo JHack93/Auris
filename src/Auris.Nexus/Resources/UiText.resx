@@ -90,6 +90,15 @@
   <data name="Splash_Failed" xml:space="preserve">
     <value>Couldn&apos;t start Auris Nexus</value>
   </data>
+  <data name="Splash_ErrorStartTimeout" xml:space="preserve">
+    <value>Auris Service didn&apos;t start in time.</value>
+  </data>
+  <data name="Splash_ErrorStart" xml:space="preserve">
+    <value>Couldn&apos;t start Auris Service. It may not be installed, or this account may not be allowed to start it.</value>
+  </data>
+  <data name="Splash_ErrorConnect" xml:space="preserve">
+    <value>Couldn&apos;t connect to Auris Service.</value>
+  </data>
   <data name="Connection_Reconnecting" xml:space="preserve">
     <value>Lost the connection to Auris Service — reconnecting…</value>
   </data>
@@ -606,6 +615,12 @@
   <data name="Restart_NexusAndServiceByHand" xml:space="preserve">
     <value>Some settings take effect when Nexus and Auris Service restart. Restart now restarts Nexus; in this build, restart Auris Service by hand.</value>
   </data>
+  <data name="Restart_ErrorTimeout" xml:space="preserve">
+    <value>Auris Service didn&apos;t restart in time.</value>
+  </data>
+  <data name="Restart_ErrorFailed" xml:space="preserve">
+    <value>Couldn&apos;t restart Auris Service. This account may not be allowed to stop and start it.</value>
+  </data>
   <data name="Settings_ResetToDefault" xml:space="preserve">
     <value>Reset to default</value>
   </data>
@@ -810,17 +825,8 @@
   <data name="Health_Unsaved" xml:space="preserve">
     <value>unsaved changes pending</value>
   </data>
-  <data name="Rescan_Done" xml:space="preserve">
-    <value>Rescan finished</value>
-  </data>
-  <data name="Rescan_Restarted" xml:space="preserve">
-    <value>{0} restarted</value>
-  </data>
-  <data name="Rescan_Failed" xml:space="preserve">
-    <value>{0} failed: {1}</value>
-  </data>
   <data name="Error_CommandFailed" xml:space="preserve">
-    <value>That didn&apos;t work: {0}</value>
+    <value>That didn&apos;t work.</value>
   </data>
   <data name="Error_RegionFailed" xml:space="preserve">
     <value>Something went wrong showing this part of Nexus.</value>
@@ -1081,7 +1087,7 @@
     <value>The code expired. Sign in again.</value>
   </data>
   <data name="GitHub_ErrorNetwork" xml:space="preserve">
-    <value>GitHub couldn&apos;t be reached: {0}</value>
+    <value>GitHub couldn&apos;t be reached. Check the connection and try again.</value>
   </data>
   <data name="Notify_FirmwareAvailable" xml:space="preserve">
     <value>Firmware {0} is available for {1}</value>

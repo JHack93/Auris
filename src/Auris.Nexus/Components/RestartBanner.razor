@@ -12,7 +12,7 @@
 {
     <div class="banner tone-warning restart-banner" role="status">
         <Icon Name="IconName.RestartPending" Size="14" />
-        <span class="grow">@T[Restart.DescriptionKey]@(_error is null ? null : " " + _error)</span>
+        <span class="grow">@T[Restart.DescriptionKey]@(_error is null ? null : " " + T[_error])</span>
         @if (Restart.CanRestartAutomatically)
         {
             <button class="btn" disabled="@_busy" @onclick="RestartAsync">@T["Restart_Now"]</button>

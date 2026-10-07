@@ -51,7 +51,8 @@
     {
         <div class="inline-note tone-danger mt-note">
             <Icon Name="IconName.Error" Size="13" />
-            <span class="grow">@T[error.Key, error.Detail]</span>
+            <span class="grow">@T[error.Key]</span>
         </div>
+        <DevDetail Text="@error.Detail" />
     }
 </div>

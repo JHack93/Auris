@@ -21,6 +21,8 @@ still to come.
 - A status that takes two lines on a Pod's round preview, such as the update mode one, is centred inside it.
 - A failed firmware update says what failed in your language, without a technical error text in English (which could
   include a file path with your user name).
+- The same goes for every other error message: settings, renaming, pairing, the GitHub sign-in and discovery
+  notifications. The messages shown when Auris Nexus can't start or restart Auris Service are now translated too.
 - Screen readers announce switches that are off and tabs that are not selected as such; they were read with no state.
 
 ### Changed

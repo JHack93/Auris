@@ -163,9 +163,6 @@ PodStatus_Orphaned
 PodStatus_Paired
 PodStatus_PairedAudioUnavailable
 PodStatus_Warning
-Rescan_Done
-Rescan_Failed
-Rescan_Restarted
 Restart_Both
 Restart_Later
 Restart_Nexus
@@ -427,3 +424,8 @@ PodSetup_Step2
 PodSetup_Step3
 PodSetup_Step4
 Firmware_Reinstall
+Splash_ErrorStartTimeout
+Splash_ErrorStart
+Splash_ErrorConnect
+Restart_ErrorTimeout
+Restart_ErrorFailed
