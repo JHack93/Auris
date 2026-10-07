@@ -1198,10 +1198,10 @@
     <value>Create Pod</value>
   </data>
   <data name="PodSetup_Title" xml:space="preserve">
-    <value>Create a Pod</value>
+    <value>Auris Pod Creator</value>
   </data>
   <data name="PodSetup_InUse" xml:space="preserve">
-    <value>Auris Pod creation is currently in use.</value>
+    <value>Auris Pod Creator is currently in use.</value>
   </data>
   <data name="PodSetup_BootHint" xml:space="preserve">
     <value>Hold BOOT on a device while you plug it in or reset it, and it will appear here.</value>

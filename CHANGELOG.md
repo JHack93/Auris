@@ -12,10 +12,10 @@ still to come.
 ## [Unreleased]
 
 ### Added
-- Create Pod, on the Pods page: turns a device held in BOOT while it is plugged in or reset into an Auris Pod — a new
+- Auris Pod Creator, opened with Create Pod on the Pods page: turns a device held in BOOT while it is plugged in or reset into an Auris Pod — a new
   device, one running other firmware, or an existing Pod being reinstalled. It erases the device, installs the
   firmware version you choose (the latest by default) and starts it, showing each step as it goes. Another Auris Nexus
-  window is told when the feature is already in use.
+  window is told when Auris Pod Creator is already in use.
 
 ### Fixed
 - A status that takes two lines on a Pod's round preview, such as the update mode one, is centred inside it.

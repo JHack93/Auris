@@ -38,7 +38,7 @@ Non-negotiable defaults for every component; a component document may add detail
 
 **4.5 Multi-Pod by design.** N Pods at once (unique USB serial each, one Pod↔audio-device association per Pod), even though real use is one Pod.
 
-**4.6 Official naming.** In prose: **Auris Pod**, **Auris Service**, **Auris Nexus**, **Auris Setup**. Dotted names (`Auris.Pod`, …) only for code and folders.
+**4.6 Official naming.** In prose: **Auris Pod**, **Auris Service**, **Auris Nexus**, **Auris Setup**. Dotted names (`Auris.Pod`, …) only for code and folders. Named features keep their name in every language: **Auris Pod Creator** is Auris Nexus's flow that turns a board into an Auris Pod ([§5.8](docs/root/05-interoperability.md)); the button that opens it keeps the short verb, "Create Pod".
 
 ## 7. Development Environment (always apply)
 

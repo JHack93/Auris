@@ -4,7 +4,7 @@ Mockup canvas (rough fidelity by design — not to be polished further, per inst
 
 30 artboards (2026-09-22), every screen/state in light and dark (theme switched by a `theme` prop per artboard, same markup). The canvas, not this document, is the source of truth for exact colours, spacing and visual detail — **except where the app has since diverged**, listed below; then the code and [§8](08-theming.md) win.
 
-- **Normal-release screens**: Dashboard, Pods (no mockup — only its data is decided), Sound Cards, Settings, Pod Detail (General/Pairing/Firmware), Sound Card Detail, the startup splash.
+- **Normal-release screens**: Dashboard, Pods (built without a mockup; the running screen is the reference), Sound Cards, Settings, Pod Detail (General/Pairing/Firmware), Sound Card Detail, the startup splash.
 - **Dev-Release-only**: Pod Detail's Debug tab, the Settings Developer Tools variant, the trace terminal bottom-docked, right-docked and undocked.
 - **Conventions shown in the markup**: token architecture, frameless titlebar and hover-expanding nav rail ([§8.7](08-theming.md)'s written motion values win if a preview disagrees), device preview, width cap and scrollbars.
 
