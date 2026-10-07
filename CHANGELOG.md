@@ -26,6 +26,7 @@ still to come.
 - Screen readers announce switches that are off and tabs that are not selected as such; they were read with no state.
 - Icons sit exactly centred in their round buttons and badges, including the Back and notification buttons in the
   title bar and the Reconnect button on a Pod's page.
+- A page, or a tab of a Pod or sound card page, opens at its top, not scrolled as far as the page left before it.
 
 ### Changed
 - A Pod put into update mode (BOOT) no longer raises a firmware notification when it already has the latest firmware.

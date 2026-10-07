@@ -61,6 +61,8 @@ Every Pod card (and the detail headers) contains a fixed round bezel proportione
 
 ## 8.9 Content Width and Scrollbars
 
+**Entering a page starts at its top.** The list pages share one scroll container (in `MainLayout`), so a container left scrolled carried its position into the next page; `Components/PageScroll` is every page's container and scrolls back to the top whenever the path changes — a new page, or a detail page's tab — but not on a change of query alone.
+
 Every scrollable page's content is **capped at a max-width and centred**, uniformly. The **scroll container spans the full width** and the capped content sits inside it, so the scrollbar renders at the window edge (easy to get backwards by capping the scrolling element). Scrollbars are **custom-styled everywhere**: no arrow buttons, a transparent track, a thumb from `--border`/`--text-faint` (idle/hover).
 
 **Every page keeps its header in view.** The title block (a list page's title and sub-line, Info's logo head, a detail page's whole header including tabs) is `.page-top`: sticky inside the page's scroll container. Its background spans the scroll container exactly (a size container, `100cqw`), and its lower edge is a fade — solid for its first stretch, starting 1rem below the last line of text — that comes in over the first 2.4rem of scrolling (a scroll-driven animation, no script) and is absent at rest.

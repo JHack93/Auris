@@ -162,6 +162,8 @@ window.aurisScroll = {
     // read something must not be yanked back by the next frame that arrives.
     isAtBottom: element => !element || element.scrollHeight - element.scrollTop - element.clientHeight < 24,
     toBottom: element => { if (element) element.scrollTop = element.scrollHeight; },
+    // Instant, not smooth: a page entered is shown from its top, not scrolled up to it (Components/PageScroll).
+    toTop: element => { if (element) element.scrollTo({ top: 0, behavior: 'instant' }); },
 };
 
 window.aurisDock = {

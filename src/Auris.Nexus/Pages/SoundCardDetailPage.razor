@@ -25,7 +25,7 @@
     <TitleBar Title="@T["CardDetail_Breadcrumb", _name]" BackHref="/cards" DevTools="@DevToolsBuild" />
     <ConnectionBanner />
 
-    <div class="page-scroll">
+    <PageScroll>
         <div class="page-content narrow">
             @if (_card is null)
             {
@@ -70,5 +70,5 @@
                 }
             }
         </div>
-    </div>
+    </PageScroll>
 </div>

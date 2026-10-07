@@ -1,0 +1,9 @@
+@inherits NexusComponentBase
+
+@*
+    A page's scroll container (docs/nexus/08-theming.md §8.9). The list pages share one, in MainLayout, so a container
+    left scrolled would carry its position into the next page: entering a page, or a detail page's tab, starts at its top.
+*@
+<div class="page-scroll" @ref="_element">
+    @ChildContent
+</div>

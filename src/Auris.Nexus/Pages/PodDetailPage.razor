@@ -33,7 +33,7 @@
     <TitleBar Title="@T["PodDetail_Breadcrumb", _name]" BackHref="/pods" DevTools="@DevToolsBuild" />
     <ConnectionBanner />
 
-    <div class="page-scroll">
+    <PageScroll>
         <div class="page-content narrow">
             @if (_pod is null)
             {
@@ -141,5 +141,5 @@
                 }
             }
         </div>
-    </div>
+    </PageScroll>
 </div>

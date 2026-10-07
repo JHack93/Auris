@@ -27,9 +27,9 @@
         <NavRail />
 
         <div class="app-main @(Ui.TraceDock == TraceDock.Right ? "dock-right" : null)">
-            <div class="page-scroll">
+            <PageScroll>
                 <SafeRegion>@Body</SafeRegion>
-            </div>
+            </PageScroll>
 
             @if (Ui.TraceDock is TraceDock.Bottom or TraceDock.Right)
             {
