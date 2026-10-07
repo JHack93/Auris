@@ -26,16 +26,16 @@
         <h1>@T["Pods_Title"]</h1>
         <span class="spacer"></span>
         <div class="search">
-            <Icon Name="IconName.Search" Size="16" />
+            <Icon Name="IconName.Search" Class="icon-md" />
             <input type="search" placeholder="@T["Pods_Search"]" @bind="_filter" @bind:event="oninput"
                    aria-label="@T["Pods_Search"]" />
         </div>
         <button class="btn icon-only" @onclick="RescanAsync" disabled="@_rescanning"
                 title="@T["Common_Rescan"]" aria-label="@T["Common_Rescan"]">
-            <Icon Name="IconName.Rescan" Size="22" Class="@(_rescanning ? "spinner" : null)" />
+            <Icon Name="IconName.Rescan" Class="@(_rescanning ? "icon-2xl spinner" : "icon-2xl")" />
         </button>
         <button class="btn icon-only" @onclick="OpenCreate" title="@T["PodSetup_Open"]" aria-label="@T["PodSetup_Open"]">
-            <Icon Name="IconName.CreatePod" Size="24" />
+            <Icon Name="IconName.CreatePod" Class="icon-create-pod" />
         </button>
     </div>
     <p class="page-sub">@(_all.Count == 1 ? T["Pods_KnownOne"] : T["Pods_KnownCount", _all.Count])</p>
@@ -44,7 +44,7 @@
     @if (_all.Count == 0)
     {
         <div class="empty">
-            <div class="empty-icon"><Icon Name="IconName.Pods" Size="28" /></div>
+            <div class="empty-icon"><Icon Name="IconName.Pods" Class="icon-3xl" /></div>
             <h2>@T["Pods_Empty"]</h2>
             <p>@T["Pods_EmptyHint"]</p>
         </div>
@@ -60,14 +60,14 @@
 
                 <button class="card-row @(absent ? "faded" : null)" @onclick="() => Open(pod)">
                     <span class="row-icon @look.Tone">
-                        <Icon Name="@look.Icon" Size="14" />
+                        <Icon Name="@look.Icon" Class="icon-xs" />
                     </span>
                     <span class="one-line">
                         <span class="row-title" title="@Display.PodName(pod)">@Display.PodName(pod)</span>
                         <span class="row-sub mono" title="@SubLine(pod, card)">@SubLine(pod, card)</span>
                     </span>
                     <StatusPill Pod="pod" />
-                    <Icon Name="IconName.OpenDetail" Size="16" Class="chevron" />
+                    <Icon Name="IconName.OpenDetail" Class="icon-md chevron" />
                 </button>
             }
         </div>
@@ -77,7 +77,7 @@
     @if (_rejected.Count > 0)
     {
         <button class="disclosure mt-md" @onclick="() => _showRejected = !_showRejected">
-            <Icon Name="IconName.Warning" Size="13" />
+            <Icon Name="IconName.Warning" Class="icon-xs" />
             <span>@(_rejected.Count == 1 ? T["Pods_RejectedOne"] : T["Pods_RejectedMany", _rejected.Count])</span>
         </button>
 

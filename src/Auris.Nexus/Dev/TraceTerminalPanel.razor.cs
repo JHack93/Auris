@@ -39,19 +39,6 @@ public partial class TraceTerminalPanel
         _ => "bottom",
     };
 
-    /// <summary>
-    /// The size this docked position was last left at (UiState, remembered by TraceWindowHost) — one of the two inline
-    /// styles in Nexus (see the markup's note). In CSS pixels, deliberately not rem: it is the size the user dragged the
-    /// panel to on screen, measured in pixels by nexus.js, so it comes back exactly as left whatever the root size is.
-    /// The stylesheet still bounds it, so a size saved on a larger window never swallows a smaller one.
-    /// </summary>
-    private string? SizeStyle => Position switch
-    {
-        TraceDock.Bottom => $"height: {Ui.TraceBottomSize}px",
-        TraceDock.Right => $"width: {Ui.TraceRightSize}px",
-        _ => null,
-    };
-
     /// <summary>The handle's drag ended (or it was double-clicked): the size to render and remember.</summary>
     [JSInvokable]
     public void OnResized(int size)
@@ -88,11 +75,15 @@ public partial class TraceTerminalPanel
         if (Position is TraceDock.Bottom or TraceDock.Right)
         {
             // Every render: the handle is a different element after a move between bottom and right; attaching the
-            // same one again only refreshes its reference (nexus.js).
+            // same one again only refreshes its reference and size (nexus.js). The size is the one this docked position
+            // was last left at (UiState), in CSS pixels, deliberately not rem: it is what the user dragged the panel to
+            // on screen, so it comes back exactly as left whatever the root size is. nexus.js sets it on the panel, never
+            // the markup; the stylesheet still bounds it, so a size saved on a larger window never swallows a smaller one.
             _self ??= DotNetObjectReference.Create(this);
             var bottom = Position == TraceDock.Bottom;
             await JS.InvokeVoidAsync("aurisDock.attach", _handle, _panel, bottom ? "horizontal" : "vertical", _self,
-                bottom ? 120 : 260, bottom ? UiState.DefaultTraceBottomSize : UiState.DefaultTraceRightSize);
+                bottom ? 120 : 260, bottom ? UiState.DefaultTraceBottomSize : UiState.DefaultTraceRightSize,
+                bottom ? Ui.TraceBottomSize : Ui.TraceRightSize);
         }
 
         // Follow the tail only while the reader is already at the bottom: scrolling up to look at something must

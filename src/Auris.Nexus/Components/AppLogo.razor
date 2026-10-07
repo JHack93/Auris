@@ -1,9 +1,9 @@
 @*
     The Auris logo, drawn from the same geometry as assets/brand/auris-logo.svg (the source of truth; the exe's
     icon is rendered from that file). Not an Icon: a brand mark keeps its own colours wherever it sits, so it is
-    painted from the --brand-* tokens rather than currentColor.
+    painted from the --brand-* tokens rather than currentColor. Its size is set by the place it sits in (app.css).
 *@
-<svg class="app-logo" width="@SizeRem" height="@SizeRem" viewBox="0 0 256 256" aria-hidden="true" focusable="false">
+<svg class="app-logo" viewBox="0 0 256 256" aria-hidden="true" focusable="false">
     <defs>
         <linearGradient id="@_waveId" gradientUnits="userSpaceOnUse" x1="37" y1="0" x2="219" y2="0">
             <stop class="edge" offset="0.06" />

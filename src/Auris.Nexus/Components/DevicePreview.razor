@@ -33,36 +33,36 @@
         <div class="device-screen-inner">
             @if (_state == PreviewState.Live)
             {
-                <Icon Name="@(_muted ? _mutedIcon : _icon)" Size="18" />
+                <Icon Name="@(_muted ? _mutedIcon : _icon)" Class="icon-lg" />
                 <span class="device-value">@_percent%</span>
             }
             else if (_state == PreviewState.NoCard)
             {
-                <Icon Name="IconName.CardUnavailable" Size="18" Class="faint" />
+                <Icon Name="IconName.CardUnavailable" Class="icon-lg faint" />
                 <span class="device-note">@T["Dashboard_NoCard"]</span>
             }
             else if (_state == PreviewState.PodOffline)
             {
-                <Icon Name="IconName.Offline" Size="18" Class="faint" />
+                <Icon Name="IconName.Offline" Class="icon-lg faint" />
                 <span class="device-note">@T["Dashboard_PodOffline"]</span>
             }
             else if (_state == PreviewState.Firmware)
             {
-                <Icon Name="IconName.Firmware" Size="18" Class="faint" />
+                <Icon Name="IconName.Firmware" Class="icon-lg faint" />
                 <span class="device-note">@T[StatusPresentation.For(Pod.Status).LabelKey]</span>
             }
             else if (_state == PreviewState.Waiting)
             {
-                <Icon Name="@_icon" Size="18" Class="faint" />
+                <Icon Name="@_icon" Class="icon-lg faint" />
                 <span class="device-note">@T["Dashboard_Waiting"]</span>
             }
             else if (_state == PreviewState.Unpaired)
             {
-                <Icon Name="@(PairShortcut ? IconName.PairCard : IconName.Unpaired)" Size="20" />
+                <Icon Name="@(PairShortcut ? IconName.PairCard : IconName.Unpaired)" Class="icon-xl" />
             }
             else
             {
-                <Icon Name="IconName.Warning" Size="20" />
+                <Icon Name="IconName.Warning" Class="icon-xl" />
             }
         </div>
     </div>

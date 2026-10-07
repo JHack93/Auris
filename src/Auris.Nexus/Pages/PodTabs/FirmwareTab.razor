@@ -45,12 +45,12 @@
         {
             <a class="icon-link" href="@release.PageUrl" target="_blank" rel="noopener"
                title="@T["Firmware_ReleaseNotes"]" aria-label="@T["Firmware_ReleaseNotes"]">
-                <Icon Name="IconName.OpenExternal" Size="15" />
+                <Icon Name="IconName.OpenExternal" Class="icon-sm" />
             </a>
         }
         <button class="icon-link" @onclick="CheckAsync" disabled="@(Catalog.CheckState == UpdateCheckState.Checking)"
                 title="@T["Firmware_Check"]" aria-label="@T["Firmware_Check"]">
-            <Icon Name="IconName.Rescan" Size="15" />
+            <Icon Name="IconName.Rescan" Class="icon-sm" />
         </button>
     </div>
 
@@ -78,7 +78,7 @@
     @if (_outcome is { } outcome)
     {
         <div class="inline-note @outcome.Tone mt-note">
-            <Icon Name="@outcome.Icon" Size="13" />
+            <Icon Name="@outcome.Icon" Class="icon-xs" />
             <span class="grow">@outcome.Text</span>
             @if (outcome.CanRetry)
             {
@@ -99,5 +99,5 @@
 @* The firmware's own changelog (docs/nexus/05-screens.md §5.8): versioned apart from the PC software, so it has its own. *@
 <a class="btn mt-lg" href="@ProductInfo.PodChangelog" target="_blank" rel="noopener">
     @T["Info_PodChangelog"]
-    <Icon Name="IconName.OpenExternal" Size="15" />
+    <Icon Name="IconName.OpenExternal" Class="icon-sm" />
 </a>

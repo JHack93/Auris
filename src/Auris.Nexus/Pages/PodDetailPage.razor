@@ -38,7 +38,7 @@
             @if (_pod is null)
             {
                 <div class="empty">
-                    <div class="empty-icon"><Icon Name="IconName.NotFound" Size="28" /></div>
+                    <div class="empty-icon"><Icon Name="IconName.NotFound" Class="icon-3xl" /></div>
                     <h2>@T["PodDetail_NotFound"]</h2>
                     <p>@T["PodDetail_NotFoundHint"]</p>
                     <a class="btn" href="/pods">@T["Nav_Pods"]</a>
@@ -60,9 +60,7 @@
                                     <button class="btn icon-only reconnect" @onclick="ReconnectAsync"
                                             disabled="@(_reconnecting || _pod.Status == PodStatus.Handshaking)"
                                             title="@T["PodDetail_Reconnect"]" aria-label="@T["PodDetail_Reconnect"]">
-                                        @* 17 renders at 20.19px at the 19px root: the first size that rounds to an
-                                           even pixel count, so the glyph sits centred in the pill-high circle. *@
-                                        <Icon Name="IconName.ReconnectPod" Size="17" />
+                                        <Icon Name="IconName.ReconnectPod" Class="icon-md" />
                                     </button>
                                 }
                             </span>
@@ -75,14 +73,14 @@
                             @* The reason behind a fault state (docs/service/21-pipe-surface-audit.md §21's StatusDetail) — on the Dashboard it only
                                fits in a tooltip, and this page is where there is room to say it outright. *@
                             <div class="inline-note @(_pod.Status == PodStatus.Incompatible ? "tone-danger" : "tone-warning")">
-                                <Icon Name="IconName.Warning" Size="13" />
+                                <Icon Name="IconName.Warning" Class="icon-xs" />
                                 @(_pod.StatusDetail ?? T[StatusPresentation.For(_pod.Status).LabelKey].Value)
                             </div>
                         }
                         else if (_pair is { ChannelState: PairChannelState.Suspended })
                         {
                             <div class="inline-note tone-warning">
-                                <Icon Name="IconName.Warning" Size="13" />
+                                <Icon Name="IconName.Warning" Class="icon-xs" />
                                 @T["Pairing_Suspended", SuspendedReason(_pair)]
                             </div>
                         }
@@ -94,7 +92,7 @@
                                is its next touch, so this can stay armed indefinitely. A fact, not progress: no
                                spinner, no ellipsis. *@
                             <div class="inline-note tone-dev">
-                                <Icon Name="IconName.DevNote" Size="13" />
+                                <Icon Name="IconName.DevNote" Class="icon-xs" />
                                 @T["Dev_StaleInputGuard"]
                             </div>
                         }

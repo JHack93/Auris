@@ -19,14 +19,14 @@
 @if (State.ConnectionState is NexusConnectionState.Reconnecting or NexusConnectionState.Connecting)
 {
     <div class="banner tone-warning" role="status">
-        <Icon Name="IconName.Reconnecting" Size="14" Class="spinner" />
+        <Icon Name="IconName.Reconnecting" Class="icon-xs spinner" />
         <span>@T["Connection_Reconnecting"]</span>
     </div>
 }
 else if (State.ConnectionState is NexusConnectionState.Disconnected)
 {
     <div class="banner tone-danger" role="status">
-        <Icon Name="IconName.ServiceDisconnected" Size="14" />
+        <Icon Name="IconName.ServiceDisconnected" Class="icon-xs" />
         <span>@T["Connection_Disconnected"]</span>
     </div>
 }

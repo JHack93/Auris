@@ -8,7 +8,7 @@
 
 <div class="notification @(Toast ? "toast" : null) @ActiveClass" role="@(Toast ? "status" : null)"
      @onmouseenter="() => Hover.InvokeAsync(true)" @onmouseleave="() => Hover.InvokeAsync(false)">
-    <span class="notification-icon @ToneClass"><Icon Name="@IconFor" Size="16" /></span>
+    <span class="notification-icon @ToneClass"><Icon Name="@IconFor" Class="icon-md" /></span>
 
     <div class="notification-body">
         <div class="notification-title">@Text(Item.ResolvedAt is null ? Item.Title : Item.ResolvedTitle ?? Item.Title)</div>
@@ -35,7 +35,7 @@
     @if (Toast)
     {
         <button class="icon-btn notification-dismiss" title="@T["Notify_Dismiss"]" aria-label="@T["Notify_Dismiss"]" @onclick="() => Dismiss.InvokeAsync()">
-            <Icon Name="IconName.Dismiss" Size="12" />
+            <Icon Name="IconName.Dismiss" Class="icon-2xs" />
         </button>
     }
 </div>

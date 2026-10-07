@@ -54,7 +54,7 @@
                 <label class="row @(chosen ? "selected" : null) wrap">
                     <input type="radio" name="pairing" checked="@chosen" @onchange="() => Select(card.Id)" />
                     <span class="radio @(chosen ? "on" : null)"></span>
-                    <Icon Name="@(card.Flow == AudioFlow.Capture ? IconName.Microphone : IconName.Speaker)" Size="16" />
+                    <Icon Name="@(card.Flow == AudioFlow.Capture ? IconName.Microphone : IconName.Speaker)" Class="icon-md" />
                     <span class="one-line">
                         <span class="item-title @(absent ? "text-muted" : null)" title="@Display.AudioName(card)">
                             @Display.AudioName(card)
@@ -77,14 +77,14 @@
                     <a class="icon-link" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")"
                        aria-label="@T["PodDetail_ViewCard"]" title="@T["PodDetail_ViewCard"]"
                        @onclick:stopPropagation="true">
-                        <Icon Name="IconName.Link" Size="13" />
+                        <Icon Name="IconName.Link" Class="icon-xs" />
                     </a>
 
                     @* The warning appears on selection, not on hover: it describes what Save would do. *@
                     @if (chosen && stealsFrom is not null)
                     {
                         <span class="row-warning">
-                            <Icon Name="IconName.Warning" Size="13" />
+                            <Icon Name="IconName.Warning" Class="icon-xs" />
                             <span>@T["Pairing_StealWarning", Display.PodName(stealsFrom)]</span>
                         </span>
                     }
@@ -96,7 +96,7 @@
     @if (_message is { } message)
     {
         <div class="inline-note @(_failed ? "tone-danger" : "tone-success") m-0">
-            <Icon Name="@(_failed ? IconName.Error : IconName.Saved)" Size="13" />
+            <Icon Name="@(_failed ? IconName.Error : IconName.Saved)" Class="icon-xs" />
             <span>@message</span>
         </div>
         <DevDetail Text="@_detail" />

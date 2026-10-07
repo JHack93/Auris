@@ -28,7 +28,7 @@
             {
                 case SetupStep.Opening:
                     <h2 id="pod-setup-title">@T["PodSetup_Title"]</h2>
-                    <div class="setup-busy"><Icon Name="IconName.Handshaking" Size="15" /></div>
+                    <div class="setup-busy"><Icon Name="IconName.Handshaking" Class="icon-sm" /></div>
                     break;
 
                 case SetupStep.InUse:
@@ -50,27 +50,27 @@
                             @if (candidate.InUse)
                             {
                                 <div class="setup-option in-use">
-                                    <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Size="20" />
+                                    <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Class="icon-xl" />
                                     <span class="grow">
                                         <span class="setup-option-title">@(candidate.IsKnownPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
                                         <span class="setup-option-sub setup-serial">@candidate.Serial · @T["PodSetup_BoardInUse"]</span>
                                     </span>
                                     <button class="icon-link" @onclick="SearchAgainAsync" title="@T["Common_Rescan"]" aria-label="@T["Common_Rescan"]">
-                                        <Icon Name="IconName.Rescan" Size="15" />
+                                        <Icon Name="IconName.Rescan" Class="icon-sm" />
                                     </button>
                                 </div>
                             }
                             else
                             {
                                 <button class="setup-option @(candidate.Serial == _picked ? "picked" : null)" @onclick="() => Pick(candidate.Serial)">
-                                    <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Size="20" />
+                                    <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Class="icon-xl" />
                                     <span class="grow">
                                         <span class="setup-option-title">@(candidate.IsKnownPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
                                         <span class="setup-option-sub setup-serial">@candidate.Serial · @FlashSize(candidate)</span>
                                     </span>
                                     @if (candidate.Serial == _picked)
                                     {
-                                        <Icon Name="IconName.StatusOk" Size="16" Class="setup-picked-mark" />
+                                        <Icon Name="IconName.StatusOk" Class="icon-md setup-picked-mark" />
                                     }
                                 </button>
                             }
@@ -79,13 +79,13 @@
                     <div class="setup-search">
                         @if (_detection?.State == PodDetectionState.Detecting)
                         {
-                            <Icon Name="IconName.Handshaking" Size="14" />
+                            <Icon Name="IconName.Handshaking" Class="icon-xs" />
                             <span>@T["PodSetup_Searching"]</span>
                         }
                         else
                         {
                             <button class="btn" @onclick="SearchAgainAsync">
-                                <Icon Name="IconName.Rescan" Size="14" />
+                                <Icon Name="IconName.Rescan" Class="icon-xs" />
                                 @T["PodSetup_SearchAgain"]
                             </button>
                         }
@@ -134,7 +134,7 @@
                                     </span>
                                     <a class="icon-link" href="@release.PageUrl" target="_blank" rel="noopener" @onclick:stopPropagation="true"
                                        title="@T["Firmware_ReleaseNotes"]" aria-label="@T["Firmware_ReleaseNotes"]">
-                                        <Icon Name="IconName.OpenExternal" Size="15" />
+                                        <Icon Name="IconName.OpenExternal" Class="icon-sm" />
                                     </a>
                                 </div>
                             }
@@ -142,7 +142,7 @@
                         @if (_releases.Count > 1)
                         {
                             <button class="btn setup-more" @onclick="ToggleOlder">
-                                <Icon Name="@(_showOlder ? IconName.ChevronUp : IconName.ChevronDown)" Size="14" />
+                                <Icon Name="@(_showOlder ? IconName.ChevronUp : IconName.ChevronDown)" Class="icon-xs" />
                                 @T["PodSetup_OtherVersions"]
                             </button>
                         }
@@ -172,7 +172,7 @@
                         </div>
                     </div>
                     <div class="inline-note tone-danger">
-                        <Icon Name="IconName.Warning" Size="13" />
+                        <Icon Name="IconName.Warning" Class="icon-xs" />
                         <span class="grow">
                             @T["PodSetup_EraseWarning"]
                             @if (PickedIsKnown)
@@ -195,7 +195,7 @@
                         @foreach (var phase in _phases)
                         {
                             <div class="setup-phase @phase.Tone">
-                                <Icon Name="@phase.Icon" Size="15" />
+                                <Icon Name="@phase.Icon" Class="icon-sm" />
                                 <span class="grow">@phase.Label</span>
                                 @if (phase.Percent is { } percent)
                                 {
@@ -216,8 +216,8 @@
 
                 case SetupStep.Outcome when _outcome is { } outcome:
                     <div class="setup-outcome">
-                        <Icon Name="@(outcome.Success ? IconName.StatusOk : IconName.Error)" Size="32"
-                              Class="@(outcome.Success ? "tone-success" : "tone-danger")" />
+                        <Icon Name="@(outcome.Success ? IconName.StatusOk : IconName.Error)"
+                              Class="@(outcome.Success ? "icon-4xl tone-success" : "icon-4xl tone-danger")" />
                         <h2 id="pod-setup-title">@outcome.Title</h2>
                         @foreach (var line in outcome.Lines)
                         {

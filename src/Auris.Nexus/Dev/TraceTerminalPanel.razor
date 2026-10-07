@@ -17,13 +17,11 @@
     The floating state is docs/nexus/07-release-variants.md §7.3's undocked terminal: this same component filling a window of its own
     (Hosting/TraceWindow.cs), over the same services — the same subscription, the same in-flight data, and
     Dock/Undock as one action from either side with no re-subscribe. There, the title line is the window's drag
-    region, since the window has no caption of its own.
-
-    The one inline style in Nexus (docs/nexus/08-theming.md §8.10's exception, allowed by name in the markup-rules test): the docked size,
-    which the user sets by dragging, so no stylesheet can hold it.
+    region, since the window has no caption of its own. The docked size, which the user sets by dragging, is applied
+    by nexus.js (aurisDock), never by this markup.
 *@
 
-<div class="dock-panel @PositionClass" style="@SizeStyle" @ref="_panel">
+<div class="dock-panel @PositionClass" @ref="_panel">
     @if (Position == TraceDock.Bottom)
     {
         <div class="dock-handle horizontal" @ref="_handle" title="@T["Trace_ResizeHint"]"></div>
@@ -42,7 +40,7 @@
                     @* Undocked, this is the window's caption: dragging it moves the window. The actions sit outside it,
                        so a click on them is never read as the start of a drag (as in TitleBar.razor). *@
                     <div class="dock-header-grip @(Position == TraceDock.Floating ? "drag" : null)" @onpointerdown="BeginDrag">
-                        <Icon Name="IconName.Terminal" Size="14" />
+                        <Icon Name="IconName.Terminal" Class="icon-xs" />
                         <span class="dock-title">@T["Trace_Title"]</span>
                         <span class="dev-chip">@T["Dev_Badge"]</span>
                     </div>
@@ -64,7 +62,7 @@
         else
         {
             <div class="dock-header">
-                <Icon Name="IconName.Terminal" Size="14" />
+                <Icon Name="IconName.Terminal" Class="icon-xs" />
                 <span class="dock-title">@T["Trace_Title"]</span>
                 <span class="dev-chip">@T["Dev_Badge"]</span>
                 <TraceTargetPicker />

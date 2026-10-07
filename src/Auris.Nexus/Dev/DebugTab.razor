@@ -24,7 +24,7 @@
 *@
 
 <div class="inline-note tone-warning tone-dev">
-    <Icon Name="IconName.Warning" Size="13" />
+    <Icon Name="IconName.Warning" Class="icon-xs" />
     <span>@T["Dev_DebugWarning"]</span>
 </div>
 
@@ -122,10 +122,10 @@
 @if (_error is { } error)
 {
     <div class="inline-note tone-danger mt-note">
-        <Icon Name="IconName.Error" Size="13" />
+        <Icon Name="IconName.Error" Class="icon-xs" />
         <span class="grow">@T["Error_CommandFailed", error]</span>
         <button class="icon-link" aria-label="@T["Error_Dismiss"]" @onclick="() => _error = null">
-            <Icon Name="IconName.Dismiss" Size="13" />
+            <Icon Name="IconName.Dismiss" Class="icon-xs" />
         </button>
     </div>
 }

@@ -165,41 +165,47 @@ window.aurisScroll = {
 };
 
 window.aurisDock = {
-    // The docked trace terminal's resize handle (docs/nexus/07-release-variants.md §7.3). The drag itself is here, applied straight to the panel's
-    // style so it follows the pointer frame by frame; .NET hears only the final size, once, on release — to render and
-    // remember it. A double-click puts the default size back. Attached once per handle element.
-    attach: (handle, panel, axis, dotNetRef, min, defaultSize) => {
+    // The docked trace terminal's resize handle (docs/nexus/07-release-variants.md §7.3). The panel's size is the user's, in CSS pixels:
+    // it lives here as the panel's --dock-size property (read by app.css), never in markup. The drag updates it frame by
+    // frame; .NET hears only the final size, once, on release, to remember it, and hands the remembered size back on
+    // every render. A double-click puts the default size back. Listeners are attached once per handle element.
+    attach: (handle, panel, axis, dotNetRef, min, defaultSize, size) => {
         handle.aurisDockRef = dotNetRef;
+        const prop = axis === 'vertical' ? 'width' : 'height';
+        const apply = px => panel.style.setProperty('--dock-size', px + 'px');
+        // A render during a drag (log lines land constantly) must not snap the panel back to the size remembered before it.
+        if (!handle.aurisDockStart) apply(size);
         if (handle.aurisDockAttached) return;
         handle.aurisDockAttached = true;
-
-        const prop = axis === 'vertical' ? 'width' : 'height';
-        let start = null;
 
         handle.addEventListener('pointerdown', e => {
             if (e.button !== 0) return;
             const rect = panel.getBoundingClientRect();
-            start = { pos: axis === 'vertical' ? e.clientX : e.clientY, size: axis === 'vertical' ? rect.width : rect.height };
+            handle.aurisDockStart = { pos: axis === 'vertical' ? e.clientX : e.clientY, size: rect[prop] };
             handle.setPointerCapture(e.pointerId);
             e.preventDefault();
         });
 
         handle.addEventListener('pointermove', e => {
+            const start = handle.aurisDockStart;
             if (!start) return;
             const parent = panel.parentElement.getBoundingClientRect();
-            const max = (axis === 'vertical' ? parent.width : parent.height) * 0.75;
+            const max = parent[prop] * 0.75;
             const delta = start.pos - (axis === 'vertical' ? e.clientX : e.clientY);
-            panel.style[prop] = Math.round(Math.min(max, Math.max(min, start.size + delta))) + 'px';
+            apply(Math.round(Math.min(max, Math.max(min, start.size + delta))));
         });
 
         const end = e => {
-            if (!start) return;
-            start = null;
+            if (!handle.aurisDockStart) return;
+            handle.aurisDockStart = null;
             handle.releasePointerCapture(e.pointerId);
             handle.aurisDockRef.invokeMethodAsync('OnResized', Math.round(panel.getBoundingClientRect()[prop]));
         };
         handle.addEventListener('pointerup', end);
         handle.addEventListener('pointercancel', end);
-        handle.addEventListener('dblclick', () => handle.aurisDockRef.invokeMethodAsync('OnResized', defaultSize));
+        handle.addEventListener('dblclick', () => {
+            apply(defaultSize);
+            handle.aurisDockRef.invokeMethodAsync('OnResized', defaultSize);
+        });
     },
 };

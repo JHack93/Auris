@@ -23,7 +23,7 @@
     {
         <div class="hstack-center">
             <span class="row-icon tone-primary">
-                <Icon Name="@(card.Flow == AudioFlow.Capture ? IconName.Microphone : IconName.Speaker)" Size="16" />
+                <Icon Name="@(card.Flow == AudioFlow.Capture ? IconName.Microphone : IconName.Speaker)" Class="icon-md" />
             </span>
             <div>
                 <div class="item-title strong">@T["PodDetail_PairedWith", Display.AudioName(card)]</div>
@@ -31,7 +31,7 @@
             </div>
         </div>
         <a class="btn icon-only" href="@($"/cards/{Uri.EscapeDataString(card.Id)}")" title="@T["PodDetail_ViewCard"]" aria-label="@T["PodDetail_ViewCard"]">
-            <Icon Name="IconName.OpenDetail" Size="22" />
+            <Icon Name="IconName.OpenDetail" Class="icon-2xl" />
         </a>
     }
     else
@@ -39,7 +39,7 @@
         <div class="item-title strong">@T["PodDetail_NotPaired"]</div>
         <a class="btn" href="@($"/pods/{Uri.EscapeDataString(Pod.Serial)}/pairing")">
             @T["PodDetail_GoPair"]
-            <Icon Name="IconName.Link" Size="16" />
+            <Icon Name="IconName.Link" Class="icon-md" />
         </a>
     }
 </div>
@@ -90,10 +90,10 @@
 @if (_error is { } error)
 {
     <div class="inline-note tone-danger mt-note">
-        <Icon Name="IconName.Error" Size="13" />
+        <Icon Name="IconName.Error" Class="icon-xs" />
         <span class="grow">@T["Error_CommandFailed"]</span>
         <button class="icon-link" aria-label="@T["Error_Dismiss"]" @onclick="() => _error = null">
-            <Icon Name="IconName.Dismiss" Size="13" />
+            <Icon Name="IconName.Dismiss" Class="icon-xs" />
         </button>
     </div>
     <DevDetail Text="@error" />

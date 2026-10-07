@@ -17,11 +17,11 @@
         <div class="hstack-center">
             <span class="mono device-code">@device.UserCode</span>
             <button class="btn icon-only" @onclick="CopyCode" title="@T["GitHub_CopyCode"]" aria-label="@T["GitHub_CopyCode"]">
-                <Icon Name="@(_copied ? IconName.Saved : IconName.Copy)" Size="22" />
+                <Icon Name="@(_copied ? IconName.Saved : IconName.Copy)" Class="icon-2xl" />
             </button>
             <a class="btn primary" href="@device.VerificationUri" target="_blank" rel="noopener">
                 @T["GitHub_Open"]
-                <Icon Name="IconName.OpenExternal" Size="15" />
+                <Icon Name="IconName.OpenExternal" Class="icon-sm" />
             </a>
         </div>
         <div class="row-sub mt-sm">@T["GitHub_Waiting"]</div>
@@ -50,7 +50,7 @@
     @if (_error is { } error)
     {
         <div class="inline-note tone-danger mt-note">
-            <Icon Name="IconName.Error" Size="13" />
+            <Icon Name="IconName.Error" Class="icon-xs" />
             <span class="grow">@T[error.Key]</span>
         </div>
         <DevDetail Text="@error.Detail" />

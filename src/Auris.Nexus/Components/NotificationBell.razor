@@ -7,7 +7,7 @@
 
 <button class="icon-btn bell @ActiveClass" @onclick="Toggle" aria-expanded="@(Ui.NotificationsOpen ? "true" : "false")"
         title="@Label" aria-label="@Label">
-    <Icon Name="@(_tone is not null ? IconName.NotificationsActive : IconName.Notifications)" Size="18" />
+    <Icon Name="@(_tone is not null ? IconName.NotificationsActive : IconName.Notifications)" Class="icon-lg" />
     @if (_unread > 0)
     {
         <span class="bell-count">@(_unread > 9 ? "9+" : _unread.ToString())</span>

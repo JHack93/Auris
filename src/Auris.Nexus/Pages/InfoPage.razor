@@ -14,7 +14,7 @@
 
 <div class="page-content narrow">
     <div class="info-head page-top">
-        <AppLogo Size="40" />
+        <AppLogo />
         <div>
             <h1>@T["App_Name"]</h1>
             <p class="page-sub">@T["Info_Tagline"]</p>
@@ -63,11 +63,11 @@
         </div>
         <div class="info-actions">
             <button class="btn" @onclick="CopyInfo">
-                <Icon Name="@(_copied ? IconName.Saved : IconName.Copy)" Size="16" />
+                <Icon Name="@(_copied ? IconName.Saved : IconName.Copy)" Class="icon-md" />
                 @(_copied ? T["Info_Copied"] : T["Info_CopyInfo"])
             </button>
             <button class="btn" @onclick="OpenLogs">
-                <Icon Name="IconName.OpenFolder" Size="16" />
+                <Icon Name="IconName.OpenFolder" Class="icon-md" />
                 @T["Info_OpenLogs"]
             </button>
         </div>
@@ -82,7 +82,7 @@
                 <div class="kv-value grow" title="@DevDetail.Only(Checker.Error)">@UpdateStatus</div>
                 <button class="icon-link" @onclick="CheckAsync" disabled="@(Checker.State == UpdateCheckState.Checking)"
                         title="@T["Info_CheckNow"]" aria-label="@T["Info_CheckNow"]">
-                    <Icon Name="IconName.Rescan" Size="15" />
+                    <Icon Name="IconName.Rescan" Class="icon-sm" />
                 </button>
             </div>
             @if (Checker.AppUpdate is { } app)
@@ -92,7 +92,7 @@
                     <div class="kv-value grow mono">@app.Version</div>
                     <a class="icon-link" href="@($"{ProductInfo.Repository}/blob/main/CHANGELOG.md#v{app.Version}")" target="_blank" rel="noopener"
                        title="@T["Update_WhatsNew"]" aria-label="@T["Update_WhatsNew"]">
-                        <Icon Name="IconName.OpenExternal" Size="15" />
+                        <Icon Name="IconName.OpenExternal" Class="icon-sm" />
                     </a>
                     <button class="btn primary" @onclick="Installer.RequestPrompt">@T["Notify_Update"]</button>
                 </div>
@@ -111,7 +111,7 @@
                 @if (job is { Stage: UpdateJobStage.Failed })
                 {
                     <div class="inline-note tone-danger mt-note">
-                        <Icon Name="IconName.Error" Size="13" />
+                        <Icon Name="IconName.Error" Class="icon-xs" />
                         <span class="grow" title="@DevDetail.Only(job.ErrorDetail)">@T[job.ErrorKey ?? "Update_ErrorDownload"]</span>
                     </div>
                 }
@@ -129,7 +129,7 @@
         {
             <a class="info-link" href="@link.Url" target="_blank" rel="noopener">
                 <span class="grow">@T[link.LabelKey]</span>
-                <Icon Name="IconName.OpenExternal" Size="15" />
+                <Icon Name="IconName.OpenExternal" Class="icon-sm" />
             </a>
         }
     </div>
@@ -150,7 +150,7 @@
                             <span class="item-title">@notice.Name</span>
                             <span class="row-sub">@notice.Holder · @notice.License</span>
                         </span>
-                        <Icon Name="@(open ? IconName.ChevronUp : IconName.ChevronDown)" Size="15" />
+                        <Icon Name="@(open ? IconName.ChevronUp : IconName.ChevronDown)" Class="icon-sm" />
                     </button>
                     @if (open)
                     {

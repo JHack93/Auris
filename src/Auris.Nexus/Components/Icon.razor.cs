@@ -10,13 +10,7 @@ public partial class Icon
 
     [Parameter, EditorRequired] public IconName Name { get; set; }
 
-    /// <summary>
-    /// The icon's size in CSS pixels at the base root font size (16px). It is rendered in rem (docs/nexus/08-theming.md §8.10), so an icon grows
-    /// and shrinks with the text beside it when the root size changes; the number only reads as pixels because that
-    /// is how every design reference states it.
-    /// </summary>
-    [Parameter] public int Size { get; set; } = 16;
-
+    /// <summary>Extra classes for the <c>&lt;svg&gt;</c>, its size class among them (docs/nexus/08-theming.md §8.8).</summary>
     [Parameter] public string? Class { get; set; }
 
     // Unique per instance: the glyph's IdToken becomes this, so two copies of a masked glyph never share an id.
@@ -31,8 +25,6 @@ public partial class Icon
         _markup = _glyph.Markup.Replace(IconGlyph.IdToken, _id, StringComparison.Ordinal);
     }
 
-    private string SizeRem => (Size / 16.0).ToString("0.####", CultureInfo.InvariantCulture) + "rem";
-
     private bool Stroked => _glyph.Paint == IconPaint.Stroke;
 
     // Null leaves the attribute out, so a filled glyph carries no stroke attributes at all.
@@ -44,5 +36,5 @@ public partial class Icon
 
     private string? LineCap => Stroked ? "round" : null;
 
-    private string? CssClass => _glyph.Spins ? string.Join(' ', new[] { Class, "spinner" }.Where(c => c is not null)) : Class;
+    private string CssClass => string.Join(' ', new[] { "icon", Class, _glyph.Spins ? "spinner" : null }.Where(c => !string.IsNullOrWhiteSpace(c)));
 }
