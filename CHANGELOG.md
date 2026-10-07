@@ -11,11 +11,15 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.8.0-beta.1"></a>
+
+## [0.8.0-beta.1] — 2026-10-07
+
 ### Added
-- Auris Pod Creator, opened with Create Pod on the Pods page: turns a device held in BOOT while it is plugged in or reset into an Auris Pod — a new
-  device, one running other firmware, or an existing Pod being reinstalled. It erases the device, installs the
-  firmware version you choose (the latest by default) and starts it, showing each step as it goes. Another Auris Nexus
-  window is told when Auris Pod Creator is already in use.
+- Auris Pod Creator, opened with Create Pod on the Pods page: turns a device held in BOOT while it is plugged in or
+  reset into an Auris Pod — a new device, one running other firmware, or an existing Pod being reinstalled. It erases
+  the device, installs the firmware version you choose (the latest by default) and starts it, showing each step as it
+  goes. Another Auris Nexus window is told when Auris Pod Creator is already in use.
 
 ### Fixed
 - A status that takes two lines on a Pod's round preview, such as the update mode one, is centred inside it.
@@ -241,7 +245,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.7.2-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.8.0-beta.1...HEAD
+[0.8.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.8.0-beta.1
 [0.7.2-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.2-beta.1
 [0.7.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.1-beta.1
 [0.7.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.0-beta.1
