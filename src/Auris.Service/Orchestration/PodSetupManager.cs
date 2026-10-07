@@ -185,6 +185,13 @@ public sealed class PodSetupManager(
             return; // read in an earlier window, after the window closed, or the board left meanwhile
         }
 
+        if (read.Candidate.FlashSizeBytes is { } flash && flash < RequiredFlashBytes)
+        {
+            // docs/root/05-interoperability.md §5.8: a board that cannot hold a Pod is not offered at all; the log says why it never showed up.
+            logger.LogInformation("Board {Serial} has {Bytes} bytes of flash, less than an Auris Pod needs; not listed", read.Candidate.Serial, flash);
+            return;
+        }
+
         _candidates[read.Candidate.Serial] = read.Candidate;
         Announce();
     }

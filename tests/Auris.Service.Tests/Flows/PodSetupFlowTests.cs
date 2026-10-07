@@ -137,6 +137,20 @@ public class PodSetupFlowTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task ABoardWithTooLittleFlash_IsNotListed()
+    {
+        _loaders.Add(Other);
+        _loaders.Flash(Other).ChipInfo = new(1, 4L * 1024 * 1024);
+        await _host.RunOkAsync("start-pod-detection", _owner.AsCaller());
+        Arrive(Other);
+        await _loaders.OpenedAsync(Other); // its read is posted right after; the board below arrives behind it
+        Arrive(Board);
+
+        await DetectionAsync(_owner, "detecting", c => Has(c, Board));
+        Assert.DoesNotContain(_owner.All(PipeEventNames.PodDetectionChanged), e => Has(e.GetProperty("data").GetProperty("candidates"), Other));
+    }
+
+    [Fact]
     public async Task ABoardHeldByAnotherProgram_IsListedAsInUse_AndCannotBeSetUp()
     {
         _loaders.InUse.Add(Board);
@@ -227,6 +241,11 @@ public class PodSetupFlowTests : IAsyncLifetime
 
         public ConcurrentBag<string> InUse { get; } = [];
 
+        private readonly ConcurrentDictionary<string, TaskCompletionSource> _opened = new();
+
+        public Task OpenedAsync(string serial) =>
+            _opened.GetOrAdd(serial, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).Task.WaitAsync(TimeSpan.FromSeconds(5));
+
         public static string PathOf(string serial) => $@"\\?\usb#vid_2e8a&pid_000f#{serial}#loader";
 
         public void Add(string serial) => _boards.GetOrAdd(serial, _ => new FakePicoboot());
@@ -236,6 +255,7 @@ public class PodSetupFlowTests : IAsyncLifetime
         public Task<IPicoboot> OpenAsync(string devicePath, CancellationToken cancellationToken)
         {
             var serial = _boards.Keys.Single(s => devicePath == PathOf(s));
+            _opened.GetOrAdd(serial, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
             if (InUse.Contains(serial))
             {
                 throw new IOException("in use");
