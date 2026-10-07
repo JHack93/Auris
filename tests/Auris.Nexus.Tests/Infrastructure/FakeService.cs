@@ -48,6 +48,9 @@ public sealed class FakeService : IAsyncDisposable
 
     public FakeService On(string verb, object? data) => On(verb, _ => data);
 
+    /// <summary>What a handler returns to answer with a status other than ok, as Service refuses a command.</summary>
+    public sealed record Refusal(CommandStatus Status, string Message);
+
     public void Start() => _accept = AcceptLoopAsync(_cts.Token);
 
     /// <summary>Pushes an unsolicited event, as Service does for every state change.</summary>
@@ -129,9 +132,12 @@ public sealed class FakeService : IAsyncDisposable
             }
 
             var verb = command.Split(' ', 2)[0];
-            var response = _handlers.TryGetValue(verb, out var handler)
-                ? new PipeResponse(id, CommandStatus.Ok, null, handler(command))
-                : new PipeResponse(id, CommandStatus.UnknownCommand, $"Unknown command '{verb}'.", null);
+            var answer = _handlers.TryGetValue(verb, out var handler) ? handler(command) : null;
+            var response = handler is null
+                ? new PipeResponse(id, CommandStatus.UnknownCommand, $"Unknown command '{verb}'.", null)
+                : answer is Refusal refusal
+                    ? new PipeResponse(id, refusal.Status, refusal.Message, null)
+                    : new PipeResponse(id, CommandStatus.Ok, null, answer);
 
             await WriteAsync(JsonSerializer.Serialize(response, PipeProtocol.JsonOptions));
         }

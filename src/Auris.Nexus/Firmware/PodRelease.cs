@@ -82,6 +82,26 @@ public sealed record PodRelease(string Tag, FirmwareVersion Version, int Beta, b
             .ThenByDescending(r => r.Beta)
             .FirstOrDefault();
 
+    /// <summary>
+    /// The first firmware with the A/B layout (docs/pod/10-firmware-update.md §10.4): the oldest a Pod can be created with, since creating one
+    /// writes that layout directly (docs/root/05-interoperability.md §5.8).
+    /// </summary>
+    public static readonly FirmwareVersion OldestCreatable = new(0, 6, 0);
+
+    /// <summary>
+    /// Every version of one channel a Pod can be created with, newest first, each as its highest beta — the Pod reports
+    /// only x.y.z, so two betas of one version are one choice to the user. The same exclusions as <see cref="Latest"/>.
+    /// </summary>
+    public static IReadOnlyList<PodRelease> Creatable(IEnumerable<GitHubRelease> releases, bool devChannel) =>
+        [.. releases
+            .Where(r => !r.Draft)
+            .Select(TryRead)
+            .OfType<PodRelease>()
+            .Where(r => r.IsDev == devChannel && r.Version >= OldestCreatable)
+            .GroupBy(r => r.Version)
+            .Select(g => g.MaxBy(r => r.Beta)!) // a group is never empty
+            .OrderByDescending(r => r.Version)];
+
     public static PodRelease? TryRead(GitHubRelease release)
     {
         var match = TagPattern.Match(release.Tag);

@@ -11,6 +11,16 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- Create Pod, on the Pods page: turns a device held in BOOT while it is plugged in or reset into an Auris Pod — a new
+  device, one running other firmware, or an existing Pod being reinstalled. It erases the device, installs the
+  firmware version you choose (the latest by default) and starts it, showing each step as it goes. Another Auris Nexus
+  window is told when the feature is already in use.
+
+### Changed
+- A Pod put into update mode (BOOT) no longer raises a firmware notification when it already has the latest firmware.
+  Its Firmware tab still offers to reinstall it.
+
 <a id="v0.7.2-beta.1"></a>
 
 ## [0.7.2-beta.1] — 2026-10-06

@@ -1,0 +1,214 @@
+@inherits NexusComponentBase
+@using Auris.Contracts.Pipe
+@using Auris.Nexus.Firmware
+@using Auris.Nexus.Pages.PodTabs
+@using Auris.Nexus.Updates
+
+@*
+    Create Pod (docs/nexus/11-updates.md §11, docs/root/05-interoperability.md §5.8): an installer-like flow in one dialog — board, firmware,
+    ready, creating, outcome. Opening it takes Service's Pod-creation session for this connection; closing it, or the
+    end of a creation, gives it back. While Service writes the board nothing closes it: an erase is never abandoned.
+*@
+
+@if (Visible)
+{
+    <div class="scrim" @onclick="OnScrimClick" @onkeydown="OnKeyDown" tabindex="-1" role="presentation">
+        <div class="dialog setup-dialog" role="dialog" aria-modal="true" aria-labelledby="pod-setup-title" @onclick:stopPropagation="true">
+            @if (StepNumber is { } number)
+            {
+                <div class="setup-steps">
+                    @for (var i = 1; i <= 4; i++)
+                    {
+                        <span class="@(i <= number ? "on" : null)"></span>
+                    }
+                </div>
+                <div class="setup-step-label">@T["PodSetup_StepOf", number, 4, T[$"PodSetup_Step{number}"]]</div>
+            }
+            @switch (_step)
+            {
+                case SetupStep.Opening:
+                    <h2 id="pod-setup-title">@T["PodSetup_Title"]</h2>
+                    <div class="setup-busy"><Icon Name="IconName.Handshaking" Size="15" /></div>
+                    break;
+
+                case SetupStep.InUse:
+                    <h2 id="pod-setup-title">@T["PodSetup_Title"]</h2>
+                    <p>@T["PodSetup_InUse"]</p>
+                    <div class="row-actions">
+                        <button class="btn" @onclick="CloseAsync">@T["Common_Close"]</button>
+                    </div>
+                    break;
+
+                case SetupStep.Board:
+                    <h2 id="pod-setup-title">@T["PodSetup_Title"]</h2>
+                    <p>@T["PodSetup_BootHint"]</p>
+                    <div class="setup-list">
+                        @foreach (var candidate in _visible)
+                        {
+                            <button class="setup-option @(candidate.Serial == _picked ? "picked" : null)" disabled="@candidate.InUse"
+                                    @onclick="() => Pick(candidate.Serial)">
+                                <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Size="20" />
+                                <span class="grow">
+                                    <span class="setup-option-title">@(candidate.IsKnownPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
+                                    <span class="setup-option-sub setup-serial">
+                                        @candidate.Serial · @(candidate.InUse ? T["PodSetup_BoardInUse"] : FlashSize(candidate))
+                                    </span>
+                                </span>
+                                @if (candidate.Serial == _picked)
+                                {
+                                    <Icon Name="IconName.StatusOk" Size="16" Class="setup-picked-mark" />
+                                }
+                            </button>
+                        }
+                    </div>
+                    <div class="setup-search">
+                        @if (_detection?.State == PodDetectionState.Detecting)
+                        {
+                            <Icon Name="IconName.Handshaking" Size="14" />
+                            <span>@T["PodSetup_Searching"]</span>
+                        }
+                        else
+                        {
+                            <button class="btn" @onclick="SearchAgainAsync">
+                                <Icon Name="IconName.Rescan" Size="14" />
+                                @T["PodSetup_SearchAgain"]
+                            </button>
+                        }
+                        <span class="spacer"></span>
+                        <span class="setup-check">
+                            @T["PodSetup_ShowExisting"]
+                            <button class="toggle @(_showKnown ? "on" : null)" role="switch" aria-checked="@_showKnown"
+                                    aria-label="@T["PodSetup_ShowExisting"]" @onclick="ToggleKnown"></button>
+                        </span>
+                    </div>
+                    <div class="row-actions">
+                        <button class="btn" @onclick="CloseAsync">@T["Common_Cancel"]</button>
+                        <button class="btn primary" disabled="@(_picked is null)" @onclick="ToFirmware">@T["PodSetup_Next"]</button>
+                    </div>
+                    break;
+
+                case SetupStep.Firmware:
+                    <h2 id="pod-setup-title">@T["PodSetup_FirmwareTitle"]</h2>
+                    @if (Catalog.CheckState == UpdateCheckState.SignInRequired)
+                    {
+                        <GitHubSignIn />
+                    }
+                    else if (Catalog.CheckState is UpdateCheckState.Checking or UpdateCheckState.NotChecked)
+                    {
+                        <p>@T["Firmware_Checking"]</p>
+                    }
+                    else if (_releases.Count == 0)
+                    {
+                        <p>@(Catalog.CheckState == UpdateCheckState.Failed ? T["Firmware_CheckFailed"] : T["PodSetup_NoFirmware"])</p>
+                    }
+                    else
+                    {
+                        <div class="setup-list">
+                            @foreach (var release in _showOlder ? _releases : _releases.Take(1))
+                            {
+                                <div class="setup-option @(release == _release ? "picked" : null)" @onclick="() => Choose(release)"
+                                     role="radio" aria-checked="@(release == _release)" tabindex="0">
+                                    <span class="radio @(release == _release ? "on" : null)"></span>
+                                    <span class="grow setup-option-title">
+                                        @release.Version
+                                        @if (release == _releases[0])
+                                        {
+                                            <span class="setup-option-sub"> · @T["PodSetup_Latest"]</span>
+                                        }
+                                    </span>
+                                    <a class="icon-link" href="@release.PageUrl" target="_blank" rel="noopener" @onclick:stopPropagation="true"
+                                       title="@T["Firmware_ReleaseNotes"]" aria-label="@T["Firmware_ReleaseNotes"]">
+                                        <Icon Name="IconName.OpenExternal" Size="15" />
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                        @if (_releases.Count > 1)
+                        {
+                            <button class="btn setup-more" @onclick="ToggleOlder">
+                                <Icon Name="@(_showOlder ? IconName.ChevronUp : IconName.ChevronDown)" Size="14" />
+                                @T["PodSetup_OtherVersions"]
+                            </button>
+                        }
+                    }
+                    @DevFromFile
+                    <div class="row-actions">
+                        <button class="btn" @onclick="ToBoard">@T["Common_Back"]</button>
+                        <button class="btn primary" disabled="@(_release is null && _file is null)" @onclick="ToReady">@T["PodSetup_Next"]</button>
+                    </div>
+                    break;
+
+                case SetupStep.Ready:
+                    <h2 id="pod-setup-title">@T["PodSetup_ReadyTitle"]</h2>
+                    <div class="setup-summary">
+                        <div class="kv-row">
+                            <div class="kv-label">@T["PodSetup_Board"]</div>
+                            <div class="kv-value">
+                                @(PickedIsKnown ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])
+                                <span class="setup-serial">@_picked</span>
+                            </div>
+                        </div>
+                        <div class="kv-row">
+                            <div class="kv-label">@T["PodSetup_Firmware"]</div>
+                            <div class="kv-value">@ChosenVersion</div>
+                        </div>
+                    </div>
+                    <div class="inline-note tone-danger">
+                        <Icon Name="IconName.Warning" Size="13" />
+                        <span class="grow">
+                            @T["PodSetup_EraseWarning"]
+                            @if (PickedIsKnown)
+                            {
+                                @(" " + T["PodSetup_EraseSettings"])
+                            }
+                        </span>
+                    </div>
+                    <div class="row-actions">
+                        <button class="btn" @onclick="BackToFirmware">@T["Common_Back"]</button>
+                        <button class="btn danger" @onclick="CreateAsync">@T["PodSetup_Create"]</button>
+                    </div>
+                    break;
+
+                case SetupStep.Creating:
+                    <h2 id="pod-setup-title">@T["PodSetup_CreatingTitle"]</h2>
+                    <div class="setup-phases">
+                        @foreach (var phase in _phases)
+                        {
+                            <div class="setup-phase @phase.Tone">
+                                <Icon Name="@phase.Icon" Size="15" />
+                                <span class="grow">@phase.Label</span>
+                                @if (phase.Percent is { } percent)
+                                {
+                                    <span class="setup-percent">@percent%</span>
+                                }
+                            </div>
+                            @if (phase.Percent is { } value)
+                            {
+                                <progress class="progress setup-phase-bar" max="100" value="@value"></progress>
+                            }
+                        }
+                    </div>
+                    <p>@T["PodSetup_KeepPlugged"]</p>
+                    <div class="row-actions">
+                        <button class="btn" disabled>@T["Common_Close"]</button>
+                    </div>
+                    break;
+
+                case SetupStep.Outcome when _outcome is { } outcome:
+                    <div class="setup-outcome">
+                        <Icon Name="@(outcome.Success ? IconName.StatusOk : IconName.Error)" Size="32"
+                              Class="@(outcome.Success ? "tone-success" : "tone-danger")" />
+                        <h2 id="pod-setup-title">@outcome.Title</h2>
+                        @foreach (var line in outcome.Lines)
+                        {
+                            <p>@line</p>
+                        }
+                    </div>
+                    <div class="row-actions center">
+                        <button class="btn primary" @onclick="CloseAsync">@(outcome.Success ? T["PodSetup_Done"] : T["Common_Close"])</button>
+                    </div>
+                    break;
+            }
+        </div>
+    </div>
+}

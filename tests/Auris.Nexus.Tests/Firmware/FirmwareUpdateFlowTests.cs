@@ -28,7 +28,7 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
     private readonly List<IDisposable> _disposablesSync = [];
 
     private sealed record Rig(FakeService Service, NexusClient Client, NexusState State, FirmwareCatalog Catalog,
-        FirmwareUpdateCoordinator Coordinator, NotificationCenter Notifications);
+        FirmwareUpdateCoordinator Coordinator, NotificationCenter Notifications, PodCreationBoards Creating);
 
     private static PodInfo Pod(string firmware, PodStatus status = PodStatus.Paired, string serial = "POD-1") =>
         Fixtures.Pod(serial, status: status) with { FirmwareVersion = firmware };
@@ -58,7 +58,8 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
         var catalog = new FirmwareCatalog(updates);
         var coordinator = new FirmwareUpdateCoordinator(client, state, catalog, source, NullLogger<FirmwareUpdateCoordinator>.Instance);
         var notifications = new NotificationCenter();
-        var notifier = new FirmwareUpdateNotifier(state, catalog, coordinator, notifications);
+        var creating = new PodCreationBoards();
+        var notifier = new FirmwareUpdateNotifier(state, catalog, coordinator, notifications, creating);
 
         _disposables.Add(service);
         _disposables.Add(client);
@@ -66,7 +67,7 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
 
         await client.ConnectAsync();
         await catalog.CheckAsync();
-        return new Rig(service, client, state, catalog, coordinator, notifications);
+        return new Rig(service, client, state, catalog, coordinator, notifications, creating);
     }
 
     private static FakeGitHub Published(byte[]? sumsFor = null)
@@ -88,11 +89,38 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task APodInItsLoader_IsOfferedTheLatest_WhateverItLastReported()
+    public async Task ABoardInCreatePod_IsOfferedNothing_WhileAnotherPodStillIs_AndItsOfferReturnsWhenTheDialogCloses()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0", PodStatus.InLoader), Pod("0.6.0", serial: "POD-2"));
+        Assert.Equal(2, rig.Notifications.Active.Count); // both are behind 0.7.0
+
+        rig.Creating.Set(["POD-1"]);
+
+        var left = Assert.Single(rig.Notifications.Active);
+        Assert.Equal("firmware/POD-2", left.ConditionKey);
+
+        rig.Creating.Clear();
+
+        Assert.Equal(2, rig.Notifications.Active.Count);
+    }
+
+    [Fact]
+    public async Task APodInItsLoader_CanBeReinstalled_ButIsNotNotified_WhenItReportedTheLatest()
     {
         var rig = await StartAsync(Published(), Pod("0.7.0", PodStatus.InLoader));
+        var pod = rig.State.FindPod("POD-1")!;
 
-        Assert.NotNull(rig.Catalog.OfferFor(rig.State.FindPod("POD-1")!));
+        Assert.Equal(Tag, rig.Catalog.RecoveryFor(pod)?.Tag);
+        Assert.Null(rig.Catalog.OfferFor(pod));
+        Assert.Empty(rig.Notifications.Active);
+    }
+
+    [Fact]
+    public async Task APodInItsLoader_IsStillNotified_WhenItReportedAnOlderVersion()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0", PodStatus.InLoader));
+
+        Assert.Equal("firmware/POD-1", Assert.Single(rig.Notifications.Active).ConditionKey);
     }
 
     [Fact]
@@ -132,6 +160,40 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
         Assert.Empty(Directory.GetFiles(folder));
         Assert.Null(rig.Coordinator.JobFor("POD-1"));
         Assert.Equal(FirmwareUpdatePhase.EnteringLoader, rig.State.FindFirmwareUpdate("POD-1")?.Phase);
+    }
+
+    [Fact]
+    public async Task Setup_StagesTheVerifiedImage_AsksServiceToCreateThePod_ThenDeletesIt()
+    {
+        var folder = Path.Combine(_dataDirectory, "firmware");
+        string[] stagedWhenAsked = [];
+        var rig = await StartAsync(Published());
+        rig.Service.On("setup-pod", line =>
+        {
+            stagedWhenAsked = Directory.GetFiles(folder);
+            return new FirmwareUpdateInfo("BOARD-1", FirmwareUpdatePhase.Erasing, "0.7.0", 0, null);
+        });
+
+        await rig.Coordinator.SetupAsync("BOARD-1", Assert.Single(rig.Catalog.Creatable));
+
+        var staged = Assert.Single(stagedWhenAsked);
+        Assert.Contains(rig.Service.Received, line =>
+            line.StartsWith("setup-pod", StringComparison.Ordinal)
+            && line.Contains("--serial BOARD-1") && line.Contains("--version 0.7.0") && line.Contains(Path.GetFileName(staged)));
+        Assert.DoesNotContain(rig.Service.Received, line => line.StartsWith("update-firmware", StringComparison.Ordinal));
+        Assert.Empty(Directory.GetFiles(folder));
+        Assert.Equal(FirmwareUpdatePhase.Erasing, rig.State.FindFirmwareUpdate("BOARD-1")?.Phase);
+    }
+
+    [Fact]
+    public async Task ASetupWhoseImageDoesNotMatchItsChecksum_NeverReachesService()
+    {
+        var rig = await StartAsync(Published(sumsFor: Encoding.ASCII.GetBytes("something else")));
+
+        await rig.Coordinator.SetupAsync("BOARD-1", Assert.Single(rig.Catalog.Creatable));
+
+        Assert.Equal("Firmware_ErrorChecksum", rig.Coordinator.JobFor("BOARD-1")?.ErrorKey);
+        Assert.DoesNotContain(rig.Service.Received, line => line.StartsWith("setup-pod", StringComparison.Ordinal));
     }
 
     [Fact]

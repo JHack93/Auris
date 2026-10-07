@@ -54,6 +54,10 @@ public sealed class FluentIconSet : IIconSet
     // A Pod: its round screen and the volume arc, open at the bottom like the Pod's own slider.
     private static readonly IconGlyph OnePod = Stroke(1.5, """<circle cx="12" cy="12" r="8.75"/><path d="M8.46 15.54A5 5 0 1 1 15.54 15.54"/>""");
 
+    // Creating a Pod: the Pod's screen and arc at 7.75 around (10.5, 10.5), a plus clear of it at the bottom right, as
+    // Fluent draws its "add" variants.
+    private static readonly IconGlyph CreatePodGlyph = Stroke(1.5, """<circle cx="10.5" cy="10.5" r="7.75"/><path d="M7.37 13.63A4.43 4.43 0 1 1 13.63 13.63"/><path d="M18.5 15v7M15 18.5h7"/>""");
+
     // Two Pods: the detailed one top-left, a second one behind it at 45°, 88% the size and only its outline, cut back
     // where it passes behind with a gap (the arc stops on the circle of radius 8.56 around the front one).
     private static readonly IconGlyph TwoPods = Stroke(1.5, """<circle cx="9.31" cy="9.31" r="7.31"/><path d="M6.21 12.41A4.39 4.39 0 1 1 12.41 12.41"/><path d="M17.87 9.5A6.47 6.47 0 1 1 9.5 17.87" stroke-linecap="butt"/>""");
@@ -88,6 +92,7 @@ public sealed class FluentIconSet : IIconSet
         [IconName.Unpaired] = LinkOff,
         [IconName.PairCard] = Add,
         [IconName.Rescan] = ArrowClockwise,
+        [IconName.CreatePod] = CreatePodGlyph,
         [IconName.ReconnectPod] = ArrowSync,
         [IconName.Reconnecting] = ArrowSync,
         [IconName.RestartPending] = ArrowClockwise,

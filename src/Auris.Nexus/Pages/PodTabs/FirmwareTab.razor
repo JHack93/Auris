@@ -71,7 +71,7 @@
     else if (_offer is not null && _outcome is not { CanRetry: true })
     {
         <div class="row-actions">
-            <button class="btn primary" @onclick="UpdateAsync">@T["Firmware_Update"]</button>
+            <button class="btn primary" @onclick="UpdateAsync">@(_reinstall ? T["Firmware_Reinstall"] : T["Firmware_Update"])</button>
         </div>
     }
 

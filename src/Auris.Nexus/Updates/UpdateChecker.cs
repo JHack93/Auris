@@ -174,6 +174,21 @@ public sealed class UpdateChecker : IDisposable
         }
     }
 
+    /// <summary>
+    /// Every Pod firmware version of this channel a Pod can be created with, newest first, from this run's check or the
+    /// cache (docs/root/05-interoperability.md §5.8): the Create Pod dialog shows the first and, on request, the rest.
+    /// </summary>
+    public IReadOnlyList<PodRelease> KnownCreatablePods
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return PodRelease.Creatable(_data.Releases, _environment.DevChannel);
+            }
+        }
+    }
+
     /// <summary>The latest Pod firmware release of this channel, once confirmed this run (or the cached one, offline); else null. What is offered.</summary>
     public PodRelease? LatestPod
     {
@@ -354,15 +369,18 @@ public sealed class UpdateChecker : IDisposable
         }
     }
 
-    /// <summary>Only what updates are read from is cached: the newest app release of this installation's variant, the newest Pod release, the packages release.</summary>
+    /// <summary>
+    /// Only what updates and Pod creation are read from is cached: the newest app release of this installation's variant,
+    /// every Pod release a Pod can be created with (the newest among them), the packages release.
+    /// </summary>
     private List<GitHubRelease> Relevant(IReadOnlyList<GitHubRelease> releases)
     {
         var tags = new HashSet<string?>
         {
             _environment.Installed is { } installed ? AppRelease.Latest(releases, installed.Variant, _environment.DevChannel)?.Tag : null,
-            PodRelease.Latest(releases, _environment.DevChannel)?.Tag,
             PackageIndex.ReleaseTag,
         };
+        tags.UnionWith(PodRelease.Creatable(releases, _environment.DevChannel).Select(r => r.Tag));
         return releases.Where(r => tags.Contains(r.Tag)).ToList();
     }
 

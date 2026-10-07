@@ -1,0 +1,13 @@
+@namespace Auris.Nexus.Dev
+@inherits Auris.Nexus.Components.NexusComponentBase
+
+@*
+    docs/nexus/11-updates.md §11: Dev-Release only — create a Pod from a local .uf2, as Install from file… updates one. Absent from a
+    normal release, whose Create Pod installs published firmware only.
+*@
+
+<div class="from-file">
+    <span class="grow">@(FileName ?? T["Dev_FirmwareFromFile"])</span>
+    <span class="dev-chip">@T["Dev_Badge"]</span>
+    <button class="btn" @onclick="PickAsync">@T["Dev_FirmwareChooseFile"]</button>
+</div>

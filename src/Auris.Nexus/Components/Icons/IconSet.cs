@@ -39,6 +39,7 @@ public enum IconName
     // Actions.
     PairCard,
     Rescan,
+    CreatePod,
     ReconnectPod,
     Reconnecting,
     RestartPending,

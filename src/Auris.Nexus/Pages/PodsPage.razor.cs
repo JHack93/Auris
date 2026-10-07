@@ -21,6 +21,9 @@ public partial class PodsPage
     private IReadOnlyList<RejectedDeviceInfo> _rejected = [];
     private string _filter = "";
     private bool _rescanning;
+
+    /// <summary>The Create Pod dialog is open (docs/nexus/11-updates.md §11).</summary>
+    private bool _creating;
     private bool _showRejected;
 
     protected override async Task OnInitializedAsync()
@@ -103,4 +106,8 @@ public partial class PodsPage
             _rejected = [];
         }
     }
+
+    private void OpenCreate() => _creating = true;
+
+    private void CloseCreate() => _creating = false;
 }

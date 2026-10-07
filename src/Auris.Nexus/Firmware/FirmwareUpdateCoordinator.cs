@@ -75,13 +75,24 @@ public sealed class FirmwareUpdateCoordinator : IDisposable
     public async Task UpdateAsync(string serial)
     {
         var pod = _state.FindPod(serial);
-        var release = (pod is null ? null : _catalog.OfferFor(pod)) ?? _catalog.Latest;
+        var release = (pod is null ? null : _catalog.OfferFor(pod) ?? _catalog.RecoveryFor(pod)) ?? _catalog.Latest;
         if (release is null)
         {
             Fail(serial, "", "Firmware_ErrorNoRelease");
             return;
         }
 
+        await RunReleaseAsync(serial, release, _client.UpdateFirmwareAsync);
+    }
+
+    /// <summary>
+    /// Creates a Pod from a board detected by this connection's session (docs/root/05-interoperability.md §5.8): the same download, checksum and
+    /// staging as an update, then <c>setup-pod</c>. From Service's answer on, it reports itself like an update.
+    /// </summary>
+    public Task SetupAsync(string serial, PodRelease release) => RunReleaseAsync(serial, release, _client.SetupPodAsync);
+
+    private async Task RunReleaseAsync(string serial, PodRelease release, Func<string, string, string, CancellationToken, Task<FirmwareUpdateInfo>> start)
+    {
         if (!TryBegin(serial, release.Version.ToString()))
         {
             return;
@@ -106,7 +117,7 @@ public sealed class FirmwareUpdateCoordinator : IDisposable
             File.Move(partial, target);
             _logger.LogInformation("Staged {Image} for Pod {Serial} as {Path}", release.Image.Name, serial, target);
 
-            await StartAsync(serial, target, release.Version.ToString());
+            await StartAsync(serial, target, release.Version.ToString(), start);
         }
         catch (FirmwareChecksumException ex)
         {
@@ -137,7 +148,12 @@ public sealed class FirmwareUpdateCoordinator : IDisposable
     /// Dev-Release only (docs/nexus/11-updates.md §11): installs a local <c>.uf2</c>, for trying a build before it is published. Its version is
     /// read from the image with the parser Service then checks it with, so a local build needs no naming convention.
     /// </summary>
-    public async Task InstallFileAsync(string serial, string path)
+    public Task InstallFileAsync(string serial, string path) => RunFileAsync(serial, path, _client.UpdateFirmwareAsync);
+
+    /// <summary>Dev-Release only: creates a Pod from a local <c>.uf2</c>, as <see cref="InstallFileAsync"/> updates one.</summary>
+    public Task SetupFromFileAsync(string serial, string path) => RunFileAsync(serial, path, _client.SetupPodAsync);
+
+    private async Task RunFileAsync(string serial, string path, Func<string, string, string, CancellationToken, Task<FirmwareUpdateInfo>> start)
     {
         string version;
         try
@@ -161,7 +177,7 @@ public sealed class FirmwareUpdateCoordinator : IDisposable
             (_, target) = FirmwareStaging.NewPaths(await StagingFolderAsync());
             File.Copy(path, target);
             _logger.LogInformation("Staged {Source} for Pod {Serial} as {Path}", path, serial, target);
-            await StartAsync(serial, target, version);
+            await StartAsync(serial, target, version, start);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -206,11 +222,11 @@ public sealed class FirmwareUpdateCoordinator : IDisposable
         }
     }
 
-    private async Task StartAsync(string serial, string path, string version)
+    private async Task StartAsync(string serial, string path, string version, Func<string, string, string, CancellationToken, Task<FirmwareUpdateInfo>> start)
     {
         Set(serial, new FirmwareJob(FirmwareJobStage.Starting, version));
-        var first = await _client.UpdateFirmwareAsync(serial, path, version);
-        _logger.LogInformation("Firmware update of Pod {Serial} to {Version} started ({Phase})", serial, version, first.Phase);
+        var first = await start(serial, path, version, CancellationToken.None);
+        _logger.LogInformation("Firmware of Pod {Serial} to {Version} started ({Phase})", serial, version, first.Phase);
 
         // Service owns the update from here; its answer is the first state, and every later one is pushed.
         _state.ApplyFirmwareUpdate(first);

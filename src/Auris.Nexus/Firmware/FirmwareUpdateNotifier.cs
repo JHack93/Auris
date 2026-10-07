@@ -21,16 +21,20 @@ public sealed class FirmwareUpdateNotifier : IDisposable
     private readonly FirmwareCatalog _catalog;
     private readonly FirmwareUpdateCoordinator _coordinator;
     private readonly NotificationCenter _notifications;
+    private readonly PodCreationBoards _creating;
 
-    public FirmwareUpdateNotifier(NexusState state, FirmwareCatalog catalog, FirmwareUpdateCoordinator coordinator, NotificationCenter notifications)
+    public FirmwareUpdateNotifier(
+        NexusState state, FirmwareCatalog catalog, FirmwareUpdateCoordinator coordinator, NotificationCenter notifications, PodCreationBoards creating)
     {
         _state = state;
         _catalog = catalog;
         _coordinator = coordinator;
         _notifications = notifications;
+        _creating = creating;
 
         _state.Changed += Evaluate;
         _catalog.Changed += Evaluate;
+        _creating.Changed += Evaluate;
         Evaluate();
     }
 
@@ -45,6 +49,13 @@ public sealed class FirmwareUpdateNotifier : IDisposable
             }
 
             var key = KeyPrefix + pod.Serial;
+            if (_creating.Contains(pod.Serial))
+            {
+                // In its loader to be erased by Create Pod, not stuck there: nothing to offer, and an offer already up goes.
+                _notifications.Withdraw(key);
+                continue;
+            }
+
             var name = Display.PodName(pod);
             if (_catalog.OfferFor(pod) is { } offer)
             {
@@ -80,5 +91,6 @@ public sealed class FirmwareUpdateNotifier : IDisposable
     {
         _state.Changed -= Evaluate;
         _catalog.Changed -= Evaluate;
+        _creating.Changed -= Evaluate;
     }
 }

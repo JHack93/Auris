@@ -12,7 +12,7 @@ Read-only means no volume/mute control, not "not interactive": the whole card is
 
 ## 5.2 Pods
 
-The full registry, including persisted-but-absent (`Disconnected`) Pods — where a Pod you will never plug in again gets forgotten (§5.3). Opening a Pod navigates to its detail page. Hosts the `re-enumerate` rescan control and the `list-rejected` refused-devices strip (devices that *aren't* showing up as Pods are this page's subject). No mockup exists for this page ([§12](12-design-reference.md)).
+The full registry, including persisted-but-absent (`Disconnected`) Pods — where a Pod you will never plug in again gets forgotten (§5.3). Opening a Pod navigates to its detail page. Hosts the `re-enumerate` rescan control, **Create Pod** (the dialog of [§11](11-updates.md)) and the `list-rejected` refused-devices strip (devices that *aren't* showing up as Pods are this page's subject). No mockup exists for this page ([§12](12-design-reference.md)).
 
 ## 5.3 Pod Detail
 

@@ -34,6 +34,9 @@
                 title="@T["Common_Rescan"]" aria-label="@T["Common_Rescan"]">
             <Icon Name="IconName.Rescan" Size="16" Class="@(_rescanning ? "spinner" : null)" />
         </button>
+        <button class="btn icon-only" @onclick="OpenCreate" title="@T["PodSetup_Open"]" aria-label="@T["PodSetup_Open"]">
+            <Icon Name="IconName.CreatePod" Size="16" />
+        </button>
     </div>
     <p class="page-sub">@(_all.Count == 1 ? T["Pods_KnownOne"] : T["Pods_KnownCount", _all.Count])</p>
     </div>
@@ -97,3 +100,5 @@
         }
     }
 </div>
+
+<PodSetupDialog Visible="_creating" OnClosed="CloseCreate" />

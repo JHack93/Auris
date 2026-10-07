@@ -1,0 +1,119 @@
+/* docs/nexus/11-updates.md §11: wider than a confirmation, for a serial and its flash on one line. */
+.setup-dialog {
+    width: 34rem;
+}
+
+.setup-steps {
+    display: flex;
+    gap: .25rem;
+}
+
+.setup-steps span {
+    flex: 1;
+    height: .1875rem;
+    border-radius: var(--radius-pill);
+    background: var(--border);
+}
+
+.setup-steps span.on { background: var(--primary); }
+
+.setup-step-label {
+    margin-top: -.5rem;
+    font-size: .6875rem;
+    color: var(--text-faint);
+}
+
+.setup-list {
+    display: flex;
+    flex-direction: column;
+    gap: .375rem;
+}
+
+.setup-option {
+    display: flex;
+    align-items: center;
+    gap: .75rem;
+    width: 100%;
+    padding: .625rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.setup-option:hover { border-color: var(--text-faint); }
+.setup-option.picked { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.setup-option:disabled { opacity: .5; cursor: default; }
+.setup-option:disabled:hover { border-color: var(--border); }
+
+.setup-option-title { display: block; font-size: .8125rem; }
+.setup-option-sub { font-size: .71875rem; color: var(--text-muted); }
+
+.setup-serial { font-family: var(--mono, 'Cascadia Code', Consolas, monospace); font-size: .71875rem; color: var(--text-muted); }
+
+::deep .setup-picked-mark { color: var(--primary); }
+
+.setup-search {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .75rem;
+    color: var(--text-muted);
+}
+
+.setup-check {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+
+.setup-more { align-self: flex-start; }
+
+.setup-summary {
+    display: flex;
+    flex-direction: column;
+}
+
+.setup-phases {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+}
+
+.setup-phase {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    font-size: .78125rem;
+}
+
+.setup-phase.done ::deep svg { color: var(--success); }
+.setup-phase.now ::deep svg { color: var(--primary); }
+.setup-phase.next { color: var(--text-faint); }
+
+.setup-percent { font-size: .71875rem; color: var(--text-muted); }
+
+.setup-phase-bar { margin: 0 0 .25rem 1.4375rem; width: calc(100% - 1.4375rem); }
+
+.setup-busy {
+    display: flex;
+    justify-content: center;
+    padding: 1rem 0;
+    color: var(--primary);
+}
+
+.setup-outcome {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .375rem;
+    text-align: center;
+}
+
+::deep .setup-outcome .tone-success { background: none; color: var(--success); }
+::deep .setup-outcome .tone-danger { background: none; color: var(--danger); }
+
+.row-actions.center { justify-content: center; }

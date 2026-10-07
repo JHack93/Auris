@@ -18,6 +18,9 @@ public partial class FirmwareTab
     [Inject] private FirmwareUpdateCoordinator Updates { get; set; } = default!;
 
     private PodRelease? _offer;
+
+    /// <summary>The offer is the recovery for a Pod in its loader, not a newer version: the button says Reinstall.</summary>
+    private bool _reinstall;
     private bool _upToDate;
     private Progress? _progress;
     private Outcome? _outcome;
@@ -48,10 +51,12 @@ public partial class FirmwareTab
         _progress = ProgressOf(job, update);
         _outcome = _progress is null ? OutcomeOf(job, update) : null;
 
-        // Nothing is offered while an update runs; a Pod sitting in its loader is offered one (OfferFor says so).
+        // Nothing is offered while an update runs; a Pod sitting in its loader is offered its reinstall here, and only here.
+        var newer = Catalog.OfferFor(Pod);
         _offer = _progress is null && Pod.Status is not (PodStatus.Updating or PodStatus.WaitingForLoader)
-            ? Catalog.OfferFor(Pod)
+            ? newer ?? Catalog.RecoveryFor(Pod)
             : null;
+        _reinstall = _offer is not null && newer is null;
         _upToDate = Catalog.Latest is { } latest
             && Pod.Status != PodStatus.InLoader
             && FirmwareVersion.TryParse(Pod.FirmwareVersion, out var running)

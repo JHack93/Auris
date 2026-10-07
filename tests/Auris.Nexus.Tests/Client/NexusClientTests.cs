@@ -208,6 +208,31 @@ public class NexusClientTests
     }
 
     [Fact]
+    public async Task PodDetection_StartsWithASnapshot_RaisesItsEvent_AndReportsALockHeldElsewhereAsAConflict()
+    {
+        await using var service = ReadyService();
+        var held = false;
+        service.On("start-pod-detection", _ => held
+            ? new FakeService.Refusal(CommandStatus.Conflict, "in use")
+            : new PodDetectionInfo(PodDetectionState.Detecting, []));
+        await using var client = Fixtures.Client(service);
+        await client.ConnectAsync();
+        var pushed = new TaskCompletionSource<PodDetectionInfo>(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.PodDetectionChanged += info => pushed.TrySetResult(info);
+
+        Assert.Equal(PodDetectionState.Detecting, (await client.StartPodDetectionAsync()).State);
+        await service.PublishAsync(PipeEventNames.PodDetectionChanged,
+            new PodDetectionInfo(PodDetectionState.TimedOut, [new PodCandidate("BOARD-1", 16L * 1024 * 1024, false, false)]));
+        var info = await pushed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(PodDetectionState.TimedOut, info.State);
+        Assert.Equal("BOARD-1", Assert.Single(info.Candidates).Serial);
+
+        held = true;
+        var error = await Assert.ThrowsAsync<NexusCommandException>(() => client.StartPodDetectionAsync());
+        Assert.Equal(CommandStatus.Conflict, error.Status);
+    }
+
+    [Fact]
     public async Task SurfacesANonOkStatusAsAFailedCommand()
     {
         await using var service = ReadyService();

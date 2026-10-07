@@ -34,6 +34,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<Updates.UpdateChecker>();
         services.AddSingleton<Firmware.FirmwareCatalog>();
         services.AddSingleton<Firmware.FirmwareUpdateCoordinator>();
+        services.AddSingleton<Firmware.PodCreationBoards>();
         services.AddSingleton<Firmware.FirmwareUpdateNotifier>();
         services.AddSingleton<ServiceStarter>();
         services.AddSingleton<StartupSequence>();

@@ -87,4 +87,25 @@ public class PodReleaseTests
     [Fact]
     public void NoReleaseOfTheChannel_IsNone() =>
         Assert.Null(PodRelease.Latest([Release("pod-v0.5.0-dev-beta.1")], devChannel: false));
+
+    [Fact]
+    public void Creatable_IsEveryVersionFromTheFirstWithSlots_NewestFirst_EachAtItsHighestBeta()
+    {
+        var releases = new[]
+        {
+            Release("pod-v0.5.0-dev-beta.1"),    // before the A/B layout
+            Release("pod-v0.6.0-dev-beta.1"),
+            Release("pod-v0.6.0-dev-beta.3"),
+            Release("pod-v0.6.0-dev-beta.2"),
+            Release("pod-v0.7.0-dev-beta.1"),
+            Release("pod-v0.8.0-dev-beta.1", draft: true),
+            Release("pod-v0.9.0-dev-beta.1", withSums: false),
+            Release("pod-v0.7.1-beta.1"),        // the other channel
+        };
+
+        var creatable = PodRelease.Creatable(releases, devChannel: true);
+
+        Assert.Equal(["pod-v0.7.0-dev-beta.1", "pod-v0.6.0-dev-beta.3"], creatable.Select(r => r.Tag));
+        Assert.Equal("pod-v0.7.1-beta.1", Assert.Single(PodRelease.Creatable(releases, devChannel: false)).Tag);
+    }
 }

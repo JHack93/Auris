@@ -1185,4 +1185,133 @@
   <data name="Info_UpdateNotChecked" xml:space="preserve">
     <value>Not checked yet</value>
   </data>
+  <data name="Common_Close" xml:space="preserve">
+    <value>Close</value>
+  </data>
+  <data name="PodSetup_Open" xml:space="preserve">
+    <value>Create Pod</value>
+  </data>
+  <data name="PodSetup_Title" xml:space="preserve">
+    <value>Create a Pod</value>
+  </data>
+  <data name="PodSetup_InUse" xml:space="preserve">
+    <value>The Auris Service's Pod creation feature is currently in use.</value>
+  </data>
+  <data name="PodSetup_BootHint" xml:space="preserve">
+    <value>Hold BOOT on a device while you plug it in or reset it, and it will appear here.</value>
+  </data>
+  <data name="PodSetup_BoardPod" xml:space="preserve">
+    <value>Auris Pod</value>
+  </data>
+  <data name="PodSetup_BoardBlank" xml:space="preserve">
+    <value>RP2350</value>
+  </data>
+  <data name="PodSetup_BoardInUse" xml:space="preserve">
+    <value>in use by another program</value>
+  </data>
+  <data name="PodSetup_FlashMb" xml:space="preserve">
+    <value>{0} MB</value>
+  </data>
+  <data name="PodSetup_Searching" xml:space="preserve">
+    <value>Searching…</value>
+  </data>
+  <data name="PodSetup_SearchAgain" xml:space="preserve">
+    <value>Search again</value>
+  </data>
+  <data name="PodSetup_ShowExisting" xml:space="preserve">
+    <value>Show existing Pods</value>
+  </data>
+  <data name="PodSetup_Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="PodSetup_FirmwareTitle" xml:space="preserve">
+    <value>Choose the firmware</value>
+  </data>
+  <data name="PodSetup_NoFirmware" xml:space="preserve">
+    <value>No firmware is available to download.</value>
+  </data>
+  <data name="PodSetup_Latest" xml:space="preserve">
+    <value>latest</value>
+  </data>
+  <data name="PodSetup_OtherVersions" xml:space="preserve">
+    <value>Other versions</value>
+  </data>
+  <data name="PodSetup_ReadyTitle" xml:space="preserve">
+    <value>Ready to create</value>
+  </data>
+  <data name="PodSetup_Board" xml:space="preserve">
+    <value>Device</value>
+  </data>
+  <data name="PodSetup_Firmware" xml:space="preserve">
+    <value>Firmware</value>
+  </data>
+  <data name="PodSetup_EraseWarning" xml:space="preserve">
+    <value>Everything on this device will be erased.</value>
+  </data>
+  <data name="PodSetup_EraseSettings" xml:space="preserve">
+    <value>On-device settings return to their defaults.</value>
+  </data>
+  <data name="PodSetup_Create" xml:space="preserve">
+    <value>Create</value>
+  </data>
+  <data name="PodSetup_CreatingTitle" xml:space="preserve">
+    <value>Creating your Pod</value>
+  </data>
+  <data name="PodSetup_PhaseDownloading" xml:space="preserve">
+    <value>Downloading firmware {0}</value>
+  </data>
+  <data name="PodSetup_PhasePreparing" xml:space="preserve">
+    <value>Preparing the firmware</value>
+  </data>
+  <data name="PodSetup_PhaseErasing" xml:space="preserve">
+    <value>Erasing the device</value>
+  </data>
+  <data name="PodSetup_PhaseWriting" xml:space="preserve">
+    <value>Writing the firmware</value>
+  </data>
+  <data name="PodSetup_PhaseVerifying" xml:space="preserve">
+    <value>Checking it</value>
+  </data>
+  <data name="PodSetup_PhaseStarting" xml:space="preserve">
+    <value>Starting the Pod</value>
+  </data>
+  <data name="PodSetup_KeepPlugged" xml:space="preserve">
+    <value>Keep the device plugged in. This takes about a minute.</value>
+  </data>
+  <data name="PodSetup_DoneTitle" xml:space="preserve">
+    <value>Your Auris Pod is ready</value>
+  </data>
+  <data name="PodSetup_DoneDetail" xml:space="preserve">
+    <value>Firmware {0} · {1}</value>
+  </data>
+  <data name="PodSetup_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="PodSetup_FailedTitle" xml:space="preserve">
+    <value>Couldn't create the Pod</value>
+  </data>
+  <data name="PodSetup_ReplugHint" xml:space="preserve">
+    <value>Unplug the device and plug it back in, then create it again.</value>
+  </data>
+  <data name="PodSetup_ConnectionLost" xml:space="preserve">
+    <value>The connection to Auris Service was lost.</value>
+  </data>
+  <data name="PodSetup_StepOf" xml:space="preserve">
+    <value>Step {0} of {1} · {2}</value>
+  </data>
+  <data name="PodSetup_Step1" xml:space="preserve">
+    <value>Device</value>
+  </data>
+  <data name="PodSetup_Step2" xml:space="preserve">
+    <value>Firmware</value>
+  </data>
+  <data name="PodSetup_Step3" xml:space="preserve">
+    <value>Ready</value>
+  </data>
+  <data name="PodSetup_Step4" xml:space="preserve">
+    <value>Creating</value>
+  </data>
+  <data name="Firmware_Reinstall" xml:space="preserve">
+    <value>Reinstall</value>
+  </data>
 </root>

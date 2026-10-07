@@ -61,6 +61,12 @@ public sealed class NexusClient : IAsyncDisposable
     public event Action<DiscoverySourceInfo>? SourceHealthChanged;
     public event Action<FirmwareUpdateInfo>? FirmwareUpdateChanged;
 
+    /// <summary>
+    /// The Pod-creation session this connection holds moved (docs/root/05-interoperability.md §5.8). Service sends it to the holder only, and
+    /// the session dies with the connection, so it is never part of the mirror or of hydration.
+    /// </summary>
+    public event Action<PodDetectionInfo>? PodDetectionChanged;
+
     /// <summary>Every event as it arrived, before typing — the trace terminal's raw feed (docs/nexus/07-release-variants.md §7.3) and a debug aid.</summary>
     public event Action<PipeEvent>? RawEvent;
 
@@ -382,6 +388,22 @@ public sealed class NexusClient : IAsyncDisposable
             await InvokeAsync(CommandLine.Build("update-firmware", ("serial", serial), ("path", path), ("version", version)), cancellationToken),
             "update-firmware");
 
+    /// <summary>
+    /// Takes the Pod-creation session for this connection, or reopens detection when it already holds it
+    /// (docs/root/05-interoperability.md §5.8). Throws <see cref="NexusCommandException"/> with <see cref="CommandStatus.Conflict"/> while another
+    /// connection holds it.
+    /// </summary>
+    public async Task<PodDetectionInfo> StartPodDetectionAsync(CancellationToken cancellationToken = default) =>
+        Deserialize<PodDetectionInfo>(await InvokeAsync("start-pod-detection", cancellationToken), "start-pod-detection");
+
+    public Task StopPodDetectionAsync(CancellationToken cancellationToken = default) => InvokeAsync("stop-pod-detection", cancellationToken);
+
+    /// <summary>Erases a detected board and installs a staged image on it; reported like an update from there on.</summary>
+    public async Task<FirmwareUpdateInfo> SetupPodAsync(string serial, string path, string version, CancellationToken cancellationToken = default) =>
+        Deserialize<FirmwareUpdateInfo>(
+            await InvokeAsync(CommandLine.Build("setup-pod", ("serial", serial), ("path", path), ("version", version)), cancellationToken),
+            "setup-pod");
+
     /// <summary>Only while the update waits for the user to put the Pod into its loader (docs/service/23-pod-firmware-update.md §23.4).</summary>
     public Task CancelFirmwareUpdateAsync(string serial, CancellationToken cancellationToken = default) =>
         InvokeAsync(CommandLine.Build("cancel-firmware-update", ("serial", serial)), cancellationToken);
@@ -616,6 +638,9 @@ public sealed class NexusClient : IAsyncDisposable
                     break;
                 case PipeEventNames.FirmwareUpdateChanged:
                     FirmwareUpdateChanged?.Invoke(Deserialize<FirmwareUpdateInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.PodDetectionChanged:
+                    PodDetectionChanged?.Invoke(Deserialize<PodDetectionInfo>(@event.Data, @event.Event));
                     break;
 #if AURIS_DEV_TOOLS
                 case PipeEventNames.TraceFrame:
