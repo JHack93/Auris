@@ -22,7 +22,7 @@ Canonical short names (used in code, `list-pods`, and Nexus), each PodLink's own
 | `Removed` | Explicitly deleted by the user |
 | `WaitingForLoader` | A firmware update is waiting for the user to put the Pod into its loader by hand ([§23.4](23-pod-firmware-update.md)). Absent from USB is expected here |
 | `Updating` | A firmware update is entering the loader, writing, or restarting the Pod ([§23.6](23-pod-firmware-update.md)). Not a disconnect |
-| `InLoader` | A known Pod's boot ROM loader is present with no update running ([§23.4](23-pod-firmware-update.md)) |
+| `InLoader` | A known Pod's boot ROM loader is present with no update running and its flash holds an Auris image ([§23.4](23-pod-firmware-update.md)); without one the Pod stays `Disconnected` |
 
 The three firmware states (added 2026-10-03) take precedence over everything else in the table: during an update the Pod leaves USB as part of the plan. A Pod in one of them is also kept in the registry while absent, even with nothing saved (§6.1), so an unnamed, unpaired Pod is not announced as removed half way through its update.
 
