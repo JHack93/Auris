@@ -54,19 +54,11 @@ else ()
 endif ()
 option(POD_DEV_TOOLS "Include developer tools (render benchmark, temperature)" ${POD_DEV_TOOLS_DEFAULT})
 
-# System clock in MHz: 150, the RP2350's rated speed, or 220 — Debug and Dev-Release only (user,
-# 2026-09-28; 200 is also defined, measured first). The settings each value implies live in the
-# board header, which refuses any other value. Project-wide rather than per target, because the SDK's clock setup is compiled into more
+# System clock in MHz: 220 in every build (user, 2026-09-28 for dev builds, confirmed stable for the
+# normal release 2026-10-08); 150, the RP2350's rated speed, and 200 stay selectable for comparison.
+# The settings each value implies live in the board header, which refuses any other value. Project-wide rather than per target, because the SDK's clock setup is compiled into more
 # than one target here (the lvgl library links pico_stdlib too), and every copy must agree.
-if (POD_DEV_TOOLS)
-    set(POD_SYS_CLK_MHZ_DEFAULT 220)
-else ()
-    set(POD_SYS_CLK_MHZ_DEFAULT 150)
-endif ()
-set(POD_SYS_CLK_MHZ ${POD_SYS_CLK_MHZ_DEFAULT} CACHE STRING "System clock in MHz: 150, or 220 (or 200) in dev builds")
-if (NOT POD_SYS_CLK_MHZ STREQUAL "150" AND NOT POD_DEV_TOOLS)
-    message(FATAL_ERROR "POD_SYS_CLK_MHZ=${POD_SYS_CLK_MHZ}: a normal release runs at 150 MHz")
-endif ()
+set(POD_SYS_CLK_MHZ 220 CACHE STRING "System clock in MHz: 220, or 150 / 200 for comparison")
 add_compile_definitions(POD_SYS_CLK_MHZ=${POD_SYS_CLK_MHZ})
 message(STATUS "Auris Pod system clock: ${POD_SYS_CLK_MHZ} MHz")
 

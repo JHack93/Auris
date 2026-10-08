@@ -13,6 +13,10 @@ that appears.
 
 ## [Unreleased]
 
+### Changed
+- The Pod runs faster: its processor now runs at 220 MHz instead of 150, so animations and screen changes are
+  smoother.
+
 ## [0.6.0] — 2026-10-03 · release `pod-v0.6.0-dev-beta.1`
 
 ### Added

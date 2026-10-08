@@ -1277,8 +1277,8 @@ static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
 #define DIAG_CARD_W 280 // the page column's full width (PAGE_W)
 #define DIAG_INNER_W (DIAG_CARD_W - 2 * CARD_PAD)
 
-// A measured clock further than this from what was configured shows amber: worth a look during an
-// overclock soak (docs/pod/07-toolchain-build.md §7.2), meaningless otherwise.
+// A measured clock further than this from what was configured shows amber: a sign the overclock
+// (docs/pod/07-toolchain-build.md §7.2) is not holding.
 #define DIAG_CLOCK_TOLERANCE_PCT 1u
 
 enum

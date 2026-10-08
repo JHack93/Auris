@@ -38,7 +38,7 @@ The Cortex-M33 has a hardware single-precision FPU, so LVGL's `float` easing and
 | Draw loops in SRAM | 32.2 | 41.0 | 45.8 | 3.3 | 43.9 | 54.0 |
 | **All of LVGL in SRAM** | 21.3 | 29.6 (rotate 7.5) | 31.9 | 2.5 | 30.9 | 36.8 |
 | + 200 MHz, 1.15 V, bus 50 MHz | 16.8 | 26.3 (bus 4.4) | 26.7 | 2.1 | 24.6 | 30.4 |
-| + 220 MHz (current dev clock), bus 55 MHz | 15.2 | 24.0 (bus 4.0) | 24.3 | 1.9 | 22.4 | 27.7 |
+| + 220 MHz (current clock, every build), bus 55 MHz | 15.2 | 24.0 (bus 4.0) | 24.3 | 1.9 | 22.4 | 27.7 |
 | + one transfer per rotated band | | 20.0 (bus 0.7) | | | | |
 | **+ 2×2 block transpose (current)** | 15.2 | **17.1** (rotate 2.0) | 24.3 | 1.9 | 22.4 | 27.7 |
 

@@ -51,15 +51,15 @@ Three builds, mirroring the PC side's ([service §18.3](../service/18-release-va
 |---|---|---|---|---|
 | **Debug** | `-O0` | in | 220 MHz | `src/Auris.Pod/build/`, the default for an unconfigured folder |
 | **Dev-Release** | Release | in | 220 MHz | `src/Auris.Pod/build-devrel/` locally; `build-pod-release.ps1 -Dev` when published |
-| **Release** | Release | **compiled out** | 150 MHz | `build-pod-release.ps1`, in `artifacts/pod-release/` |
+| **Release** | Release | **compiled out** | 220 MHz | `build-pod-release.ps1`, in `artifacts/pod-release/` |
 
-- **Clock (2026-09-28)**: `POD_SYS_CLK_MHZ`, project-wide, with the PLL and voltage it implies in the board
-  header (`boards/waveshare_rp2350_touch_amoled_143.h`). **Only dev builds run above the RP2350's rated
-  150 MHz** (user's decision): 220 MHz at 1.15 V (200 MHz also defined); CMake refuses anything but 150 for a
-  normal release, and the release script passes it explicitly. The display bus divider is always a whole
-  number, rounded up, so the bus is 55 MHz at 220 (75 at 150). Measured: frames about 28% faster than at
-  150 MHz, benchmark peak +1.9 °C. Stability over long use is being watched; if it ever falters, 1.20 V is the
-  next regulator step. Measurements: [§6.6](06-execution-budget.md).
+- **Clock**: `POD_SYS_CLK_MHZ`, project-wide, with the PLL and voltage it implies in the board
+  header (`boards/waveshare_rp2350_touch_amoled_143.h`). **Every build runs at 220 MHz at 1.15 V**, above the
+  RP2350's rated 150 MHz: adopted for dev builds 2026-09-28, confirmed stable over long use and extended to the
+  normal release 2026-10-08 (user's decision). 150 and 200 MHz stay defined for comparison; the release script
+  passes the clock explicitly. The display bus divider is always a whole number, rounded up, so the bus is
+  55 MHz at 220 (75 at 150). Measured: frames about 28% faster than at 150 MHz, benchmark peak +1.9 °C. If it
+  ever falters, 1.20 V is the next regulator step. Measurements: [§6.6](06-execution-budget.md).
 
 - **`POD_DEV_TOOLS`** is the one switch: on by default in Debug, off otherwise; the release script always passes
   it explicitly, so a stale cache never decides it. With it off, no developer code is linked (checked with

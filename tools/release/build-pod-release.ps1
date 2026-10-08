@@ -93,8 +93,8 @@ $parts = foreach ($name in 'MAJOR', 'MINOR', 'PATCH') {
 $version = $parts -join '.'
 $label = "$version$(if ($Dev) { '-dev' })$(if ($Local) { '-local' } else { "-beta.$Beta" })"
 $devTools = if ($Dev) { 'ON' } else { 'OFF' }
-# Only a Dev-Release runs above the RP2350's rated 150 MHz (src/Auris.Pod/CLAUDE.md 7.2).
-$clockMhz = if ($Dev) { '220' } else { '150' }
+# Every variant runs at 220 MHz; passed explicitly so a stale cache never decides it (docs/pod/07-toolchain-build.md §7.2).
+$clockMhz = '220'
 $tag = "pod-v$label"
 Write-Host "Auris Pod $version $(if ($Local) { '- local test build' } else { "($tag)" })" -ForegroundColor Cyan
 

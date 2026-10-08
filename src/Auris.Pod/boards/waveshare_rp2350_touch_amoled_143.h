@@ -24,10 +24,9 @@
 // pico_cmake_set_default PICO_FLASH_SIZE_BYTES = (16 * 1024 * 1024)
 #define PICO_FLASH_SIZE_BYTES (16 * 1024 * 1024)
 
-// System clock, chosen by the build (POD_SYS_CLK_MHZ, CMakeLists.txt): 150 MHz, the RP2350's rated
-// speed and the SDK default, or 220 MHz in Debug and Dev-Release builds only (user, 2026-09-28 —
-// render benchmark item 2; 200 was measured first and stays defined; a normal release always runs
-// at 150). 1.15 V for both: the regulator steps in 0.05 V, and nothing observed asks for 1.20. Everything the SDK derives from the
+// System clock, chosen by the build (POD_SYS_CLK_MHZ, CMakeLists.txt): 220 MHz in every build (user,
+// 2026-09-28 — render benchmark item 2; confirmed stable for the normal release 2026-10-08). 150 MHz,
+// the RP2350's rated speed and the SDK default, and 200, measured first, stay defined for comparison. 1.15 V for both: the regulator steps in 0.05 V, and nothing observed asks for 1.20. Everything the SDK derives from the
 // clock at boot is set here, before its own #ifndef-guarded defaults, the same mechanism as the
 // flash size above.
 //
@@ -49,7 +48,7 @@
 #define PLL_SYS_POSTDIV2 1
 #define SYS_CLK_VREG_VOLTAGE_AUTO_ADJUST 1
 #define SYS_CLK_VREG_VOLTAGE_MIN VREG_VOLTAGE_1_15
-// 220 MHz — the dev default: 12 MHz x 110 = 1320 MHz VCO / 6 / 1, the same 1.15 V as 200, display
+// 220 MHz — the default: 12 MHz x 110 = 1320 MHz VCO / 6 / 1, the same 1.15 V as 200, display
 // bus 55 MHz (divider 2).
 #elif defined(POD_SYS_CLK_MHZ) && POD_SYS_CLK_MHZ == 220
 #define SYS_CLK_HZ (220u * 1000u * 1000u)
