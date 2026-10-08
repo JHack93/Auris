@@ -8,7 +8,7 @@ Full architecture, screens, visual language and open items: the chapters in [`do
 
 Implemented and running against a live Auris Service. It is a Blazor Hybrid app hosted by **WPF** (Microsoft's `BlazorWebView` inside WPF windows), which replaced Photino.Blazor on 2026-09-24 ([nexus §2](../../docs/nexus/02-stack.md)). It targets `net10.0-windows10.0.19041.0`, so it needs Windows 10 2004 or later and the .NET Windows Desktop Runtime, which Auris Setup installs.
 
-Every screen in [nexus §5](../../docs/nexus/05-screens.md) exists: Dashboard, Pods, Pod detail (General/Pairing/Firmware, plus Debug in developer builds), Sound Cards, Sound Card detail (General/Pairing) and Settings. The startup splash is a window of its own. In developer builds the trace terminal can be docked at the bottom or right of the main window, or undocked into a real window of its own, with its layout remembered. Both themes, language packs, mirrored logging settings, restart-required settings handling and a Serilog file log are in. All three build configurations compile with zero warnings.
+Every screen in [nexus §5](../../docs/nexus/05-screens.md) exists: Dashboard, Pods, Pod detail (General/Pairing/Firmware, plus Debug in developer builds), Sound Cards, Sound Card detail (General/Pairing), Settings and Info, plus notifications. The startup splash is a window of its own. In developer builds the trace terminal can be docked at the bottom or right of the main window, or undocked into a real window of its own, with its layout remembered. Both themes, the UI size setting, language packs, mirrored logging settings, restart-required settings handling, Pod firmware, app and package updates, Auris Pod Creator and a Serilog file log are in. All three build configurations compile with zero warnings.
 
 What exists, at a glance:
 
@@ -23,7 +23,8 @@ What exists, at a glance:
 | Pages and components (three files each, no inline styles) | `Pages/`, `Components/` | [§5](../../docs/nexus/05-screens.md), [§8.10](../../docs/nexus/08-theming.md) |
 | Pairing, one implementation called from both directions | `Pairing/` | [§6](../../docs/nexus/06-pairing-ux.md) |
 | Trace terminal | `Dev/`, `Trace/` | [§7.3](../../docs/nexus/07-release-variants.md) |
-| Theme tokens and shared CSS | `wwwroot/css/tokens.css`, `app.css` | [§8](../../docs/nexus/08-theming.md) |
+| Pod firmware, app and package updates, Auris Pod Creator | `Firmware/`, `Updates/` | [§11](../../docs/nexus/11-updates.md) |
+| Theme tokens and shared CSS, theme and UI size | `wwwroot/css/tokens.css`, `app.css`, `Theming/` | [§8](../../docs/nexus/08-theming.md) |
 | Keyed UI strings, English fallback, data language packs | `Resources/`, `Packages/Languages/` | [§9](../../docs/nexus/09-localization.md) |
 
 ## Release variants

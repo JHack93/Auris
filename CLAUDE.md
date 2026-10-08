@@ -14,7 +14,7 @@ This file is the index and the rulebook: rules that apply to every task are writ
 | **Auris.Contracts** | Shared C# library — pipe DTOs, protocol types (generated), firmware-image parser | — (covered by [root §5](docs/root/05-interoperability.md) and [service §15.1](docs/service/15-implementation.md)) | Built |
 | **Auris Setup** | Inno Setup installer + release pipeline for the PC software | [`src/Auris.Setup/CLAUDE.md`](src/Auris.Setup/CLAUDE.md) | Built; full and light installers verified; major-migration flow open |
 
-Versions: PC software (Service, Nexus, Setup share one version) and Pod firmware version independently; all are `0.x` betas, published as Dev-Release variants; the first real release is 1.0.0 for every component.
+Versions: PC software (Service, Nexus, Setup share one version) and Pod firmware version independently; all are `0.x` betas, each published as a normal and a Dev-Release variant (PC software from 0.9.0-beta.1, Pod firmware from 0.7.0); the first real release is 1.0.0 for every component.
 
 ## Ecosystem chapters (§5, §6, §9)
 

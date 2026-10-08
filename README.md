@@ -23,8 +23,8 @@ Each component has isolated responsibilities:
 
 Auris runs on Windows 10 2004 or later. Releases are published on this repository's GitHub Releases page:
 
-- **PC software**: `Auris-Setup-<version>-dev.exe` (full, works offline) or `Auris-Setup-Light-<version>-dev.exe` (downloads the rest). Setup installs the .NET Windows Desktop Runtime and, when missing, the WebView2 Runtime. See [src/Auris.Setup/README.md](src/Auris.Setup/README.md).
-- **Pod firmware**: Auris Nexus updates a connected Pod from its Firmware tab. A blank Pod is flashed once by hand with the release's `.uf2` (hold BOOTSEL, plug in, copy the file onto the drive that appears).
+- **PC software**: `Auris-Setup-<version>.exe` (full, works offline) or `Auris-Setup-Light-<version>.exe` (downloads the rest); the files marked `-dev` are the Dev-Release variant. Setup installs the .NET Windows Desktop Runtime and, when missing, the WebView2 Runtime. See [src/Auris.Setup/README.md](src/Auris.Setup/README.md).
+- **Pod firmware**: Auris Nexus updates a connected Pod from its Firmware tab, or turns a blank board into an Auris Pod with Auris Pod Creator ("Create Pod"). By hand: hold BOOTSEL, plug in, copy the release's `.uf2` onto the drive that appears.
 
 What changed in each release: [CHANGELOG.md](CHANGELOG.md) (PC software) and [src/Auris.Pod/CHANGELOG.md](src/Auris.Pod/CHANGELOG.md) (firmware).
 
@@ -32,9 +32,9 @@ What changed in each release: [CHANGELOG.md](CHANGELOG.md) (PC software) and [sr
 
 Every PC-side component builds in three configurations. **Release** is what a normal user gets. **Dev-Release** is a release build that also carries the developer surface (injection, per-Pod tunables, the trace terminal). **Debug** adds the debug bridge, which lets a Virtual Pod stand in for hardware. Dangerous or developer-only commands are absent from a normal release rather than blocked by an elevation check.
 
-The Pod firmware has the same three builds. Only the dev builds carry the developer tools and run above the rated 150 MHz clock.
+The Pod firmware has the same three builds. Only the dev builds carry the developer tools; every build runs at 220 MHz, above the RP2350's rated 150 MHz.
 
-Betas are Dev-Release only.
+Every release publishes both the normal and the Dev-Release variant (PC software from 0.9.0-beta.1, firmware from 0.7.0; earlier betas were Dev-Release only). A PC has one Auris installation: installing the other variant switches it, and Nexus then offers updates of the variant installed.
 
 ## Repository structure
 

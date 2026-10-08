@@ -17,16 +17,16 @@ Design, install steps, security decisions and open items: the chapters in [`docs
 
 | Installer | Contents |
 |---|---|
-| `Auris-Setup-<version>-dev.exe` (full) | Everything embedded, works offline (apart from the WebView2 bootstrapper on a PC without it) |
-| `Auris-Setup-Light-<version>-dev.exe` (light) | Same install logic. It downloads Service and Nexus from the same GitHub release and checks them against SHA-256 values compiled into it. Access to a private repo goes through anonymous access, the `gh` login, a GitHub device-flow sign-in, or a pasted token |
+| `Auris-Setup-<version>[-dev].exe` (full) | Everything embedded, works offline (apart from the WebView2 bootstrapper on a PC without it) |
+| `Auris-Setup-Light-<version>[-dev].exe` (light) | Same install logic. It downloads Service and Nexus from the same GitHub release and checks them against SHA-256 values compiled into it. Access to a private repo goes through anonymous access, the `gh` login, a GitHub device-flow sign-in, or a pasted token |
 
-Both are built from one Inno Setup 6 script. Versions are SemVer with a beta suffix (for example `0.1.0-beta.1`), shared by Service, Nexus and Setup. Every beta is a Dev-Release build, and the `-dev` marker is in the file name only.
+Both are built from one Inno Setup 6 script. Versions are SemVer with a beta suffix (for example `0.1.0-beta.1`), shared by Service, Nexus and Setup. Every release ships both variants: the normal one and the Dev-Release, marked `-dev` in the file name only (from 0.9.0-beta.1; earlier betas were Dev-Release only). Both share one AppId, so a PC has one installation and installing the other variant switches it.
 
 ## Files
 
 | File | Role |
 |---|---|
-| `Auris-Setup.iss` | The Inno script. `/DLight=1` selects the light variant. Everything else is passed in by the release script |
+| `Auris-Setup.iss` | The Inno script. `/DLight=1` selects the light installer, `/DDev=0` or `1` the normal or Dev-Release variant. Everything else is passed in by the release script |
 | `provision.ps1` | The administrator-only steps above. Idempotent, installed to `{app}\Setup\` so the uninstaller can run it and a human can re-run it elevated |
 | `github-download.ps1` | The light installer's asset download |
 | `language-packs.ps1` | Picks the language packs matching Nexus's string contract |
@@ -36,7 +36,7 @@ Both are built from one Inno Setup 6 script. Versions are SemVer with a beta suf
 Releases are built by scripts in `tools/release/`, run by hand. Outward-facing steps (`-Publish`, `-Replace`) need an explicit go-ahead.
 
 ```
-tools\release\build-release.ps1            build both installers into artifacts\release\<version>\
+tools\release\build-release.ps1            build both installers, both variants, into artifacts\release\<version>\
 tools\release\publish-packages.ps1         build the packages (language packs) and their index into artifacts\packages\
 tools\release\build-pod-release.ps1 -Beta 1   Pod firmware (separate from Setup)
 ```
@@ -45,4 +45,4 @@ The version comes from `Directory.Build.props`. You need Inno Setup 6 and, for p
 
 ## Status
 
-The full installer is verified on the author's PC through install, upgrade, repair, change of folder and uninstall (with and without data deletion), and the light installer on published releases through all three access paths: the `gh` CLI's login, browser sign-in and a pasted token. Not yet verified: a full install on a machine without the Desktop Runtime. Still open: the `state.json` migration flow on upgrade, and a normal (non-Dev) installer variant. See [setup §10](../../docs/setup/10-open-items.md) and [§11](../../docs/setup/11-implementation.md).
+The full installer is verified on the author's PC through install, upgrade, repair, change of folder and uninstall (with and without data deletion), and the light installer on published releases through all three access paths: the `gh` CLI's login, browser sign-in and a pasted token. Not yet verified: a full install on a machine without the Desktop Runtime. Still open: the `state.json` migration flow on upgrade. See [setup §10](../../docs/setup/10-open-items.md) and [§11](../../docs/setup/11-implementation.md).

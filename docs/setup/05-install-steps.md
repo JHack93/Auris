@@ -19,4 +19,4 @@ What Setup does, collected from the component docs that assume it (each is cited
 
 **Never assume an elevated process sees the user's profile.** With Windows 11's Administrator Protection an elevated process sees an isolated copy of `%LocalAppData%`; a deletion there reports success and removes nothing (found 2026-10-04). So `provision.ps1 -Action RemoveUserData` registers a one-off scheduled task for the console user (interactive, limited rights) whose encoded command deletes `%LocalAppData%\Auris\Nexus` (retrying while just-closed processes still hold files) and the `Auris` folder if that empties it, runs it, waits, and deletes the task. Inno's `ExecAsOriginalUser` would do for Setup but is unsupported in the uninstaller, so both use the task. Folder deletions from Setup retry for a few seconds for the same reason (`DeleteFolderPatiently`).
 
-**Coexistence**: during beta only the Dev variant exists, so a normal and a Dev installation never meet; deferred ([§10](10-open-items.md)).
+**Coexistence**: none — the normal and Dev-Release installers share one AppId, so installing one over the other switches the PC to it ([§2](02-versioning.md)).

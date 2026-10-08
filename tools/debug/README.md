@@ -7,6 +7,5 @@ Each mini-project lives in its own subfolder with its own README explaining its 
 Projects here:
 
 - `Auris.VirtualPod/` + `Auris.VirtualPod.Client/` — a virtual Pod that speaks the real protocol to Auris Service through the debug bridge (Debug builds of Service only). See the project's README.
-- `Auris.WindowSpike/` — a throwaway spike that compared window hosts for Nexus (Photino vs WPF). Its decision is taken and its results written into `docs/nexus/02-stack.md` §2, so the project can be deleted. See its README.
 
 Firmware bring-up bricks for the Pod (display, multicore, USB/WinUSB) are not kept here. Each was removed once its findings were written into the Pod chapters (`docs/pod/`). Vendor-derived ones can be recovered from git history.

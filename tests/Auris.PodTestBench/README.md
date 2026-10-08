@@ -25,7 +25,7 @@ Pipes (4):
   0x82  IN   Bulk       max 64  interval 0
 Control channel: OUT 0x01, IN 0x81
 Sending HandshakeRequest (Service always initiates, docs/service/16-pod-protocol.md §16.2)...
-  <- Handshake: ProtocolVersion=2, FirmwareVersion=0.4.0
+  <- Handshake: ProtocolVersion=3, FirmwareVersion=0.4.0
 > pod-name Desk Pod
 > audio-name capture Desk mic
 > state-sync 3000 off paired audio-available
@@ -47,4 +47,4 @@ Drag the arc or tap the mute button on the Pod to see the brackets arrive. `help
 
 **Firmware update** ([pod §10](../../docs/pod/10-firmware-update.md)): `enter-loader` sends `EnterLoader`. The Pod shows its updating screen, answers `EnterLoaderAck` and reboots into the boot ROM's loader, where the bench loses it; picotool then reads, writes and reboots it. Starting the bench with `--reject-handshake` answers every handshake with `HandshakeRejected` instead of the post-handshake state. A Pod on a trial boot then never sees a `StateSync` and never confirms its image, which is how its fallback to the other slot is tested.
 
-**Invariant checking**: `stats`, `invariants <on|off>` and `invariants reset`. Structural rules are always on, and violations print as they happen. Known gap: the value-continuity rule still expects 800-unit steps from an interaction simulator the firmware no longer has, and an injected change carries an absolute target, so it reports false violations. Switch it off with `invariants off`.
+**Invariant checking**: `stats`, `invariants <on|off>` and `invariants reset`. Structural rules are always on, and violations print as they happen. The volume-continuity rule reports false violations on injected changes until it is fixed (open in [pod §8](../../docs/pod/08-open-product-decisions.md)); switch it off with `invariants off`.

@@ -8,7 +8,7 @@
 
 ## Why WPF and not Photino (host changed 2026-09-24)
 
-Photino.Blazor exposes only what works on Windows, macOS and Linux alike; Auris is Windows-only, so that reason never applied while its ceiling kept being hit. A spike (`tools/debug/Auris.WindowSpike/`, throwaway) compared both, every result observed:
+Photino.Blazor exposes only what works on Windows, macOS and Linux alike; Auris is Windows-only, so that reason never applied while its ceiling kept being hit. A spike (`tools/debug/Auris.WindowSpike/`, deleted 2026-10-08; last version in commit `4383396`) compared both, every result observed:
 
 | Question | Photino.Blazor | WPF + BlazorWebView |
 |---|---|---|
