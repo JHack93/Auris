@@ -18,9 +18,13 @@
 
 #include "tusb.h"
 
+#include "pico/binary_info.h"
 #include "pico/unique_id.h"
 
 #include "usb_descriptors.h"
+
+// The pair as binary info, read from flash by Auris Service (docs/pod/10-firmware-update.md §10.8).
+bi_decl(bi_int(AURIS_BI_TAG, AURIS_BI_ID_USB_ID, (AURIS_USB_VID << 16) | AURIS_USB_PID));
 
 //--------------------------------------------------------------------+
 // Device descriptor
@@ -42,8 +46,8 @@ tusb_desc_device_t const desc_device = {
 
     .bMaxPacketSize0 = CFG_TUD_ENDPOINT0_SIZE,
 
-    .idVendor = 0x1209,  // pid.codes shared VID
-    .idProduct = 0x4155, // chosen freely under it; see PodIdentity.cs for the full note
+    .idVendor = AURIS_USB_VID,
+    .idProduct = AURIS_USB_PID,
     // DO NOT CHANGE THIS VALUE, and never tie it to the firmware version again — only on the user's
     // explicit request for a real hardware revision.
     // The device release number: a hardware revision, NOT the firmware version, which the Handshake

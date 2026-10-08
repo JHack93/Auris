@@ -6,6 +6,18 @@
 
 #include <stdint.h>
 
+// The Pod's USB identity: the device descriptor's VID/PID, and the same pair declared as binary
+// info so Auris Service can tell an Auris image in flash through the boot ROM's loader
+// (docs/pod/10-firmware-update.md §10.8). Both come from here so they cannot drift.
+// DO NOT CHANGE: Windows' driver binding and every Pod in the field depend on them.
+#define AURIS_USB_VID 0x1209 // pid.codes shared VID
+#define AURIS_USB_PID 0x4155 // chosen freely under it; see PodIdentity.cs for the full note
+
+// The binary-info entry carrying that pair as one value, VID in the high half, under Auris's own
+// tag. Mirrored in Auris.Contracts (PicobinImage); like a protocol ID, it never changes.
+#define AURIS_BI_TAG BINARY_INFO_MAKE_TAG('A', 'U')
+#define AURIS_BI_ID_USB_ID 0x5f0b2c71
+
 // The single interface. There is no second one: a second interface would make the device
 // composite, which Pod deliberately is not (docs/pod/02-usb-transport.md §2.1).
 enum
