@@ -5,7 +5,7 @@ Cross-cutting items still open, each with where it will be decided. A decided it
 ## Open
 
 - **A Dev-Release Pod on a normal installation, and the reverse** (user, 2026-10-06): firmware updates and Pod setup ([§5.8](05-interoperability.md)) offer only the channel matching the Nexus build ([nexus §11](../nexus/11-updates.md)); what a normal installation offers a Pod running dev firmware (and vice versa) is undecided → its own session.
-- **Pod identity by image — built 2026-10-08, Service side hardware-confirmed** ([§5.8](05-interoperability.md); what is left in `docs/clipboard/pod-identity.md`): Nexus checked by eye, a board held by another program, and a real unplug and restart after Forget. Still open: the wording of "in its loader" against "updating", and Auris Pod Creator's labels.
+- **Pod identity wording** ([§5.8](05-interoperability.md), [nexus §11](../nexus/11-updates.md)): the words for a Pod *in its loader* against one *updating*, and Auris Pod Creator's labels for a board with and without an Auris image. The logic is built and hardware-confirmed (2026-10-08); only the strings are open.
 - **Major `state.json` migration** on upgrade: undesigned on purpose until the first major bump; until then every change stays additive → [setup §10](../setup/10-open-items.md).
 - **Normal/Dev installation coexistence** on one machine → [setup §10](../setup/10-open-items.md), [service §18.3](../service/18-release-variants.md). Moot during beta, where only the Dev variant is released.
 - **Auris's own licence** is not chosen; the repo goes public at v1.0.0 (no `LICENSE` file yet, [nexus §5.8](../nexus/05-screens.md)). Signing then moves to SignPath ([setup §9](../setup/09-code-signing.md)).
