@@ -36,6 +36,8 @@ still to come.
 - A firmware update offered for an Auris Pod always matches the PC's Auris build, not the Pod's: a Pod running
   developer firmware, plugged into a PC with a normal Auris installation, is updated to normal firmware, and the
   other way round.
+- On the dashboard, an Auris Pod that has no card paired shows its preview labels underlined like a link, and a
+  click on that preview opens pairing even when the Pod is in update mode, instead of its firmware page.
 
 <a id="v0.8.0-beta.1"></a>
 
