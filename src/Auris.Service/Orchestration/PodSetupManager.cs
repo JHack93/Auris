@@ -18,16 +18,16 @@ namespace Auris.Service.Orchestration;
 /// setup starting, closes it; departures still remove candidates; <c>start-pod-detection</c> from the owner reopens it.</item>
 /// </list>
 /// Outside a session every loader that is not a known Pod's is left alone (docs/service/23-pod-firmware-update.md §23.4).
-/// Inside one a candidate is only read; it is written only by <c>setup-pod</c>, through a <see cref="FirmwareUpdateRun"/>
-/// in setup mode.
+/// Inside one a candidate is only read, through <see cref="LoaderInspector"/>; it is written only by <c>setup-pod</c>, through a
+/// <see cref="FirmwareUpdateRun"/> in setup mode. A candidate is an Auris Pod when its flash holds an Auris image, not when its
+/// serial is saved: an erased Pod is a plain board, and a Pod from another PC is a Pod.
 /// </summary>
 public sealed class PodSetupManager(
     IOrchestratorInbox inbox,
     FirmwareUpdateManager firmware,
-    DeviceRegistry registry,
+    LoaderInspector inspector,
     EventPublisher publisher,
     ISettingsManager settings,
-    ILoaderOpener opener,
     TimeProvider time,
     ILogger<PodSetupManager> logger)
 {
@@ -72,7 +72,7 @@ public sealed class PodSetupManager(
         {
             if (!firmware.IsRunning(serial)) // a known Pod mid-update holds its loader
             {
-                Read(serial, path);
+                inspector.Request(serial, path, fresh: true); // a new search reads again: a board may have been freed since
             }
         }
 
@@ -137,12 +137,14 @@ public sealed class PodSetupManager(
             return result;
         }
 
+        inspector.Forget(loader.Path); // its flash is about to change
+
         _timer?.Dispose();
         _timer = null;
         _state = PodDetectionState.SettingUp;
         _settingUp = serial;
         logger.LogInformation("Board {Serial}: Pod setup with firmware {Version} started ({Kind})",
-            serial, image.Version, candidate.IsKnownPod ? "reinstalling a known Pod" : "new board");
+            serial, image.Version, candidate.IsAurisPod ? "reinstalling an Auris Pod" : "new board");
         Announce();
         return result;
     }
@@ -165,7 +167,7 @@ public sealed class PodSetupManager(
     {
         if (_state == PodDetectionState.Detecting)
         {
-            Read(serial, path);
+            inspector.Request(serial, path, fresh: false);
         }
     }
 
@@ -178,21 +180,22 @@ public sealed class PodSetupManager(
         }
     }
 
-    public void OnCandidateRead(PodCandidateRead read)
+    /// <summary>A loader was read — for this session or for a known Pod: during detection it is a candidate either way.</summary>
+    public void OnLoaderInspected(string serial, LoaderReport report)
     {
-        if (read.Window != _window || _state != PodDetectionState.Detecting || firmware.LoaderOf(read.Candidate.Serial) is null)
+        if (_state != PodDetectionState.Detecting || firmware.LoaderOf(serial) is null || firmware.IsRunning(serial))
         {
-            return; // read in an earlier window, after the window closed, or the board left meanwhile
+            return; // the window closed, the board left meanwhile, or an update holds it
         }
 
-        if (read.Candidate.FlashSizeBytes is { } flash && flash < RequiredFlashBytes)
+        if (report.FlashSizeBytes is { } flash && flash < RequiredFlashBytes)
         {
             // docs/root/05-interoperability.md §5.8: a board that cannot hold a Pod is not offered at all; the log says why it never showed up.
-            logger.LogInformation("Board {Serial} has {Bytes} bytes of flash, less than an Auris Pod needs; not listed", read.Candidate.Serial, flash);
+            logger.LogInformation("Board {Serial} has {Bytes} bytes of flash, less than an Auris Pod needs; not listed", serial, flash);
             return;
         }
 
-        _candidates[read.Candidate.Serial] = read.Candidate;
+        _candidates[serial] = new PodCandidate(serial, report.FlashSizeBytes, report.AurisImage is not null, report.AurisImage?.ProgramVersion, report.InUse);
         Announce();
     }
 
@@ -234,33 +237,6 @@ public sealed class PodSetupManager(
         logger.LogInformation("Pod setup session of pipe client {Caller} ended", owner);
         Announce();
         _owner = null;
-    }
-
-    /// <summary>
-    /// Opens the loader off the Orchestrator's thread (docs/service/04-concurrency.md §4: never block on I/O in a mailbox) and posts what
-    /// it read. A board another program holds cannot be opened, and is listed as in use.
-    /// </summary>
-    private void Read(string serial, string path)
-    {
-        var window = _window;
-        var known = registry.TryGetPod(serial, out var pod) && pod.IsPersisted;
-        _ = Task.Run(async () =>
-        {
-            PodCandidate candidate;
-            try
-            {
-                await using var loader = await opener.OpenAsync(path, CancellationToken.None);
-                var info = await loader.GetChipInfoAsync(CancellationToken.None);
-                candidate = new PodCandidate(serial, info.FlashSizeBytes, known, InUse: false);
-            }
-            catch (IOException ex)
-            {
-                logger.LogInformation("Board {Serial} in its loader could not be read, listed as in use: {Error}", serial, ex.Message);
-                candidate = new PodCandidate(serial, null, known, InUse: true);
-            }
-
-            inbox.Post(new PodCandidateRead(window, candidate));
-        });
     }
 
     private PodDetectionInfo Snapshot() =>

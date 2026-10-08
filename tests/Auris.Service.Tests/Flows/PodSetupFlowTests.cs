@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text.Json;
 using Auris.Contracts.Pipe;
 using Auris.Service.Firmware;
@@ -21,7 +20,7 @@ public class PodSetupFlowTests : IAsyncLifetime
     private const string Other = "8877665544332211";
 
     private readonly FakeTimeProvider _time = new();
-    private readonly Loaders _loaders = new();
+    private readonly FakeLoaders _loaders = new();
     private AurisTestHost _host = null!;
     private EventRecorder _owner = null!;
     private EventRecorder _other = null!;
@@ -38,11 +37,11 @@ public class PodSetupFlowTests : IAsyncLifetime
     private void Arrive(string serial)
     {
         _loaders.Add(serial);
-        _host.Services.GetRequiredService<IOrchestratorInbox>().Post(new LoaderArrived(serial, Loaders.PathOf(serial), Composite: false));
+        _host.Services.GetRequiredService<IOrchestratorInbox>().Post(new LoaderArrived(serial, FakeLoaders.PathOf(serial), Composite: false));
     }
 
     private void Depart(string serial) =>
-        _host.Services.GetRequiredService<IOrchestratorInbox>().Post(new LoaderDeparted(Loaders.PathOf(serial)));
+        _host.Services.GetRequiredService<IOrchestratorInbox>().Post(new LoaderDeparted(FakeLoaders.PathOf(serial)));
 
     private Task<JsonElement> DetectionAsync(EventRecorder client, string state, Func<JsonElement, bool>? candidates = null, int after = 0) =>
         client.WaitForDataAsync(
@@ -64,8 +63,23 @@ public class PodSetupFlowTests : IAsyncLifetime
         var info = await DetectionAsync(_owner, "detecting", c => Has(c, Board));
         var candidate = Assert.Single(info.GetProperty("candidates").EnumerateArray());
         Assert.Equal(16L * 1024 * 1024, candidate.GetProperty("flashSizeBytes").GetInt64());
-        Assert.False(candidate.GetProperty("isKnownPod").GetBoolean());
+        Assert.False(candidate.GetProperty("isAurisPod").GetBoolean()); // an erased board
         Assert.False(candidate.GetProperty("inUse").GetBoolean());
+    }
+
+    /// <summary>A board holding an Auris image is a Pod even when this PC never saw it — flashed on another one, say.</summary>
+    [Fact]
+    public async Task ABoardHoldingAnAurisImage_IsListedAsAnAurisPod_WithItsVersion()
+    {
+        _loaders.Add(Board);
+        _loaders.Flash(Board).Place(Auris.Contracts.Firmware.PodFlashLayout.SlotBOffset, TestImages.Image("0.7.0"));
+        Arrive(Board);
+        await _host.RunOkAsync("start-pod-detection", _owner.AsCaller());
+
+        var info = await DetectionAsync(_owner, "detecting", c => Has(c, Board));
+        var candidate = Assert.Single(info.GetProperty("candidates").EnumerateArray());
+        Assert.True(candidate.GetProperty("isAurisPod").GetBoolean());
+        Assert.Equal("0.7.0", candidate.GetProperty("firmwareVersion").GetString());
     }
 
     [Fact]
@@ -248,37 +262,6 @@ public class PodSetupFlowTests : IAsyncLifetime
         Assert.DoesNotContain(_owner.All(PipeEventNames.PodDetectionChanged), e => e.GetProperty("data").GetProperty("state").GetString() == "ended");
         await UntilTheSetupEndsAsync();
         await DetectionAsync(_owner, "ended");
-    }
-
-    /// <summary>One fake board per serial; a serial in <see cref="InUse"/> cannot be opened, as when another program holds it.</summary>
-    private sealed class Loaders : ILoaderOpener
-    {
-        private readonly ConcurrentDictionary<string, FakePicoboot> _boards = new();
-
-        public ConcurrentBag<string> InUse { get; } = [];
-
-        private readonly ConcurrentDictionary<string, TaskCompletionSource> _opened = new();
-
-        public Task OpenedAsync(string serial) =>
-            _opened.GetOrAdd(serial, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).Task.WaitAsync(TimeSpan.FromSeconds(5));
-
-        public static string PathOf(string serial) => $@"\\?\usb#vid_2e8a&pid_000f#{serial}#loader";
-
-        public void Add(string serial) => _boards.GetOrAdd(serial, _ => new FakePicoboot());
-
-        public FakePicoboot Flash(string serial) => _boards[serial];
-
-        public Task<IPicoboot> OpenAsync(string devicePath, CancellationToken cancellationToken)
-        {
-            var serial = _boards.Keys.Single(s => devicePath == PathOf(s));
-            _opened.GetOrAdd(serial, _ => new(TaskCreationOptions.RunContinuationsAsynchronously)).TrySetResult();
-            if (InUse.Contains(serial))
-            {
-                throw new IOException("in use");
-            }
-
-            return Task.FromResult<IPicoboot>(_boards[serial]);
-        }
     }
 
     private sealed class TempImage : IDisposable

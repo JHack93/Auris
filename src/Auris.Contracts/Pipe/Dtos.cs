@@ -105,11 +105,14 @@ public enum PodDetectionState
 /// <summary>
 /// A board found in its USB loader during detection. <c>FlashSizeBytes</c> is null when the board could not be read —
 /// typically <c>InUse</c>, held by another program. No chip ID: the loader's serial is the chip's unique ID already.
+/// <c>IsAurisPod</c>: its flash holds an Auris image, whether or not this PC has seen it — not that its serial is saved
+/// (docs/root/05-interoperability.md §5.8); <c>FirmwareVersion</c> is that image's, when it declares one.
 /// </summary>
 public sealed record PodCandidate(
     string Serial,
     long? FlashSizeBytes,
-    bool IsKnownPod,
+    bool IsAurisPod,
+    string? FirmwareVersion,
     bool InUse);
 
 /// <summary>A whole Pod-setup session snapshot; carried by <c>pod-detection-changed</c>.</summary>

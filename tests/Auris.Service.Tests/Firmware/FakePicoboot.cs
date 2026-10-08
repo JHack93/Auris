@@ -28,6 +28,9 @@ internal sealed class FakePicoboot : IPicoboot
 
     public (uint Flags, uint Param0)? Rebooted { get; private set; }
 
+    /// <summary>Every read, in order; kept apart from <see cref="Log"/> so reads do not shift <see cref="FailAtOperation"/>.</summary>
+    public List<(uint Address, int Length)> Reads { get; } = [];
+
     public Task ExclusiveAccessAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task ExitXipAsync(CancellationToken cancellationToken) => Task.CompletedTask;
@@ -57,6 +60,7 @@ internal sealed class FakePicoboot : IPicoboot
 
     public Task<byte[]> ReadAsync(uint address, uint size, CancellationToken cancellationToken)
     {
+        Reads.Add((address, (int)size));
         var bytes = Flash.AsSpan(Offset(address), (int)size).ToArray();
         if (CorruptReadAt is { } corrupt && corrupt >= address && corrupt < address + size)
         {

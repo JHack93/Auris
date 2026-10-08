@@ -472,6 +472,9 @@ public sealed class CommandRouter
         pod.Name = null;
         _pairing.SendPodName(pod); // the Pod falls back to its default name (docs/service/16-pod-protocol.md §16.7)
         pod.Tunables = null; // "every saved attribute" includes a per-Pod override (docs/service/19-per-pod-overrides.md §19)
+        // docs/service/06-entity-lifecycle.md §6.1: the file loses the Pod now; a connected one stays in memory until it leaves, and only a new connection saves it again.
+        pod.IsRegistered = false;
+        pod.AwaitsRegistration = false;
         _registry.IsDirty = true;
         await _publisher.FlushAsync(ctx.CancellationToken);
 

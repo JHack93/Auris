@@ -6,8 +6,9 @@ namespace Auris.Contracts.Firmware;
 /// <summary>
 /// Reads the two facts Service needs from the start of an RP2350 image (docs/service/23-pod-firmware-update.md §23.3, §23.5):
 /// whether it carries an <c>IMAGE_DEF</c> at all — what makes a slot bootable — and whether that image is still
-/// try-before-you-buy, i.e. never confirmed. And, from a whole image, the program version its build declared as
-/// binary info (src/Auris.Pod/CMakeLists.txt, <c>pico_set_program_version</c>).
+/// try-before-you-buy, i.e. never confirmed. And, from the image's binary info, the program version its build declared
+/// (src/Auris.Pod/CMakeLists.txt, <c>pico_set_program_version</c>) and whether it is an Auris image at all
+/// (docs/root/05-interoperability.md §5.8, docs/pod/10-firmware-update.md §10.8).
 /// Layouts from pico-sdk's <c>boot/picobin.h</c> and <c>pico/binary_info</c>.
 /// </summary>
 public static class PicobinImage
@@ -25,12 +26,40 @@ public static class PicobinImage
 
     private const uint BinaryInfoMarkerStart = 0x7188ebf2;
     private const uint BinaryInfoMarkerEnd = 0xe71aa390;
+    private const ushort BinaryInfoTypeIdAndInt = 5;
     private const ushort BinaryInfoTypeIdAndString = 6;
     private const ushort BinaryInfoTagRaspberryPi = 'R' | ('P' << 8);
+    private const uint BinaryInfoIdProgramName = 0x02031c86;
     private const uint BinaryInfoIdProgramVersion = 0x11a9bc3a;
+
+    /// <summary>Auris's own binary-info tag and the entry carrying the Pod's USB VID/PID (src/Auris.Pod/src/usb_descriptors.h).</summary>
+    private const ushort BinaryInfoTagAuris = 'A' | ('U' << 8);
+    private const uint BinaryInfoIdAurisUsbId = 0x5f0b2c71;
+
+    /// <summary>The Pod's VID/PID as the image declares it, VID in the high half (docs/pod/10-firmware-update.md §10.8).</summary>
+    public const uint AurisUsbId = 0x1209_4155;
+
+    /// <summary>The program name pico-sdk gives every Auris image (the build target's), the fallback for images before the USB ID entry.</summary>
+    public const string AurisProgramName = "auris_pod";
+
+    /// <summary>A binary-info string is read up to this many bytes; Auris's are far shorter.</summary>
+    private const int MaxStringBytes = 64;
 
     /// <summary>What the start of a slot or image holds.</summary>
     public readonly record struct ImageDef(bool Present, bool IsExecutable, bool IsTbyb);
+
+    /// <summary>The binary-info entries Auris reads; each is null when the image does not declare it.</summary>
+    public readonly record struct BinaryInfo(string? ProgramName, string? ProgramVersion, uint? UsbId)
+    {
+        /// <summary>An Auris image: it declares the Pod's USB ID, or — before that entry existed (0.6.0 on) — Auris's program name.</summary>
+        public bool IsAuris => UsbId == AurisUsbId || ProgramName == AurisProgramName;
+    }
+
+    /// <summary>
+    /// The outcome of <see cref="ScanBinaryInfo"/>: the entries found, or, for a <see cref="PartialImage"/>, the offset of a
+    /// page still to be read before the scan can finish. Neither set means the image has no binary info.
+    /// </summary>
+    public readonly record struct BinaryInfoScan(BinaryInfo? Info, uint? MissingOffset);
 
     /// <summary>
     /// Scans <paramref name="start"/> (the first bytes of a slot or image, up to <see cref="SearchWindow"/>) for a
@@ -102,78 +131,131 @@ public static class PicobinImage
         return false;
     }
 
+    /// <summary>The program version string declared as binary info in a whole image, or null when it has none.</summary>
+    public static string? ReadProgramVersion(ReadOnlyMemory<byte> image) =>
+        ScanBinaryInfo(PartialImage.Whole(image)).Info?.ProgramVersion;
+
     /// <summary>
-    /// The program version string declared as binary info in an image linked at <see cref="PodFlashLayout.XipBase"/>,
-    /// or null when it has none. <paramref name="image"/> is the image from its first byte; pointers inside it are
-    /// runtime addresses, and only the ones that land inside the image (constant data in flash) are followed.
+    /// Reads the binary-info entries Auris needs from an image linked at <see cref="PodFlashLayout.XipBase"/>. Pointers
+    /// inside it are runtime addresses, and only the ones that land inside the image (constant data in flash) are
+    /// followed. A whole image always finishes the scan; a partial one may first ask for a page (<see cref="BinaryInfoScan.MissingOffset"/>):
+    /// the caller adds it and scans again, so a loader is asked only for the few pages the entries actually sit on.
     /// </summary>
-    public static string? ReadProgramVersion(ReadOnlySpan<byte> image)
+    public static BinaryInfoScan ScanBinaryInfo(PartialImage image)
     {
         // pico/binary_info/defs.h promises the header within the binary's first 256 bytes, but on the RP2350 it follows
         // the vector table and the image metadata: 0x124 in Auris's own build (2026-10-03). So the same window as the
         // IMAGE_DEF search; both markers must match, so a stray word cannot pass for a header.
-        for (var offset = 0; offset + 20 <= Math.Min(image.Length, SearchWindow); offset += 4)
+        var window = Math.Min(image.Length, SearchWindow);
+        switch (image.TryRead(0, window, out var start))
         {
-            if (BinaryPrimitives.ReadUInt32LittleEndian(image[offset..]) != BinaryInfoMarkerStart
-                || BinaryPrimitives.ReadUInt32LittleEndian(image[(offset + 16)..]) != BinaryInfoMarkerEnd)
+            case PartialImage.Read.Missing:
+                return new BinaryInfoScan(null, image.FirstMissingPage(0, window));
+            case PartialImage.Read.OutOfImage:
+                return default;
+        }
+
+        for (var offset = 0; offset + 20 <= start.Length; offset += 4)
+        {
+            if (BinaryPrimitives.ReadUInt32LittleEndian(start[offset..]) != BinaryInfoMarkerStart
+                || BinaryPrimitives.ReadUInt32LittleEndian(start[(offset + 16)..]) != BinaryInfoMarkerEnd)
             {
                 continue;
             }
 
-            var start = BinaryPrimitives.ReadUInt32LittleEndian(image[(offset + 4)..]);
-            var end = BinaryPrimitives.ReadUInt32LittleEndian(image[(offset + 8)..]);
-            for (var entry = start; entry + 4 <= end; entry += 4)
+            return ScanEntries(
+                image,
+                BinaryPrimitives.ReadUInt32LittleEndian(start[(offset + 4)..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(start[(offset + 8)..]));
+        }
+
+        return default;
+    }
+
+    private static BinaryInfoScan ScanEntries(PartialImage image, uint entriesStart, uint entriesEnd)
+    {
+        string? name = null;
+        string? version = null;
+        uint? usbId = null;
+        for (var entry = entriesStart; entry + 4 <= entriesEnd; entry += 4)
+        {
+            var read = image.TryReadAddress(entry, 4, out var pointer);
+            if (read == PartialImage.Read.Missing)
             {
-                if (!TryAt(image, entry, 4, out var pointerAt))
-                {
-                    break;
-                }
-
-                var info = BinaryPrimitives.ReadUInt32LittleEndian(image[pointerAt..]);
-                if (!TryAt(image, info, 12, out var infoAt))
-                {
-                    continue;
-                }
-
-                var type = BinaryPrimitives.ReadUInt16LittleEndian(image[infoAt..]);
-                var tag = BinaryPrimitives.ReadUInt16LittleEndian(image[(infoAt + 2)..]);
-                var id = BinaryPrimitives.ReadUInt32LittleEndian(image[(infoAt + 4)..]);
-                if (type != BinaryInfoTypeIdAndString || tag != BinaryInfoTagRaspberryPi || id != BinaryInfoIdProgramVersion)
-                {
-                    continue;
-                }
-
-                var text = BinaryPrimitives.ReadUInt32LittleEndian(image[(infoAt + 8)..]);
-                return TryAt(image, text, 1, out var textAt) ? ReadCString(image[textAt..]) : null;
+                return Missing(image, entry, 4);
             }
 
-            return null;
+            if (read == PartialImage.Read.OutOfImage)
+            {
+                break;
+            }
+
+            var info = BinaryPrimitives.ReadUInt32LittleEndian(pointer);
+            read = image.TryReadAddress(info, 12, out var fields);
+            if (read == PartialImage.Read.Missing)
+            {
+                return Missing(image, info, 12);
+            }
+
+            if (read == PartialImage.Read.OutOfImage)
+            {
+                continue;
+            }
+
+            var type = BinaryPrimitives.ReadUInt16LittleEndian(fields);
+            var tag = BinaryPrimitives.ReadUInt16LittleEndian(fields[2..]);
+            var id = BinaryPrimitives.ReadUInt32LittleEndian(fields[4..]);
+            var value = BinaryPrimitives.ReadUInt32LittleEndian(fields[8..]);
+
+            if (type == BinaryInfoTypeIdAndInt && tag == BinaryInfoTagAuris && id == BinaryInfoIdAurisUsbId)
+            {
+                usbId = value;
+                continue;
+            }
+
+            if (type != BinaryInfoTypeIdAndString || tag != BinaryInfoTagRaspberryPi
+                || id is not (BinaryInfoIdProgramName or BinaryInfoIdProgramVersion))
+            {
+                continue;
+            }
+
+            // A string may end anywhere; read what the image holds of it, up to MaxStringBytes.
+            var length = (int)Math.Clamp((long)image.Length - ((long)value - PodFlashLayout.XipBase), 0, MaxStringBytes);
+            if (length == 0)
+            {
+                continue;
+            }
+
+            read = image.TryReadAddress(value, length, out var text);
+            if (read == PartialImage.Read.Missing)
+            {
+                return Missing(image, value, length);
+            }
+
+            if (read == PartialImage.Read.OutOfImage)
+            {
+                continue;
+            }
+
+            if (id == BinaryInfoIdProgramName)
+            {
+                name = ReadCString(text);
+            }
+            else
+            {
+                version = ReadCString(text);
+            }
         }
 
-        return null;
+        return new BinaryInfoScan(new BinaryInfo(name, version, usbId), null);
     }
 
-    private static bool TryAt(ReadOnlySpan<byte> image, uint address, int length, out int offset)
-    {
-        offset = 0;
-        if (address < PodFlashLayout.XipBase)
-        {
-            return false;
-        }
-
-        var relative = address - PodFlashLayout.XipBase;
-        if (relative > int.MaxValue || relative + (ulong)length > (ulong)image.Length)
-        {
-            return false;
-        }
-
-        offset = (int)relative;
-        return true;
-    }
+    private static BinaryInfoScan Missing(PartialImage image, uint address, int length) =>
+        new(null, image.FirstMissingPage(address - PodFlashLayout.XipBase, length));
 
     private static string ReadCString(ReadOnlySpan<byte> bytes)
     {
         var length = bytes.IndexOf((byte)0);
-        return Encoding.UTF8.GetString(length < 0 ? bytes[..Math.Min(bytes.Length, 64)] : bytes[..length]);
+        return Encoding.UTF8.GetString(length < 0 ? bytes : bytes[..length]);
     }
 }

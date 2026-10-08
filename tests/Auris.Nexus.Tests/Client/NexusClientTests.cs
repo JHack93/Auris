@@ -222,7 +222,7 @@ public class NexusClientTests
 
         Assert.Equal(PodDetectionState.Detecting, (await client.StartPodDetectionAsync()).State);
         await service.PublishAsync(PipeEventNames.PodDetectionChanged,
-            new PodDetectionInfo(PodDetectionState.TimedOut, [new PodCandidate("BOARD-1", 16L * 1024 * 1024, false, false)]));
+            new PodDetectionInfo(PodDetectionState.TimedOut, [new PodCandidate("BOARD-1", 16L * 1024 * 1024, false, null, false)]));
         var info = await pushed.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(PodDetectionState.TimedOut, info.State);
         Assert.Equal("BOARD-1", Assert.Single(info.Candidates).Serial);

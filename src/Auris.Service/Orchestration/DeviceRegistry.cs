@@ -48,16 +48,27 @@ public sealed class PodEntry(PodLink link)
     /// </summary>
     public FirmwareUpdatePhase? UpdatePhase { get; set; }
 
-    /// <summary>The Pod's boot ROM loader is present (docs/service/23-pod-firmware-update.md §23.4): with no update running, Nexus offers to update it.</summary>
+    /// <summary>
+    /// The Pod's boot ROM loader is present and its flash holds an Auris image (docs/service/23-pod-firmware-update.md §23.4): with no update running,
+    /// Nexus offers to reinstall it. A loader with no Auris image leaves the Pod disconnected: the board may be another device now.
+    /// </summary>
     public bool InLoader { get; set; }
+
+    /// <summary>
+    /// The Pod has handshaken with this PC (docs/service/06-entity-lifecycle.md §6.1): saved from then on, configured or not, until Forget.
+    /// </summary>
+    public bool IsRegistered { get; set; }
+
+    /// <summary>A fresh transport whose first handshake reply registers the Pod again (cleared once it has).</summary>
+    public bool AwaitsRegistration { get; set; }
 
     /// <summary>Kept in the registry while absent even if nothing about it is saved: an update or a loader still needs it.</summary>
     public bool IsHeldByFirmwareUpdate => UpdatePhase is not null || InLoader;
 
     public bool IsPresent => Link.IsAttached;
 
-    /// <summary>docs/service/06-entity-lifecycle.md §6.1 — any saved attribute makes the entity survive absence.</summary>
-    public bool IsPersisted => Name is not null || PairedAudioId is not null || Tunables is not null;
+    /// <summary>docs/service/06-entity-lifecycle.md §6.1 — a Pod is saved from its first handshake; any saved attribute also keeps it.</summary>
+    public bool IsPersisted => IsRegistered || Name is not null || PairedAudioId is not null || Tunables is not null;
 }
 
 /// <summary>
@@ -190,6 +201,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
         foreach (var pod in state.Pods)
         {
             var entry = GetOrAddPod(pod.Serial);
+            entry.IsRegistered = true;
             entry.Name = pod.Name;
             entry.PairedAudioId = pod.PairedAudioId;
             entry.Tunables = pod.Tunables is { IsEmpty: false } tunables ? tunables : null;
@@ -226,6 +238,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
     {
         foreach (var pod in _pods.Values)
         {
+            pod.IsRegistered = false;
             pod.Name = null;
             pod.PairedAudioId = null;
             pod.Tunables = null;

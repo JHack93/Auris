@@ -21,6 +21,7 @@ public sealed class Orchestrator(
     DeviceRegistry registry,
     PairingManager pairing,
     FirmwareUpdateManager firmware,
+    LoaderInspector inspector,
     PodSetupManager podSetup,
     CommandRouter router,
     EventPublisher publisher,
@@ -152,7 +153,7 @@ public sealed class Orchestrator(
                 OnPodLoaderAcknowledged(acknowledged);
                 break;
             case LoaderArrived arrived:
-                OnLoaderPresenceChanged(firmware.OnLoaderArrived(arrived));
+                OnKnownLoaderArrived(firmware.OnLoaderArrived(arrived), arrived.Path);
                 if (!firmware.IsRunning(arrived.Serial))
                 {
                     podSetup.OnLoaderArrived(arrived.Serial, arrived.Path);
@@ -161,7 +162,8 @@ public sealed class Orchestrator(
                 break;
             case LoaderDeparted departed:
                 var gone = firmware.OnLoaderDeparted(departed.Path);
-                OnLoaderPresenceChanged(gone);
+                inspector.Forget(departed.Path);
+                OnKnownLoaderDeparted(gone);
                 if (gone is not null && !firmware.IsLoaderPresent(gone))
                 {
                     podSetup.OnLoaderDeparted(gone);
@@ -171,8 +173,8 @@ public sealed class Orchestrator(
             case PodDetectionTimedOut timedOut:
                 podSetup.OnTimedOut(timedOut.Window);
                 break;
-            case PodCandidateRead read:
-                podSetup.OnCandidateRead(read);
+            case LoaderInspected inspected:
+                OnLoaderInspected(inspected);
                 break;
             case PipeClientDisconnected disconnected:
                 podSetup.OnClientDisconnected(disconnected.ClientId);
@@ -285,6 +287,7 @@ public sealed class Orchestrator(
         pod.ProtocolVersion = null;
         pod.FirmwareVersion = null;
         pod.StatusDetail = null; // a fresh transport carries none of the previous session's verdict (docs/service/21-pipe-surface-audit.md §21)
+        pod.AwaitsRegistration = true;
         pod.Link.Attach(message.Transport); // sends HandshakeRequest on every fresh transport (docs/service/16-pod-protocol.md §16.2)
         publisher.PodChanged(pod);
     }
@@ -356,6 +359,7 @@ public sealed class Orchestrator(
         pod.ProtocolVersion = message.ProtocolVersion;
         pod.FirmwareVersion = message.FirmwareVersion;
         pod.StatusDetail = message.Detail; // docs/service/21-pipe-surface-audit.md §21: PodLink computes this and it used to end here
+        Register(pod, message.FirmwareVersion);
 
         if (Phase == ServicePhase.Ready && wasLive != pod.IsLive)
         {
@@ -372,6 +376,26 @@ public sealed class Orchestrator(
         firmware.OnPodSession(pod); // docs/service/23-pod-firmware-update.md §23.1 step 4: an update waiting for the Pod to come back learns its firmware
     }
 
+    /// <summary>
+    /// docs/service/06-entity-lifecycle.md §6.1: the first handshake reply on a transport — compatible or not, it is an Auris Pod — saves the Pod.
+    /// Once per transport, so a Pod forgotten while connected is saved again only by a new connection, not by a later session change.
+    /// </summary>
+    private void Register(PodEntry pod, FirmwareVersion? firmwareVersion)
+    {
+        if (!pod.AwaitsRegistration || firmwareVersion is null)
+        {
+            return;
+        }
+
+        pod.AwaitsRegistration = false;
+        if (!pod.IsRegistered)
+        {
+            pod.IsRegistered = true;
+            registry.IsDirty = true;
+            logger.LogInformation("Pod {Serial} registered on this PC", pod.Serial);
+        }
+    }
+
     private void OnPodLoaderAcknowledged(PodLoaderAcknowledged message)
     {
         if (registry.TryGetPod(message.Serial, out var pod) && pod.Link.SessionId == message.SessionId)
@@ -381,25 +405,62 @@ public sealed class Orchestrator(
     }
 
     /// <summary>
-    /// docs/service/23-pod-firmware-update.md §23.4: a known Pod's loader came or went. Unknown serials are never touched — the loader may be someone's
-    /// unrelated RP2350 board — and announce nothing; a known Pod is shown as in its loader, which Nexus offers to update.
+    /// docs/service/23-pod-firmware-update.md §23.4: a known Pod's loader came. Unknown serials are never touched here — the loader may be someone's
+    /// unrelated RP2350 board — and announce nothing. An update running on the Pod expects its loader; otherwise the board is read first, and
+    /// the Pod shows as in its loader only if its flash still holds an Auris image (docs/root/05-interoperability.md §5.8).
     /// </summary>
-    private void OnLoaderPresenceChanged(string? serial)
+    private void OnKnownLoaderArrived(string serial, string path)
     {
-        if (serial is null)
-        {
-            return;
-        }
-
         if (!registry.TryGetPod(serial, out var pod))
         {
             logger.LogDebug("Boot ROM loader {Serial} is not a known Pod; leaving it alone", serial);
             return;
         }
 
-        pod.InLoader = firmware.IsLoaderPresent(serial);
+        if (firmware.IsRunning(serial))
+        {
+            pod.InLoader = true;
+            publisher.PodChanged(pod);
+            return;
+        }
+
+        inspector.Request(serial, path, fresh: true);
+    }
+
+    private void OnKnownLoaderDeparted(string? serial)
+    {
+        if (serial is null || !registry.TryGetPod(serial, out var pod) || firmware.IsLoaderPresent(serial))
+        {
+            return;
+        }
+
+        pod.InLoader = false;
         publisher.PodChanged(pod);
         publisher.PruneAndAnnounce();
+    }
+
+    /// <summary>A loader was read: a known Pod is in its loader only with an Auris image; Pod setup may list it as a candidate.</summary>
+    private void OnLoaderInspected(LoaderInspected inspected)
+    {
+        if (!inspector.OnInspected(inspected, firmware.LoaderOf(inspected.Serial)?.Path == inspected.Path))
+        {
+            return;
+        }
+
+        if (registry.TryGetPod(inspected.Serial, out var pod) && !firmware.IsRunning(inspected.Serial))
+        {
+            var holdsAuris = inspected.Report.AurisImage is not null;
+            if (!holdsAuris)
+            {
+                logger.LogInformation("Pod {Serial} is in its loader with no Auris image; shown as disconnected", inspected.Serial);
+            }
+
+            pod.InLoader = holdsAuris;
+            publisher.PodChanged(pod);
+            publisher.PruneAndAnnounce();
+        }
+
+        podSetup.OnLoaderInspected(inspected.Serial, inspected.Report);
     }
 
     private void OnFirmwareUpdateReported(FirmwareUpdateInfo info)
@@ -413,6 +474,13 @@ public sealed class Orchestrator(
                 ? null
                 : info.Phase;
             publisher.PodChanged(pod);
+
+            // An update that ended with the Pod still in its loader (failed, or cancelled after entering it): what the board holds now decides.
+            if (pod.UpdatePhase is null && firmware.LoaderOf(info.Serial) is { } loader)
+            {
+                pod.InLoader = false;
+                inspector.Request(info.Serial, loader.Path, fresh: true);
+            }
         }
 
         publisher.PruneAndAnnounce();
@@ -488,7 +556,10 @@ public sealed class Orchestrator(
         {
             pairing.SendPodName(pod); // a Pod live before bootstrap could not be told a name that was not loaded yet
             pairing.RefreshAvailability(pod);
-            pod.InLoader = firmware.IsLoaderPresent(pod.Serial); // a loader seen before its Pod was known from state.json
+            if (firmware.LoaderOf(pod.Serial) is { } loader && !firmware.IsRunning(pod.Serial))
+            {
+                inspector.Request(pod.Serial, loader.Path, fresh: true); // a loader seen before its Pod was known from state.json
+            }
         }
 
         publisher.PruneAndAnnounce();

@@ -81,11 +81,11 @@ public class DevSurfaceTests
         await host.RunOkAsync("inject-volume --serial POD-1 --level 10");
         Assert.Equal(VolumeScale.ToWire(0.10f), (await pod.NextAsync<SetVolume>()).Volume);
 
-        // An orphan with nothing saved does not survive absence at all (docs/service/06-entity-lifecycle.md §6.1), so the Pod is gone rather than offline.
+        // Saved from its handshake (docs/service/06-entity-lifecycle.md §6.1), the unplugged Pod is offline rather than gone: no live session to inject into.
         host.Pods.Unplug("POD-1");
-        await host.Events.WaitForAsync(PipeEventNames.PodRemoved);
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Disconnected);
 
-        Assert.Equal(CommandStatus.NotFound, (await host.RunAsync("inject-volume --serial POD-1 --level 10")).Status);
+        Assert.NotEqual(CommandStatus.Ok, (await host.RunAsync("inject-volume --serial POD-1 --level 10")).Status);
     }
 
     [Fact]

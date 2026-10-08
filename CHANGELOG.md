@@ -11,6 +11,15 @@ still to come.
 
 ## [Unreleased]
 
+### Changed
+- Auris Pod Creator tells an Auris Pod by the firmware on the device, not by whether this PC has seen it: a Pod set up
+  on another PC is listed as an Auris Pod, and a Pod whose memory was erased is listed as a new device, shown by
+  default.
+- A Pod held in BOOT while plugged in shows on the dashboard and the Pods page only while it still holds Auris
+  firmware; an erased one stays disconnected.
+- Every Pod is remembered from the first time it connects, even if you never pair or rename it. Forget removes it at
+  once; a Pod still connected stays listed until you unplug it.
+
 ### Fixed
 - If Auris Nexus loses its connection to Auris Service during a firmware update or while Auris Pod Creator is working,
   it shows how far along the update is as soon as it reconnects, instead of waiting for the update's next step.

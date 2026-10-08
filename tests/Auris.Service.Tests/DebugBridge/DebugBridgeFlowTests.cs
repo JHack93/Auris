@@ -141,12 +141,12 @@ public class DebugBridgeFlowTests
     {
         await using var host = await StartAsync();
         var kept = await VirtualPodConnection.ConnectAsync(host.PipeName, "VPOD-KEPT");
-        var ephemeral = await VirtualPodConnection.ConnectAsync(host.PipeName, "VPOD-EPHEMERAL");
-        await Task.WhenAll(kept.HandshakeAsync(), ephemeral.HandshakeAsync());
+        var lost = await VirtualPodConnection.ConnectAsync(host.PipeName, "VPOD-LOST");
+        await Task.WhenAll(kept.HandshakeAsync(), lost.HandshakeAsync());
         await host.RunOkAsync("set-name --serial VPOD-KEPT --name Kept");
 
-        await ephemeral.DisposeAsync(); // no goodbye message exists: closing the handle is all a crash would do, too
-        await host.Events.WaitForAsync(PipeEventNames.PodRemoved, d => d.GetProperty("id").GetString() == "VPOD-EPHEMERAL");
+        await lost.DisposeAsync(); // no goodbye message exists: closing the handle is all a crash would do, too
+        await host.Events.WaitForPodStatusAsync("VPOD-LOST", PodStatus.Disconnected);
         Assert.Equal(PodStatus.Orphaned, (await host.GetPodAsync("VPOD-KEPT")).Status);
 
         await kept.DisposeAsync();

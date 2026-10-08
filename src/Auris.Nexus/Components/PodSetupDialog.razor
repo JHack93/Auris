@@ -50,9 +50,9 @@
                             @if (candidate.InUse)
                             {
                                 <div class="setup-option in-use">
-                                    <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Class="icon-xl" />
+                                    <Icon Name="@(candidate.IsAurisPod ? IconName.Pod : IconName.InLoader)" Class="icon-xl" />
                                     <span class="grow">
-                                        <span class="setup-option-title">@(candidate.IsKnownPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
+                                        <span class="setup-option-title">@(candidate.IsAurisPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
                                         <span class="setup-option-sub setup-serial">@candidate.Serial · @T["PodSetup_BoardInUse"]</span>
                                     </span>
                                     <button class="icon-link" @onclick="SearchAgainAsync" title="@T["Common_Rescan"]" aria-label="@T["Common_Rescan"]">
@@ -63,9 +63,9 @@
                             else
                             {
                                 <button class="setup-option @(candidate.Serial == _picked ? "picked" : null)" @onclick="() => Pick(candidate.Serial)">
-                                    <Icon Name="@(candidate.IsKnownPod ? IconName.Pod : IconName.InLoader)" Class="icon-xl" />
+                                    <Icon Name="@(candidate.IsAurisPod ? IconName.Pod : IconName.InLoader)" Class="icon-xl" />
                                     <span class="grow">
-                                        <span class="setup-option-title">@(candidate.IsKnownPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
+                                        <span class="setup-option-title">@(candidate.IsAurisPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
                                         <span class="setup-option-sub setup-serial">@candidate.Serial · @FlashSize(candidate)</span>
                                     </span>
                                     @if (candidate.Serial == _picked)
@@ -92,8 +92,8 @@
                         <span class="spacer"></span>
                         <span class="setup-check">
                             @T["PodSetup_ShowExisting"]
-                            <button class="toggle @(_showKnown ? "on" : null)" role="switch" aria-checked="@(_showKnown ? "true" : "false")"
-                                    aria-label="@T["PodSetup_ShowExisting"]" @onclick="ToggleKnown"></button>
+                            <button class="toggle @(_showPods ? "on" : null)" role="switch" aria-checked="@(_showPods ? "true" : "false")"
+                                    aria-label="@T["PodSetup_ShowExisting"]" @onclick="TogglePods"></button>
                         </span>
                     </div>
                     <div class="row-actions">
@@ -162,7 +162,7 @@
                         <div class="kv-row">
                             <div class="kv-label">@T["PodSetup_Board"]</div>
                             <div class="kv-value">
-                                @(PickedIsKnown ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])
+                                @(PickedIsPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])
                                 <span class="setup-serial">@_picked</span>
                             </div>
                         </div>
@@ -175,7 +175,7 @@
                         <Icon Name="IconName.Warning" Class="icon-xs" />
                         <span class="grow">
                             @T["PodSetup_EraseWarning"]
-                            @if (PickedIsKnown)
+                            @if (PickedIsPod)
                             {
                                 @(" " + T["PodSetup_EraseSettings"])
                             }

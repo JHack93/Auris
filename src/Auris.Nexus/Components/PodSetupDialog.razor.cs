@@ -52,9 +52,9 @@ public partial class PodSetupDialog
     /// <summary>Counts pushed snapshots, so a start's answer never replaces one that arrived while it was awaited.</summary>
     private int _pushes;
     private List<PodCandidate> _visible = [];
-    private bool _showKnown;
+    private bool _showPods;
     private string? _picked;
-    private bool _pickedKnown;
+    private bool _pickedPod;
     private IReadOnlyList<PodRelease> _releases = [];
     private PodRelease? _release;
     private string? _file;
@@ -63,7 +63,7 @@ public partial class PodSetupDialog
     private List<Phase> _phases = [];
     private Outcome? _outcome;
 
-    private bool PickedIsKnown => _pickedKnown;
+    private bool PickedIsPod => _pickedPod;
 
     private string ChosenVersion => _file is not null ? $"{_fileVersion} ({Path.GetFileName(_file)})" : _release?.Version.ToString() ?? "";
 
@@ -137,7 +137,7 @@ public partial class PodSetupDialog
         _file = null;
         _fileVersion = null;
         _showOlder = false;
-        _showKnown = false;
+        _showPods = false;
         _outcome = null;
         StateHasChanged();
 
@@ -184,7 +184,7 @@ public partial class PodSetupDialog
 
         // Every board detected, hidden by the filter or not: each one is in its loader on purpose.
         Boards.Set(_detection.Candidates.Select(c => c.Serial).Append(_picked ?? "").Where(s => s.Length > 0));
-        _visible = [.. _detection.Candidates.Where(c => _showKnown || !c.IsKnownPod)];
+        _visible = [.. _detection.Candidates.Where(c => _showPods || !c.IsAurisPod)];
         if (_picked is not null && !_visible.Any(c => c.Serial == _picked && !c.InUse))
         {
             _picked = null;
@@ -194,12 +194,12 @@ public partial class PodSetupDialog
     private void Pick(string serial)
     {
         _picked = serial;
-        _pickedKnown = _visible.First(c => c.Serial == serial).IsKnownPod;
+        _pickedPod = _visible.First(c => c.Serial == serial).IsAurisPod;
     }
 
-    private void ToggleKnown()
+    private void TogglePods()
     {
-        _showKnown = !_showKnown;
+        _showPods = !_showPods;
         Derive();
     }
 

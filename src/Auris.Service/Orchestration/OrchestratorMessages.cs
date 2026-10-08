@@ -40,8 +40,8 @@ public sealed record FirmwareUpdateReported(FirmwareUpdateInfo Info) : Orchestra
 /// <summary>A Pod-setup detection window's timeout fired (docs/root/05-interoperability.md §5.8); stale when <paramref name="Window"/> was since reopened.</summary>
 public sealed record PodDetectionTimedOut(int Window) : OrchestratorMessage;
 
-/// <summary>A detection candidate was read through its loader, off the Orchestrator's thread (docs/root/05-interoperability.md §5.8).</summary>
-public sealed record PodCandidateRead(int Window, PodCandidate Candidate) : OrchestratorMessage;
+/// <summary>A loader was read off the Orchestrator's thread (<see cref="LoaderInspector"/>): what it holds, for a known Pod and for Pod setup alike.</summary>
+public sealed record LoaderInspected(string Serial, string Path, LoaderReport Report) : OrchestratorMessage;
 
 /// <summary>A pipe connection went away, closed or killed: whatever it held for itself — a Pod-setup session — is released.</summary>
 public sealed record PipeClientDisconnected(Guid ClientId) : OrchestratorMessage;

@@ -111,25 +111,25 @@ public class BootstrapAndLifecycleTests
     }
 
     [Fact]
-    public async Task EphemeralPod_VanishesOnUnplug_PersistedPodStaysDisconnected()
+    public async Task EveryHandshakenPod_StaysDisconnected_AndForgetRemovesAnAbsentOne()
     {
+        // docs/service/06-entity-lifecycle.md §6.1: saved from the first handshake, configured or not.
         await using var host = await AurisTestHost.StartAsync(h =>
         {
-            h.Pods.PlugIn("EPHEMERAL");
+            h.Pods.PlugIn("PLAIN");
             h.Pods.PlugIn("NAMED");
         });
         await host.RunOkAsync("set-name --serial NAMED --name Kept");
+        await host.Events.WaitForPodStatusAsync("PLAIN", PodStatus.Orphaned);
 
-        host.Pods.Unplug("EPHEMERAL");
+        host.Pods.Unplug("PLAIN");
         host.Pods.Unplug("NAMED");
 
-        await host.Events.WaitForAsync(PipeEventNames.PodRemoved, d => d.GetProperty("id").GetString() == "EPHEMERAL");
+        await host.Events.WaitForPodStatusAsync("PLAIN", PodStatus.Disconnected);
         await host.Events.WaitForPodStatusAsync("NAMED", PodStatus.Disconnected);
 
-        var pods = (PodInfo[])(await host.RunOkAsync("list-pods")).Data!;
-        Assert.Equal("NAMED", Assert.Single(pods).Serial);
-
         await host.RunOkAsync("forget --serial NAMED");
+        await host.RunOkAsync("forget --serial PLAIN");
         Assert.Empty((PodInfo[])(await host.RunOkAsync("list-pods")).Data!);
     }
 

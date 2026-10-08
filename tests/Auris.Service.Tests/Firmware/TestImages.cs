@@ -6,7 +6,8 @@ namespace Auris.Service.Tests.Firmware;
 
 /// <summary>
 /// Small synthetic RP2350 images and UF2 files, laid out the way pico-sdk lays out the real ones
-/// (docs/service/23-pod-firmware-update.md §23.5): an IMAGE_DEF block, binary info with a program version, 256-byte UF2 blocks.
+/// (docs/service/23-pod-firmware-update.md §23.5): an IMAGE_DEF block, binary info with a program version, name and
+/// Auris USB ID (docs/pod/10-firmware-update.md §10.8), 256-byte UF2 blocks.
 /// </summary>
 internal static class TestImages
 {
@@ -20,8 +21,20 @@ internal static class TestImages
     private const int VersionEntryAt = 0x210;
     private const int VersionTextAt = 0x230;
 
-    /// <summary>An image of <paramref name="sectors"/> sectors; every byte after the metadata says which sector it is in.</summary>
-    public static byte[] Image(string version = "0.6.0", bool tbyb = true, int sectors = 3, bool withVersion = true)
+    // Past the first 4 KB a loader read covers, as in a real image (the name sat ~190 KB in on 2026-10-08), and the name
+    // straddling a page boundary, so a partial read has to fetch pages and join them.
+    private const int NameEntryAt = 0x1F00;
+    private const int NameTextAt = 0x20FC;
+    private const int UsbIdEntryAt = 0x2210;
+
+    /// <summary>
+    /// An image of <paramref name="sectors"/> sectors (the name and USB ID need 3; a smaller image leaves them out); every byte after the metadata says which sector it is in.
+    /// <paramref name="programName"/> and <paramref name="usbId"/> are left out when null: an image before the USB ID entry
+    /// carries the name only, another program's image neither of Auris's.
+    /// </summary>
+    public static byte[] Image(
+        string version = "0.6.0", bool tbyb = true, int sectors = 3, bool withVersion = true,
+        string? programName = PicobinImage.AurisProgramName, uint? usbId = PicobinImage.AurisUsbId)
     {
         var image = new byte[sectors * (int)PodFlashLayout.SectorSize];
         for (var i = 0; i < image.Length; i++)
@@ -35,7 +48,7 @@ internal static class TestImages
         {
             Word(image, BinaryInfoHeaderAt, 0x7188ebf2);
             Word(image, BinaryInfoHeaderAt + 4, Xip(BinaryInfoEntriesAt));
-            Word(image, BinaryInfoHeaderAt + 8, Xip(BinaryInfoEntriesAt + 4));
+            Word(image, BinaryInfoHeaderAt + 8, Xip(BinaryInfoEntriesAt + 12));
             Word(image, BinaryInfoHeaderAt + 12, 0);
             Word(image, BinaryInfoHeaderAt + 16, 0xe71aa390);
 
@@ -46,6 +59,29 @@ internal static class TestImages
             Word(image, VersionEntryAt + 8, Xip(VersionTextAt));
             var text = Encoding.ASCII.GetBytes(version + "\0");
             text.CopyTo(image, VersionTextAt);
+
+            // Unused entry slots point at RAM, which a reader must skip rather than follow.
+            Word(image, BinaryInfoEntriesAt + 4, 0x2000_0000);
+            Word(image, BinaryInfoEntriesAt + 8, 0x2000_0000);
+            var roomForAuris = image.Length >= 3 * (int)PodFlashLayout.SectorSize;
+            if (programName is not null && roomForAuris)
+            {
+                Word(image, BinaryInfoEntriesAt + 4, Xip(NameEntryAt));
+                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(NameEntryAt), 6); // ID_AND_STRING
+                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(NameEntryAt + 2), 'R' | ('P' << 8));
+                Word(image, NameEntryAt + 4, 0x02031c86); // PROGRAM_NAME
+                Word(image, NameEntryAt + 8, Xip(NameTextAt));
+                Encoding.ASCII.GetBytes(programName + "\0").CopyTo(image, NameTextAt);
+            }
+
+            if (usbId is { } id && roomForAuris)
+            {
+                Word(image, BinaryInfoEntriesAt + 8, Xip(UsbIdEntryAt));
+                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(UsbIdEntryAt), 5); // ID_AND_INT
+                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(UsbIdEntryAt + 2), 'A' | ('U' << 8));
+                Word(image, UsbIdEntryAt + 4, 0x5f0b2c71);
+                Word(image, UsbIdEntryAt + 8, id);
+            }
         }
 
         return image;
