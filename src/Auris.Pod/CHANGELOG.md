@@ -16,6 +16,10 @@ that appears.
 
 ## [0.7.0] — 2026-10-08 · release `pod-v0.7.0-beta.1`
 
+### Added
+- The firmware carries the Pod's identity, so Auris recognises a board holding it as an Auris Pod even while it
+  waits in update mode, with Auris 0.9.0-beta.1 or later.
+
 ### Changed
 - The Pod runs faster: its processor now runs at 220 MHz instead of 150, so animations and screen changes are
   smoother.
