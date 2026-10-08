@@ -100,9 +100,10 @@ Write-Host "Auris Pod $version $(if ($Local) { '- local test build' } else { "($
 
 if (-not $Local) {
     # The release notes are this version's section of the firmware's own changelog (it is versioned apart from the PC
-    # software), checked before anything is built. The fixed line after it says how to install.
+    # software), checked before anything is built. The fixed line after it says how to install. Both variants of a
+    # version share the section, whose links name the normal release's tag.
     . (Join-Path $PSScriptRoot 'changelog.ps1')
-    $notes = (Get-ChangelogSection (Join-Path $podRoot 'CHANGELOG.md') $version $tag) + "`n`n---`n" +
+    $notes = (Get-ChangelogSection (Join-Path $podRoot 'CHANGELOG.md') $version "pod-v$version-beta.$Beta") + "`n`n---`n" +
         "Beta firmware for Auris Pod (reports version $version)$(if ($Dev) { ', Dev-Release: developer tools included' }). " +
         'Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive.'
     # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments

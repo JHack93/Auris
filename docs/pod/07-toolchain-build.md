@@ -37,7 +37,8 @@ Firmware is released on GitHub on its own, apart from the PC-side release ([setu
 - **Version**: `src/pod_version.h` is the one source, and it stays a plain `Major.Minor.Patch` — it is what the Pod reports in its `Handshake`, whose three bytes carry no pre-release marker ([service §16.2](../service/16-pod-protocol.md)). "beta.N" exists **only on GitHub**, to tell successive builds of one version apart.
 - **Release**: tag `pod-v<version>-beta.<N>` (the prefix keeps it apart from the app's `v<version>` tags), pre-release, with `Auris.Pod-<version>-beta.<N>.uf2` and `SHA256SUMS.txt`. Flashed by BOOTSEL drag-and-drop, as in development.
 - **Dev-Release**: `-Dev` builds the same with the developer tools compiled in (§7.2), tagged
-  `pod-v<version>-dev-beta.<N>`.
+  `pod-v<version>-dev-beta.<N>`. Every version is published in both variants from 0.7.0 (user, 2026-10-08); the
+  changelog's links name the normal tag.
 - **Changelog (2026-09-29)**: `CHANGELOG.md` beside this file, one section per firmware version, naming the GitHub
   release that ships it; written for users. The release script takes the version's section as the release notes and
   refuses to build without one ([setup §8](../setup/08-release-pipeline.md)).

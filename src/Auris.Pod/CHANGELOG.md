@@ -13,6 +13,8 @@ that appears.
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-10-08 · releases `pod-v0.7.0-beta.1` and `pod-v0.7.0-dev-beta.1`
+
 ### Changed
 - The Pod runs faster: its processor now runs at 220 MHz instead of 150, so animations and screen changes are
   smoother.
@@ -78,7 +80,8 @@ The first firmware beta.
   needed.
 - Works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.6.0-dev-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.7.0-beta.1...HEAD
+[0.7.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.7.0-beta.1
 [0.6.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.6.0-dev-beta.1
 [0.5.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.5.0-dev-beta.1
 [0.4.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.4.0-dev-beta.1
