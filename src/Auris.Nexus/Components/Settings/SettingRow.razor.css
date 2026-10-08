@@ -1,2 +1,2 @@
-.value-readout { width: 6.6rem; text-align: right; }
-.text-field { max-width: 30.9rem; }
+.value-readout { width: round(6.6rem, 2px); text-align: right; }
+.text-field { max-width: round(30.9rem, 1px); }

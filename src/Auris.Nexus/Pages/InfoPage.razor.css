@@ -37,8 +37,8 @@
    subtitle, then the licence text, which is the only part that scrolls.
 */
 .info-notice {
-    --notice-height: 5.7rem;
-    --notice-pad: 2.4rem;
+    --notice-height: round(5.7rem, 1px);
+    --notice-pad: round(2.4rem, 2px);
     border-radius: calc(var(--notice-height) / 2);
     transition: background var(--dur-instant) var(--ease-standard);
 }
@@ -56,7 +56,7 @@
 .info-notice-text {
     margin: 0 var(--notice-pad) 0 calc(var(--notice-pad) + var(--space-7));
     padding: var(--space-2) 0 var(--space-12);
-    max-height: 30.4rem;
+    max-height: round(30.4rem, 2px);
     overflow: auto;
     white-space: pre-wrap;
     font-family: var(--mono, 'Cascadia Code', Consolas, monospace);

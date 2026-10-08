@@ -72,7 +72,8 @@ public partial class MarkupRulesTests
             foreach (Match declaration in Declaration().Matches(css))
             {
                 var property = declaration.Groups["property"].Value;
-                foreach (Match px in Pixels().Matches(declaration.Groups["value"].Value))
+                // A snapped size's step (round(3.6rem, 2px)) is the grid it lands on, not a size.
+                foreach (Match px in Pixels().Matches(SnapStep().Replace(declaration.Groups["value"].Value, ")")))
                 {
                     var size = double.Parse(px.Groups["n"].Value, CultureInfo.InvariantCulture);
                     if (size > 2.5 || !HairlineProperty().IsMatch(property))
@@ -99,6 +100,50 @@ public partial class MarkupRulesTests
             .ToList();
 
         Assert.True(found.Count == 0, "rem values with more than one decimal:\n" + string.Join("\n", found));
+    }
+
+    /// <summary>
+    /// Every size but a font size is snapped to the pixel grid, so the grid holds at any root the UI size setting
+    /// picks (docs/nexus/08-theming.md §8.10): <c>round(Nrem, 2px)</c> when N is an even pixel count at the 10px root,
+    /// <c>round(Nrem, 1px)</c> when odd. At 10px both are exactly N; at any other root an even size stays even, so
+    /// a glyph stays centred in its circle.
+    /// </summary>
+    [Fact]
+    public void EveryStylesheetSize_IsSnappedToItsGrid()
+    {
+        var found = new List<string>();
+        foreach (var file in NexusSource.Files(".css"))
+        {
+            var css = CssComment().Replace(File.ReadAllText(file), string.Empty);
+            foreach (Match declaration in Declaration().Matches(css))
+            {
+                var property = declaration.Groups["property"].Value;
+                if (property is "font-size" || property.StartsWith("--text-", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var value = declaration.Groups["value"].Value;
+                foreach (Match snapped in SnappedRem().Matches(value))
+                {
+                    var pixels = (int)Math.Round(Math.Abs(double.Parse(snapped.Groups["n"].Value, CultureInfo.InvariantCulture)) * 10);
+                    if (snapped.Groups["step"].Value != (pixels % 2 == 0 ? "2" : "1"))
+                    {
+                        found.Add($"{NexusSource.Relative(file)}: {property}: {snapped.Value} (wrong step)");
+                    }
+                }
+
+                foreach (Match rem in Rem().Matches(SnappedRem().Replace(value, string.Empty)))
+                {
+                    if (double.Parse(rem.Groups["n"].Value, CultureInfo.InvariantCulture) != 0)
+                    {
+                        found.Add($"{NexusSource.Relative(file)}: {property}: {rem.Value} (not snapped)");
+                    }
+                }
+            }
+        }
+
+        Assert.True(found.Count == 0, "Sizes off the pixel grid (round(Nrem, 2px) for an even pixel count, 1px for odd):\n" + string.Join("\n", found.Distinct()));
     }
 
     [Fact]
@@ -158,6 +203,15 @@ public partial class MarkupRulesTests
 
     [GeneratedRegex(@"(?<![\w.])\d*\.\d{2,}rem\b")]
     private static partial Regex FineRem();
+
+    [GeneratedRegex(@"round\((?<n>-?\d*\.?\d+)rem,\s*(?<step>[12])px\)")]
+    private static partial Regex SnappedRem();
+
+    [GeneratedRegex(@",\s*[12]px\)")]
+    private static partial Regex SnapStep();
+
+    [GeneratedRegex(@"(?<![\w.])(?<n>\d*\.?\d+)rem\b")]
+    private static partial Regex Rem();
 
     /// <summary>A width or height attribute on any element, or a Size parameter on any component.</summary>
     [GeneratedRegex("""\s(?:width|height|Size)\s*=\s*"[^"]*"(?=[\s/>])""")]

@@ -1,6 +1,6 @@
 /* docs/nexus/11-updates.md §11: wider than a confirmation, for a serial and its flash on one line. */
 .setup-dialog {
-    width: 64.6rem;
+    width: round(64.6rem, 2px);
 }
 
 .setup-steps {
@@ -10,7 +10,7 @@
 
 .setup-steps span {
     flex: 1;
-    height: .4rem;
+    height: round(.4rem, 2px);
     border-radius: var(--radius-pill);
     background: var(--border);
 }
@@ -18,7 +18,7 @@
 .setup-steps span.on { background: var(--primary); }
 
 .setup-step-label {
-    margin-top: -1rem;
+    margin-top: round(-1rem, 2px);
     font-size: var(--text-sm);
     color: var(--text-faint);
 }
@@ -102,7 +102,7 @@
 
 .setup-percent { font-size: var(--text-md); color: var(--text-muted); }
 
-.setup-phase-bar { margin: 0 0 var(--space-2) var(--space-14); width: calc(100% - 2.7rem); }
+.setup-phase-bar { margin: 0 0 var(--space-2) var(--space-14); width: calc(100% - round(2.7rem, 1px)); }
 
 .setup-busy {
     display: flex;

@@ -6,7 +6,7 @@
     top: 0;
     bottom: 0;
     z-index: 1;
-    width: 5.7rem;
+    width: round(5.7rem, 1px);
     display: none;
     align-items: center;
     padding: 0 var(--space-2);

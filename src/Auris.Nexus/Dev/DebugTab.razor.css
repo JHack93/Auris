@@ -1,5 +1,5 @@
-.inject-label { width: 10.7rem; font-size: var(--text-base); font-weight: 600; }
-.inject-value { width: 5.2rem; text-align: right; font-size: var(--text-base); font-weight: 700; }
+.inject-label { width: round(10.7rem, 1px); font-size: var(--text-base); font-weight: 600; }
+.inject-value { width: round(5.2rem, 2px); text-align: right; font-size: var(--text-base); font-weight: 700; }
 .tunables-footer { display: flex; align-items: center; justify-content: space-between; padding-top: var(--space-2); }
 .action-row { border-bottom: none; }
 .action-row.divided { border-top: 1px solid var(--border); }
