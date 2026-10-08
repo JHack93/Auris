@@ -501,6 +501,12 @@
   <data name="SettingDesc_nexus_theme" xml:space="preserve">
     <value>Light, dark, or follow the Windows setting.</value>
   </data>
+  <data name="Setting_nexus_ui_size" xml:space="preserve">
+    <value>UI size</value>
+  </data>
+  <data name="SettingDesc_nexus_ui_size" xml:space="preserve">
+    <value>How large Auris Nexus is drawn.</value>
+  </data>
   <data name="Setting_nexus_language" xml:space="preserve">
     <value>Language</value>
   </data>
@@ -545,6 +551,15 @@
   </data>
   <data name="SettingOption_dark" xml:space="preserve">
     <value>Dark</value>
+  </data>
+  <data name="SettingOption_small" xml:space="preserve">
+    <value>Small</value>
+  </data>
+  <data name="SettingOption_medium" xml:space="preserve">
+    <value>Medium</value>
+  </data>
+  <data name="SettingOption_large" xml:space="preserve">
+    <value>Large</value>
   </data>
   <data name="SettingOption_verbose" xml:space="preserve">
     <value>Verbose</value>

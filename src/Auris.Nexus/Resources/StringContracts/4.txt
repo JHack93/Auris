@@ -429,3 +429,8 @@ Splash_ErrorStart
 Splash_ErrorConnect
 Restart_ErrorTimeout
 Restart_ErrorFailed
+Setting_nexus_ui_size
+SettingDesc_nexus_ui_size
+SettingOption_small
+SettingOption_medium
+SettingOption_large

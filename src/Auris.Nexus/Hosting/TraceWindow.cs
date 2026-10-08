@@ -24,17 +24,18 @@ public sealed class TraceWindow : Window
         Title = "Auris Nexus — Trace";
         Owner = owner;
         ShowInTaskbar = false;
-        Width = DefaultWidth;
-        Height = DefaultHeight;
-        MinWidth = MinimumWidth;
-        MinHeight = MinimumHeight;
+        var theme = (Theming.ThemeService)services.GetService(typeof(Theming.ThemeService))!;
+        var defaultSize = NexusWindow.Scaled(DefaultWidth, DefaultHeight, theme.Scale);
+        Width = defaultSize.Width;
+        Height = defaultSize.Height;
         Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x14));
 
         // Where it was last left (docs/nexus/07-release-variants.md §7.3). The first time, and whenever that place is on no connected monitor any more,
         // it opens on the monitor the main window is on, in the main window's bottom-right corner where the eye
         // already is — kept inside that monitor's work area, and shrunk if the monitor is smaller than the window.
         WindowStartupLocation = WindowStartupLocation.Manual;
-        if (saved is { } bounds && bounds.Width >= MinimumWidth && bounds.Height >= MinimumHeight && Displays.IsOnAMonitor(bounds))
+        if (saved is { } bounds && bounds.Width >= Math.Round(MinimumWidth * Theming.UiScale.Smallest)
+            && bounds.Height >= Math.Round(MinimumHeight * Theming.UiScale.Smallest) && Displays.IsOnAMonitor(bounds))
         {
             Left = bounds.X;
             Top = bounds.Y;
@@ -44,13 +45,14 @@ public sealed class TraceWindow : Window
         else
         {
             var area = Displays.WorkAreaOf(owner);
-            Width = Math.Min(DefaultWidth, area.Width);
-            Height = Math.Min(DefaultHeight, area.Height);
+            Width = Math.Min(defaultSize.Width, area.Width);
+            Height = Math.Min(defaultSize.Height, area.Height);
             Left = Math.Clamp(owner.Left + owner.ActualWidth - Width - 40, area.Left, area.Right - Width);
             Top = Math.Clamp(owner.Top + owner.ActualHeight - Height - 40, area.Top, area.Bottom - Height);
         }
 
-        WindowFrame.Apply(this, (Theming.ThemeService)services.GetService(typeof(Theming.ThemeService))!);
+        WindowFrame.Apply(this, theme);
+        NexusWindow.KeepMinimum(this, theme, MinimumWidth, MinimumHeight);
 
         Content = NexusWebView.Create(services, typeof(Components.Trace.TraceWindowRoot));
     }

@@ -14,8 +14,11 @@ public sealed class SplashWindow : Window
     public SplashWindow(IServiceProvider services)
     {
         Title = "Auris Nexus";
-        Width = NexusWindow.SplashWidth;
-        Height = NexusWindow.SplashHeight;
+        // Not resizable, so its size follows the UI size it opens with; a change takes effect at the next start.
+        var scale = ((Theming.ThemeService)services.GetService(typeof(Theming.ThemeService))!).Scale;
+        var size = NexusWindow.Scaled(NexusWindow.SplashWidth, NexusWindow.SplashHeight, scale);
+        Width = size.Width;
+        Height = size.Height;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         WindowStyle = WindowStyle.None;
         ResizeMode = ResizeMode.NoResize;

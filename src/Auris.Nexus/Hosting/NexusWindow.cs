@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using System.Windows;
 using System.Windows.Input;
 using Auris.Nexus.State;
+using Auris.Nexus.Theming;
 using Microsoft.Extensions.Logging;
 
 namespace Auris.Nexus.Hosting;
@@ -17,6 +18,8 @@ namespace Auris.Nexus.Hosting;
 /// </summary>
 public sealed class NexusWindow(ILogger<NexusWindow> logger)
 {
+    // Every window size set in code is at the default UI size and is multiplied by the size in use
+    // (Theming/UiScale.cs), so a window still fits what it shows: the page inside it scales by the same factor.
     public const int SplashWidth = 440;
     public const int SplashHeight = 300;
     public const int MainWidth = 1180;
@@ -66,13 +69,38 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
         }
     });
 
+    /// <summary><paramref name="width"/> × <paramref name="height"/> at the default UI size, scaled to <paramref name="scale"/>.</summary>
+    public static Size Scaled(double width, double height, double scale) => new(Math.Round(width * scale), Math.Round(height * scale));
+
+    /// <summary>
+    /// Gives <paramref name="window"/> a minimum of <paramref name="width"/> × <paramref name="height"/> at the default
+    /// UI size, scaled to the size in use and kept up with it while the window is open: a larger UI needs a larger
+    /// window to fit, and a window below the new minimum grows to it. Never larger than the monitor's work area.
+    /// </summary>
+    public static void KeepMinimum(Window window, ThemeService theme, double width, double height)
+    {
+        void Apply()
+        {
+            var minimum = Scaled(width, height, theme.Scale);
+            var area = Displays.WorkAreaOf(window);
+            window.MinWidth = Math.Min(minimum.Width, area.Width);
+            window.MinHeight = Math.Min(minimum.Height, area.Height);
+        }
+
+        void OnScaleChanged() => window.Dispatcher.InvokeAsync(Apply);
+
+        Apply();
+        theme.ScaleChanged += OnScaleChanged;
+        window.Closed += (_, _) => theme.ScaleChanged -= OnScaleChanged;
+    }
+
     /// <summary>
     /// docs/nexus/03-lifecycle.md §3.3's last step: the main window opens where the user left it, maximised again if it was closed maximised
     /// (with its normal bounds behind it to restore to). The first time, and whenever that place is on no connected
-    /// monitor any more (a display unplugged since), it opens centred on the primary monitor at the default size,
-    /// shrunk to fit if that monitor is smaller.
+    /// monitor any more (a display unplugged since), it opens centred on the primary monitor at the default size for
+    /// the UI size in use, shrunk to fit if that monitor is smaller.
     /// </summary>
-    public static void RestoreBounds(Window window, UiStateStore store)
+    public static void RestoreBounds(Window window, UiStateStore store, double scale)
     {
         window.WindowStartupLocation = WindowStartupLocation.Manual;
         var saved = store.Current;
@@ -85,8 +113,7 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
         }
         else
         {
-            var place = Displays.CentredIn(Displays.PrimaryWorkArea, new Size(MainWidth, MainHeight));
-            window.Left = place.X;
+            var place = Displays.CentredIn(Displays.PrimaryWorkArea, Scaled(MainWidth, MainHeight, scale));            window.Left = place.X;
             window.Top = place.Y;
             window.Width = place.Width;
             window.Height = place.Height;
@@ -162,7 +189,11 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
 /// <summary>A window's position and size as remembered in <c>ui-state.json</c>, in WPF's device-independent units.</summary>
 public readonly record struct WindowBounds(int X, int Y, int Width, int Height)
 {
-    /// <summary>Large enough to be the main window — a smaller saved size is a broken file, not a choice.</summary>
+    /// <summary>
+    /// Large enough to be the main window at the smallest UI size — a smaller saved size is a broken file, not a
+    /// choice. One saved at a smaller UI size than the one in use is usable: the window's minimum grows it.
+    /// </summary>
     [JsonIgnore]
-    public bool IsUsable =>Width >= NexusWindow.MinWidth && Height >= NexusWindow.MinHeight;
+    public bool IsUsable =>
+        Width >= Math.Round(NexusWindow.MinWidth * UiScale.Smallest) && Height >= Math.Round(NexusWindow.MinHeight * UiScale.Smallest);
 }

@@ -11,6 +11,9 @@ namespace Auris.Nexus.Theming;
 ///
 /// The resolved theme — always <c>light</c> or <c>dark</c>, never <c>match-os</c> — is written to
 /// <c>data-theme</c> on the document root, which is the one attribute the token block in tokens.css keys off.
+///
+/// The UI size travels with it (docs/nexus/08-theming.md §8.10): the same pages, the same moment, the same call, as
+/// <c>--ui-scale</c> on the root. The windows follow it through <see cref="ScaleChanged"/>.
 /// </summary>
 public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeService> logger) : IDisposable
 {
@@ -23,6 +26,12 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
 
     /// <summary>Raised when the rendered theme changes, so the shell can re-render anything that reads it.</summary>
     public event Action? Changed;
+
+    /// <summary>Raised when the UI size changes, so a window can resize what it sets in code; not necessarily on the UI thread.</summary>
+    public event Action? ScaleChanged;
+
+    /// <summary>The UI size in use, as a factor of the default (<see cref="UiScale"/>).</summary>
+    public double Scale => UiScale.Current(settings);
 
     /// <summary>The user's choice, which may be <see cref="NexusTheme.MatchOs"/> — not necessarily what is drawn.</summary>
     public NexusTheme Preference { get; private set; } = NexusTheme.MatchOs;
@@ -108,13 +117,16 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
 
     private void OnSettingChanged(Contracts.Pipe.SettingInfo setting)
     {
-        if (setting.Key != LocalSettingsCatalog.ThemeKey)
+        if (setting.Key == LocalSettingsCatalog.ThemeKey)
         {
-            return;
+            Preference = Parse(setting.Value);
+            _ = ApplyAllAsync();
         }
-
-        Preference = Parse(setting.Value);
-        _ = ApplyAllAsync();
+        else if (setting.Key == LocalSettingsCatalog.UiSizeKey)
+        {
+            _ = ApplyAllAsync();
+            ScaleChanged?.Invoke();
+        }
     }
 
     /// <summary>
@@ -132,7 +144,7 @@ public sealed class ThemeService(LocalSettingsStore settings, ILogger<ThemeServi
     {
         try
         {
-            await js.InvokeVoidAsync("aurisTheme.apply", PageTimeout, Resolved);
+            await js.InvokeVoidAsync("aurisTheme.apply", PageTimeout, Resolved, UiScale.ToCss(Scale));
         }
         catch (Exception ex) when (ex is JSDisconnectedException or ObjectDisposedException or OperationCanceledException)
         {

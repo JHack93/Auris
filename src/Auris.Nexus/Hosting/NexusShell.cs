@@ -9,7 +9,7 @@ namespace Auris.Nexus.Hosting;
 /// Which windows exist and when (docs/nexus/03-lifecycle.md §3.3): the splash first, then — once startup succeeds —
 /// the main window, opened already populated, with the splash closing behind it. Closing the main window ends the app.
 /// </summary>
-public sealed class NexusShell(IServiceProvider services, NexusWindow window, UiStateStore uiState, ILogger<NexusShell> logger)
+public sealed class NexusShell(IServiceProvider services, NexusWindow window, UiStateStore uiState, Theming.ThemeService theme, ILogger<NexusShell> logger)
 {
     private SplashWindow? _splash;
     private MainWindow? _main;
@@ -31,7 +31,7 @@ public sealed class NexusShell(IServiceProvider services, NexusWindow window, Ui
         }
 
         _main = new MainWindow(services);
-        NexusWindow.RestoreBounds(_main, uiState);
+        NexusWindow.RestoreBounds(_main, uiState, theme.Scale);
         window.Attach(_main);
 
         // docs/nexus/10-settings-logs.md §10: where the window was left, saved as soon as a move or resize ends and on every maximise/restore — so a

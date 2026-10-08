@@ -11,6 +11,10 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- A UI size setting in Auris Nexus (Settings → General): Small, Medium or Large. It resizes everything at once, not
+  just the text, and the window grows when needed to fit.
+
 ### Changed
 - Auris Pod Creator tells an Auris Pod by the firmware on the device, not by whether this PC has seen it: a Pod set up
   on another PC is listed as an Auris Pod, and a Pod whose memory was erased is listed as a new device, shown by

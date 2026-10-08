@@ -67,9 +67,12 @@
     --brand-wave: #202124;
 
     /* docs/nexus/08-theming.md §8.10: the one value that scales the whole UI — every size in Nexus is rem, measured from this.
-       62.5% of the browser's 16px is 10px, so a one-decimal rem is exactly a whole pixel (.1rem = 1px) and every size
-       lands on the pixel grid. A percentage rather than 10px so the root still follows the browser's own base size. */
-    --root-size: 62.5%;
+       62.5% of the browser's 16px is 10px, so at the default size a one-decimal rem is exactly a whole pixel (.1rem =
+       1px). The UI size setting sets --ui-scale on the root element (Theming/UiScale.cs); every size is snapped with
+       round(), so it still lands on the pixel grid at any scale. A percentage rather than 10px so the root still
+       follows the browser's own base size. */
+    --ui-scale: 1;
+    --root-size: calc(62.5% * var(--ui-scale));
     /* A divider's thickness, for the places that must also offset something by exactly that much. */
     --hairline: 1px;
 

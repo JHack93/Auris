@@ -23,8 +23,10 @@ window.aurisTheme = (() => {
             return query.matches ? 'dark' : 'light';
         },
 
-        apply: theme => {
+        // The UI size travels with the theme: both are how the page is drawn, set by ThemeService on every page.
+        apply: (theme, scale) => {
             document.documentElement.setAttribute('data-theme', theme);
+            document.documentElement.style.setProperty('--ui-scale', scale);
         },
     };
 })();
@@ -148,10 +150,10 @@ window.aurisTabs = {
         new MutationObserver(watchTabs).observe(tabs, { childList: true });
         tabs.addEventListener('scroll', update, { passive: true });
 
-        const chevron = parseFloat(getComputedStyle(document.documentElement).fontSize) * 3; // .tab-scroll's 3rem
-        const page = () => Math.max(tabs.clientWidth - 2 * chevron, chevron);
-        strip.querySelector('.tab-scroll.prev').addEventListener('click', () => tabs.scrollBy({ left: -page() }));
-        strip.querySelector('.tab-scroll.next').addEventListener('click', () => tabs.scrollBy({ left: page() }));
+        // The clicked chevron's own width, measured at each click: the UI size setting changes it live.
+        const page = e => { const chevron = e.currentTarget.offsetWidth; return Math.max(tabs.clientWidth - 2 * chevron, chevron); };
+        strip.querySelector('.tab-scroll.prev').addEventListener('click', e => tabs.scrollBy({ left: -page(e) }));
+        strip.querySelector('.tab-scroll.next').addEventListener('click', e => tabs.scrollBy({ left: page(e) }));
 
         watchTabs();
     },

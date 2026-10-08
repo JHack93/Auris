@@ -15,12 +15,12 @@ public sealed class MainWindow : Window
     public MainWindow(IServiceProvider services)
     {
         Title = "Auris Nexus";
-        MinWidth = NexusWindow.MinWidth;
-        MinHeight = NexusWindow.MinHeight;
         // Neutral, and only ever seen for the instant before the page paints its own background.
         Background = new SolidColorBrush(Color.FromRgb(0x14, 0x14, 0x14));
 
-        WindowFrame.Apply(this, (Theming.ThemeService)services.GetService(typeof(Theming.ThemeService))!);
+        var theme = (Theming.ThemeService)services.GetService(typeof(Theming.ThemeService))!;
+        WindowFrame.Apply(this, theme);
+        NexusWindow.KeepMinimum(this, theme, NexusWindow.MinWidth, NexusWindow.MinHeight);
 
         var view = NexusWebView.Create(services, typeof(App), startPath: "/dashboard");
         PointerAwayWatcher.Attach(this, view);

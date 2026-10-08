@@ -14,9 +14,18 @@ namespace Auris.Nexus.Settings;
 public static class LocalSettingsCatalog
 {
     public const string ThemeKey = "nexus.theme";
+    public const string UiSizeKey = "nexus.ui-size";
     public const string LanguageKey = "nexus.language";
     public const string UpdateCheckKey = "nexus.update-check";
     public const string UpdateDownloadKey = "nexus.update-download";
+
+    /// <summary>How large the whole UI is drawn (Theming/UiScale.cs, docs/nexus/08-theming.md §8.10).</summary>
+    public static class UiSize
+    {
+        public const string Small = "small";
+        public const string Medium = "medium";
+        public const string Large = "large";
+    }
 
     /// <summary>How often, at most, Nexus asks GitHub for new releases on its own (Updates/UpdateChecker.cs).</summary>
     public static class UpdateCheck
@@ -66,6 +75,20 @@ public static class LocalSettingsCatalog
             AllowedValues: ["match-os", "light", "dark"],
             Min: null,
             Max: null,
+            RequiresRestart: false),
+
+        new SettingInfo(
+            UiSizeKey,
+            Value: UiSize.Medium,
+            Default: UiSize.Medium,
+            Description: "How large Auris Nexus is drawn.",
+            Category: NexusCategory,
+            Owner: SettingOwner.Nexus,
+            Type: "choice",
+            AllowedValues: [UiSize.Small, UiSize.Medium, UiSize.Large],
+            Min: null,
+            Max: null,
+            // Applied live to every page and to the main window's minimum size; the splash takes it at the next start.
             RequiresRestart: false),
 
         new SettingInfo(
