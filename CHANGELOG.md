@@ -32,6 +32,11 @@ still to come.
 - If Auris Nexus loses its connection to Auris Service during a firmware update or while Auris Pod Creator is working,
   it shows how far along the update is as soon as it reconnects, instead of waiting for the update's next step.
 
+### Known issues
+- A firmware update offered for an Auris Pod always matches the PC's Auris build, not the Pod's: a Pod running
+  developer firmware, plugged into a PC with a normal Auris installation, is updated to normal firmware, and the
+  other way round.
+
 <a id="v0.8.0-beta.1"></a>
 
 ## [0.8.0-beta.1] — 2026-10-07
