@@ -5,13 +5,21 @@ always ship together under one version. The Auris Pod firmware has its own versi
 [src/Auris.Pod/CHANGELOG.md](src/Auris.Pod/CHANGELOG.md).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/). Every beta so far is a Dev-Release, which also includes developer tools.
+[Semantic Versioning](https://semver.org/). Up to 0.8.0 every beta was a Dev-Release only; from 0.9.0 each comes in
+a normal variant and a Dev-Release one, which also includes developer tools.
 From 0.3.0-beta.1 on, a version may also list **Known issues**: bugs found in it and not fixed yet — not features
 still to come.
 
 ## [Unreleased]
 
+<a id="v0.9.0-beta.1"></a>
+
+## [0.9.0-beta.1] — 2026-10-08
+
 ### Added
+- Every release now comes in two variants: the normal installers, and the Dev-Release ones (files marked "-dev"),
+  which add developer tools. Installing one over the other switches the PC to it; Auris Nexus then offers updates
+  of the variant installed.
 - A UI size setting in Auris Nexus (Settings → General): Small, Medium or Large. It resizes everything at once, not
   just the text, and the window grows when needed to fit.
 
@@ -277,7 +285,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.8.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.9.0-beta.1...HEAD
+[0.9.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.9.0-beta.1
 [0.8.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.8.0-beta.1
 [0.7.2-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.2-beta.1
 [0.7.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.1-beta.1

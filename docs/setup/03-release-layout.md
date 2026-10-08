@@ -4,10 +4,10 @@ One GitHub release per version, tag `vX.Y.Z-beta.N`, flagged **pre-release**, on
 
 | Asset | Content |
 |---|---|
-| `Auris.Service-<ver>-dev.zip` | Standalone Auris Service (framework-dependent publish output, not installed) |
-| `Auris.Nexus-<ver>-dev.zip` | Standalone Auris Nexus (same) |
-| `Auris-Setup-<ver>-dev.exe` | **Full installer** — both zips' content embedded, plus the .NET and WebView2 installers ([§6](06-prerequisites.md)); works offline |
-| `Auris-Setup-Light-<ver>-dev.exe` | **Light installer** — same install logic, downloads the two zips from *this same release* ([§7](07-light-installer.md)) |
+| `Auris.Service-<ver>[-dev].zip` | Standalone Auris Service (framework-dependent publish output, not installed) |
+| `Auris.Nexus-<ver>[-dev].zip` | Standalone Auris Nexus (same) |
+| `Auris-Setup-<ver>[-dev].exe` | **Full installer** — both zips' content embedded, plus the .NET and WebView2 installers ([§6](06-prerequisites.md)); works offline |
+| `Auris-Setup-Light-<ver>[-dev].exe` | **Light installer** — same install logic, downloads the two zips from *this same release* ([§7](07-light-installer.md)) |
 | `SHA256SUMS.txt` | SHA-256 of every other asset |
 
 Language packs are **not** among these assets: they live in the rolling `packages` release, versioned apart from the app ([§10.1](10.1-language-packs.md)). Pod firmware has its own releases ([pod §7.1](../pod/07-toolchain-build.md)).

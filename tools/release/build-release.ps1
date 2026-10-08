@@ -64,7 +64,8 @@ else {
 # go out without one. The fixed line after it is what every release has to say about installing.
 . (Join-Path $PSScriptRoot 'changelog.ps1')
 $notes = (Get-ChangelogSection (Join-Path $repoRoot 'CHANGELOG.md') $version $tag -RequireAnchor) + "`n`n---`n" +
-    'Beta Dev-Release of Auris Service and Auris Nexus. Installers are unsigned: expect a SmartScreen warning.'
+    'Beta of Auris Service and Auris Nexus, in two variants: the files marked "-dev" are the Dev-Release, which adds ' +
+    'developer tools. Installers are unsigned: expect a SmartScreen warning.'
 # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
 # (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
 $notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"
@@ -85,27 +86,7 @@ $stage = Join-Path $out 'stage'
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage 'prereqs') | Out-Null
 
-# --- 2. publish -------------------------------------------------------------------------------------------------
-foreach ($component in 'Service', 'Nexus') {
-    Write-Host "Publishing Auris.$component (Dev-Release)..."
-    & dotnet publish (Join-Path $repoRoot "src\Auris.$component") -c Dev-Release -r win-x64 --self-contained false `
-        -o (Join-Path $stage $component) --nologo -v q -p:Version=$version
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish Auris.$component failed" }
-}
-
-# Packages ship on their own (docs/setup/10.1-language-packs.md §10.1), not in the Nexus zip.
-$repoPacks = Join-Path $stage 'Nexus\Packages'
-if (Test-Path $repoPacks) { Remove-Item -Recurse -Force $repoPacks }
-
-# --- 3. zips ----------------------------------------------------------------------------------------------------
-$serviceZip = Join-Path $out "Auris.Service-$version-dev.zip"
-$nexusZip = Join-Path $out "Auris.Nexus-$version-dev.zip"
-Compress-Archive -Path (Join-Path $stage 'Service\*') -DestinationPath $serviceZip
-Compress-Archive -Path (Join-Path $stage 'Nexus\*') -DestinationPath $nexusZip
-$serviceSha = (Get-FileHash $serviceZip -Algorithm SHA256).Hash.ToLowerInvariant()
-$nexusSha = (Get-FileHash $nexusZip -Algorithm SHA256).Hash.ToLowerInvariant()
-
-# --- 4. prerequisites for the full installer (docs/setup/06-prerequisites.md §6) ---------------------------------------------------------------
+# --- 2. prerequisites for the full installer (docs/setup/06-prerequisites.md §6) ---------------------------------------------------------------
 # Fetched fresh each release (the .NET link always points at the latest 10.0 patch) and refused unless
 # Authenticode-signed by Microsoft — nothing unverified goes into the installer.
 $prereqs = @(
@@ -124,7 +105,7 @@ foreach ($p in $prereqs) {
     }
 }
 
-# --- 4b. language packs for the full installer (docs/setup/10.1-language-packs.md §10.1) ----------------------------------------------------------
+# --- 3. language packs for the full installer (docs/setup/10.1-language-packs.md §10.1) ----------------------------------------------------------
 # The same pick the light installer makes at install time: per language, the newest published pack for this Nexus's
 # string contract. Only published packs ship: one still only in the repo is reported, not included.
 . (Join-Path $PSScriptRoot 'string-contract.ps1')
@@ -161,22 +142,50 @@ foreach ($dir in Get-ChildItem (Join-Path $repoRoot 'src\Auris.Nexus\Packages\La
     }
 }
 
-# --- 5. installers ----------------------------------------------------------------------------------------------
+# --- 4. installers, once per variant ----------------------------------------------------------------------------
+# Both variants go into the one release (docs/setup/03-release-layout.md §3): the normal one with unmarked names, the
+# Dev-Release with "-dev" (docs/setup/02-versioning.md §2). Each is published into the same stage folders in turn, so
+# the prerequisites and packs above serve both.
 $iss = Join-Path $repoRoot 'src\Auris.Setup\Auris-Setup.iss'
 $common = @("/DAppVersion=$version", "/DNumericVersion=$numericVersion", "/DStringContract=$contract", "/O$out", '/Q')
+foreach ($variant in @(
+        @{ Configuration = 'Release'; Suffix = ''; Dev = '0' },
+        @{ Configuration = 'Dev-Release'; Suffix = '-dev'; Dev = '1' })) {
+    $configuration = $variant.Configuration
+    foreach ($component in 'Service', 'Nexus') {
+        $target = Join-Path $stage $component
+        if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+        Write-Host "Publishing Auris.$component ($configuration)..."
+        & dotnet publish (Join-Path $repoRoot "src\Auris.$component") -c $configuration -r win-x64 --self-contained false `
+            -o $target --nologo -v q -p:Version=$version
+        if ($LASTEXITCODE -ne 0) { throw "dotnet publish Auris.$component ($configuration) failed" }
+    }
 
-Write-Host 'Compiling full installer...'
-& $iscc @common '/DLight=0' "/DPayloadDir=$stage" $iss
-if ($LASTEXITCODE -ne 0) { throw 'ISCC (full) failed' }
+    # Packages ship on their own (docs/setup/10.1-language-packs.md §10.1), not in the Nexus zip.
+    $repoPacks = Join-Path $stage 'Nexus\Packages'
+    if (Test-Path $repoPacks) { Remove-Item -Recurse -Force $repoPacks }
 
-Write-Host 'Compiling light installer...'
-& $iscc @common '/DLight=1' "/DServiceSha256=$serviceSha" "/DNexusSha256=$nexusSha" "/DGitHubClientId=$GitHubClientId" $iss
-if ($LASTEXITCODE -ne 0) { throw 'ISCC (light) failed' }
+    $serviceZip = Join-Path $out "Auris.Service-$version$($variant.Suffix).zip"
+    $nexusZip = Join-Path $out "Auris.Nexus-$version$($variant.Suffix).zip"
+    Compress-Archive -Path (Join-Path $stage 'Service\*') -DestinationPath $serviceZip
+    Compress-Archive -Path (Join-Path $stage 'Nexus\*') -DestinationPath $nexusZip
+    $serviceSha = (Get-FileHash $serviceZip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $nexusSha = (Get-FileHash $nexusZip -Algorithm SHA256).Hash.ToLowerInvariant()
 
-# --- 6. signing (docs/setup/09-code-signing.md §9) --------------------------------------------------------------------------------------------
+    Write-Host "Compiling full installer ($configuration)..."
+    & $iscc @common "/DDev=$($variant.Dev)" '/DLight=0' "/DPayloadDir=$stage" $iss
+    if ($LASTEXITCODE -ne 0) { throw "ISCC (full, $configuration) failed" }
+
+    Write-Host "Compiling light installer ($configuration)..."
+    & $iscc @common "/DDev=$($variant.Dev)" '/DLight=1' "/DServiceSha256=$serviceSha" "/DNexusSha256=$nexusSha" `
+        "/DGitHubClientId=$GitHubClientId" $iss
+    if ($LASTEXITCODE -ne 0) { throw "ISCC (light, $configuration) failed" }
+}
+
+# --- 5. signing (docs/setup/09-code-signing.md §9) --------------------------------------------------------------------------------------------
 if ($Sign) { throw 'Signing is not configured yet (docs/setup/09-code-signing.md §9: SignPath, once the repo is public)' }
 
-# --- 7. checksums -----------------------------------------------------------------------------------------------
+# --- 6. checksums -----------------------------------------------------------------------------------------------
 $assets = Get-ChildItem $out -File | Where-Object { $_.Extension -in '.zip', '.exe' } | Sort-Object Name
 $sums = $assets | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" }
 [IO.File]::WriteAllLines((Join-Path $out 'SHA256SUMS.txt'), [string[]]$sums, [Text.UTF8Encoding]::new($false))
@@ -185,7 +194,7 @@ Write-Host ''
 Write-Host "Built in $out" -ForegroundColor Green
 $assets | ForEach-Object { '  {0,-45} {1,8:N1} MB' -f $_.Name, ($_.Length / 1MB) }
 
-# --- 8. publish -------------------------------------------------------------------------------------------------
+# --- 7. publish -------------------------------------------------------------------------------------------------
 if (-not ($Publish -or $Replace)) {
     Write-Host ''
     if ($LocalVersion) { Write-Host 'Local test build: not publishable.' }
@@ -215,6 +224,6 @@ if ($Replace) {
     return
 }
 
-& gh release create $tag --repo $repo --target $head --prerelease --title "Auris $version (Dev)" `
+& gh release create $tag --repo $repo --target $head --prerelease --title "Auris $version" `
     --notes-file $notesFile @files
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

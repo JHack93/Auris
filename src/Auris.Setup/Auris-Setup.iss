@@ -25,8 +25,20 @@
 #endif
 
 #define Tag "v" + AppVersion
-#define ServiceZip "Auris.Service-" + AppVersion + "-dev.zip"
-#define NexusZip "Auris.Nexus-" + AppVersion + "-dev.zip"
+; Which release variant this installer carries (docs/setup/02-versioning.md §2): "1" the Dev-Release, "0" the normal
+; release. Only names change; both share one AppId, so a PC has one Auris and installing the other variant switches it.
+#ifndef Dev
+  #define Dev "1"
+#endif
+#if Dev == "1"
+  #define DevSuffix "-dev"
+  #define DevLabel " (Dev)"
+#else
+  #define DevSuffix ""
+  #define DevLabel ""
+#endif
+#define ServiceZip "Auris.Service-" + AppVersion + DevSuffix + ".zip"
+#define NexusZip "Auris.Nexus-" + AppVersion + DevSuffix + ".zip"
 ; Optional packages (docs/setup/10.1-language-packs.md §10.1): the rolling release that holds them, and where language packs go under {app}\Nexus.
 #define PackagesTag "packages"
 #define LanguagePacksDir "Packages\Languages"
@@ -46,21 +58,20 @@
   #ifndef NexusSha256
     #error NexusSha256 is required for the light installer
   #endif
-  #define OutputName "Auris-Setup-Light-" + AppVersion + "-dev"
+  #define OutputName "Auris-Setup-Light-" + AppVersion + DevSuffix
 #else
   #ifndef PayloadDir
     #error PayloadDir is required for the full installer (Service\, Nexus\, prereqs\)
   #endif
-  #define OutputName "Auris-Setup-" + AppVersion + "-dev"
+  #define OutputName "Auris-Setup-" + AppVersion + DevSuffix
 #endif
 
 [Setup]
-; Dev variant's identity. A normal (non-Dev) installer, when one exists, decides whether it shares this AppId —
-; which is the coexistence question still open in docs/setup/10-open-items.md §10.
+; Shared by the normal and Dev variants (user, 2026-10-08): one installation per PC, never side by side.
 AppId={{6BC613DE-019E-49FC-90D0-C7D5985211C3}
 AppName=Auris
 AppVersion={#AppVersion}
-AppVerName=Auris {#AppVersion} (Dev)
+AppVerName=Auris {#AppVersion}{#DevLabel}
 AppPublisher=jhack93
 AppPublisherURL=https://github.com/{#Repo}
 VersionInfoVersion={#NumericVersion}
@@ -85,7 +96,7 @@ OutputDir=output
 OutputBaseFilename={#OutputName}
 Compression=lzma2/max
 SolidCompression=yes
-UninstallDisplayName=Auris {#AppVersion} (Dev)
+UninstallDisplayName=Auris {#AppVersion}{#DevLabel}
 UninstallDisplayIcon={app}\Nexus\Auris.Nexus.exe
 ; Nexus is closed by hand in PrepareToInstall (the light variant's files are not in [Files], so the Restart
 ; Manager would not know about them); the service is stopped by provision.ps1.
