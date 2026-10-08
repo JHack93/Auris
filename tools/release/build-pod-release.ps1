@@ -15,15 +15,15 @@
     Always a clean Release build in its own folder: a developer's src/Auris.Pod/build is never used or touched.
     -Publish and -Replace are outward-facing: run only on the user's explicit go-ahead.
 
-    -Dev builds the Dev-Release: the same optimised build with the developer tools compiled in (POD_DEV_TOOLS, the
-    render benchmark). Its tag and file name carry "-dev" (pod-v<version>-dev-beta.<N>). Without -Dev the tools are
-    compiled out explicitly, whatever the CMake default.
+    Every release carries both variants under its one tag: the normal image (developer tools compiled out explicitly,
+    whatever the CMake default) and the Dev-Release (POD_DEV_TOOLS, the render benchmark), whose file name carries
+    "-dev": Auris.Pod-<version>-beta.<N>.uf2 and Auris.Pod-<version>-dev-beta.<N>.uf2. Releases up to 0.6.0 had the
+    Dev-Release alone, under a pod-v<version>-dev-beta.<N> tag; Auris Nexus reads both layouts by the image's name.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Release')]
 param(
     [Parameter(Mandatory, ParameterSetName = 'Release')][ValidateRange(1, 999)][int]$Beta,
     [Parameter(Mandatory, ParameterSetName = 'Local')][switch]$Local,
-    [switch]$Dev,
     [Parameter(ParameterSetName = 'Release')][switch]$Publish,
     [Parameter(ParameterSetName = 'Release')][switch]$Replace
 )
@@ -91,21 +91,19 @@ $parts = foreach ($name in 'MAJOR', 'MINOR', 'PATCH') {
     $Matches[1]
 }
 $version = $parts -join '.'
-$label = "$version$(if ($Dev) { '-dev' })$(if ($Local) { '-local' } else { "-beta.$Beta" })"
-$devTools = if ($Dev) { 'ON' } else { 'OFF' }
-# Every variant runs at 220 MHz; passed explicitly so a stale cache never decides it (docs/pod/07-toolchain-build.md §7.2).
+$label = "$version$(if ($Local) { '-local' } else { "-beta.$Beta" })"
+# Both variants run at 220 MHz; passed explicitly so a stale cache never decides it (docs/pod/07-toolchain-build.md §7.2).
 $clockMhz = '220'
 $tag = "pod-v$label"
 Write-Host "Auris Pod $version $(if ($Local) { '- local test build' } else { "($tag)" })" -ForegroundColor Cyan
 
 if (-not $Local) {
     # The release notes are this version's section of the firmware's own changelog (it is versioned apart from the PC
-    # software), checked before anything is built. The fixed line after it says how to install. Both variants of a
-    # version share the section, whose links name the normal release's tag.
+    # software), checked before anything is built. The fixed line after it says how to install.
     . (Join-Path $PSScriptRoot 'changelog.ps1')
-    $notes = (Get-ChangelogSection (Join-Path $podRoot 'CHANGELOG.md') $version "pod-v$version-beta.$Beta") + "`n`n---`n" +
-        "Beta firmware for Auris Pod (reports version $version)$(if ($Dev) { ', Dev-Release: developer tools included' }). " +
-        'Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive.'
+    $notes = (Get-ChangelogSection (Join-Path $podRoot 'CHANGELOG.md') $version $tag) + "`n`n---`n" +
+        "Beta firmware for Auris Pod (reports version $version), in two variants: the file marked `"-dev`" is the " +
+        'Dev-Release, which adds developer tools. Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive.'
     # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
     # (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
     $notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"
@@ -122,44 +120,47 @@ if (-not $Local) {
 }
 
 $out = Join-Path $repoRoot "artifacts\pod-release\$label"
-$build = Join-Path $out 'build'
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-New-Item -ItemType Directory -Force -Path $build | Out-Null
+New-Item -ItemType Directory -Force -Path $out | Out-Null
 
-# --- 2. build ---------------------------------------------------------------------------------------------------
-# A real multi-line script, not one cmd /c line: %PATH% on a single line expands before vcvarsall's additions
-# (docs/pod/07-toolchain-build.md §7).
-$script = Join-Path $out 'build.cmd'
-[IO.File]::WriteAllText($script, @"
+# --- 2. build, once per variant ---------------------------------------------------------------------------------
+$images = foreach ($variant in @(@{ Name = 'normal'; Suffix = ''; DevTools = 'OFF' }, @{ Name = 'dev'; Suffix = '-dev'; DevTools = 'ON' })) {
+    # A real multi-line script, not one cmd /c line: %PATH% on a single line expands before vcvarsall's additions
+    # (docs/pod/07-toolchain-build.md §7).
+    $build = Join-Path $out "build-$($variant.Name)"
+    $script = Join-Path $out "build-$($variant.Name).cmd"
+    [IO.File]::WriteAllText($script, @"
 @echo off
 call "$vcvars" x64 >nul || exit /b 1
 set PATH=$armBin;$picotool;%PATH%
 set PICO_SDK_PATH=$picoSdk
 set picotool_DIR=$picotoolPackage
-cmake -G Ninja -S "$podRoot" -B "$build" -DCMAKE_BUILD_TYPE=Release -DPOD_DEV_TOOLS=$devTools -DPOD_SYS_CLK_MHZ=$clockMhz || exit /b 1
+cmake -G Ninja -S "$podRoot" -B "$build" -DCMAKE_BUILD_TYPE=Release -DPOD_DEV_TOOLS=$($variant.DevTools) -DPOD_SYS_CLK_MHZ=$clockMhz || exit /b 1
 cmake --build "$build" || exit /b 1
 "@, [Text.Encoding]::ASCII)
-Write-Host 'Building firmware (clean, Release)...'
-# vcvarsall writes harmless notices to stderr (a missing vswhere), which Stop would turn into a failure: the build
-# is judged by its exit code, with both streams merged inside cmd and kept as a log.
-$log = Join-Path $out 'build.log'
-$ErrorActionPreference = 'Continue'
-& cmd.exe /c "`"$script`" > `"$log`" 2>&1"
-$code = $LASTEXITCODE
-$ErrorActionPreference = 'Stop'
-if ($code -ne 0) { Get-Content $log -Tail 30; throw "Firmware build failed (exit $code); full log in $log" }
+    Write-Host "Building firmware (clean, Release, $($variant.Name))..."
+    # vcvarsall writes harmless notices to stderr (a missing vswhere), which Stop would turn into a failure: the build
+    # is judged by its exit code, with both streams merged inside cmd and kept as a log.
+    $log = Join-Path $out "build-$($variant.Name).log"
+    $ErrorActionPreference = 'Continue'
+    & cmd.exe /c "`"$script`" > `"$log`" 2>&1"
+    $code = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($code -ne 0) { Get-Content $log -Tail 30; throw "Firmware build failed (exit $code); full log in $log" }
 
-$uf2 = Join-Path $out "Auris.Pod-$label.uf2"
-Copy-Item (Join-Path $build 'auris_pod.uf2') $uf2
+    $uf2 = Join-Path $out "Auris.Pod-$version$($variant.Suffix)$(if ($Local) { '-local' } else { "-beta.$Beta" }).uf2"
+    Copy-Item (Join-Path $build 'auris_pod.uf2') $uf2
+    $uf2
+}
 
 # --- 3. checksums -----------------------------------------------------------------------------------------------
 $sums = Join-Path $out 'SHA256SUMS.txt'
-[IO.File]::WriteAllText($sums, "$((Get-FileHash $uf2 -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $uf2 -Leaf)`n",
-    [Text.UTF8Encoding]::new($false))
+$lines = $images | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $_ -Leaf)`n" }
+[IO.File]::WriteAllText($sums, -join $lines, [Text.UTF8Encoding]::new($false))
 
 Write-Host ''
 Write-Host "Built in $out" -ForegroundColor Green
-'  {0,-40} {1,8:N1} KB' -f (Split-Path $uf2 -Leaf), ((Get-Item $uf2).Length / 1KB)
+$images | ForEach-Object { '  {0,-40} {1,8:N1} KB' -f (Split-Path $_ -Leaf), ((Get-Item $_).Length / 1KB) }
 
 # --- 4. publish -------------------------------------------------------------------------------------------------
 if ($Local) {
@@ -179,7 +180,7 @@ $head = (& git -C $repoRoot rev-parse HEAD).Trim()
 if (-not (& git -C $repoRoot branch -r --contains $head)) { throw "HEAD $head is not pushed to origin; push before publishing" }
 
 if ($Replace) {
-    & gh release upload $tag --repo $repo --clobber $uf2 $sums
+    & gh release upload $tag --repo $repo --clobber @images $sums
     if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
     & git -C $repoRoot tag -f $tag $head
     if ($LASTEXITCODE -ne 0) { throw "git tag -f $tag failed" }
@@ -192,5 +193,5 @@ if ($Replace) {
 }
 
 & gh release create $tag --repo $repo --target $head --prerelease --title "Auris Pod $label" `
-    --notes-file $notesFile $uf2 $sums
+    --notes-file $notesFile @images $sums
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

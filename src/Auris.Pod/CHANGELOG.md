@@ -5,15 +5,16 @@ software, which has its own changelog: [CHANGELOG.md](../../CHANGELOG.md).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/). Each version names the GitHub release that ships it: "beta" marks a
-pre-release, and "dev" a Dev-Release build, which also includes developer tools. From the release after 0.4.0 on,
-a version may also list **Known issues**: bugs found in it and not fixed yet — not features still to come.
+pre-release. From 0.7.0 each release carries both variants: the file marked "dev" is the Dev-Release, which also
+includes developer tools; up to 0.6.0 only the Dev-Release was published. From the release after 0.4.0 on, a
+version may also list **Known issues**: bugs found in it and not fixed yet — not features still to come.
 
 To install a release, hold the BOOTSEL button while plugging the Pod in, then copy the `.uf2` file onto the drive
 that appears.
 
 ## [Unreleased]
 
-## [0.7.0] — 2026-10-08 · releases `pod-v0.7.0-beta.1` and `pod-v0.7.0-dev-beta.1`
+## [0.7.0] — 2026-10-08 · release `pod-v0.7.0-beta.1`
 
 ### Changed
 - The Pod runs faster: its processor now runs at 220 MHz instead of 150, so animations and screen changes are

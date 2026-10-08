@@ -35,10 +35,7 @@ Verified working end-to-end (configure *and* build, not just configure) as of 20
 Firmware is released on GitHub on its own, apart from the PC-side release ([setup §1](../../src/Auris.Setup/CLAUDE.md)–[§2](../setup/02-versioning.md)):
 
 - **Version**: `src/pod_version.h` is the one source, and it stays a plain `Major.Minor.Patch` — it is what the Pod reports in its `Handshake`, whose three bytes carry no pre-release marker ([service §16.2](../service/16-pod-protocol.md)). "beta.N" exists **only on GitHub**, to tell successive builds of one version apart.
-- **Release**: tag `pod-v<version>-beta.<N>` (the prefix keeps it apart from the app's `v<version>` tags), pre-release, with `Auris.Pod-<version>-beta.<N>.uf2` and `SHA256SUMS.txt`. Flashed by BOOTSEL drag-and-drop, as in development.
-- **Dev-Release**: `-Dev` builds the same with the developer tools compiled in (§7.2), tagged
-  `pod-v<version>-dev-beta.<N>`. Every version is published in both variants from 0.7.0 (user, 2026-10-08); the
-  changelog's links name the normal tag.
+- **Release**: one tag per build, `pod-v<version>-beta.<N>` (the prefix keeps it apart from the app's `v<version>` tags), pre-release, carrying **both variants** like the PC software's releases ([setup §2](../setup/02-versioning.md)): `Auris.Pod-<version>-beta.<N>.uf2` (normal) and `Auris.Pod-<version>-dev-beta.<N>.uf2` (Dev-Release, developer tools compiled in, §7.2), with one `SHA256SUMS.txt`. Flashed by BOOTSEL drag-and-drop, as in development. Both variants from 0.7.0 (user, 2026-10-08); up to 0.6.0 only the Dev-Release was published, under its own `pod-v<version>-dev-beta.<N>` tag — Auris Nexus still reads those, since it finds a variant by the image's name ([nexus §11](../nexus/11-updates.md)).
 - **Changelog (2026-09-29)**: `CHANGELOG.md` beside this file, one section per firmware version, naming the GitHub
   release that ships it; written for users. The release script takes the version's section as the release notes and
   refuses to build without one ([setup §8](../setup/08-release-pipeline.md)).
@@ -51,7 +48,7 @@ Three builds, mirroring the PC side's ([service §18.3](../service/18-release-va
 | Build | Optimisation | Developer tools | Clock | Where |
 |---|---|---|---|---|
 | **Debug** | `-O0` | in | 220 MHz | `src/Auris.Pod/build/`, the default for an unconfigured folder |
-| **Dev-Release** | Release | in | 220 MHz | `src/Auris.Pod/build-devrel/` locally; `build-pod-release.ps1 -Dev` when published |
+| **Dev-Release** | Release | in | 220 MHz | `src/Auris.Pod/build-devrel/` locally; `build-pod-release.ps1`, beside the Release image |
 | **Release** | Release | **compiled out** | 220 MHz | `build-pod-release.ps1`, in `artifacts/pod-release/` |
 
 - **Clock**: `POD_SYS_CLK_MHZ`, project-wide, with the PLL and voltage it implies in the board

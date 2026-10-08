@@ -48,12 +48,15 @@ public sealed record ReleaseAsset(string Name, string ApiUrl);
 public sealed record GitHubRelease(string Tag, bool Draft, string PageUrl, IReadOnlyList<ReleaseAsset> Assets);
 
 /// <summary>
-/// A Pod firmware release that can be installed: its tag (<c>pod-v0.6.0-dev-beta.2</c>), the version the Pod will then
-/// report, the image and the checksums it is verified against (tools/release/build-pod-release.ps1 names them).
+/// A Pod firmware release that can be installed: its tag (<c>pod-v0.7.0-beta.2</c>), the version the Pod will then
+/// report, the image of one variant and the checksums it is verified against (tools/release/build-pod-release.ps1
+/// names them). A release carries both variants under one tag, told apart by the image's name
+/// (<c>Auris.Pod-0.7.0-beta.2.uf2</c>, <c>Auris.Pod-0.7.0-dev-beta.2.uf2</c>); releases up to 0.6.0 had the
+/// Dev-Release alone under a <c>-dev</c> tag, and are read the same way, by their image.
 /// </summary>
-public sealed record PodRelease(string Tag, FirmwareVersion Version, int Beta, bool IsDev, string PageUrl, ReleaseAsset Image, ReleaseAsset Sums)
+public sealed record PodRelease(string Tag, FirmwareVersion Version, int Beta, string PageUrl, ReleaseAsset Image, ReleaseAsset Sums)
 {
-    private static readonly Regex TagPattern = new(@"^pod-v(?<version>\d+\.\d+\.\d+)(?<dev>-dev)?-beta\.(?<beta>\d+)$", RegexOptions.CultureInvariant);
+    private static readonly Regex TagPattern = new(@"^pod-v(?<version>\d+\.\d+\.\d+)(?:-dev)?-beta\.(?<beta>\d+)$", RegexOptions.CultureInvariant);
 
     public const string SumsAssetName = "SHA256SUMS.txt";
 
@@ -69,15 +72,14 @@ public sealed record PodRelease(string Tag, FirmwareVersion Version, int Beta, b
 
     /// <summary>
     /// The newest release of one channel: highest version, then highest beta of it. Drafts, other tags and a release
-    /// missing its image or its checksums are not candidates — the last would be offered and then fail to verify.
+    /// missing that channel's image or its checksums are not candidates — the last would be offered and then fail to verify.
     /// Pre-releases count: every release is one today.
     /// </summary>
     public static PodRelease? Latest(IEnumerable<GitHubRelease> releases, bool devChannel) =>
         releases
             .Where(r => !r.Draft)
-            .Select(TryRead)
+            .Select(r => TryRead(r, devChannel))
             .OfType<PodRelease>()
-            .Where(r => r.IsDev == devChannel)
             .OrderByDescending(r => r.Version)
             .ThenByDescending(r => r.Beta)
             .FirstOrDefault();
@@ -95,14 +97,15 @@ public sealed record PodRelease(string Tag, FirmwareVersion Version, int Beta, b
     public static IReadOnlyList<PodRelease> Creatable(IEnumerable<GitHubRelease> releases, bool devChannel) =>
         [.. releases
             .Where(r => !r.Draft)
-            .Select(TryRead)
+            .Select(r => TryRead(r, devChannel))
             .OfType<PodRelease>()
-            .Where(r => r.IsDev == devChannel && r.Version >= OldestCreatable)
+            .Where(r => r.Version >= OldestCreatable)
             .GroupBy(r => r.Version)
             .Select(g => g.MaxBy(r => r.Beta)!) // a group is never empty
             .OrderByDescending(r => r.Version)];
 
-    public static PodRelease? TryRead(GitHubRelease release)
+    /// <summary>The release as <paramref name="devChannel"/> sees it, or null when it holds no image of that variant.</summary>
+    public static PodRelease? TryRead(GitHubRelease release, bool devChannel)
     {
         var match = TagPattern.Match(release.Tag);
         if (!match.Success || !FirmwareVersion.TryParse(match.Groups["version"].Value, out var version))
@@ -110,15 +113,19 @@ public sealed record PodRelease(string Tag, FirmwareVersion Version, int Beta, b
             return null;
         }
 
-        var label = release.Tag["pod-v".Length..];
-        var image = release.Assets.FirstOrDefault(a => a.Name.Equals($"Auris.Pod-{label}.uf2", StringComparison.OrdinalIgnoreCase));
+        var beta = int.Parse(match.Groups["beta"].Value, CultureInfo.InvariantCulture);
+        var name = ImageName(version, beta, devChannel);
+        var image = release.Assets.FirstOrDefault(a => a.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         var sums = release.Assets.FirstOrDefault(a => a.Name.Equals(SumsAssetName, StringComparison.OrdinalIgnoreCase));
         if (image is null || sums is null)
         {
             return null;
         }
 
-        var beta = int.Parse(match.Groups["beta"].Value, CultureInfo.InvariantCulture);
-        return new PodRelease(release.Tag, version, beta, match.Groups["dev"].Success, release.PageUrl, image, sums);
+        return new PodRelease(release.Tag, version, beta, release.PageUrl, image, sums);
     }
+
+    /// <summary>The image's file name as tools/release/build-pod-release.ps1 writes it.</summary>
+    public static string ImageName(FirmwareVersion version, int beta, bool devChannel) =>
+        $"Auris.Pod-{version}{(devChannel ? "-dev" : "")}-beta.{beta}.uf2";
 }

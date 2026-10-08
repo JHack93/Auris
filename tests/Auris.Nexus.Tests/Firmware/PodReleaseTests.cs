@@ -68,6 +68,31 @@ public class PodReleaseTests
     }
 
     [Fact]
+    public void OneTag_CarriesBothVariants_ToldApartByTheImage()
+    {
+        var release = new GitHubRelease("pod-v0.7.0-beta.1", false, "https://github/pod-v0.7.0-beta.1",
+        [
+            new ReleaseAsset("Auris.Pod-0.7.0-beta.1.uf2", "https://api/normal"),
+            new ReleaseAsset("Auris.Pod-0.7.0-dev-beta.1.uf2", "https://api/dev"),
+            new ReleaseAsset("SHA256SUMS.txt", "https://api/sums"),
+        ]);
+
+        Assert.Equal("Auris.Pod-0.7.0-dev-beta.1.uf2", PodRelease.Latest([release], devChannel: true)?.Image.Name);
+        Assert.Equal("Auris.Pod-0.7.0-beta.1.uf2", PodRelease.Latest([release], devChannel: false)?.Image.Name);
+    }
+
+    [Fact]
+    public void AnOlderDevTag_IsStillTheDevChannels_AndNewerOneTagReleasesWin()
+    {
+        var older = Release("pod-v0.6.0-dev-beta.1");
+        var newer = new GitHubRelease("pod-v0.7.0-beta.1", false, "",
+            [new ReleaseAsset("Auris.Pod-0.7.0-dev-beta.1.uf2", ""), new ReleaseAsset("SHA256SUMS.txt", "")]);
+
+        Assert.Equal(["pod-v0.7.0-beta.1", "pod-v0.6.0-dev-beta.1"], PodRelease.Creatable([older, newer], devChannel: true).Select(r => r.Tag));
+        Assert.Empty(PodRelease.Creatable([older, newer], devChannel: false));
+    }
+
+    [Fact]
     public void Drafts_AppReleases_AndReleasesMissingAFile_AreNotCandidates()
     {
         var latest = PodRelease.Latest(
