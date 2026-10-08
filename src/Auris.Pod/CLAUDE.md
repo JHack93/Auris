@@ -29,7 +29,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). The wi
 | 7 | [Toolchain & build](../../docs/pod/07-toolchain-build.md) | Building, toolchain versions and how each tool is found, flashing, **beta releases**, Debug/Dev-Release/Release variants, clock per variant | Code changes only |
 | 8 | [Open items](../../docs/pod/08-open-product-decisions.md) | Starting Pod work; product decisions awaiting the user | — |
 | 9 | [Tunables & storage](../../docs/pod/09-runtime-tunables.md) | Tunables ownership, persisted settings, the flash map, the settings journal, what flash writes do to USB | — |
-| 10 | [Firmware update](../../docs/pod/10-firmware-update.md) | Loader entry, A/B slots, address translation, TBYB confirm, Pods in the field | — |
+| 10 | [Firmware update](../../docs/pod/10-firmware-update.md) | Loader entry, A/B slots, address translation, TBYB confirm, Pods in the field, the image's Auris identity | — |
 
 ## Related elsewhere
 

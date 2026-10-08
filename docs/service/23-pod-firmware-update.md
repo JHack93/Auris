@@ -50,7 +50,7 @@ Service decides from what it knows of the Pod:
 | Connected, firmware below that version (legacy, up to 0.5.0) | Through the user |
 | Connected, has the command but sends no ack within a short timeout | Through the user (fallback) |
 | Known but not connected (its image never starts) | Through the user, started from Nexus |
-| Already in the loader with a known serial (a failed update, or the button pressed) | Nothing to do — continue at step 3; Nexus offers "update / retry" |
+| Already in the loader with a known serial and an Auris image (a failed update, or the button pressed) | Nothing to do — continue at step 3; Nexus offers "update / retry" |
 | Incompatible session (protocol too old) | Automatically: the command is accepted at any `protocol_version` ([root §5.7](../root/05-interoperability.md)) |
 
 "The first version with the command" is a constant in Service, so a legacy Pod is recognised from its `FirmwareVersion` ([§16.2](16-pod-protocol.md)) without sending a command and waiting for a timeout.
@@ -58,6 +58,8 @@ Service decides from what it knows of the Pod:
 **Through the user**: Service enters a *waiting for the loader* state for that Pod and pushes it to Nexus, which shows the instructions (BOOT + RESET, or hold BOOT while replugging) and a Cancel. Service then waits for a loader arrival (§23.2) **with that Pod's serial**, restarts it without its drive (§23.2), and carries on at step 3 by itself. In this state the Pod's departure as an Auris device is the expected first half of the step, not a disconnect. The wait ends on Cancel, or on a timeout of a few minutes — the update belongs to Service, so closing Nexus does not cancel it, but nobody would see the prompt — returning to the normal state with nothing changed.
 
 **A loader with a serial Service does not know as an Auris Pod is never touched** outside a Pod-setup detection session the user started ([root §5.8](../root/05-interoperability.md), `Orchestration/PodSetupManager.cs`): it may be someone's unrelated RP2350 board in BOOTSEL. Inside one it is only read, and written only after the user picks it; that setup erases the whole flash, so it runs through its own eraser (`Firmware/FactoryEraser.cs`), never by relaxing the rules of §23.3; the install after it is `SlotWriter`'s, onto slot A with the partition table. **Hardware-confirmed 2026-10-07** on a Pod: a blank board in 47 s (erase 37 s, all read, nothing to erase), a reinstall from a running Pod in 54 s (6 s more erase), and an unplug 10 s into the erase and 3 s into the write each failed cleanly, came back in the loader by itself on replug without BOOT, and set up on the retry. Only `USB\VID_2E8A&PID_000F` is a loader at all (`LoaderSerial`); any other device on the PICOBOOT interface class is logged at Information with its instance ID and ignored. The known serials are the Pods already in `state.json` ([§3.7](03-macro-architecture.md)). A loader for a known Pod that arrives with no update in progress is reported to Nexus, which offers to update it.
+
+**Decided 2026-10-08, not yet built** ([root §5.8](../root/05-interoperability.md)): such a loader is first read for an Auris image (either slot, through the same binary info as §23.5). With one, the Pod shows *in its loader* as above; with none, the Pod stays *disconnected* and the loader is left alone — an erased board is no longer that Pod, and may be another device. Only a known serial is read, so the rule above still holds. An update that took the Pod into its loader itself needs no read. Reading stays small: each slot's first sector, then targeted reads where the binary-info entries point — never a whole slot (~4.6 s each at the loader's 2.3 s/MB). To measure on the Pod.
 
 Accepted limit, not worked around: a legacy Pod's first update needs the user's hands once and shows no updating screen.
 
@@ -73,7 +75,7 @@ The Pod disappears as an Auris device for the duration, and the loader arrives i
 
 ## 23.7 Notes
 
-Nothing is open. "Known Pod" (§23.4) is implemented as a Pod in the registry: saved in `state.json`, or present this session. A loader of a Pod seen only this session and then pruned is ignored like an unknown one.
+"Known Pod" (§23.4) is implemented as a Pod in the registry: saved in `state.json`, or present this session. A loader of a Pod seen only this session and then pruned is ignored like an unknown one. Once every Pod is saved at its first handshake ([§6.1](06-entity-lifecycle.md)), that second case goes away.
 
 ## 23.8 Implementation (built 2026-10-03)
 

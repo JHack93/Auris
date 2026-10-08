@@ -94,3 +94,11 @@ Service updates every Pod it can, best effort ([root §5.7](../root/05-interoper
 - **Legacy firmware (up to 0.5.0)**: no command, single-image layout, no updating screen. It cannot be told to enter the loader, so the user does it — BOOT + RESET, or holding BOOT while replugging — prompted by Nexus. Service then migrates it to the slots and writes the new image. The display shows whatever it last showed: the normal interface frozen (BOOT + RESET), or black (replug). Accepted: it happens once per Pod.
 - **Firmware with the command, single-image layout**: exists only between the first updatable release and that Pod's first update; Service migrates it as part of that update, with the updating screen.
 - **A Pod whose image never starts**: the same button path; Service recognises the loader by its serial.
+
+## 10.8 The image's Auris identity
+
+Decided 2026-10-08, not yet built. Auris Service tells an Auris image from any other RP2350 firmware by reading it from flash through the loader ([root §5.8](../root/05-interoperability.md), [service §23.4](../service/23-pod-firmware-update.md)), so the image declares the Pod's USB VID/PID as binary info: one entry under Auris's own tag, `bi_decl(bi_int(BINARY_INFO_MAKE_TAG('A','U'), <id>, 0x12094155))`. The values come from one header shared with `usb_descriptors.c`, so the descriptor and the declaration cannot drift; the entry ID is Auris's own and, like a protocol ID, never changes. `picotool info` shows it too.
+
+- **Why our own tag**: no clash with the SDK's entries, and the whole pair is one 32-bit value. Rejected: two `bi_int`s under the Raspberry Pi tag with IDs the SDK does not use — it squats on their namespace.
+- **Images before it** (0.6.0 onward) carry no such entry; Service recognises them by the SDK's program name, `auris_pod` (the build target's name, never set explicitly). To confirm on a published 0.6.0 image.
+- Normal and Dev-Release builds declare the same pair.
