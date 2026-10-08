@@ -55,6 +55,7 @@ public partial class PodSetupDialog
     private bool _showPods;
     private string? _picked;
     private bool _pickedPod;
+    private string _pickedTitle = "";
     private IReadOnlyList<PodRelease> _releases = [];
     private PodRelease? _release;
     private string? _file;
@@ -194,7 +195,9 @@ public partial class PodSetupDialog
     private void Pick(string serial)
     {
         _picked = serial;
-        _pickedPod = _visible.First(c => c.Serial == serial).IsAurisPod;
+        var candidate = _visible.First(c => c.Serial == serial);
+        _pickedPod = candidate.IsAurisPod;
+        _pickedTitle = BoardTitle(candidate);
     }
 
     private void TogglePods()
@@ -388,6 +391,15 @@ public partial class PodSetupDialog
 
     /// <summary>Not while the session is being taken: closing then would leave it held by a dialog that is gone.</summary>
     private bool Cancellable => _step is SetupStep.InUse or SetupStep.Board or SetupStep.Firmware or SetupStep.Ready;
+
+    /// <summary>
+    /// What the board is, as far as Service could read it (docs/root/05-interoperability.md §5.8): an Auris Pod with the version its image
+    /// declares, or a plain RP2350 — also when it could not be read, since only what is known is shown.
+    /// </summary>
+    private string BoardTitle(PodCandidate candidate) =>
+        !candidate.IsAurisPod ? T["PodSetup_BoardBlank"]
+        : candidate.FirmwareVersion is { } version ? $"{T["PodSetup_BoardPod"]} · {version}"
+        : T["PodSetup_BoardPod"];
 
     private string FlashSize(PodCandidate candidate) =>
         candidate.FlashSizeBytes is { } bytes ? T["PodSetup_FlashMb", (bytes / (1024 * 1024)).ToString(CultureInfo.CurrentCulture)] : "";

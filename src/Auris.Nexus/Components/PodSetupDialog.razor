@@ -52,7 +52,7 @@
                                 <div class="setup-option in-use">
                                     <Icon Name="@(candidate.IsAurisPod ? IconName.Pod : IconName.InLoader)" Class="icon-xl" />
                                     <span class="grow">
-                                        <span class="setup-option-title">@(candidate.IsAurisPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
+                                        <span class="setup-option-title">@BoardTitle(candidate)</span>
                                         <span class="setup-option-sub setup-serial">@candidate.Serial · @T["PodSetup_BoardInUse"]</span>
                                     </span>
                                     <button class="icon-link" @onclick="SearchAgainAsync" title="@T["Common_Rescan"]" aria-label="@T["Common_Rescan"]">
@@ -65,7 +65,7 @@
                                 <button class="setup-option @(candidate.Serial == _picked ? "picked" : null)" @onclick="() => Pick(candidate.Serial)">
                                     <Icon Name="@(candidate.IsAurisPod ? IconName.Pod : IconName.InLoader)" Class="icon-xl" />
                                     <span class="grow">
-                                        <span class="setup-option-title">@(candidate.IsAurisPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])</span>
+                                        <span class="setup-option-title">@BoardTitle(candidate)</span>
                                         <span class="setup-option-sub setup-serial">@candidate.Serial · @FlashSize(candidate)</span>
                                     </span>
                                     @if (candidate.Serial == _picked)
@@ -162,7 +162,7 @@
                         <div class="kv-row">
                             <div class="kv-label">@T["PodSetup_Board"]</div>
                             <div class="kv-value">
-                                @(PickedIsPod ? T["PodSetup_BoardPod"] : T["PodSetup_BoardBlank"])
+                                @_pickedTitle
                                 <span class="setup-serial">@_picked</span>
                             </div>
                         </div>

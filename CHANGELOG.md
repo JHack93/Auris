@@ -17,6 +17,10 @@ still to come.
   default.
 - A Pod held in BOOT while plugged in shows on the dashboard and the Pods page only while it still holds Auris
   firmware; an erased one stays disconnected.
+- Clearer Pod states: "Update mode" for a Pod waiting in its loader, "Updating…" while firmware is being written, and
+  "Waiting for BOOT press…" when the update needs you to press BOOT.
+- Auris Pod Creator shows the firmware version of a device that already holds Auris firmware, and its filter now reads
+  Show "Pod" devices too.
 - Every Pod is remembered from the first time it connects, even if you never pair or rename it. Forget removes it at
   once; a Pod still connected stays listed until you unplug it.
 

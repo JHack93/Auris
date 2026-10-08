@@ -136,7 +136,7 @@
     <value>offline</value>
   </data>
   <data name="Dashboard_Waiting" xml:space="preserve">
-    <value>waiting</value>
+    <value>waiting…</value>
   </data>
   <data name="Dashboard_UpdateFirmware" xml:space="preserve">
     <value>Update firmware to continue</value>
@@ -190,7 +190,7 @@
     <value>seen {0}×</value>
   </data>
   <data name="PodStatus_Handshaking" xml:space="preserve">
-    <value>Connecting</value>
+    <value>Connecting…</value>
   </data>
   <data name="PodStatus_Orphaned" xml:space="preserve">
     <value>Not paired</value>
@@ -952,13 +952,13 @@
     <value>Restart discovery</value>
   </data>
   <data name="PodStatus_WaitingForLoader" xml:space="preserve">
-    <value>Waiting for update mode</value>
+    <value>Waiting for BOOT press…</value>
   </data>
   <data name="PodStatus_Updating" xml:space="preserve">
-    <value>Updating</value>
+    <value>Updating…</value>
   </data>
   <data name="PodStatus_InLoader" xml:space="preserve">
-    <value>In update mode</value>
+    <value>Update mode</value>
   </data>
   <data name="Firmware_Installed" xml:space="preserve">
     <value>Installed</value>
@@ -1225,7 +1225,7 @@
     <value>Search again</value>
   </data>
   <data name="PodSetup_ShowExisting" xml:space="preserve">
-    <value>Show existing Pods</value>
+    <value>Show &quot;Pod&quot; devices too</value>
   </data>
   <data name="PodSetup_Next" xml:space="preserve">
     <value>Next</value>
@@ -1255,7 +1255,7 @@
     <value>Everything on this device will be erased.</value>
   </data>
   <data name="PodSetup_EraseSettings" xml:space="preserve">
-    <value>On-device settings return to their defaults.</value>
+    <value>On-device settings will revert to default.</value>
   </data>
   <data name="PodSetup_Create" xml:space="preserve">
     <value>Create</value>
