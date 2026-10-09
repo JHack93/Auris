@@ -25,7 +25,7 @@ Pipes (4):
   0x82  IN   Bulk       max 64  interval 0
 Control channel: OUT 0x01, IN 0x81
 Sending HandshakeRequest (Service always initiates, docs/service/16-pod-protocol.md §16.2)...
-  <- Handshake: ProtocolVersion=3, FirmwareVersion=0.4.0
+  <- Handshake: ProtocolVersion=4, FirmwareVersion=0.8.0, BuildType=DevRelease
 > pod-name Desk Pod
 > audio-name capture Desk mic
 > state-sync 3000 off paired audio-available

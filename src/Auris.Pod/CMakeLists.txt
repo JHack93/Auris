@@ -132,7 +132,7 @@ if (POD_DEV_TOOLS)
     target_compile_definitions(auris_pod PRIVATE POD_DEV_TOOLS POD_BUILD_TYPE="${POD_BUILD_NAME}")
 endif ()
 
-# The build as the PC sees it: carried in Handshake and declared as binary info (src/pod_build.h,
+# The build as the PC sees it: carried in Handshake and declared as binary info (src/usb_descriptors.h,
 # docs/pod/07-toolchain-build.md §7.2). Follows the developer tools, not the optimisation: a build without them is
 # Release to the PC whatever its flags, since what the PC gates on is the tools being there.
 if (NOT POD_DEV_TOOLS)
