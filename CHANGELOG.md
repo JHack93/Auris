@@ -30,6 +30,8 @@ still to come.
   firmware page, whether or not a card is paired; it no longer opens pairing or the Pod's general page.
 - Dev-Release only: inspecting a Pod's loader right as a firmware update or a Pod setup starts on it no longer
   risks making that update or setup fail.
+- Auris Setup (light installer): while it gets the list of languages from GitHub, it now shows a progress page
+  instead of appearing frozen.
 
 <a id="v0.9.0-beta.1"></a>
 

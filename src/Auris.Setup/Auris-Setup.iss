@@ -188,6 +188,7 @@ var
   GitHubToken: String;
   MicrosoftDownloadPage: TDownloadWizardPage;
   GitHubDownloadPage: TOutputMarqueeProgressWizardPage;
+  PackListPage: TOutputMarqueeProgressWizardPage;
 
 function SetEnvironmentVariable(lpName, lpValue: String): BOOL;
   external 'SetEnvironmentVariableW@kernel32.dll stdcall';
@@ -886,14 +887,25 @@ end;
 procedure LoadPacks;
 var
   ErrorText: String;
+#if Light == "1"
+  Loaded: Boolean;
+#endif
 begin
   if PacksLoaded then Exit;
   PacksLoaded := True;
 #if Light == "1"
   ExtractTemporaryFile('language-packs.ps1');
-  if not DownloadAssets('{#PackagesTag}', 'packages.json', ErrorText)
-     or not RunPowerShell('-File "' + ExpandConstant('{tmp}\language-packs.ps1') + '" -IndexPath "' +
-       ExpandConstant('{tmp}\packages.json') + '" -Contract {#StringContract} -OutFile "' + ExpandConstant('{tmp}\packs.tsv') + '"', ErrorText) then
+  { A page of its own while fetching: otherwise the previous page stays up, unresponsive, until GitHub answers. }
+  PackListPage.Show;
+  try
+    PackListPage.Animate;
+    Loaded := DownloadAssets('{#PackagesTag}', 'packages.json', ErrorText)
+      and RunPowerShell('-File "' + ExpandConstant('{tmp}\language-packs.ps1') + '" -IndexPath "' +
+        ExpandConstant('{tmp}\packages.json') + '" -Contract {#StringContract} -OutFile "' + ExpandConstant('{tmp}\packs.tsv') + '"', ErrorText);
+  finally
+    PackListPage.Hide;
+  end;
+  if not Loaded then
   begin
     Log('Language packs unavailable: ' + ErrorText);
     if not WizardSilent then
@@ -1072,6 +1084,7 @@ begin
 
   MicrosoftDownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Downloading prerequisites from Microsoft...', nil);
   GitHubDownloadPage := CreateOutputMarqueeProgressPage(SetupMessage(msgWizardPreparing), 'Downloading Auris from GitHub...');
+  PackListPage := CreateOutputMarqueeProgressPage(SetupMessage(msgWizardPreparing), 'Getting the list of languages from GitHub...');
   { After GitHub access: the light installer needs it to read the list of packs. }
   LanguagePage := CreateInputOptionPage(AccessPage.ID,
 #else
