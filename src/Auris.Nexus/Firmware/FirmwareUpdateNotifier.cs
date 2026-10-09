@@ -68,7 +68,7 @@ public sealed class FirmwareUpdateNotifier : IDisposable
                     new NotificationText("Notify_FirmwareInstalled", version, name),
                     action: new NotificationAction(new NotificationText("Notify_UpdateFirmware"), () => _coordinator.UpdateAsync(serial)));
             }
-            else if (_catalog.Latest is { } latest
+            else if (_catalog.LatestFor(pod) is { } latest
                 && FirmwareVersion.TryParse(pod.FirmwareVersion, out var running)
                 && running >= latest.Version)
             {

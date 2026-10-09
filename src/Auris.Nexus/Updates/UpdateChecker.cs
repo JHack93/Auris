@@ -2,6 +2,8 @@ using System.Net.Http;
 using System.Net.NetworkInformation;
 using System.Text.Json;
 using Auris.Contracts.Pipe;
+using PodBuildType = Auris.Contracts.Protocol.PodBuildType;
+using PodBuildTypes = Auris.Contracts.Protocol.PodBuildTypes;
 using Auris.Nexus.Client;
 using Auris.Nexus.Firmware;
 using Auris.Nexus.Resources;
@@ -159,45 +161,46 @@ public sealed class UpdateChecker : IDisposable
         }
     }
 
+    /// <summary>Whether this is a Dev-Release Nexus, the only one that offers Dev-Release firmware (docs/nexus/11-updates.md §11).</summary>
+    public bool DevChannel => _environment.DevChannel;
+
     /// <summary>
-    /// The latest Pod firmware release known, from this run's check or the cache: what a screen shows as "available".
-    /// Showing it is fine before it is confirmed; offering it is not (<see cref="LatestPod"/>).
+    /// The channel a Pod's firmware comes from (docs/root/05-interoperability.md §5.7): a Dev-Release Nexus keeps the build the Pod runs, a normal
+    /// one offers normal firmware only. A Pod whose build is not known, or none at all, is Release.
     /// </summary>
-    public PodRelease? KnownLatestPod
+    public bool DevChannelFor(PodInfo? pod) => _environment.DevChannel && PodBuildTypes.HasDevTools(pod?.BuildType ?? PodBuildType.Release);
+
+    /// <summary>
+    /// The latest Pod firmware release known for <paramref name="pod"/>'s channel, from this run's check or the cache: what a
+    /// screen shows as "available". Showing it is fine before it is confirmed; offering it is not (<see cref="LatestPodFor"/>).
+    /// </summary>
+    public PodRelease? KnownLatestPodFor(PodInfo? pod)
     {
-        get
+        lock (_gate)
         {
-            lock (_gate)
-            {
-                return PodRelease.Latest(_data.Releases, _environment.DevChannel);
-            }
+            return PodRelease.Latest(_data.Releases, DevChannelFor(pod));
         }
     }
 
     /// <summary>
-    /// Every Pod firmware version of this channel a Pod can be created with, newest first, from this run's check or the
-    /// cache (docs/root/05-interoperability.md §5.8): the Create Pod dialog shows the first and, on request, the rest.
+    /// Every Pod firmware version of one channel a Pod can be created with, newest first, from this run's check or the
+    /// cache (docs/root/05-interoperability.md §5.8): the Create Pod dialog shows the first and, on request, the rest. Only a Dev-Release Nexus
+    /// has the Dev-Release channel.
     /// </summary>
-    public IReadOnlyList<PodRelease> KnownCreatablePods
+    public IReadOnlyList<PodRelease> KnownCreatablePods(bool devChannel)
     {
-        get
+        lock (_gate)
         {
-            lock (_gate)
-            {
-                return PodRelease.Creatable(_data.Releases, _environment.DevChannel);
-            }
+            return PodRelease.Creatable(_data.Releases, devChannel && _environment.DevChannel);
         }
     }
 
-    /// <summary>The latest Pod firmware release of this channel, once confirmed this run (or the cached one, offline); else null. What is offered.</summary>
-    public PodRelease? LatestPod
+    /// <summary>The latest Pod firmware release of <paramref name="pod"/>'s channel, once confirmed this run (or the cached one, offline); else null. What is offered.</summary>
+    public PodRelease? LatestPodFor(PodInfo? pod)
     {
-        get
+        lock (_gate)
         {
-            lock (_gate)
-            {
-                return Offerable ? PodRelease.Latest(_data.Releases, _environment.DevChannel) : null;
-            }
+            return Offerable ? PodRelease.Latest(_data.Releases, DevChannelFor(pod)) : null;
         }
     }
 
@@ -280,7 +283,7 @@ public sealed class UpdateChecker : IDisposable
 
             check = arrived.Count > 0
                 && Interval() != LocalSettingsCatalog.UpdateCheck.Never
-                && (Due() || (!_checkedThisRun && arrived.Any(p => IsBehind(p, PodRelease.Latest(_data.Releases, _environment.DevChannel)))));
+                && (Due() || (!_checkedThisRun && arrived.Any(p => IsBehind(p, PodRelease.Latest(_data.Releases, DevChannelFor(p))))));
         }
 
         if (check)
@@ -324,9 +327,10 @@ public sealed class UpdateChecker : IDisposable
             }
 
             _logger.LogInformation(
-                "Update check: app {App}, firmware {Pod}, {Packages} package update(s)",
+                "Update check: app {App}, firmware {Pod} (Dev-Release {DevPod}), {Packages} package update(s)",
                 NewerApp(data)?.Tag ?? "up to date",
-                PodRelease.Latest(data.Releases, _environment.DevChannel)?.Tag ?? "none",
+                PodRelease.Latest(data.Releases, devChannel: false)?.Tag ?? "none",
+                _environment.DevChannel ? PodRelease.Latest(data.Releases, devChannel: true)?.Tag ?? "none" : "-",
                 NewerPackages(data).Count);
             SetState(UpdateCheckState.Ready, null);
         }
@@ -371,7 +375,7 @@ public sealed class UpdateChecker : IDisposable
 
     /// <summary>
     /// Only what updates and Pod creation are read from is cached: the newest app release of this installation's variant,
-    /// every Pod release a Pod can be created with (the newest among them), the packages release.
+    /// every Pod release a Pod can be created with (the newest among them) in each channel this Nexus offers, the packages release.
     /// </summary>
     private List<GitHubRelease> Relevant(IReadOnlyList<GitHubRelease> releases)
     {
@@ -380,7 +384,12 @@ public sealed class UpdateChecker : IDisposable
             _environment.Installed is { } installed ? AppRelease.Latest(releases, installed.Variant, _environment.DevChannel)?.Tag : null,
             PackageIndex.ReleaseTag,
         };
-        tags.UnionWith(PodRelease.Creatable(releases, _environment.DevChannel).Select(r => r.Tag));
+        tags.UnionWith(PodRelease.Creatable(releases, devChannel: false).Select(r => r.Tag));
+        if (_environment.DevChannel)
+        {
+            tags.UnionWith(PodRelease.Creatable(releases, devChannel: true).Select(r => r.Tag));
+        }
+
         return releases.Where(r => tags.Contains(r.Tag)).ToList();
     }
 
@@ -399,7 +408,7 @@ public sealed class UpdateChecker : IDisposable
     private bool CacheShowsSomethingNew(UpdateCacheData data) =>
         NewerApp(data) is not null
         || NewerPackages(data).Count > 0
-        || _state.Pods.Any(p => p.Connected && IsBehind(p, PodRelease.Latest(data.Releases, _environment.DevChannel)));
+        || _state.Pods.Any(p => p.Connected && IsBehind(p, PodRelease.Latest(data.Releases, DevChannelFor(p))));
 
     private static bool IsBehind(PodInfo pod, PodRelease? latest) =>
         latest is not null

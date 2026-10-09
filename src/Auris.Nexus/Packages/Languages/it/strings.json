@@ -434,5 +434,10 @@
   "PodSetup_Step2": "Firmware",
   "PodSetup_Step3": "Pronto",
   "PodSetup_Step4": "Creazione",
-  "Firmware_Reinstall": "Reinstalla"
+  "Firmware_Reinstall": "Reinstalla",
+  "Firmware_LeavesDevBuild": "Questo Pod usa un firmware per sviluppatori; l'aggiornamento installa il firmware standard.",
+  "Dev_PodBuild": "Build",
+  "Dev_PodBuildDev": "Dev-Release",
+  "Dev_PodBuildRelease": "Release",
+  "Dev_InjectionNeedsDevBuild": "Questo Pod usa un firmware Release, che ignora l'iniezione. Crealo con una build Dev-Release per usarla."
 }

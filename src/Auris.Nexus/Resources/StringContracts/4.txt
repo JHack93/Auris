@@ -434,3 +434,8 @@ SettingDesc_nexus_ui_size
 SettingOption_small
 SettingOption_medium
 SettingOption_large
+Firmware_LeavesDevBuild
+Dev_PodBuild
+Dev_PodBuildDev
+Dev_PodBuildRelease
+Dev_InjectionNeedsDevBuild

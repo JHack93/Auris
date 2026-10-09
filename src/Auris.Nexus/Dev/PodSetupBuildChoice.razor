@@ -1,0 +1,16 @@
+@namespace Auris.Nexus.Dev
+@inherits Auris.Nexus.Components.NexusComponentBase
+
+@*
+    docs/nexus/11-updates.md §11: Dev-Release only — which build Create Pod installs. The one place a Pod changes build on purpose;
+    updates keep the build the Pod runs. Absent from a normal release, which has the normal build only.
+*@
+
+<div class="build-choice">
+    <span class="grow">@T["Dev_PodBuild"]</span>
+    <span class="dev-chip">@T["Dev_Badge"]</span>
+    <div class="seg">
+        <button class="seg-btn @(DevBuild ? "active" : null)" @onclick="() => ChooseAsync(true)">@T["Dev_PodBuildDev"]</button>
+        <button class="seg-btn @(DevBuild ? null : "active")" @onclick="() => ChooseAsync(false)">@T["Dev_PodBuildRelease"]</button>
+    </div>
+</div>

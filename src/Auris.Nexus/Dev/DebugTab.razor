@@ -34,23 +34,31 @@
         <p>@T["Dev_InjectionHelp"]</p>
     </div>
 
-    <div>
-        <div class="tune-row">
-            <div class="inject-label">@T["Dev_Volume"]</div>
-            <input class="slider" type="range" min="0" max="100" @bind="_volume" @bind:event="oninput"
-                   aria-label="@T["Dev_Volume"]" />
-            <div class="mono inject-value">@_volume%</div>
-            <button class="btn" @onclick="InjectVolumeAsync" disabled="@_busy">@T["Dev_Inject"]</button>
-        </div>
+    @* docs/root/05-interoperability.md §5.7: injection is a developer tool on the Pod too; Release firmware drops it and Service refuses it. *@
+    @if (!PodHasDevTools)
+    {
+        <p class="hint">@T["Dev_InjectionNeedsDevBuild"]</p>
+    }
+    else
+    {
+        <div>
+            <div class="tune-row">
+                <div class="inject-label">@T["Dev_Volume"]</div>
+                <input class="slider" type="range" min="0" max="100" @bind="_volume" @bind:event="oninput"
+                       aria-label="@T["Dev_Volume"]" />
+                <div class="mono inject-value">@_volume%</div>
+                <button class="btn" @onclick="InjectVolumeAsync" disabled="@_busy">@T["Dev_Inject"]</button>
+            </div>
 
-        <div class="tune-row">
-            <div class="inject-label">@T["Dev_Mute"]</div>
-            <div class="grow"></div>
-            <button class="toggle @(_muted ? "on" : null)" role="switch" aria-checked="@(_muted ? "true" : "false")"
-                    aria-label="@T["Dev_Mute"]" @onclick="() => _muted = !_muted"></button>
-            <button class="btn" @onclick="InjectMuteAsync" disabled="@_busy">@T["Dev_Inject"]</button>
+            <div class="tune-row">
+                <div class="inject-label">@T["Dev_Mute"]</div>
+                <div class="grow"></div>
+                <button class="toggle @(_muted ? "on" : null)" role="switch" aria-checked="@(_muted ? "true" : "false")"
+                        aria-label="@T["Dev_Mute"]" @onclick="() => _muted = !_muted"></button>
+                <button class="btn" @onclick="InjectMuteAsync" disabled="@_busy">@T["Dev_Inject"]</button>
+            </div>
         </div>
-    </div>
+    }
 </div>
 
 <div class="card mt-md">

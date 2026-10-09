@@ -75,7 +75,7 @@ public sealed class FirmwareUpdateCoordinator : IDisposable
     public async Task UpdateAsync(string serial)
     {
         var pod = _state.FindPod(serial);
-        var release = (pod is null ? null : _catalog.OfferFor(pod) ?? _catalog.RecoveryFor(pod)) ?? _catalog.Latest;
+        var release = (pod is null ? null : _catalog.OfferFor(pod) ?? _catalog.RecoveryFor(pod)) ?? _catalog.LatestFor(pod);
         if (release is null)
         {
             Fail(serial, "", "Firmware_ErrorNoRelease");

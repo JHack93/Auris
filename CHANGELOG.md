@@ -12,6 +12,22 @@ still to come.
 
 ## [Unreleased]
 
+### Changed
+- Firmware updates keep the kind of firmware your Auris Pod runs. With the Dev-Release of Auris, a Pod with developer
+  firmware is offered developer firmware and a Pod with standard firmware the standard one. A normal installation
+  offers standard firmware only, and says so before updating a Pod that runs developer firmware.
+- Dev-Release only: Auris Pod Creator lets you choose between developer and standard firmware, and shows which one a
+  device already holds. The Debug tab offers injection only for Pods running developer firmware.
+- Needs Auris Pod firmware 0.8.0 or later, released with it. A Pod with older firmware shows as needing a firmware
+  update, which Auris Nexus offers.
+
+### Fixed
+- A firmware update no longer switches a Pod between developer and standard firmware without saying so.
+
+### Known issues
+- On the dashboard, an Auris Pod that has no card paired shows its preview labels underlined like a link, and a
+  click on that preview opens pairing even when the Pod is in update mode, instead of its firmware page.
+
 <a id="v0.9.0-beta.1"></a>
 
 ## [0.9.0-beta.1] — 2026-10-08

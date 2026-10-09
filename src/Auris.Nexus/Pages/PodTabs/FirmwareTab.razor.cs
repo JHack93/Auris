@@ -22,6 +22,9 @@ public partial class FirmwareTab
     /// <summary>The offer is the recovery for a Pod in its loader, not a newer version: the button says Reinstall.</summary>
     private bool _reinstall;
     private bool _upToDate;
+
+    /// <summary>The offer would take the Pod off Dev-Release firmware (docs/nexus/11-updates.md §11): said before the button.</summary>
+    private bool _leavesDevBuild;
     private Progress? _progress;
     private Outcome? _outcome;
 
@@ -57,7 +60,8 @@ public partial class FirmwareTab
             ? newer ?? Catalog.RecoveryFor(Pod)
             : null;
         _reinstall = _offer is not null && newer is null;
-        _upToDate = Catalog.Latest is { } latest
+        _leavesDevBuild = _offer is not null && Catalog.LeavesDevBuild(Pod);
+        _upToDate = Catalog.LatestFor(Pod) is { } latest
             && Pod.Status != PodStatus.InLoader
             && FirmwareVersion.TryParse(Pod.FirmwareVersion, out var running)
             && running >= latest.Version;

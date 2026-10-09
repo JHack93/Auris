@@ -20,7 +20,7 @@
         <div class="kv-value grow">
             @switch (Catalog.CheckState)
             {
-                case UpdateCheckState.Ready or UpdateCheckState.NotChecked when Catalog.Latest is { } latest:
+                case UpdateCheckState.Ready or UpdateCheckState.NotChecked when Catalog.LatestFor(Pod) is { } latest:
                     <span class="version">@latest.Version</span>
                     @if (_upToDate)
                     {
@@ -41,7 +41,7 @@
                     break;
             }
         </div>
-        @if (Catalog.Latest is { } release)
+        @if (Catalog.LatestFor(Pod) is { } release)
         {
             <a class="icon-link" href="@release.PageUrl" target="_blank" rel="noopener"
                title="@T["Firmware_ReleaseNotes"]" aria-label="@T["Firmware_ReleaseNotes"]">
@@ -70,6 +70,13 @@
     }
     else if (_offer is not null && _outcome is not { CanRetry: true })
     {
+        @if (_leavesDevBuild)
+        {
+            <div class="inline-note tone-warning mt-note">
+                <Icon Name="IconName.Warning" Class="icon-xs" />
+                <span class="grow">@T["Firmware_LeavesDevBuild"]</span>
+            </div>
+        }
         <div class="row-actions">
             <button class="btn primary" @onclick="UpdateAsync">@(_reinstall ? T["Firmware_Reinstall"] : T["Firmware_Update"])</button>
         </div>

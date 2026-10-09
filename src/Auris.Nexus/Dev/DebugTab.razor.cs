@@ -15,6 +15,8 @@ using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Localization;
 using Microsoft.JSInterop;
+using PodBuildType = Auris.Contracts.Protocol.PodBuildType;
+using PodBuildTypes = Auris.Contracts.Protocol.PodBuildTypes;
 
 namespace Auris.Nexus.Pages.PodTabs;
 
@@ -31,6 +33,9 @@ public partial class DebugTab
     private bool _muted;
     private bool _busy;
     private bool _confirmDrop;
+
+    /// <summary>The Pod last reported a developer build: the only kind that takes injection (docs/root/05-interoperability.md §5.7).</summary>
+    private bool PodHasDevTools => PodBuildTypes.HasDevTools(Pod.BuildType ?? PodBuildType.Release);
 
     protected override async Task OnParametersSetAsync()
     {

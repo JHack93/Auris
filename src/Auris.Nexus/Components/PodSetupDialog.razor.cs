@@ -7,6 +7,8 @@ using Auris.Nexus.State;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Logging;
+using PodBuildType = Auris.Contracts.Protocol.PodBuildType;
+using PodBuildTypes = Auris.Contracts.Protocol.PodBuildTypes;
 using UpdateCheckState = Auris.Nexus.Updates.UpdateCheckState;
 
 namespace Auris.Nexus.Components;
@@ -61,12 +63,17 @@ public partial class PodSetupDialog
     private string? _file;
     private string? _fileVersion;
     private bool _showOlder;
+
+    /// <summary>
+    /// The build to install (docs/root/05-interoperability.md §5.7): a Dev-Release Nexus chooses, Dev-Release first; a normal one has the normal build only.
+    /// </summary>
+    private bool _devBuild;
     private List<Phase> _phases = [];
     private Outcome? _outcome;
 
     private bool PickedIsPod => _pickedPod;
 
-    private string ChosenVersion => _file is not null ? $"{_fileVersion} ({Path.GetFileName(_file)})" : _release?.Version.ToString() ?? "";
+    private string ChosenVersion => _file is not null ? $"{_fileVersion} ({Path.GetFileName(_file)})" : _release is { } release ? release.Version + BuildSuffix(_devBuild) : "";
 
     protected override void OnInitialized()
     {
@@ -102,7 +109,7 @@ public partial class PodSetupDialog
     /// <summary>Re-derives what the current step shows from the session, the catalog and the creation's progress.</summary>
     protected override void OnParametersSet()
     {
-        _releases = Catalog.CheckState == UpdateCheckState.Ready ? Catalog.Creatable : []; // read this run, so downloadable
+        _releases = Catalog.CheckState == UpdateCheckState.Ready ? Catalog.Creatable(_devBuild) : []; // read this run, so downloadable
         if (_release is not null && !_releases.Contains(_release))
         {
             _release = null;
@@ -139,6 +146,7 @@ public partial class PodSetupDialog
         _fileVersion = null;
         _showOlder = false;
         _showPods = false;
+        _devBuild = Catalog.HasDevChannel;
         _outcome = null;
         StateHasChanged();
 
@@ -398,7 +406,7 @@ public partial class PodSetupDialog
     /// </summary>
     private string BoardTitle(PodCandidate candidate) =>
         !candidate.IsAurisPod ? T["PodSetup_BoardBlank"]
-        : candidate.FirmwareVersion is { } version ? $"{T["PodSetup_BoardPod"]} · {version}"
+        : candidate.FirmwareVersion is { } version ? $"{T["PodSetup_BoardPod"]} · {version}{BuildSuffix(PodBuildTypes.HasDevTools(candidate.BuildType ?? PodBuildType.Release))}"
         : T["PodSetup_BoardPod"];
 
     private string FlashSize(PodCandidate candidate) =>
@@ -424,6 +432,31 @@ public partial class PodSetupDialog
         builder.CloseComponent();
     };
 
+    /// <summary>
+    /// Dev-Release only (docs/nexus/11-updates.md §11): which build to install — the one place a Pod changes build on purpose, since
+    /// updates keep the build it runs.
+    /// </summary>
+    private RenderFragment DevBuildChoice => builder =>
+    {
+        builder.OpenComponent<Dev.PodSetupBuildChoice>(0);
+        builder.AddComponentParameter(1, nameof(Dev.PodSetupBuildChoice.DevBuild), _devBuild);
+        builder.AddComponentParameter(2, nameof(Dev.PodSetupBuildChoice.OnChanged), EventCallback.Factory.Create<bool>(this, OnBuildChosen));
+        builder.CloseComponent();
+    };
+
+    /// <summary>Another build lists its own versions: its latest is chosen, as on arriving at this step.</summary>
+    private void OnBuildChosen(bool devBuild)
+    {
+        _devBuild = devBuild;
+        _file = null;
+        _showOlder = false;
+        _releases = Catalog.CheckState == UpdateCheckState.Ready ? Catalog.Creatable(_devBuild) : [];
+        _release = _releases.FirstOrDefault();
+    }
+
+    /// <summary>A Dev-Release Nexus says which build a version or a board's image is; a normal one has one build and says nothing.</summary>
+    private string BuildSuffix(bool devBuild) => " · " + (devBuild ? T["Dev_PodBuildDev"] : T["Dev_PodBuildRelease"]);
+
     private void OnFilePicked((string Path, string Version) file)
     {
         (_file, _fileVersion) = file;
@@ -431,6 +464,10 @@ public partial class PodSetupDialog
     }
 #else
     private static RenderFragment DevFromFile => _ => { };
+
+    private static RenderFragment DevBuildChoice => _ => { };
+
+    private static string BuildSuffix(bool devBuild) => "";
 #endif
 
     private sealed record Phase(string Label, IconName Icon, string Tone, int? Percent);

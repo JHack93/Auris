@@ -7,6 +7,7 @@ using Auris.Nexus.Settings;
 using Auris.Nexus.State;
 using Auris.Nexus.Tests.Infrastructure;
 using Auris.Nexus.Updates;
+using PodBuildType = Auris.Contracts.Protocol.PodBuildType;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Auris.Nexus.Tests.Firmware;
@@ -31,7 +32,7 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
         FirmwareUpdateCoordinator Coordinator, NotificationCenter Notifications, PodCreationBoards Creating);
 
     private static PodInfo Pod(string firmware, PodStatus status = PodStatus.Paired, string serial = "POD-1") =>
-        Fixtures.Pod(serial, status: status) with { FirmwareVersion = firmware };
+        Fixtures.Pod(serial, status: status) with { FirmwareVersion = firmware, BuildType = PodRelease.DevChannel ? PodBuildType.DevRelease : PodBuildType.Release };
 
     private async Task<Rig> StartAsync(FakeGitHub github, params PodInfo[] pods)
     {
@@ -174,7 +175,7 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
             return new FirmwareUpdateInfo("BOARD-1", FirmwareUpdatePhase.Erasing, "0.7.0", 0, null);
         });
 
-        await rig.Coordinator.SetupAsync("BOARD-1", Assert.Single(rig.Catalog.Creatable));
+        await rig.Coordinator.SetupAsync("BOARD-1", Assert.Single(rig.Catalog.Creatable(PodRelease.DevChannel)));
 
         var staged = Assert.Single(stagedWhenAsked);
         Assert.Contains(rig.Service.Received, line =>
@@ -190,7 +191,7 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
     {
         var rig = await StartAsync(Published(sumsFor: Encoding.ASCII.GetBytes("something else")));
 
-        await rig.Coordinator.SetupAsync("BOARD-1", Assert.Single(rig.Catalog.Creatable));
+        await rig.Coordinator.SetupAsync("BOARD-1", Assert.Single(rig.Catalog.Creatable(PodRelease.DevChannel)));
 
         Assert.Equal("Firmware_ErrorChecksum", rig.Coordinator.JobFor("BOARD-1")?.ErrorKey);
         Assert.DoesNotContain(rig.Service.Received, line => line.StartsWith("setup-pod", StringComparison.Ordinal));
@@ -309,6 +310,61 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
         await gone.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Empty(rig.Notifications.History);
+    }
+
+    /// <summary>docs/root/05-interoperability.md §5.7: one tag carries both builds, and each Pod is offered the image of the build it runs.</summary>
+    private static FakeGitHub PublishedBothBuilds()
+    {
+        var normal = "Auris.Pod-0.7.0-beta.1.uf2";
+        var dev = "Auris.Pod-0.7.0-dev-beta.1.uf2";
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Image));
+        return new FakeGitHub().Release("pod-v0.7.0-beta.1", false,
+            (normal, Image),
+            (dev, Image),
+            ("SHA256SUMS.txt", Encoding.ASCII.GetBytes($"{hash}  {normal}\n{hash}  {dev}\n")));
+    }
+
+    [Fact]
+    public async Task AReleasePod_IsOfferedTheNormalBuild_WhicheverNexus()
+    {
+        var rig = await StartAsync(PublishedBothBuilds(), Pod("0.6.0") with { BuildType = PodBuildType.Release });
+        var pod = rig.State.FindPod("POD-1")!;
+
+        Assert.Equal("Auris.Pod-0.7.0-beta.1.uf2", rig.Catalog.OfferFor(pod)?.Image.Name);
+        Assert.False(rig.Catalog.LeavesDevBuild(pod));
+    }
+
+    [Fact]
+    public async Task APodThatReportsNoBuild_IsTreatedAsRelease()
+    {
+        var rig = await StartAsync(PublishedBothBuilds(), Pod("0.6.0") with { BuildType = null });
+        var pod = rig.State.FindPod("POD-1")!;
+
+        Assert.Equal("Auris.Pod-0.7.0-beta.1.uf2", rig.Catalog.OfferFor(pod)?.Image.Name);
+        Assert.False(rig.Catalog.LeavesDevBuild(pod));
+    }
+
+    /// <summary>A Dev-Release Nexus keeps a Dev-Release Pod on its build; a normal one offers the normal build and says the Pod leaves its own.</summary>
+    [Fact]
+    public async Task ADevReleasePod_KeepsItsBuild_OnlyWhereTheNexusHasThatBuild()
+    {
+        var rig = await StartAsync(PublishedBothBuilds(), Pod("0.6.0") with { BuildType = PodBuildType.DevRelease });
+        var pod = rig.State.FindPod("POD-1")!;
+
+        Assert.Equal(PodRelease.DevChannel ? "Auris.Pod-0.7.0-dev-beta.1.uf2" : "Auris.Pod-0.7.0-beta.1.uf2", rig.Catalog.OfferFor(pod)?.Image.Name);
+        Assert.Equal(!PodRelease.DevChannel, rig.Catalog.LeavesDevBuild(pod));
+    }
+
+    /// <summary>Create Pod lists either build in a Dev-Release Nexus, the normal one only elsewhere.</summary>
+    [Fact]
+    public async Task CreatePod_ListsTheDevBuild_OnlyInADevReleaseNexus()
+    {
+        var rig = await StartAsync(PublishedBothBuilds());
+
+        Assert.Equal("Auris.Pod-0.7.0-beta.1.uf2", Assert.Single(rig.Catalog.Creatable(devChannel: false)).Image.Name);
+        Assert.Equal(
+            PodRelease.DevChannel ? "Auris.Pod-0.7.0-dev-beta.1.uf2" : "Auris.Pod-0.7.0-beta.1.uf2",
+            Assert.Single(rig.Catalog.Creatable(devChannel: true)).Image.Name);
     }
 
     public async ValueTask DisposeAsync()

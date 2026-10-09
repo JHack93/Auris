@@ -1335,4 +1335,19 @@
   <data name="Firmware_Reinstall" xml:space="preserve">
     <value>Reinstall</value>
   </data>
+  <data name="Firmware_LeavesDevBuild" xml:space="preserve">
+    <value>This Pod runs developer firmware; updating installs the standard firmware instead.</value>
+  </data>
+  <data name="Dev_PodBuild" xml:space="preserve">
+    <value>Build</value>
+  </data>
+  <data name="Dev_PodBuildDev" xml:space="preserve">
+    <value>Dev-Release</value>
+  </data>
+  <data name="Dev_PodBuildRelease" xml:space="preserve">
+    <value>Release</value>
+  </data>
+  <data name="Dev_InjectionNeedsDevBuild" xml:space="preserve">
+    <value>This Pod runs Release firmware, which ignores injection. Create it with a Dev-Release build to use it.</value>
+  </data>
 </root>
