@@ -6,5 +6,5 @@ Only what is still open. Closed items are deleted once their outcome is written 
 - **Restart through the SCM** ([§10](10-settings-logs.md)): the restart-required prompt's Service path is unexercised on an installed build.
 - **Window behaviour by hand**: resize/snap/maximise of the WPF chrome on the user's desktop, including a mixed-DPI one ([§3.5](03-lifecycle.md)).
 - **Not yet reached by a UI pass**: a Release build's window seen by eye (verified structurally only: dev types absent from the binary); injection end to end on a real Pod; the `list-rejected` strip with a genuinely refused device.
-- **Pod build type by eye** ([§11](11-updates.md), built 2026-10-09): the normal-Nexus warning before updating a Pod that runs developer firmware (unit-tested only); the user's review of the five new Italian strings (pack 9).
+- **Pod build type by eye** ([§11](11-updates.md), built 2026-10-09): the normal-Nexus warning before updating a Pod that runs developer firmware (unit-tested only).
 - **Dev-Release Nexus behaviour of its own** ([§7.4](07-release-variants.md)) — open on both sides.
