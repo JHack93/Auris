@@ -1348,6 +1348,6 @@
     <value>Release</value>
   </data>
   <data name="Dev_InjectionNeedsDevBuild" xml:space="preserve">
-    <value>This Pod runs Release firmware, which ignores injection. Create it with a Dev-Release build to use it.</value>
+    <value>This feature is available only on Pods with developer firmware.</value>
   </data>
 </root>

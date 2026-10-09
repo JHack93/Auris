@@ -439,5 +439,5 @@
   "Dev_PodBuild": "Build",
   "Dev_PodBuildDev": "Dev-Release",
   "Dev_PodBuildRelease": "Release",
-  "Dev_InjectionNeedsDevBuild": "Questo Pod usa un firmware Release, che ignora l'iniezione. Crealo con una build Dev-Release per usarla."
+  "Dev_InjectionNeedsDevBuild": "Questa funzione è disponibile solo per Pod con firmware per sviluppatori."
 }
