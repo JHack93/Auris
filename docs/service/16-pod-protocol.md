@@ -1,6 +1,6 @@
 # 16. Pod Control-Channel Protocol (v1)
 
-Every decision about the Service↔Pod wire protocol ([root §5.3/§5.4/§5.6](../root/05-interoperability.md)) that has no natural home elsewhere in this document. Bilateral with [pod §2](../pod/02-usb-transport.md) (firmware side). The **schema** `tools/protocol-gen/schema/control_protocol.yaml` is the source of truth for the wire format; `ControlMessages.g.cs` and the Pod's `generated/auris_protocol.h` are generated from it ([root §5.4](../root/05-interoperability.md)). Current `protocol_version`: **3**. Encodings still provisional: [§15.3](15-implementation.md).
+Every decision about the Service↔Pod wire protocol ([root §5.3/§5.4/§5.6](../root/05-interoperability.md)) that has no natural home elsewhere in this document. Bilateral with [pod §2](../pod/02-usb-transport.md) (firmware side). The **schema** `tools/protocol-gen/schema/control_protocol.yaml` is the source of truth for the wire format; `ControlMessages.g.cs` and the Pod's `generated/auris_protocol.h` are generated from it ([root §5.4](../root/05-interoperability.md)). Current `protocol_version`: **4**. Encodings still provisional: [§15.3](15-implementation.md).
 
 ## 16.1 Message Catalog and Frame Format
 
@@ -21,7 +21,7 @@ Every decision about the Service↔Pod wire protocol ([root §5.3/§5.4/§5.6](.
 | `0x07` | `ServiceStopping` | S→P | — | 1 |
 | `0x08` | `PodName` (§16.7, protocol 2) | S→P | Name:24 bytes (null-padded) | 25 |
 | `0x09` | `EnterLoader` *(pinned, [§23.1](23-pod-firmware-update.md), protocol 3)* | S→P | — | 1 |
-| `0x81` | `Handshake` *(pinned, §16.2)* | P→S | ProtocolVersion:u16, FirmwareVersion:3 bytes (Major.Minor.Patch, u8 each) | 6 |
+| `0x81` | `Handshake` *(pinned, §16.2)* | P→S | ProtocolVersion:u16, FirmwareVersion:3 bytes (Major.Minor.Patch, u8 each), BuildType:u8 (protocol 4) | 7 |
 | `0x82` | `VolumeChanged` | P→S | Volume:u16 | 3 |
 | `0x83` | `MuteToggled` | P→S | Muted:u8 | 2 |
 | `0x84` | `ChangeStart` ([§3.6](03-macro-architecture.md), §16.3) | P→S | — | 1 |
@@ -31,7 +31,7 @@ Every decision about the Service↔Pod wire protocol ([root §5.3/§5.4/§5.6](.
 
 Volume is in basis points (0–10000). No `Heartbeat` exists — §16.5.
 
-**`SetVolume`/`SetMute` are debug injection, not state.** They tell the Pod to behave *as though the user had just done this on its display*: the Pod replays each through its own interaction path and answers with a full `ChangeStart` → `VolumeChanged`/`MuteToggled` → `ChangeEnd` bracket, the value provisional until a `StateSync` confirms it ([root §5.1](../root/05-interoperability.md)). They exist to drive and reproduce Pod-originated behaviour deterministically. They are **never** a narrower `StateSync`: an endpoint change always reaches the Pod as a whole `StateSync`. Because they make the Pod act as the user they are **Dev-Release-only** (`inject-volume`/`inject-mute`, [§15.4](15-implementation.md), [§18.1](18-release-variants.md)). They write to the `PodLink`, not the pair, so everything that follows is ordinary Pod input — and they work on an unpaired Pod too.
+**`SetVolume`/`SetMute` are debug injection, not state.** They tell the Pod to behave *as though the user had just done this on its display*: the Pod replays each through its own interaction path and answers with a full `ChangeStart` → `VolumeChanged`/`MuteToggled` → `ChangeEnd` bracket, the value provisional until a `StateSync` confirms it ([root §5.1](../root/05-interoperability.md)). They exist to drive and reproduce Pod-originated behaviour deterministically. They are **never** a narrower `StateSync`: an endpoint change always reaches the Pod as a whole `StateSync`. Because they make the Pod act as the user they are **developer tools on both sides**: Dev-Release-only in Service (`inject-volume`/`inject-mute`, [§15.4](15-implementation.md), [§18.1](18-release-variants.md)), and handled only by a Pod built with developer tools — Release firmware drops them, so Service refuses injection for a Pod whose `BuildType` is Release ([root §5.7](../root/05-interoperability.md)). They write to the `PodLink`, not the pair, so everything that follows is ordinary Pod input — and they work on an unpaired Pod too.
 
 ## 16.2 Handshake, Compatibility, and Stability
 
@@ -39,7 +39,7 @@ Volume is in basis points (0–10000). No `Heartbeat` exists — §16.5.
 
 **Handshake timeout is a transport property, set by the factory.** `IPodTransport.HandshakeTimeout`: `UsbPodDiscovery` uses the deployment-config value (3 s); `DebugPipePodDiscovery` its own generous default (~10 min) so a `Handshake` can be typed by hand at the Virtual Pod REPL, still bounded so an abandoned session leaves `Handshaking`. `PodLink` just reads it. Rejected: one global timeout (cannot serve both), a separate policy keyed by transport type (pure indirection).
 
-**The serial lives outside `Handshake`.** It is a hardware-identity fact: from the USB descriptor at discovery ([§3.2](03-macro-architecture.md)), or the debug pipe's pre-handshake preamble ([§9](09-debug-bridge.md)) — known before `HandshakeRequest` is sent. Carrying it again would create two sources of truth for Device Registry's key. `Handshake` carries only what needs live code to answer: `ProtocolVersion` and `FirmwareVersion`. (It carried `Serial` until 2026-09-13.)
+**The serial lives outside `Handshake`.** It is a hardware-identity fact: from the USB descriptor at discovery ([§3.2](03-macro-architecture.md)), or the debug pipe's pre-handshake preamble ([§9](09-debug-bridge.md)) — known before `HandshakeRequest` is sent. Carrying it again would create two sources of truth for Device Registry's key. `Handshake` carries only what needs live code to answer: `ProtocolVersion`, `FirmwareVersion` and `BuildType`. (It carried `Serial` until 2026-09-13.)
 
 **Compatibility ([root §5.6](../root/05-interoperability.md))**: exact `protocol_version` match. On mismatch Service replies `HandshakeRejected` with `ExpectedProtocolVersion`; the Pod compares it with its own to show *which side* is out of date (`Expected > Mine` → update the Pod; `Expected < Mine` → update the PC software), with no reason code needed. The check is one isolated policy step (`PodLink`'s compatibility policy).
 
@@ -47,9 +47,11 @@ Volume is in basis points (0–10000). No `Heartbeat` exists — §16.5.
 - Their IDs are reserved forever — never renumbered or recycled.
 - Their fields are append-only and fixed-offset forever — `ProtocolVersion`/`ExpectedProtocolVersion` stays the first field after the header; anything new is appended.
 
-This is what lets any future Service read the version out of any past or future Pod's `Handshake`, and what makes a min/max version policy possible without a wire change. An incompatible Pod's `FirmwareVersion` is read from the pinned bytes too (how a legacy Pod is recognised for firmware update, [§23.4](23-pod-firmware-update.md)).
+This is what lets any future Service read the version out of any past or future Pod's `Handshake`, and what makes a min/max version policy possible without a wire change. An incompatible Pod's `FirmwareVersion` and `BuildType` are read from the pinned bytes too, each when the frame is long enough to hold it (how a legacy Pod is recognised for firmware update, [§23.4](23-pod-firmware-update.md), and which build its update keeps).
 
 **`FirmwareVersion`**: `Major.Minor.Patch`, three u8, appended after `ProtocolVersion`. Informational for compatibility; used by firmware update ([§23](23-pod-firmware-update.md)).
+
+**`BuildType`** (protocol 4, 2026-10-09): `Release` 0, `DevRelease` 1, `Debug` 2 — whether the firmware carries developer tools ([pod §7.2](../pod/07-toolchain-build.md)). Appended after `FirmwareVersion`; a `Handshake` without it (protocol 3 and older) and a value Service does not know both read as `Release` (`PodBuildTypes.FromWire`), the side without developer features. Service keeps the last one seen per Pod (from a Handshake, or from the image in its loader), reports it as `build-type` in `list-pods` ([§15.4](15-implementation.md)), and gates Pod-bound developer commands on it; what it means for updates is [root §5.7](../root/05-interoperability.md).
 
 **Drop everything before the session's `Handshake`.** When a Service process dies without sending `ServiceStopping`, the device stays enumerated and one Pod→Service frame can already be in the endpoint hardware. The Pod cannot recall it: it keeps the in-flight transfer by design, and TinyUSB's device stack has no abort API (closing the IN endpoint would reset the data toggle, making the host silently drop the *next* packet — far worse). So the next Service's first read completes with that orphan frame. Reproduced on hardware 2026-09-19 (host killed mid-bracket, device left enumerated): the orphan `VolumeChanged` arrived **12 ms after the handle opened, before `HandshakeRequest` was even sent**. (A cable pull raises a bus reset and clears it; only a *process* death leaves it.)
 

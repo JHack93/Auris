@@ -61,7 +61,12 @@ Three builds, mirroring the PC side's ([service §18.3](../service/18-release-va
 
 - **`POD_DEV_TOOLS`** is the one switch: on by default in Debug, off otherwise; the release script always passes
   it explicitly, so a stale cache never decides it. With it off, no developer code is linked (checked with
-  `nm`). Today it carries the render benchmark ([§6.6](06-execution-budget.md)); the dev-tools panel ([§4.9](04-display-rendering.md)) belongs behind it too.
+  `nm`). Today it carries the render benchmark ([§6.6](06-execution-budget.md)) and the handling of injection (`SetVolume`/`SetMute`,
+  [service §16.1](../service/16-pod-protocol.md)), which a Release Pod drops; the dev-tools panel ([§4.9](04-display-rendering.md)) belongs behind it too.
+- **The PC is told the build**: `POD_BUILD_TYPE_ID` (`CMakeLists.txt`) is 0 for Release, 1 for Dev-Release, 2 for Debug, and
+  follows `POD_DEV_TOOLS`, not the optimisation — a build without the developer tools is Release to the PC, since that is what
+  it gates on. The Pod sends it in its `Handshake` and declares it as binary info ([§10.8](10-firmware-update.md)); updates keep it and
+  only Auris Pod Creator changes it ([root §5.7](../root/05-interoperability.md)).
 - **Debug is `-O0`, not pico-sdk's `-Og`, and pico-sdk's Release default is overridden** — an unconfigured
   folder used to come out as Release silently. `-O0` pays off only with a debugger, and there is no SWD probe
   yet (§7), so **hardware tests and benchmarks run on the Dev-Release** until one exists (user, 2026-09-28).

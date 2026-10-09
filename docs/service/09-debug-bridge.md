@@ -20,7 +20,7 @@ A **literal 1:1 surface** onto the Pod→Service messages in [§16.1](16-pod-pro
 
 | Command | Sends | Notes |
 |---|---|---|
-| `Handshake <protocolVersion> <major.minor.patch>` | `Handshake` (0x81) | Manual reply to a received `HandshakeRequest` — never auto-sent |
+| `Handshake <protocolVersion> <major.minor.patch> [release\|devrelease\|debug]` | `Handshake` (0x81) | Manual reply to a received `HandshakeRequest` — never auto-sent. The build defaults to `release`; injection needs `devrelease` or `debug` ([§16.2](16-pod-protocol.md)) |
 | `ChangeStart` | `ChangeStart` (0x84) | Opens a bracket — required before any `VolumeChanged`/`MuteToggled`, discrete or not ([§3.6](03-macro-architecture.md)) |
 | `VolumeChanged <level>` | `VolumeChanged` (0x82) | One tick; send as many as you like while a bracket is open. `<level>` is the literal wire value (`Volume:u16`, [§16.1](16-pod-protocol.md)), not a percentage — confirmed 2026-09-14: translation from a human-facing percentage belongs wherever a person actually touches the control (Pod touchscreen firmware today, potentially Nexus later), never in the debug bridge, which exists to exercise the wire protocol directly |
 | `MuteToggled <on\|off>` | `MuteToggled` (0x83) | Carries the resulting mute state, matching the wire field |
