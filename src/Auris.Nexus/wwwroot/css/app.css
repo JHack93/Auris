@@ -394,7 +394,7 @@ h1, h2, h3 { font-weight: 700; }
 /* The device preview is positioned (its arc sits behind the screen), which would lift it over .card-link: let a
    click go through it to whatever is underneath — the card link, or the unpaired preview's own pairing link. */
 .card.clickable .device-screen { pointer-events: none; }
-.preview-link { display: block; color: inherit; border-radius: round(2.4rem, 2px); }
+.preview-link { display: block; color: inherit; text-decoration: none; border-radius: round(2.4rem, 2px); }
 
 .card-head h2 { margin: 0 0 var(--space-1); font-size: var(--text-lg); }
 .card-head p { margin: 0; font-size: var(--text-md); color: var(--text-muted); }

@@ -23,6 +23,7 @@ still to come.
 
 ### Fixed
 - A firmware update no longer switches a Pod between developer and standard firmware without saying so.
+- Auris Nexus: on the Dashboard, an unpaired Pod's preview, which opens pairing, no longer shows its label underlined like a text link.
 
 ### Known issues
 - On the dashboard, an Auris Pod that has no card paired shows its preview labels underlined like a link, and a
