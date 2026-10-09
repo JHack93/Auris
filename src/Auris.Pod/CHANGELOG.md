@@ -14,6 +14,13 @@ that appears.
 
 ## [Unreleased]
 
+### Added
+- The Pod tells Auris whether it runs developer or standard firmware, so updates keep the kind it has. Needs the Auris
+  PC software released with it; an older version shows this Pod as needing a firmware update.
+
+### Changed
+- Standard firmware ignores the developer tools' simulated touches, which only the developer firmware acts on.
+
 ## [0.7.0] — 2026-10-08 · release `pod-v0.7.0-beta.1`
 
 ### Added

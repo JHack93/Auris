@@ -14,7 +14,7 @@ namespace Auris.Contracts.Protocol;
 public static class ProtocolInfo
 {
     /// <summary>Control-channel protocol version carried by <see cref="Handshake"/> (docs/root/05-interoperability.md §5.6).</summary>
-    public const ushort Version = 3;
+    public const ushort Version = 4;
 
     /// <summary>
     /// Declared maximum control-channel frame size (docs/service/16-pod-protocol.md §16.1). Frames are never padded to it:
@@ -70,6 +70,14 @@ public enum AudioNameFlow : byte
 {
     Render = 0,
     Capture = 1,
+}
+
+/// <summary>The Pod firmware's build (docs/pod/07-toolchain-build.md §7.2). Zero is Release, so a Pod or image that does not say counts as Release.</summary>
+public enum PodBuildType : byte
+{
+    Release = 0,
+    DevRelease = 1,
+    Debug = 2,
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -215,9 +223,10 @@ public struct EnterLoader : IControlMessage
 public struct Handshake : IControlMessage
 {
     public static ControlMessageId Id => ControlMessageId.Handshake;
-    public static int PayloadSize => 5;
+    public static int PayloadSize => 6;
     public ushort ProtocolVersion;
     public FirmwareVersion FirmwareVersion;
+    public PodBuildType BuildType;
 }
 
 [StructLayout(LayoutKind.Sequential, Pack = 1)]

@@ -61,9 +61,11 @@ public sealed class SimulatedPodDevice
         TimeSpan handshakeTimeout,
         ushort protocolVersion = ProtocolInfo.Version,
         FirmwareVersion firmwareVersion = default,
-        bool autoHandshake = true)
+        bool autoHandshake = true,
+        PodBuildType buildType = PodBuildType.Release)
     {
         Serial = serial;
+        BuildType = buildType;
         ProtocolVersion = protocolVersion;
         FirmwareVersion = firmwareVersion;
         AutoHandshake = autoHandshake;
@@ -76,6 +78,9 @@ public sealed class SimulatedPodDevice
     public ushort ProtocolVersion { get; }
 
     public FirmwareVersion FirmwareVersion { get; }
+
+    /// <summary>The build reported in the Handshake: Release unless asked otherwise (docs/root/05-interoperability.md §5.7).</summary>
+    public PodBuildType BuildType { get; }
 
     /// <summary>When false the device never answers <see cref="HandshakeRequest"/> on its own; call <see cref="SendHandshake"/>.</summary>
     public bool AutoHandshake { get; }
@@ -114,7 +119,7 @@ public sealed class SimulatedPodDevice
     public void RequestResync() => Send(new ResyncRequest());
 
     public void SendHandshake(ushort? protocolVersion = null, FirmwareVersion? firmwareVersion = null) =>
-        Send(new Handshake { ProtocolVersion = protocolVersion ?? ProtocolVersion, FirmwareVersion = firmwareVersion ?? FirmwareVersion });
+        Send(new Handshake { ProtocolVersion = protocolVersion ?? ProtocolVersion, FirmwareVersion = firmwareVersion ?? FirmwareVersion, BuildType = BuildType });
 
     public void SendRaw(byte[] frame) => _toHost.Writer.TryWrite(frame);
 
@@ -203,7 +208,7 @@ public sealed class SimulatedPodDiscovery : IPodDiscoverySource
         _handshakeTimeout = options.Value.Pod.HandshakeTimeout;
         foreach (var pod in options.Value.Simulation.Pods)
         {
-            PlugIn(pod.Serial, pod.ProtocolVersion);
+            PlugIn(pod.Serial, pod.ProtocolVersion, buildType: pod.BuildType);
         }
     }
 
@@ -234,9 +239,10 @@ public sealed class SimulatedPodDiscovery : IPodDiscoverySource
         ushort protocolVersion = ProtocolInfo.Version,
         FirmwareVersion firmwareVersion = default,
         bool autoHandshake = true,
-        TimeSpan? handshakeTimeout = null)
+        TimeSpan? handshakeTimeout = null,
+        PodBuildType buildType = PodBuildType.Release)
     {
-        var device = new SimulatedPodDevice(serial, handshakeTimeout ?? _handshakeTimeout, protocolVersion, firmwareVersion, autoHandshake);
+        var device = new SimulatedPodDevice(serial, handshakeTimeout ?? _handshakeTimeout, protocolVersion, firmwareVersion, autoHandshake, buildType);
         if (!_devices.TryAdd(serial, device))
         {
             throw new InvalidOperationException($"Simulated Pod {serial} is already plugged in.");

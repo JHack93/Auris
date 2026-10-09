@@ -183,7 +183,8 @@ static bool s2p_payload_size(uint8_t id, uint16_t *out_size)
 // Hands an injected intent to Core 1, which replays it through the same path real touch uses.
 // Dropped when the Pod isn't controllable: a Pod that is orphaned, has no present audio
 // endpoint, or hasn't been told where it stands yet must not emit intent, and injection is not
-// a way around that rule (docs/service/06-entity-lifecycle.md §6.2/§6.5).
+// a way around that rule (docs/service/06-entity-lifecycle.md §6.2/§6.5). Developer tools only.
+#ifdef POD_DEV_TOOLS
 static void push_injection(const pod_state_t *state, pod_inject_kind_t kind, uint16_t value)
 {
     if (!pod_state_is_controllable(state))
@@ -194,6 +195,7 @@ static void push_injection(const pod_state_t *state, pod_inject_kind_t kind, uin
     pod_inject_event_t event = {.kind = (uint8_t)kind, .value = value};
     (void)event_ring_push(&g_inject_ring, &event);
 }
+#endif
 
 // Inbound telemetry for the debug screen. Counted here rather than in the transport because this
 // is where a frame is known to be a catalog message: bytes that failed the ID lookup were never
@@ -279,6 +281,8 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
             .firmware_version = {.major = AURIS_POD_FIRMWARE_MAJOR,
                                  .minor = AURIS_POD_FIRMWARE_MINOR,
                                  .patch = AURIS_POD_FIRMWARE_PATCH},
+            // What Service gates its developer commands and firmware offers on (docs/root/05-interoperability.md §5.7).
+            .build_type = POD_BUILD_TYPE_ID,
         };
         send_frame(AURIS_MSG_HANDSHAKE, &reply, AURIS_MSG_HANDSHAKE_PAYLOAD_SIZE);
         pod_state_set_link(state, POD_LINK_ACTIVE);
@@ -337,6 +341,9 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
     // value stays provisional until a StateSync confirms it, exactly like a real touch
     // (docs/root/05-interoperability.md §5.1). Answering them on Core 0 would be shorter and would bypass both
     // the intent ring and the widget that has to move; see ipc/events.h.
+    // Developer tools only: a Release Pod drops them, and Service never sends them to one
+    // (docs/service/16-pod-protocol.md §16.1).
+#ifdef POD_DEV_TOOLS
     case AURIS_MSG_SET_VOLUME:
     {
         auris_set_volume_t msg;
@@ -352,6 +359,7 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         push_injection(state, POD_INJECT_MUTE, msg.muted);
         break;
     }
+#endif
 
     case AURIS_MSG_HANDSHAKE_REJECTED:
         // No UI to reflect "incompatible firmware" onto yet (docs/pod/04-display-rendering.md §4.5, docs/pod/08-open-product-decisions.md §8, open) — stop

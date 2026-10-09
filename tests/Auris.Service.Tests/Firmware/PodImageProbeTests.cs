@@ -1,4 +1,5 @@
 using Auris.Contracts.Firmware;
+using Auris.Contracts.Protocol;
 using Auris.Service.Firmware;
 
 namespace Auris.Service.Tests.Firmware;
@@ -35,10 +36,25 @@ public class PodImageProbeTests
         Assert.Equal(expected, info?.IsAuris ?? false);
     }
 
+    /// <summary>docs/root/05-interoperability.md §5.7: the image declares its build; one that does not (up to 0.7.0) is Release.</summary>
+    [Theory]
+    [InlineData(null, PodBuildType.Release)]
+    [InlineData(0u, PodBuildType.Release)]
+    [InlineData(1u, PodBuildType.DevRelease)]
+    [InlineData(2u, PodBuildType.Debug)]
+    [InlineData(9u, PodBuildType.Release)]
+    public void BuildType_IsReadFromTheImage_AndMissingIsRelease(uint? declared, PodBuildType expected)
+    {
+        var info = PicobinImage.ScanBinaryInfo(PartialImage.Whole(TestImages.Image(buildType: declared))).Info;
+
+        Assert.Equal(declared, info?.BuildTypeId);
+        Assert.Equal(expected, info?.BuildType);
+    }
+
     [Fact]
     public void APartialImage_AsksForEachMissingPage_UntilItKnowsAsMuchAsTheWholeOne()
     {
-        var bytes = TestImages.Image("0.9.0");
+        var bytes = TestImages.Image("0.9.0", buildType: 1);
         var partial = PartialImage.Empty(bytes.Length);
         var asked = new List<uint>();
 

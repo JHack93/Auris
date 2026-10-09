@@ -18,6 +18,11 @@
 #define AURIS_BI_TAG BINARY_INFO_MAKE_TAG('A', 'U')
 #define AURIS_BI_ID_USB_ID 0x5f0b2c71
 
+// The build type (AURIS_POD_BUILD_TYPE_*, POD_BUILD_TYPE_ID from CMakeLists.txt) as binary info, so
+// the PC can tell a Dev-Release image from a Release one in a file or in flash
+// (docs/pod/10-firmware-update.md §10.8). Same tag, same never-changes rule.
+#define AURIS_BI_ID_BUILD_TYPE 0x3c7e91a4
+
 // The single interface. There is no second one: a second interface would make the device
 // composite, which Pod deliberately is not (docs/pod/02-usb-transport.md §2.1).
 enum

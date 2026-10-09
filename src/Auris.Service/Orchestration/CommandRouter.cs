@@ -677,6 +677,13 @@ public sealed class CommandRouter
             return error!;
         }
 
+        // Injection is a developer tool on the Pod too: Release firmware drops it, so it is refused here rather than sent
+        // to vanish (docs/root/05-interoperability.md §5.7). A live Pod's build type always comes from this session's Handshake.
+        if (pod.IsLive && !(pod.BuildType ?? PodBuildType.Release).HasDevTools())
+        {
+            return CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} runs Release firmware, which does not take injection.");
+        }
+
         if (!pod.Link.TrySend(in message))
         {
             return CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} has no live session to inject into.");

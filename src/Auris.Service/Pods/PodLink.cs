@@ -122,6 +122,7 @@ public sealed class PodLink : IAsyncDisposable
         private PodSessionState _state = PodSessionState.Detached;
         private ushort? _protocolVersion;
         private FirmwareVersion? _firmwareVersion;
+        private PodBuildType? _buildType;
         private volatile bool _compatible;
 
         /// <summary>A <see cref="Handshake"/> whose version prefix was readable has arrived — compatible or not (docs/service/16-pod-protocol.md §16.2).</summary>
@@ -360,7 +361,10 @@ public sealed class PodLink : IAsyncDisposable
                 // so it is readable here even though the rest of this Pod's protocol is not. A firmware update needs
                 // it — it is what tells a Pod that can be put into its loader from one that needs the button (docs/service/23-pod-firmware-update.md §23.4).
                 FirmwareVersion? firmware = frame.Length >= 6 ? new FirmwareVersion(frame[3], frame[4], frame[5]) : null;
-                Report(PodSessionState.Incompatible, $"protocol v{version}, expected v{ProtocolInfo.Version}", version, firmware);
+                // The build type follows at a fixed offset too (protocol v4 on); a Pod older than that has none, and none is Release
+                // (docs/root/05-interoperability.md §5.7) — what an update offer for it then follows.
+                var buildType = PodBuildTypes.FromWire(frame.Length >= 7 ? frame[6] : null);
+                Report(PodSessionState.Incompatible, $"protocol v{version}, expected v{ProtocolInfo.Version}", version, firmware, buildType);
                 return;
             }
 
@@ -373,7 +377,7 @@ public sealed class PodLink : IAsyncDisposable
             // A Handshake after a timeout Warning still completes the session: a slow Pod recovers rather than lingering.
             _compatible = true;
             _handshakeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            Report(PodSessionState.Compatible, null, version, handshake.FirmwareVersion);
+            Report(PodSessionState.Compatible, null, version, handshake.FirmwareVersion, PodBuildTypes.FromWire((byte)handshake.BuildType));
         }
 
         private void OnHandshakeTimeout()
@@ -400,7 +404,8 @@ public sealed class PodLink : IAsyncDisposable
             Volatile.Read(ref _owner._sink)?.OnPodInput(input);
         }
 
-        private void Report(PodSessionState state, string? detail, ushort? protocolVersion = null, FirmwareVersion? firmwareVersion = null)
+        private void Report(PodSessionState state, string? detail, ushort? protocolVersion = null, FirmwareVersion? firmwareVersion = null,
+            PodBuildType? buildType = null)
         {
             // Called from the read loop and from the handshake timer callback.
             lock (_reportGate)
@@ -415,6 +420,7 @@ public sealed class PodLink : IAsyncDisposable
                 {
                     _protocolVersion = protocolVersion;
                     _firmwareVersion = firmwareVersion;
+                    _buildType = buildType;
                 }
 
                 if (detail is not null)
@@ -424,7 +430,7 @@ public sealed class PodLink : IAsyncDisposable
                 }
 
                 var isLive = _compatible && state is PodSessionState.Compatible or PodSessionState.Warning;
-                _owner._inbox.Post(new PodSessionChanged(_owner.Serial, _id, state, isLive, _protocolVersion, _firmwareVersion, detail));
+                _owner._inbox.Post(new PodSessionChanged(_owner.Serial, _id, state, isLive, _protocolVersion, _firmwareVersion, _buildType, detail));
             }
         }
 

@@ -358,6 +358,11 @@ public sealed class Orchestrator(
         pod.IsLive = message.IsLive;
         pod.ProtocolVersion = message.ProtocolVersion;
         pod.FirmwareVersion = message.FirmwareVersion;
+        if (message.BuildType is { } buildType)
+        {
+            pod.BuildType = buildType;
+        }
+
         pod.StatusDetail = message.Detail; // docs/service/21-pipe-surface-audit.md §21: PodLink computes this and it used to end here
         Register(pod, message.FirmwareVersion);
 
@@ -456,6 +461,11 @@ public sealed class Orchestrator(
             }
 
             pod.InLoader = holdsAuris;
+            if (inspected.Report.AurisImage is { } image)
+            {
+                pod.BuildType = image.BuildType; // what an install on it keeps (docs/nexus/11-updates.md §11)
+            }
+
             publisher.PodChanged(pod);
             publisher.PruneAndAnnounce();
         }

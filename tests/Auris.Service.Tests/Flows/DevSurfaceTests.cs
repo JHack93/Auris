@@ -57,7 +57,7 @@ public class DevSurfaceTests
         SimulatedPodDevice pod = null!;
         await using var host = await AurisTestHost.StartAsync(h =>
         {
-            pod = h.Pods.PlugIn("POD-1");
+            pod = h.Pods.PlugIn("POD-1", buildType: PodBuildType.DevRelease);
             h.Audio.AddEndpoint("mic", "Mic", volume: 0.5f);
         });
         await host.RunOkAsync("pair --serial POD-1 --endpoint mic");
@@ -75,7 +75,7 @@ public class DevSurfaceTests
     public async Task Injection_DoesNotRequireAPairing_ButDoesRequireALiveSession()
     {
         SimulatedPodDevice pod = null!;
-        await using var host = await AurisTestHost.StartAsync(h => pod = h.Pods.PlugIn("POD-1"));
+        await using var host = await AurisTestHost.StartAsync(h => pod = h.Pods.PlugIn("POD-1", buildType: PodBuildType.DevRelease));
         Assert.Equal(StateSyncFlags.None, (await pod.NextStateSyncAsync()).Flags); // orphaned, and that is fine
 
         await host.RunOkAsync("inject-volume --serial POD-1 --level 10");
@@ -86,6 +86,25 @@ public class DevSurfaceTests
         await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Disconnected);
 
         Assert.NotEqual(CommandStatus.Ok, (await host.RunAsync("inject-volume --serial POD-1 --level 10")).Status);
+    }
+
+    /// <summary>
+    /// docs/root/05-interoperability.md §5.7: injection is a developer tool on the Pod too, so a Pod whose Handshake says Release — or says
+    /// nothing, as every Pod before protocol v4 — is refused it rather than sent a frame it drops.
+    /// </summary>
+    [Fact]
+    public async Task Injection_IsRefused_ForAReleasePod()
+    {
+        SimulatedPodDevice pod = null!;
+        await using var host = await AurisTestHost.StartAsync(h => pod = h.Pods.PlugIn("POD-1"));
+        await pod.NextStateSyncAsync();
+
+        var result = await host.RunAsync("inject-volume --serial POD-1 --level 10");
+
+        Assert.Equal(CommandStatus.Conflict, result.Status);
+        Assert.Contains("Release", result.Message);
+        Assert.DoesNotContain(ControlMessageId.SetVolume, pod.ReceivedIds);
+        Assert.Equal(CommandStatus.Conflict, (await host.RunAsync("inject-mute --serial POD-1 --state on")).Status);
     }
 
     [Fact]

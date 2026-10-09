@@ -20,13 +20,13 @@ public class TraceTests
 {
     private static readonly TimeSpan ChangeTimeout = TimeSpan.FromSeconds(1); // AurisTestHost seeds change-timeout-ms=1000
 
-    private static async Task<(AurisTestHost Host, SimulatedPodDevice Pod, SimulatedAudioEndpoint Mic)> StartPairedAsync(TimeProvider? time = null)
+    private static async Task<(AurisTestHost Host, SimulatedPodDevice Pod, SimulatedAudioEndpoint Mic)> StartPairedAsync(TimeProvider? time = null, PodBuildType buildType = PodBuildType.Release)
     {
         SimulatedPodDevice pod = null!;
         SimulatedAudioEndpoint mic = null!;
         var host = await AurisTestHost.StartAsync(h =>
         {
-            pod = h.Pods.PlugIn("POD-1");
+            pod = h.Pods.PlugIn("POD-1", buildType: buildType);
             mic = h.Audio.AddEndpoint("mic", "Mic", volume: 0.5f);
         }, timeProvider: time);
 
@@ -502,7 +502,7 @@ public class TraceTests
     [Fact]
     public async Task Injection_IsTracedAheadOfTheGestureThePodReplays()
     {
-        var (host, pod, mic) = await StartPairedAsync();
+        var (host, pod, mic) = await StartPairedAsync(buildType: PodBuildType.DevRelease);
         await using var owned = host;
         await TraceAsync(host, "--serial POD-1");
         var mark = host.Events.Mark();

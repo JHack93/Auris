@@ -17,6 +17,9 @@ public class VirtualPodCommandsTests
     public void EachMessageCommand_EncodesExactlyThatMessage()
     {
         Assert.Equal(ControlFrame.Encode(new Handshake { ProtocolVersion = 1, FirmwareVersion = new FirmwareVersion(2, 3, 4) }), Frame("Handshake 1 2.3.4"));
+        Assert.Equal(
+            ControlFrame.Encode(new Handshake { ProtocolVersion = 4, FirmwareVersion = new FirmwareVersion(0, 8, 0), BuildType = PodBuildType.DevRelease }),
+            Frame("Handshake 4 0.8.0 devrelease"));
         Assert.Equal(ControlFrame.Encode(new ChangeStart()), Frame("ChangeStart"));
         Assert.Equal(ControlFrame.Encode(new VolumeChanged { Volume = 2500 }), Frame("VolumeChanged 2500"));
         Assert.Equal(ControlFrame.Encode(new MuteToggled { Muted = 1 }), Frame("MuteToggled on"));

@@ -25,6 +25,7 @@
 
 // The pair as binary info, read from flash by Auris Service (docs/pod/10-firmware-update.md §10.8).
 bi_decl(bi_int(AURIS_BI_TAG, AURIS_BI_ID_USB_ID, (AURIS_USB_VID << 16) | AURIS_USB_PID));
+bi_decl(bi_int(AURIS_BI_TAG, AURIS_BI_ID_BUILD_TYPE, POD_BUILD_TYPE_ID));
 
 //--------------------------------------------------------------------+
 // Device descriptor

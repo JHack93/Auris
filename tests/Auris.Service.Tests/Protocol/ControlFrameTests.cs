@@ -16,7 +16,7 @@ public class ControlFrameTests
         { ControlMessageId.AudioName, 26 },
         { ControlMessageId.ServiceStopping, 1 },
         { ControlMessageId.PodName, 25 },
-        { ControlMessageId.Handshake, 6 },
+        { ControlMessageId.Handshake, 7 },
         { ControlMessageId.VolumeChanged, 3 },
         { ControlMessageId.MuteToggled, 2 },
         { ControlMessageId.ChangeStart, 1 },
@@ -84,13 +84,32 @@ public class ControlFrameTests
     }
 
     [Fact]
-    public void Handshake_CarriesProtocolThenFirmwareVersion()
+    public void Handshake_CarriesProtocolThenFirmwareVersionThenBuildType()
     {
-        var frame = ControlFrame.Encode(new Handshake { ProtocolVersion = 0x0102, FirmwareVersion = new FirmwareVersion(3, 4, 5) });
+        var frame = ControlFrame.Encode(new Handshake
+        {
+            ProtocolVersion = 0x0102,
+            FirmwareVersion = new FirmwareVersion(3, 4, 5),
+            BuildType = PodBuildType.DevRelease,
+        });
 
-        Assert.Equal(new byte[] { 0x81, 0x02, 0x01, 3, 4, 5 }, frame);
+        Assert.Equal(new byte[] { 0x81, 0x02, 0x01, 3, 4, 5, 1 }, frame);
         Assert.True(ControlFrame.TryDecode<Handshake>(frame, out var decoded));
         Assert.Equal("3.4.5", decoded.FirmwareVersion.ToString());
+        Assert.Equal(PodBuildType.DevRelease, decoded.BuildType);
+    }
+
+    [Theory]
+    [InlineData(null, PodBuildType.Release)]
+    [InlineData(0u, PodBuildType.Release)]
+    [InlineData(1u, PodBuildType.DevRelease)]
+    [InlineData(2u, PodBuildType.Debug)]
+    [InlineData(7u, PodBuildType.Release)] // a value this code does not know is the side without developer features
+    [InlineData(0x101u, PodBuildType.Release)]
+    public void BuildType_FromWire_ReadsUnknownAsRelease(uint? value, PodBuildType expected)
+    {
+        Assert.Equal(expected, PodBuildTypes.FromWire(value));
+        Assert.Equal(expected != PodBuildType.Release, expected.HasDevTools());
     }
 
     [Fact]

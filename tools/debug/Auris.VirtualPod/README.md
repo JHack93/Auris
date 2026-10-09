@@ -11,11 +11,11 @@ dotnet run --project tools/debug/Auris.VirtualPod -- --serial VPOD-1
 
 Options: `--serial` (required, no default), `--pipe <service command pipe name>` (default `Auris.Service.Dev`), and `--vid`/`--pid` in hex to impersonate a device that is not an Auris Pod.
 
-A typical session (the version numbers are only illustrative; `Handshake` takes the protocol version the Service expects, currently 3):
+A typical session (the version numbers are only illustrative; `Handshake` takes the protocol version the Service expects, currently 4, and optionally the build, `release` when left out — developer commands such as injection need `devrelease` or `debug`):
 
 ```
 << HandshakeRequest
-Handshake 3 0.4.0
+Handshake 4 0.8.0 devrelease
 << StateSync Volume=0 Muted=0 Flags=None        (orphaned)
 ChangeStart
 VolumeChanged 2500                               (wire value: basis points, 0-10000)

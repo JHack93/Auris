@@ -26,6 +26,13 @@ public sealed class PodEntry(PodLink link)
     public FirmwareVersion? FirmwareVersion { get; set; }
 
     /// <summary>
+    /// The build of the firmware last seen on this Pod: from its Handshake, or from the image in its loader. Kept across
+    /// disconnections, since the firmware on the board changes only when it is written; null until first seen this run.
+    /// Gates the developer commands that reach the Pod (docs/root/05-interoperability.md §5.7).
+    /// </summary>
+    public PodBuildType? BuildType { get; set; }
+
+    /// <summary>
     /// Why the session is in the state it is, as PodLink reported it (docs/service/21-pipe-surface-audit.md §21): "protocol v3, expected v1", "no Handshake
     /// within 00:00:05", "malformed Handshake (4 bytes)". Null for the states that explain themselves. Kept because
     /// the alternative — a Pod shown as <c>warning</c> with the reason available only in the log file — is the single
@@ -284,7 +291,7 @@ public sealed class DeviceRegistry(PodLinkFactory podLinkFactory, ILogger<Device
 
         var audioState = status == PodStatus.Paired ? pod.LastAudioState : null;
         return new PodInfo(pod.Serial, pod.Name, status, pod.IsPresent, pod.ProtocolVersion, pod.FirmwareVersion?.ToString(),
-            pod.PairedAudioId?.ToString(), audioState?.Volume, audioState?.Muted, pod.StatusDetail);
+            pod.PairedAudioId?.ToString(), audioState?.Volume, audioState?.Muted, pod.StatusDetail, pod.BuildType);
     }
 
     public AudioInfo ToInfo(AudioEntry audio)

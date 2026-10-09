@@ -42,6 +42,35 @@ public class BootstrapAndLifecycleTests
         Assert.Equal(PodStatus.Incompatible, (await host.GetPodAsync("POD-OLD")).Status);
     }
 
+    /// <summary>docs/root/05-interoperability.md §5.7: the build type comes from the Handshake, and one that does not carry it is Release.</summary>
+    [Fact]
+    public async Task BuildType_IsReportedFromTheHandshake()
+    {
+        await using var host = await AurisTestHost.StartAsync();
+        host.Pods.PlugIn("POD-DEV", buildType: PodBuildType.DevRelease);
+        host.Pods.PlugIn("POD-REL");
+
+        await host.Events.WaitForPodStatusAsync("POD-DEV", PodStatus.Orphaned);
+        await host.Events.WaitForPodStatusAsync("POD-REL", PodStatus.Orphaned);
+        Assert.Equal(PodBuildType.DevRelease, (await host.GetPodAsync("POD-DEV")).BuildType);
+        Assert.Equal(PodBuildType.Release, (await host.GetPodAsync("POD-REL")).BuildType);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x81, 0x03, 0x00, 0, 7, 0 }, PodBuildType.Release)] // protocol v3: no build type at all
+    [InlineData(new byte[] { 0x81, 0x63, 0x00, 1, 0, 0, 0x01, 0xEE }, PodBuildType.DevRelease)] // a later protocol, fields appended
+    public async Task BuildType_OfAnIncompatiblePod_IsReadFromItsPinnedOffset(byte[] handshake, PodBuildType expected)
+    {
+        await using var host = await AurisTestHost.StartAsync();
+        var pod = host.Pods.PlugIn("POD-X", autoHandshake: false);
+        await pod.NextAsync<HandshakeRequest>();
+
+        pod.SendRaw(handshake);
+
+        await host.Events.WaitForPodStatusAsync("POD-X", PodStatus.Incompatible);
+        Assert.Equal(expected, (await host.GetPodAsync("POD-X")).BuildType);
+    }
+
     [Fact]
     public async Task CommandsBeforeBootstrapCompletes_AnswerInitializing()
     {

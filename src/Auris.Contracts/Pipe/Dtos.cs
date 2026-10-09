@@ -1,3 +1,5 @@
+using Auris.Contracts.Protocol;
+
 namespace Auris.Contracts.Pipe;
 
 // Immutable query results / event payloads (docs/service/04-concurrency.md §4.1).
@@ -106,14 +108,16 @@ public enum PodDetectionState
 /// A board found in its USB loader during detection. <c>FlashSizeBytes</c> is null when the board could not be read —
 /// typically <c>InUse</c>, held by another program. No chip ID: the loader's serial is the chip's unique ID already.
 /// <c>IsAurisPod</c>: its flash holds an Auris image, whether or not this PC has seen it — not that its serial is saved
-/// (docs/root/05-interoperability.md §5.8); <c>FirmwareVersion</c> is that image's, when it declares one.
+/// (docs/root/05-interoperability.md §5.8); <c>FirmwareVersion</c> is that image's, when it declares one, and <c>BuildType</c> its build
+/// (Release when it declares none), null when the board holds no Auris image.
 /// </summary>
 public sealed record PodCandidate(
     string Serial,
     long? FlashSizeBytes,
     bool IsAurisPod,
     string? FirmwareVersion,
-    bool InUse);
+    bool InUse,
+    PodBuildType? BuildType = null);
 
 /// <summary>A whole Pod-setup session snapshot; carried by <c>pod-detection-changed</c>.</summary>
 public sealed record PodDetectionInfo(
@@ -157,7 +161,8 @@ public sealed record ServiceStatusInfo(
 /// <summary>
 /// One Pod. <c>StatusDetail</c> is the reason behind a <see cref="PodStatus"/> that has one — why a handshake was
 /// rejected, what arrived malformed, what deadline expired — and is null for the states that need no explanation
-/// (docs/service/21-pipe-surface-audit.md §21). It is prose for a human, not something to branch on.
+/// (docs/service/21-pipe-surface-audit.md §21). It is prose for a human, not something to branch on. <c>BuildType</c>: the build of
+/// the firmware last seen on it, null until seen this run; Nexus reads null as Release (docs/root/05-interoperability.md §5.7).
 /// </summary>
 public sealed record PodInfo(
     string Serial,
@@ -169,7 +174,8 @@ public sealed record PodInfo(
     string? PairedAudioId,
     double? Volume,
     bool? Muted,
-    string? StatusDetail);
+    string? StatusDetail,
+    PodBuildType? BuildType = null);
 
 /// <summary>
 /// One audio entity. <c>Id</c> is the Service-generated identity that survives reconnects and renames

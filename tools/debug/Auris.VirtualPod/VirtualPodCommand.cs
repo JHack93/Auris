@@ -23,7 +23,8 @@ public static class VirtualPodCommands
 {
     public static readonly IReadOnlyList<(string Usage, string Description)> Catalog =
     [
-        ("Handshake <protocolVersion> <major.minor.patch>", "Reply to HandshakeRequest (never sent automatically)"),
+        ("Handshake <protocolVersion> <major.minor.patch> [release|devrelease|debug]",
+            "Reply to HandshakeRequest (never sent automatically); the build defaults to release"),
         ("ChangeStart", "Open a change bracket"),
         ("VolumeChanged <level>", "One volume tick; level is the wire value (basis points, 0-10000)"),
         ("MuteToggled <on|off>", "Resulting mute state"),
@@ -50,12 +51,14 @@ public static class VirtualPodCommands
         switch (parts[0].ToLowerInvariant())
         {
             case "handshake":
-                if (args.Length != 2 || !TryParseUInt16(args[0], out var protocol) || !TryParseFirmware(args[1], out var firmware))
+                if (args.Length is not (2 or 3) || !TryParseUInt16(args[0], out var protocol) || !TryParseFirmware(args[1], out var firmware)
+                    || !TryParseBuildType(args.Length == 3 ? args[2] : "release", out var buildType))
                 {
-                    return Fail("usage: Handshake <protocolVersion> <major.minor.patch>", out error);
+                    return Fail("usage: Handshake <protocolVersion> <major.minor.patch> [release|devrelease|debug]", out error);
                 }
 
-                return Send(new Handshake { ProtocolVersion = protocol, FirmwareVersion = firmware }, args, 2, out command, out error);
+                return Send(new Handshake { ProtocolVersion = protocol, FirmwareVersion = firmware, BuildType = buildType }, args, args.Length,
+                    out command, out error);
 
             case "changestart":
                 return Send(new ChangeStart(), args, 0, out command, out error);
@@ -107,6 +110,9 @@ public static class VirtualPodCommands
                 return Fail($"unknown command '{parts[0]}' (try 'help')", out error);
         }
     }
+
+    private static bool TryParseBuildType(string text, out PodBuildType buildType) =>
+        Enum.TryParse(text, ignoreCase: true, out buildType) && Enum.IsDefined(buildType) && !char.IsDigit(text[0]);
 
     private static bool Send<T>(T message, string[] args, int expectedArgs, out VirtualPodCommand command, out string? error)
         where T : unmanaged, IControlMessage

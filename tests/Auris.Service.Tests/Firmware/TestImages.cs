@@ -26,15 +26,17 @@ internal static class TestImages
     private const int NameEntryAt = 0x1F00;
     private const int NameTextAt = 0x20FC;
     private const int UsbIdEntryAt = 0x2210;
+    private const int BuildTypeEntryAt = 0x2230;
 
     /// <summary>
     /// An image of <paramref name="sectors"/> sectors (the name and USB ID need 3; a smaller image leaves them out); every byte after the metadata says which sector it is in.
     /// <paramref name="programName"/> and <paramref name="usbId"/> are left out when null: an image before the USB ID entry
-    /// carries the name only, another program's image neither of Auris's.
+    /// carries the name only, another program's image neither of Auris's. <paramref name="buildType"/> is left out when null, as in
+    /// every image up to 0.7.0.
     /// </summary>
     public static byte[] Image(
         string version = "0.6.0", bool tbyb = true, int sectors = 3, bool withVersion = true,
-        string? programName = PicobinImage.AurisProgramName, uint? usbId = PicobinImage.AurisUsbId)
+        string? programName = PicobinImage.AurisProgramName, uint? usbId = PicobinImage.AurisUsbId, uint? buildType = null)
     {
         var image = new byte[sectors * (int)PodFlashLayout.SectorSize];
         for (var i = 0; i < image.Length; i++)
@@ -48,7 +50,7 @@ internal static class TestImages
         {
             Word(image, BinaryInfoHeaderAt, 0x7188ebf2);
             Word(image, BinaryInfoHeaderAt + 4, Xip(BinaryInfoEntriesAt));
-            Word(image, BinaryInfoHeaderAt + 8, Xip(BinaryInfoEntriesAt + 12));
+            Word(image, BinaryInfoHeaderAt + 8, Xip(BinaryInfoEntriesAt + 16));
             Word(image, BinaryInfoHeaderAt + 12, 0);
             Word(image, BinaryInfoHeaderAt + 16, 0xe71aa390);
 
@@ -63,6 +65,7 @@ internal static class TestImages
             // Unused entry slots point at RAM, which a reader must skip rather than follow.
             Word(image, BinaryInfoEntriesAt + 4, 0x2000_0000);
             Word(image, BinaryInfoEntriesAt + 8, 0x2000_0000);
+            Word(image, BinaryInfoEntriesAt + 12, 0x2000_0000);
             var roomForAuris = image.Length >= 3 * (int)PodFlashLayout.SectorSize;
             if (programName is not null && roomForAuris)
             {
@@ -81,6 +84,15 @@ internal static class TestImages
                 BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(UsbIdEntryAt + 2), 'A' | ('U' << 8));
                 Word(image, UsbIdEntryAt + 4, 0x5f0b2c71);
                 Word(image, UsbIdEntryAt + 8, id);
+            }
+
+            if (buildType is { } build && roomForAuris)
+            {
+                Word(image, BinaryInfoEntriesAt + 12, Xip(BuildTypeEntryAt));
+                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(BuildTypeEntryAt), 5); // ID_AND_INT
+                BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(BuildTypeEntryAt + 2), 'A' | ('U' << 8));
+                Word(image, BuildTypeEntryAt + 4, 0x3c7e91a4);
+                Word(image, BuildTypeEntryAt + 8, build);
             }
         }
 

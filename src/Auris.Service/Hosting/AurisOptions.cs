@@ -87,6 +87,9 @@ public sealed class AurisOptions
         public string Serial { get; set; } = "";
 
         public ushort ProtocolVersion { get; set; } = Contracts.Protocol.ProtocolInfo.Version;
+
+        /// <summary>The build the Pod reports in its Handshake (docs/root/05-interoperability.md §5.7).</summary>
+        public Contracts.Protocol.PodBuildType BuildType { get; set; } = Contracts.Protocol.PodBuildType.Release;
     }
 
     public sealed class SimulatedAudioEndpointOptions

@@ -309,7 +309,7 @@ static void ReadLoop(PodDevice device, ServiceSimulator service, InvariantChecke
         var text = id switch
         {
             ControlMessageId.Handshake when ControlFrame.TryDecode<Handshake>(frame, out var m) =>
-                $"Handshake: ProtocolVersion={m.ProtocolVersion}, FirmwareVersion={m.FirmwareVersion}",
+                $"Handshake: ProtocolVersion={m.ProtocolVersion}, FirmwareVersion={m.FirmwareVersion}, BuildType={m.BuildType}",
             ControlMessageId.Handshake => "Handshake (malformed)",
             ControlMessageId.VolumeChanged when ControlFrame.TryDecode<VolumeChanged>(frame, out var m) =>
                 $"VolumeChanged: Volume={m.Volume}",

@@ -11,7 +11,8 @@
 
 # 2 (2026-09-25): PodName added.
 # 3 (2026-10-03): EnterLoader / EnterLoaderAck added (firmware update, docs/root/05-interoperability.md §5.7).
-protocol_version: 3
+# 4 (2026-10-09): Handshake.BuildType appended (docs/root/05-interoperability.md §5.7).
+protocol_version: 4
 
 # Declared max USB transfer size (docs/service/16-pod-protocol.md §16.1). Frames are never
 # padded to it — always exactly header_size + payload size.
@@ -63,6 +64,14 @@ enums:
     values:
       - { name: Render, value: 0 }
       - { name: Capture, value: 1 }
+
+  PodBuildType:
+    underlying: u8
+    doc: "The Pod firmware's build (docs/pod/07-toolchain-build.md §7.2). Zero is Release, so a Pod or image that does not say counts as Release."
+    values:
+      - { name: Release, value: 0 }
+      - { name: DevRelease, value: 1 }
+      - { name: Debug, value: 2 }
 
 # Service -> Pod uses 0x01-0x7F, Pod -> Service uses 0x81-0xFF; allocation is append-only
 # (docs/service/16-pod-protocol.md §16.1) — a retired ID is never reused.
@@ -145,6 +154,7 @@ messages:
     fields:
       - { name: ProtocolVersion, type: u16 }
       - { name: FirmwareVersion, type: FirmwareVersion }
+      - { name: BuildType, type: PodBuildType }
 
   - id: 0x82
     name: VolumeChanged

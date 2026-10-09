@@ -195,7 +195,8 @@ public sealed class PodSetupManager(
             return;
         }
 
-        _candidates[serial] = new PodCandidate(serial, report.FlashSizeBytes, report.AurisImage is not null, report.AurisImage?.ProgramVersion, report.InUse);
+        _candidates[serial] = new PodCandidate(serial, report.FlashSizeBytes, report.AurisImage is not null, report.AurisImage?.ProgramVersion, report.InUse,
+            report.AurisImage?.BuildType);
         Announce();
     }
 

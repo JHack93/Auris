@@ -24,6 +24,7 @@ public sealed record PodSessionChanged(
     bool IsLive,
     ushort? ProtocolVersion,
     FirmwareVersion? FirmwareVersion,
+    PodBuildType? BuildType,
     string? Detail) : OrchestratorMessage;
 
 /// <summary>A Pod answered <c>EnterLoader</c> (docs/service/23-pod-firmware-update.md §23.1): its update state starts here.</summary>

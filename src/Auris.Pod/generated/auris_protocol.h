@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define AURIS_PROTOCOL_VERSION 3u
+#define AURIS_PROTOCOL_VERSION 4u
 #define AURIS_FRAME_HEADER_SIZE 1u
 #define AURIS_FRAME_MAX_SIZE 64u
 #define AURIS_VOLUME_FULL_SCALE 10000u
@@ -48,6 +48,11 @@ typedef enum {
 // Audio endpoint direction carried by AudioName. Values mirror Core Audio's EDataFlow.
 #define AURIS_AUDIO_NAME_FLOW_RENDER 0x00u
 #define AURIS_AUDIO_NAME_FLOW_CAPTURE 0x01u
+
+// The Pod firmware's build (docs/pod/07-toolchain-build.md §7.2). Zero is Release, so a Pod or image that does not say counts as Release.
+#define AURIS_POD_BUILD_TYPE_RELEASE 0x00u
+#define AURIS_POD_BUILD_TYPE_DEV_RELEASE 0x01u
+#define AURIS_POD_BUILD_TYPE_DEBUG 0x02u
 
 #pragma pack(push, 1)
 
@@ -99,6 +104,7 @@ typedef struct {
 typedef struct {
     uint16_t protocol_version;
     auris_firmware_version_t firmware_version;
+    uint8_t build_type; // see AURIS_POD_BUILD_TYPE_*
 } auris_handshake_t;
 
 typedef struct {
@@ -133,7 +139,7 @@ _Static_assert(sizeof(auris_set_mute_t) == 1, "auris_set_mute_t size mismatch");
 _Static_assert(sizeof(auris_handshake_rejected_t) == 2, "auris_handshake_rejected_t size mismatch");
 _Static_assert(sizeof(auris_audio_name_t) == 25, "auris_audio_name_t size mismatch");
 _Static_assert(sizeof(auris_pod_name_t) == 24, "auris_pod_name_t size mismatch");
-_Static_assert(sizeof(auris_handshake_t) == 5, "auris_handshake_t size mismatch");
+_Static_assert(sizeof(auris_handshake_t) == 6, "auris_handshake_t size mismatch");
 _Static_assert(sizeof(auris_volume_changed_t) == 2, "auris_volume_changed_t size mismatch");
 _Static_assert(sizeof(auris_mute_toggled_t) == 1, "auris_mute_toggled_t size mismatch");
 
@@ -149,7 +155,7 @@ _Static_assert(sizeof(auris_mute_toggled_t) == 1, "auris_mute_toggled_t size mis
 #define AURIS_MSG_SERVICE_STOPPING_PAYLOAD_SIZE 0u
 #define AURIS_MSG_POD_NAME_PAYLOAD_SIZE 24u
 #define AURIS_MSG_ENTER_LOADER_PAYLOAD_SIZE 0u
-#define AURIS_MSG_HANDSHAKE_PAYLOAD_SIZE 5u
+#define AURIS_MSG_HANDSHAKE_PAYLOAD_SIZE 6u
 #define AURIS_MSG_VOLUME_CHANGED_PAYLOAD_SIZE 2u
 #define AURIS_MSG_MUTE_TOGGLED_PAYLOAD_SIZE 1u
 #define AURIS_MSG_CHANGE_START_PAYLOAD_SIZE 0u

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using Auris.Contracts.Protocol;
 
 namespace Auris.Contracts.Firmware;
 
@@ -36,6 +37,9 @@ public static class PicobinImage
     private const ushort BinaryInfoTagAuris = 'A' | ('U' << 8);
     private const uint BinaryInfoIdAurisUsbId = 0x5f0b2c71;
 
+    /// <summary>The entry carrying the image's <see cref="PodBuildType"/> under the same tag (src/Auris.Pod/src/usb_descriptors.h).</summary>
+    private const uint BinaryInfoIdAurisBuildType = 0x3c7e91a4;
+
     /// <summary>The Pod's VID/PID as the image declares it, VID in the high half (docs/pod/10-firmware-update.md §10.8).</summary>
     public const uint AurisUsbId = 0x1209_4155;
 
@@ -49,10 +53,16 @@ public static class PicobinImage
     public readonly record struct ImageDef(bool Present, bool IsExecutable, bool IsTbyb);
 
     /// <summary>The binary-info entries Auris reads; each is null when the image does not declare it.</summary>
-    public readonly record struct BinaryInfo(string? ProgramName, string? ProgramVersion, uint? UsbId)
+    public readonly record struct BinaryInfo(string? ProgramName, string? ProgramVersion, uint? UsbId, uint? BuildTypeId = null)
     {
         /// <summary>An Auris image: it declares the Pod's USB ID, or — before that entry existed (0.6.0 on) — Auris's program name.</summary>
         public bool IsAuris => UsbId == AurisUsbId || ProgramName == AurisProgramName;
+
+        /// <summary>
+        /// The image's build. One that declares none (up to 0.7.0), or a value this code does not know, is Release: what
+        /// reads it gates developer features, so the unknown side is the one without them (docs/root/05-interoperability.md §5.7).
+        /// </summary>
+        public PodBuildType BuildType => PodBuildTypes.FromWire(BuildTypeId);
     }
 
     /// <summary>
@@ -177,6 +187,7 @@ public static class PicobinImage
         string? name = null;
         string? version = null;
         uint? usbId = null;
+        uint? buildType = null;
         for (var entry = entriesStart; entry + 4 <= entriesEnd; entry += 4)
         {
             var read = image.TryReadAddress(entry, 4, out var pointer);
@@ -210,6 +221,12 @@ public static class PicobinImage
             if (type == BinaryInfoTypeIdAndInt && tag == BinaryInfoTagAuris && id == BinaryInfoIdAurisUsbId)
             {
                 usbId = value;
+                continue;
+            }
+
+            if (type == BinaryInfoTypeIdAndInt && tag == BinaryInfoTagAuris && id == BinaryInfoIdAurisBuildType)
+            {
+                buildType = value;
                 continue;
             }
 
@@ -247,7 +264,7 @@ public static class PicobinImage
             }
         }
 
-        return new BinaryInfoScan(new BinaryInfo(name, version, usbId), null);
+        return new BinaryInfoScan(new BinaryInfo(name, version, usbId, buildType), null);
     }
 
     private static BinaryInfoScan Missing(PartialImage image, uint address, int length) =>

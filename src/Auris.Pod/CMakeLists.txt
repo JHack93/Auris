@@ -132,6 +132,18 @@ if (POD_DEV_TOOLS)
     target_compile_definitions(auris_pod PRIVATE POD_DEV_TOOLS POD_BUILD_TYPE="${POD_BUILD_NAME}")
 endif ()
 
+# The build as the PC sees it: carried in Handshake and declared as binary info (src/pod_build.h,
+# docs/pod/07-toolchain-build.md §7.2). Follows the developer tools, not the optimisation: a build without them is
+# Release to the PC whatever its flags, since what the PC gates on is the tools being there.
+if (NOT POD_DEV_TOOLS)
+    set(POD_BUILD_TYPE_ID 0) # AURIS_POD_BUILD_TYPE_RELEASE
+elseif (CMAKE_BUILD_TYPE STREQUAL "Debug")
+    set(POD_BUILD_TYPE_ID 2) # AURIS_POD_BUILD_TYPE_DEBUG
+else ()
+    set(POD_BUILD_TYPE_ID 1) # AURIS_POD_BUILD_TYPE_DEV_RELEASE
+endif ()
+target_compile_definitions(auris_pod PRIVATE POD_BUILD_TYPE_ID=${POD_BUILD_TYPE_ID})
+
 # The LVGL-free debug screen (src/ui/text_panel.c, src/ui/font6x7.c, src/ui/debug_screen.c) is
 # deliberately NOT built. It is kept in the tree as the fallback for diagnosing the display layer
 # itself without LVGL in the picture — see docs/pod/04-display-rendering.md §4.9. Its ~37 KB of band buffers were the
