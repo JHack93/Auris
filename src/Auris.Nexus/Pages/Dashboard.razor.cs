@@ -32,6 +32,17 @@ public partial class Dashboard
             ? "Dashboard_UpdateAuris"
             : "Dashboard_UpdateFirmware";
 
+    /// <summary>
+    /// Where the preview itself leads, decided by what it shows (docs/nexus/05-screens.md §5.1): a firmware update, paired or not, to the
+    /// Firmware tab; an unpaired Pod's "+" to pairing; anything else nowhere of its own (null), so the click falls through to the card.
+    /// The checks run in the order <see cref="DevicePreview"/> resolves its state, so the target always matches the picture.
+    /// </summary>
+    private static string? PreviewTarget(PodInfo pod) =>
+        pod.Status == PodStatus.Incompatible ? null
+        : StatusPresentation.IsInFirmwareUpdate(pod.Status) ? $"/pods/{Uri.EscapeDataString(pod.Serial)}/firmware"
+        : pod.PairedAudioId is null ? $"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing"
+        : null;
+
     protected override void OnInitialized()
     {
         Subscribe(h => State.Changed += h, h => State.Changed -= h);

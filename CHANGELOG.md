@@ -24,12 +24,10 @@ still to come.
 ### Fixed
 - A firmware update no longer switches a Pod between developer and standard firmware without saying so.
 - Auris Nexus: on the Dashboard, an unpaired Pod's preview, which opens pairing, no longer shows its label underlined like a text link.
+- Auris Nexus: on the Dashboard, a click on the preview of an Auris Pod in update mode or being updated opens its
+  firmware page, whether or not a card is paired; it no longer opens pairing or the Pod's general page.
 - Dev-Release only: inspecting a Pod's loader right as a firmware update or a Pod setup starts on it no longer
   risks making that update or setup fail.
-
-### Known issues
-- On the dashboard, an Auris Pod that has no card paired shows its preview labels underlined like a link, and a
-  click on that preview opens pairing even when the Pod is in update mode, instead of its firmware page.
 
 <a id="v0.9.0-beta.1"></a>
 

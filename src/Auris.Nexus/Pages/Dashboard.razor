@@ -66,10 +66,11 @@
                     @* The preview is positioned, so it would sit above the card link and swallow the click (J13).
                        The stylesheet lets clicks fall through it to the card; an unpaired Pod's "+" instead opens
                        pairing, like the button below it — which stays the keyboard's way there, so this one is
-                       mouse-only. *@
-                    @if (pod.PairedAudioId is null && pod.Status != PodStatus.Incompatible)
+                       mouse-only. A Pod in a firmware update, paired or not, shows the update instead and leads to its
+                       Firmware tab. *@
+                    @if (PreviewTarget(pod) is { } previewTarget)
                     {
-                        <a class="preview-link above-card-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing")"
+                        <a class="preview-link above-card-link" href="@previewTarget"
                            tabindex="-1" aria-hidden="true">
                             <DevicePreview Pod="pod" Pair="pair" Flow="card?.Flow" PairShortcut="true" />
                         </a>
