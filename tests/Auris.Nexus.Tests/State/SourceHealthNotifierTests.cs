@@ -62,7 +62,11 @@ public class SourceHealthNotifierTests
 
         var active = Assert.Single(center.Active);
         Assert.Equal("Notify_PodDiscoveryDown", active.Title.Key);
+#if AURIS_DEV_TOOLS
         Assert.Equal("winusb: boom", active.Detail);
+#else
+        Assert.Null(active.Detail); // which source and why are internals a normal release never shows
+#endif
         Assert.Equal("Notify_RestartDiscovery", active.Action?.Label.Key);
     }
 
