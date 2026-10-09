@@ -142,8 +142,8 @@ h1, h2, h3 { font-weight: 700; }
     min-width: 0;
 }
 
-/* The logo, or the Back control on a detail page, sits in a slot as wide as the nav rail, so it is centred over the
-   rail's icons and neither one moves sideways when the other replaces it. */
+/* The logo sits in a slot as wide as the nav rail, centred over the rail's icons, on every page; it links home
+   (the Dashboard). A detail page's Back control follows it, next to the title. */
 .titlebar-lead {
     display: flex;
     align-items: center;
@@ -151,6 +151,17 @@ h1, h2, h3 { font-weight: 700; }
     width: round(7.6rem, 2px);
     flex-shrink: 0;
 }
+
+.logo-home {
+    display: inline-flex;
+    border-radius: var(--radius-pill);
+    transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.logo-home:hover { opacity: 0.8; }
+
+/* The slot's free space right of the centred logo would leave Back stranded; pull it back beside the logo. */
+.titlebar-lead + .icon-btn { margin-left: calc(-1 * var(--space-8)); }
 
 .no-drag { -webkit-app-region: no-drag; }
 

@@ -14,18 +14,19 @@
 
 <div class="titlebar">
     <div class="drag-region" @onpointerdown="BeginDrag" @ondblclick="ToggleMaximize">
+        @* The logo stays on every page and is the home control; a detail page's Back sits beside it, ahead of the title. *@
         <div class="titlebar-lead">
-            @if (BackHref is { } href)
-            {
-                <a class="icon-btn" href="@href" aria-label="@T["Common_Back"]" @onpointerdown:stopPropagation="true">
-                    <Icon Name="IconName.Back" Class="icon-sm" />
-                </a>
-            }
-            else
-            {
+            <a class="logo-home" href="/" title="@T["Dashboard_Title"]" aria-label="@T["Dashboard_Title"]" @onpointerdown:stopPropagation="true" @ondblclick:stopPropagation="true">
                 <AppLogo />
-            }
+            </a>
         </div>
+
+        @if (BackHref is { } href)
+        {
+            <a class="icon-btn" href="@href" title="@T["Common_Back"]" aria-label="@T["Common_Back"]" @onpointerdown:stopPropagation="true" @ondblclick:stopPropagation="true">
+                <Icon Name="IconName.Back" Class="icon-sm" />
+            </a>
+        }
 
         <span class="titlebar-title">@(Title ?? T["App_Name"])</span>
 

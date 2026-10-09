@@ -20,6 +20,8 @@ still to come.
   device already holds. The Debug tab offers injection only for Pods running developer firmware.
 - Needs Auris Pod firmware 0.8.0 or later, released with it. A Pod with older firmware shows as needing a firmware
   update, which Auris Nexus offers.
+- The Auris logo stays in the Auris Nexus title bar on every page and takes you back to the Dashboard. On detail
+  pages the Back button now sits next to it.
 
 ### Fixed
 - A firmware update no longer switches a Pod between developer and standard firmware without saying so.
