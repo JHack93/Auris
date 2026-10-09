@@ -588,7 +588,9 @@ public sealed class CommandRouter
             return error;
         }
 
-        if (pod.UpdatePhase is not null || _firmware.LoaderPathOf(pod.Serial) is not { } path)
+        // IsRunning, not pod.UpdatePhase: the phase is set only when the run's first report crosses the mailbox, so a run
+        // just accepted would still look idle here and both would open the loader.
+        if (_firmware.IsRunning(pod.Serial) || _firmware.LoaderPathOf(pod.Serial) is not { } path)
         {
             return CommandResult.Error(CommandStatus.Conflict, $"Pod {pod.Serial} is not in its loader, or an update is using it.");
         }
