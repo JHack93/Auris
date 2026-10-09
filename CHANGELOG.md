@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.10.0-beta.1"></a>
+
+## [0.10.0-beta.1] — 2026-10-09
+
 ### Changed
 - Firmware updates keep the kind of firmware your Auris Pod runs. With the Dev-Release of Auris, a Pod with developer
   firmware is offered developer firmware and a Pod with standard firmware the standard one. A normal installation
@@ -306,7 +310,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.9.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.10.0-beta.1...HEAD
+[0.10.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.10.0-beta.1
 [0.9.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.9.0-beta.1
 [0.8.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.8.0-beta.1
 [0.7.2-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.7.2-beta.1

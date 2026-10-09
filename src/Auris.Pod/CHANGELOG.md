@@ -14,6 +14,8 @@ that appears.
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-10-09 · release `pod-v0.8.0-beta.1`
+
 ### Added
 - The Pod tells Auris whether it runs developer or standard firmware, so updates keep the kind it has. Needs the Auris
   PC software released with it; an older version shows this Pod as needing a firmware update.
@@ -92,7 +94,8 @@ The first firmware beta.
   needed.
 - Works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.7.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.8.0-beta.1...HEAD
+[0.8.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.8.0-beta.1
 [0.7.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.7.0-beta.1
 [0.6.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.6.0-dev-beta.1
 [0.5.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.5.0-dev-beta.1
