@@ -26,7 +26,7 @@ public enum LogVerbosity
 public static class LoggingSettings
 {
     public const string VerbosityKey = "log-verbosity";
-    public const LogVerbosity DefaultVerbosity = LogVerbosity.Information;
+    public const LogVerbosity DefaultVerbosity = LogVerbosity.Warning;
     public const string VerbosityDescription = "How much detail is written to the log files.";
 
     public const string RetentionDaysKey = "log-retention-days";

@@ -12,12 +12,14 @@ still to come.
 
 ## [Unreleased]
 
-### Known issues
+### Changed
+- Logs now record warnings and errors only by default, so they stay short in normal use. An installation that already
+  has a log level keeps it; choose "Information" in Settings → Log for more detail.
 
-- Changing a log level in Auris Nexus's Settings shows "Something went wrong" in place of the page. The new level is
-  saved anyway; press Retry to bring the page back.
-- Double-clicking Auris Nexus's title bar maximises the window, but double-clicking it again does not restore it;
-  use the restore button instead.
+### Fixed
+- Auris Nexus: changing a log level in Settings no longer shows "Something went wrong" in place of the page.
+- Auris Nexus: double-clicking the title bar of a maximised window restores it again, and dragging it restores the
+  window and moves it in one go, as in other Windows apps.
 
 <a id="v0.10.0-beta.1"></a>
 

@@ -217,7 +217,7 @@ public class PipeAndSettingsTests
         Assert.Equal(SettingCategory.Logging, logVerbosity.Category);
         Assert.Equal(SettingOwner.Service, logVerbosity.Owner);
         Assert.Equal("choice", logVerbosity.Type);
-        Assert.Equal("information", logVerbosity.Default);
+        Assert.Equal("warning", logVerbosity.Default);
         Assert.Contains("debug", logVerbosity.AllowedValues!);
 
         var retention = Assert.Single(all, s => s.Key == "log-retention-days");

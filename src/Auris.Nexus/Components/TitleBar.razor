@@ -6,24 +6,24 @@
     docs/nexus/03-lifecycle.md §3.5's custom titlebar, replacing the native caption the window no longer draws. Circular icon-only controls per
     docs/nexus/08-theming.md §8.5, with Close the one that turns red on hover — the platform convention this app sits inside.
 
-    The drag region is not CSS: WebView2 ignores -webkit-app-region. Its pointerdown asks NexusWindow to start
-    Windows' own move loop (Snap included), and a double-click maximises or restores, as a native caption would.
+    The drag region is not CSS: WebView2 ignores -webkit-app-region. Its first press asks NexusWindow to start
+    Windows' own move loop (Snap included), and its second maximises or restores, as a native caption would.
     Every interactive child sits outside that element rather than opting out with a class, so a click on a button can
     never be read as the start of a drag in the first place.
 *@
 
 <div class="titlebar">
-    <div class="drag-region" @onpointerdown="BeginDrag" @ondblclick="ToggleMaximize">
+    <div class="drag-region" @onmousedown="OnPress">
         @* The logo stays on every page and is the home control; a detail page's Back sits beside it, ahead of the title. *@
         <div class="titlebar-lead">
-            <a class="logo-home" href="/" title="@T["Dashboard_Title"]" aria-label="@T["Dashboard_Title"]" @onpointerdown:stopPropagation="true" @ondblclick:stopPropagation="true">
+            <a class="logo-home" href="/" title="@T["Dashboard_Title"]" aria-label="@T["Dashboard_Title"]" @onmousedown:stopPropagation="true">
                 <AppLogo />
             </a>
         </div>
 
         @if (BackHref is { } href)
         {
-            <a class="icon-btn" href="@href" title="@T["Common_Back"]" aria-label="@T["Common_Back"]" @onpointerdown:stopPropagation="true" @ondblclick:stopPropagation="true">
+            <a class="icon-btn" href="@href" title="@T["Common_Back"]" aria-label="@T["Common_Back"]" @onmousedown:stopPropagation="true">
                 <Icon Name="IconName.Back" Class="icon-sm" />
             </a>
         }

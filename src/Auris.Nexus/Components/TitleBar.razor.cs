@@ -46,12 +46,26 @@ public partial class TitleBar
         _maximized = Window.IsMaximized;
     }
 
-    private void BeginDrag(PointerEventArgs e)
+    /// <summary>
+    /// The drag region's press: the first starts a drag, the second maximises or restores. On mousedown, not
+    /// pointerdown (whose <c>detail</c> is always 0) or dblclick: WebView2 delivers a double-click's second press twice,
+    /// and the click count then reaches 2 only when the first press's move loop has reset it — so dblclick never fired
+    /// on a maximised window, where there is no move loop. Exactly one press per double-click counts 2 either way.
+    /// </summary>
+    private void OnPress(MouseEventArgs e)
     {
-        // Left button only, and not the second press of a double-click — that one maximises instead.
-        if (e.Button == 0 && e.Detail < 2)
+        if (e.Button != 0)
+        {
+            return;
+        }
+
+        if (e.Detail == 1)
         {
             Window.BeginDrag();
+        }
+        else if (e.Detail == 2)
+        {
+            ToggleMaximize();
         }
     }
 }

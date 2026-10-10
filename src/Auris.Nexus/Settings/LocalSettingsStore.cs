@@ -16,6 +16,7 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
     private static readonly JsonSerializerOptions FileOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
     private readonly Lock _gate = new();
+    private readonly SemaphoreSlim _saveGate = new(1, 1);
     private readonly Dictionary<string, string> _values = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
@@ -174,25 +175,36 @@ public sealed class LocalSettingsStore(string filePath, ILogger<LocalSettingsSto
 
     public async Task SaveAsync(CancellationToken cancellationToken = default)
     {
-        Dictionary<string, string> copy;
-        lock (_gate)
+        // One save at a time: two callers can set at once (a mirrored setting is set by the Settings page and by the
+        // mirror's setting-changed push), and both would write the same temporary file.
+        await _saveGate.WaitAsync(cancellationToken);
+        try
         {
-            copy = new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase);
-        }
+            // Copied inside the gate, so the last save to finish always writes the latest values.
+            Dictionary<string, string> copy;
+            lock (_gate)
+            {
+                copy = new Dictionary<string, string>(_values, StringComparer.OrdinalIgnoreCase);
+            }
 
-        var directory = Path.GetDirectoryName(FilePath);
-        if (!string.IsNullOrEmpty(directory))
+            var directory = Path.GetDirectoryName(FilePath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            // Write-then-replace: a settings file half-written by a crash or a power loss is worse than a stale one.
+            var temporary = FilePath + ".tmp";
+            await using (var stream = File.Create(temporary))
+            {
+                await JsonSerializer.SerializeAsync(stream, copy, FileOptions, cancellationToken);
+            }
+
+            File.Move(temporary, FilePath, overwrite: true);
+        }
+        finally
         {
-            Directory.CreateDirectory(directory);
+            _saveGate.Release();
         }
-
-        // Write-then-replace: a settings file half-written by a crash or a power loss is worse than a stale one.
-        var temporary = FilePath + ".tmp";
-        await using (var stream = File.Create(temporary))
-        {
-            await JsonSerializer.SerializeAsync(stream, copy, FileOptions, cancellationToken);
-        }
-
-        File.Move(temporary, FilePath, overwrite: true);
     }
 }

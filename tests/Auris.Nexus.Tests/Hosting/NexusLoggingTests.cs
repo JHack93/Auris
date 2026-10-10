@@ -52,10 +52,10 @@ public class NexusLoggingTests : IDisposable
             var line = new string('x', 1000);
             for (var i = 0; i < 2500; i++) // ~2.5 MB
             {
-                Serilog.Log.Information("{Index} {Line}", i, line);
+                Serilog.Log.Warning("{Index} {Line}", i, line); // the default level once the store is followed
             }
 
-            Serilog.Log.Information("the very last line");
+            Serilog.Log.Warning("the very last line");
         }
 
         var files = Directory.GetFiles(LogsDirectory, "nexus-*.log");

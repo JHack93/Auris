@@ -4,7 +4,7 @@ Nexus's own settings never travel the pipe ([root §5.2](../root/05-interoperabi
 
 ## settings.json
 
-`Settings/LocalSettingsStore.cs`. The file is a **flat key → value map only**; each key's metadata lives in the catalog in code (`Settings/LocalSettingsCatalog.cs`), so a changed default takes effect instead of being frozen into existing files, and an unknown key is dropped. Write-then-replace. A corrupt or unreadable file is a warning and the defaults, never a failed startup.
+`Settings/LocalSettingsStore.cs`. The file is a **flat key → value map only**; each key's metadata lives in the catalog in code (`Settings/LocalSettingsCatalog.cs`), so a changed default takes effect instead of being frozen into existing files, and an unknown key is dropped. Write-then-replace, one save at a time: a mirrored setting is set twice at once (by the Settings page and by the mirror's `setting-changed` push), and two saves raced on `settings.json.tmp` until 2026-10-10, putting the page's error panel up. A corrupt or unreadable file is a warning and the defaults, never a failed startup.
 
 **Shape**: the same `SettingInfo`/`SettingCategory`/`SettingOwner`/`SettingScope` Service uses ([root §5.2](../root/05-interoperability.md)), tagged `Owner: Nexus`, so the Settings renderer ([§5.4](05-screens.md)) treats both sources identically. Building against it confirmed the shape fits: `RequiresRestart` is meaningful locally (the developer connection settings; theme and language apply live), and `Category`/`Owner` round-trip because the file stores values only.
 

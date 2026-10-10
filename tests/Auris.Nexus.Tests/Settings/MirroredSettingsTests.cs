@@ -81,10 +81,10 @@ public class MirroredSettingsTests : IDisposable
         store.SettingChanged += s => { if (s.Key == LocalSettingsCatalog.LogVerbosityKey) copied.TrySetResult(); };
         using var mirror = new SettingsMirror(client, store, NullLogger<SettingsMirror>.Instance);
 
-        await service.PublishAsync(PipeEventNames.SettingChanged, ServiceSetting(LoggingSettings.VerbosityKey, "warning"));
+        await service.PublishAsync(PipeEventNames.SettingChanged, ServiceSetting(LoggingSettings.VerbosityKey, "debug"));
 
         await copied.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.Equal("warning", store.Get(LocalSettingsCatalog.LogVerbosityKey));
+        Assert.Equal("debug", store.Get(LocalSettingsCatalog.LogVerbosityKey));
     }
 
     [Fact]

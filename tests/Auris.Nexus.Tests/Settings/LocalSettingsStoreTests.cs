@@ -36,6 +36,22 @@ public class LocalSettingsStoreTests : IDisposable
     }
 
     [Fact]
+    public async Task ConcurrentSets_AllSave_AndTheFileHoldsTheLastValue()
+    {
+        // A mirrored setting is set by the Settings page and by the mirror's push at once (docs/nexus/10-settings-logs.md §10);
+        // two saves used to race on the same temporary file and one threw IOException.
+        var store = NewStore();
+
+        await Task.WhenAll(Enumerable.Range(0, 20).Select(_ =>
+            Task.Run(() => store.SetAsync(LocalSettingsCatalog.LogVerbosityKey, "debug"))));
+        await store.SetAsync(LocalSettingsCatalog.LogVerbosityKey, "error");
+
+        var reloaded = NewStore();
+        await reloaded.LoadAsync();
+        Assert.Equal("error", reloaded.Get(LocalSettingsCatalog.LogVerbosityKey));
+    }
+
+    [Fact]
     public async Task Peek_ReadsAStoredValueWithoutLoadingTheStore()
     {
         var store = NewStore();
