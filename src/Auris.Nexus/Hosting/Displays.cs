@@ -51,6 +51,31 @@ internal static class Displays
         return new Rect(work.Left / scale, work.Top / scale, (work.Right - work.Left) / scale, (work.Bottom - work.Top) / scale);
     }
 
+    /// <summary>
+    /// How far a maximised <paramref name="window"/> reaches past its monitor's work area on each side, in WPF units.
+    /// Windows sizes a maximised window past the work area by its whole frame — resize border plus padded border —
+    /// which <see cref="SystemParameters.WindowResizeBorderThickness"/> undercounts (it leaves the padded border out),
+    /// so the overhang is measured from the window itself rather than computed.
+    /// </summary>
+    public static Thickness MaximisedOverhang(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        var info = new MONITORINFO { Size = Marshal.SizeOf<MONITORINFO>() };
+        if (handle == IntPtr.Zero || !GetWindowRect(handle, out var rect)
+            || !GetMonitorInfo(MonitorFromWindow(handle, MonitorDefaultToNearest), ref info))
+        {
+            return SystemParameters.WindowResizeBorderThickness;
+        }
+
+        var scale = System.Windows.Media.VisualTreeHelper.GetDpi(window).DpiScaleX;
+        var work = info.Work;
+        return new Thickness(
+            Math.Max(0, work.Left - rect.Left) / scale,
+            Math.Max(0, work.Top - rect.Top) / scale,
+            Math.Max(0, rect.Right - work.Right) / scale,
+            Math.Max(0, rect.Bottom - work.Bottom) / scale);
+    }
+
     /// <summary>A window of <paramref name="size"/> centred in <paramref name="area"/>, shrunk first if it does not fit.</summary>
     public static Rect CentredIn(Rect area, Size size)
     {
@@ -94,4 +119,8 @@ internal static class Displays
 
     [DllImport("user32.dll")]
     private static extern uint GetDpiForSystem();
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetWindowRect(IntPtr window, out RECT rect);
 }

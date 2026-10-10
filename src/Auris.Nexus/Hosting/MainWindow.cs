@@ -26,10 +26,12 @@ public sealed class MainWindow : Window
         PointerAwayWatcher.Attach(this, view);
         Content = view;
 
-        // A maximised window with custom chrome is sized past the work area by its resize border on every side; padding
-        // the content by the same amount keeps the titlebar and the page's edges on screen.
-        StateChanged += (_, _) => Padding = WindowState == WindowState.Maximized
-            ? SystemParameters.WindowResizeBorderThickness
-            : new Thickness(0);
+        // A maximised window with custom chrome is sized past the work area by its frame on every side; padding the
+        // content by exactly that overhang keeps the titlebar and the page's edges on screen, the titlebar centred.
+        // Measured on SizeChanged too: StateChanged arrives while the window still has its previous size. A margin on
+        // the view, not Window.Padding, which the default Window template never applies.
+        void Fit() => view.Margin = WindowState == WindowState.Maximized ? Displays.MaximisedOverhang(this) : new Thickness(0);
+        StateChanged += (_, _) => Fit();
+        SizeChanged += (_, _) => Fit();
     }
 }

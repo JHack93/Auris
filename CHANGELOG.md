@@ -20,6 +20,8 @@ still to come.
 - Auris Nexus: changing a log level in Settings no longer shows "Something went wrong" in place of the page.
 - Auris Nexus: double-clicking the title bar of a maximised window restores it again, and dragging it restores the
   window and moves it in one go, as in other Windows apps.
+- Auris Nexus: a maximised window no longer cuts off the edges of the page; the title bar and the navigation bar keep
+  their even spacing.
 
 <a id="v0.10.0-beta.1"></a>
 
