@@ -1,332 +1,179 @@
-// Auris Pod test bench: plays Service's side of the control channel against real hardware over
-// WinUSB, to confirm the USB/multicore/protocol architecture end to end (root CLAUDE.md session
-// that scoped the first Pod firmware draft). Mirror image of tools/debug/Auris.VirtualPod: that
-// one simulates a Pod for Service; this one simulates Service for a real Pod.
-
-using Auris.Contracts.Protocol;
 using Auris.PodTestBench;
+using Auris.PodTestBench.Host;
+using Auris.PodTestBench.Service;
+using Auris.PodTestBench.Tracing;
+using Auris.PodTestBench.Transport;
 
-// Stamped and flushed per line — see TimestampedWriter for why neither can be left to the caller.
-Console.SetOut(new TimestampedWriter(new StreamWriter(Console.OpenStandardOutput()) { AutoFlush = true }));
-
-Console.WriteLine("Auris Pod test bench");
-
-var paths = PodDevice.FindDevicePaths();
-if (paths.Count == 0)
+// The Pod test bench (tests/Auris.PodTestBench/README.md):
+//   Auris.PodTestBench run [--serial S] [--pipe [base]] [--name N] [--raw] [--trace file] [--quiet]
+//   Auris.PodTestBench ctl <name> <command…>      one command to a running bench; prints its JSON result
+if (args.Length >= 2 && args[0].Equals("ctl", StringComparison.OrdinalIgnoreCase))
 {
-    Console.WriteLine("No Auris Pod found (looking for DeviceInterfaceGuid " +
-                       $"{PodIdentityPolicy.DeviceInterfaceGuid}). Plug it in and rerun.");
-    return 1;
+    return await ControlServer.SendAsync(args[1], CommandLine.Join(args[2..]), Console.Out);
 }
 
-if (paths.Count > 1)
+var options = args.Length > 0 && args[0].Equals("run", StringComparison.OrdinalIgnoreCase) ? args[1..] : args;
+
+string? serial = null;
+string? pipeBase = null;
+string? name = null;
+string? tracePath = null;
+var raw = false;
+var quiet = false;
+for (var i = 0; i < options.Length; i++)
 {
-    Console.WriteLine($"Warning: {paths.Count} Auris Pods found; using the first one. Multi-Pod selection isn't implemented here.");
+    var value = i + 1 < options.Length && !options[i + 1].StartsWith("--", StringComparison.Ordinal) ? options[i + 1] : null;
+    switch (options[i].ToLowerInvariant())
+    {
+        case "--serial" when value is not null:
+            serial = value;
+            i++;
+            break;
+        case "--pipe":
+            pipeBase = value ?? "Auris.PodTestBench";
+            i += value is null ? 0 : 1;
+            break;
+        case "--name" when value is not null:
+            name = value;
+            i++;
+            break;
+        case "--trace" when value is not null:
+            tracePath = value;
+            i++;
+            break;
+        case "--raw":
+            raw = true;
+            break;
+        case "--quiet":
+            quiet = true;
+            break;
+        default:
+            Console.Error.WriteLine($"error: unrecognized argument '{options[i]}'");
+            Console.Error.WriteLine("usage: Auris.PodTestBench run [--serial <serial>] [--pipe [<base, default Auris.PodTestBench>]] [--name <control name>]");
+            Console.Error.WriteLine("           [--raw] [--trace <file>] [--quiet]");
+            Console.Error.WriteLine("       Auris.PodTestBench ctl <name> <command…>");
+            return 2;
+    }
 }
 
-using var device = PodDevice.Open(paths[0]);
-Console.WriteLine($"Opened Pod: VID 0x{device.Identity.VendorId:X4}, PID 0x{device.Identity.ProductId:X4}, serial {device.Identity.Serial}");
+name ??= serial ?? "bench";
+tracePath ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Auris", "PodTestBench", name, "trace.jsonl");
 
-// One interface, four pipes on one handle (docs/pod/02-usb-transport.md §2.1/§2.3). Printed because a
-// wrong count here localises a fault to the descriptor set immediately, before any protocol
-// traffic muddies the picture.
-Console.WriteLine($"Pipes ({device.Pipes.Count}):");
-foreach (var pipe in device.Pipes)
+using var trace = new BenchTrace(TimeProvider.System);
+trace.AttachFile(tracePath);
+var consoleGate = new Lock();
+if (!quiet)
 {
-    Console.WriteLine($"  {pipe}");
+    trace.Written += e =>
+    {
+        lock (consoleGate)
+        {
+            Console.WriteLine(BenchTrace.Format(e));
+        }
+    };
 }
 
-if (device.Pipes.Count != 4)
+await using var bench = new PodBench(TimeProvider.System, trace);
+using var service = new ServiceHelper(bench);
+if (!raw)
 {
-    Console.WriteLine("  Warning: expected 4 pipes (Interrupt 0x01/0x81 Control, Bulk 0x02/0x82 Data).");
+    // A Service-like session by default; --raw leaves every decision to the caller.
+    service.EnableAll();
 }
 
-Console.WriteLine($"Control channel: OUT 0x{device.ControlPipeOut:X2}, IN 0x{device.ControlPipeIn:X2}");
-
-// Service's own behaviour — the unsolicited feed and the post-ChangeEnd resync. Without it the
-// bench only ever speaks when a human types, which is half-duplex by construction.
-// Catches the failures Phase 5 is actually looking for. A sustained-load run produces frames
-// faster than anyone can read them, so a dropped one has to break an equation rather than catch an
-// eye - see InvariantChecker.
-var checker = new InvariantChecker();
-var service = new ServiceSimulator(device)
+using var stop = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
 {
-    Checker = checker,
-    RejectHandshake = args.Contains("--reject-handshake", StringComparer.OrdinalIgnoreCase),
+    e.Cancel = true;
+    stop.Cancel();
 };
 
-var reader = new Thread(() => ReadLoop(device, service, checker)) { IsBackground = true, Name = "PodReader" };
-reader.Start();
-
-Console.WriteLine("Sending HandshakeRequest (Service always initiates, docs/service/16-pod-protocol.md §16.2)...");
-Send(device, new HandshakeRequest());
-
-PrintHelp();
-
-while (true)
+Func<string?, Task>? open = null;
+Task sourceLoop = Task.CompletedTask;
+await using var pipeHost = pipeBase is null ? null : new DebugPipeHost(pipeBase);
+if (pipeHost is not null)
 {
-    Console.Write("> ");
-    var line = Console.ReadLine();
-    if (line is null)
+    // Virtual Pods connect by themselves; each one replaces the last, as a re-plugged cable would.
+    sourceLoop = Task.Run(async () =>
     {
-        break;
-    }
-
-    // A driver writing UTF-8 to stdin puts a byte-order mark before the very first command, which
-    // otherwise becomes part of its name and rejects it. Costs a character to tolerate, and cost
-    // three test runs to notice.
-    line = line.Trim().TrimStart('﻿').Trim();
-    if (line.Length == 0)
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                var transport = await pipeHost.AcceptAsync(stop.Token);
+                await bench.AttachAsync(transport);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    });
+}
+else
+{
+    open = async requested =>
     {
-        continue;
-    }
+        var transport = UsbPods.Open(requested ?? serial);
+        await bench.AttachAsync(transport);
+    };
+}
 
-    var parts = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+var controller = new BenchController(bench, service, open);
+var server = new ControlServer(name, controller, trace);
+server.ShutdownRequested += stop.Cancel;
+
+Console.WriteLine(pipeHost is null
+    ? $"Pod test bench '{name}' on USB{(serial is null ? "" : $", Pod {serial}")}{(raw ? ", raw" : ", Service-like")}."
+    : $"Pod test bench '{name}' hosting the debug pipe \\\\.\\pipe\\{pipeHost.PipeName}: start Virtual Pod with --pipe {pipeBase}{(raw ? "; raw" : "; Service-like")}.");
+Console.WriteLine($"Control: Auris.PodTestBench ctl {name} <command>   (pipe {ControlServer.PipeNameFor(name)}; 'help' lists commands)");
+Console.WriteLine($"Trace {tracePath}. Ctrl+C stops it.");
+
+if (open is not null)
+{
     try
     {
-        switch (parts[0].ToLowerInvariant())
-        {
-            case "help":
-                PrintHelp();
-                break;
-
-            case "exit":
-            case "quit":
-                return 0;
-
-            case "handshake-request":
-                Send(device, new HandshakeRequest());
-                break;
-
-            case "handshake-reject":
-                Send(device, new HandshakeRejected { ExpectedProtocolVersion = ushort.Parse(parts[1]) });
-                break;
-
-            case "set-volume":
-                Send(device, new SetVolume { Volume = ParseVolume(parts[1]) });
-                break;
-
-            case "set-mute":
-                Send(device, new SetMute { Muted = ParseOnOff(parts[1]) });
-                break;
-
-            case "state-sync":
-            {
-                var flags = StateSyncFlags.None;
-                if (parts.Contains("paired", StringComparer.OrdinalIgnoreCase))
-                {
-                    flags |= StateSyncFlags.Paired;
-                }
-                if (parts.Contains("audio-available", StringComparer.OrdinalIgnoreCase))
-                {
-                    flags |= StateSyncFlags.AudioAvailable;
-                }
-                // Routed through the simulator, not sent raw, so a hand-typed sync moves the same
-                // authoritative value the generators read from — otherwise the next resync would
-                // silently revert it.
-                service.SetState(ParseVolume(parts[1]), ParseOnOff(parts[2]), flags);
-                break;
-            }
-
-            case "resync":
-                service.ResyncEnabled = ParseOnOff(parts[1]) == 1;
-                Console.WriteLine($"  [gen-B] post-ChangeEnd resync {(service.ResyncEnabled ? "on" : "off")}");
-                break;
-
-            case "answer-resync":
-                service.AnswerResync = ParseOnOff(parts[1]) == 1;
-                Console.WriteLine($"  [gen-B] direct ResyncRequest {(service.AnswerResync ? "answered" : "IGNORED")}");
-                break;
-
-            case "mid-bracket-probe":
-                service.ArmMidBracketProbe(ParseVolume(parts[1]));
-                Console.WriteLine($"  [probe] armed: raw StateSync Volume={parts[1]} on the next delta");
-                break;
-
-            case "resync-delay":
-                service.SetResyncDelay(int.Parse(parts[1]));
-                Console.WriteLine($"  [gen-B] resync delayed by {parts[1]}ms");
-                break;
-
-            case "diverge":
-                if (parts[1].Equals("off", StringComparison.OrdinalIgnoreCase))
-                {
-                    service.SetDivergence(0, false);
-                    Console.WriteLine("  [gen-B] divergence off - resync confirms what the Pod asked");
-                }
-                else
-                {
-                    var delta = int.Parse(parts[1]);
-                    var flip = parts.Length > 2 && parts[2].Equals("flip-mute", StringComparison.OrdinalIgnoreCase);
-                    service.SetDivergence(delta, flip);
-                    Console.WriteLine($"  [gen-B] divergence: volume {delta:+#;-#;0}{(flip ? ", mute flipped" : "")}");
-                }
-                break;
-
-            case "external":
-                if (parts[1].Equals("off", StringComparison.OrdinalIgnoreCase))
-                {
-                    service.StopExternalFeed();
-                    Console.WriteLine("  [gen-A] external feed off");
-                }
-                else
-                {
-                    service.StartExternalFeed(int.Parse(parts[1]), parts.Length > 2 ? int.Parse(parts[2]) : 1000);
-                }
-                break;
-
-            case "stats":
-                checker.PrintReport();
-                break;
-
-            case "invariants":
-                if (parts[1].Equals("reset", StringComparison.OrdinalIgnoreCase))
-                {
-                    // Re-bases the value rules without discarding the run: used right after a
-                    // deliberate disturbance, so what follows is judged from where things now are.
-                    checker.Resync();
-                    Console.WriteLine("  [inv] value tracking re-based on the next frames");
-                }
-                else
-                {
-                    checker.ContinuityEnabled = ParseOnOff(parts[1]) == 1;
-                    Console.WriteLine($"  [inv] continuity rules {(checker.ContinuityEnabled ? "on" : "SUSPENDED")} (structural rules always on)");
-                }
-                break;
-
-            case "audio-name":
-            {
-                var flow = parts[1].Equals("capture", StringComparison.OrdinalIgnoreCase) ? AudioNameFlow.Capture : AudioNameFlow.Render;
-                var alias = string.Join(' ', parts[2..]);
-                // Routed through the simulator for the same reason state-sync is: a raw send left
-                // the simulator unaware, so the name silently reverted at the next handshake and
-                // was never sent on the triggers real Service uses (docs/service/16-pod-protocol.md §16.4).
-                service.SetAudioIdentity(flow, alias);
-                break;
-            }
-
-            case "pod-name":
-                // Empty (no argument) is the unnamed Pod, which shows its own default (docs/service/16-pod-protocol.md §16.7).
-                service.SetPodName(string.Join(' ', parts[1..]));
-                break;
-
-            case "service-stopping":
-                Send(device, new ServiceStopping());
-                break;
-
-            case "enter-loader":
-                // The Pod shows its updating screen, answers EnterLoaderAck and reboots into the
-                // boot ROM's loader (docs/pod/10-firmware-update.md §10.2) - this bench loses it there.
-                Send(device, new EnterLoader());
-                break;
-
-            default:
-                Console.WriteLine($"Unknown command '{parts[0]}'. Type 'help'.");
-                break;
-        }
+        await open(null);
     }
-    catch (Exception ex) when (ex is IndexOutOfRangeException or FormatException)
+    catch (BenchException ex)
     {
-        Console.WriteLine($"Bad arguments: {ex.Message}. Type 'help'.");
+        trace.Write(TraceLayer.Device, "open", $"{ex.Message}; 'open [serial]' once it is there");
     }
 }
 
+var serving = server.RunAsync(stop.Token);
+var console = ConsoleLoopAsync(stop.Token);
+await Task.WhenAny(serving, console, Task.Delay(Timeout.Infinite, stop.Token)); // WhenAny never throws
+await stop.CancelAsync();
+await serving.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+await sourceLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+await bench.DetachAsync("the bench stopped");
 return 0;
 
-static void PrintHelp()
+// Commands typed at the console run like control-pipe commands. End of input leaves the bench running: started with no
+// console attached, it is driven through the control pipe instead.
+async Task ConsoleLoopAsync(CancellationToken token)
 {
-    Console.WriteLine("""
-        Commands (Service -> Pod):
-          handshake-request
-          handshake-reject <expected-protocol-version>
-          set-volume <0-10000>
-          set-mute <on|off>
-          state-sync <0-10000> <on|off> [paired] [audio-available]
-          audio-name <render|capture> <alias text>
-                                          remembered, and resent on every AudioName trigger (§16.4)
-          pod-name [name text]            remembered, sent now and ahead of every post-handshake sync (§16.7);
-                                          no text = unnamed
-          service-stopping
-          enter-loader                    updating screen, ack, reboot into the boot ROM's loader (§10.2)
-          help
-          exit
-        Service behaviour (generators):
-          resync <on|off>                 one authoritative StateSync after each ChangeEnd (gen-B)
-          diverge <delta> [flip-mute]     confirm something other than what the Pod asked
-          diverge off                     confirm exactly what the Pod asked
-          external <interval-ms> [step]   unsolicited StateSync feed, quiet during brackets (gen-A)
-          external off
-          answer-resync <on|off>          whether a direct ResyncRequest gets an answer at all
-        Invariant checking (the bench half of observability; violations print as they happen):
-          stats                           counters, timings and every violation so far
-          invariants <on|off>             value-continuity rules; structural ones are always on
-          invariants reset                re-base value tracking after a deliberate disturbance
-        Incoming Pod -> Service traffic (Handshake, the simulated ChangeStart/VolumeChanged/
-        MuteToggled/ChangeEnd brackets) prints automatically as it arrives.
-        """);
-}
-
-static ushort ParseVolume(string text)
-{
-    var value = ushort.Parse(text);
-    if (value > ProtocolInfo.VolumeFullScale)
+    while (!token.IsCancellationRequested)
     {
-        throw new FormatException($"volume must be 0-{ProtocolInfo.VolumeFullScale}");
-    }
-    return value;
-}
-
-static byte ParseOnOff(string text) => text.Equals("on", StringComparison.OrdinalIgnoreCase) ? (byte)1 : (byte)0;
-
-static void Send<T>(PodDevice device, in T message) where T : unmanaged, IControlMessage
-{
-    device.WriteFrame(ControlFrame.Encode(in message));
-    Console.WriteLine($"  -> {T.Id}");
-}
-
-static void ReadLoop(PodDevice device, ServiceSimulator service, InvariantChecker checker)
-{
-    Span<byte> buffer = new byte[ProtocolInfo.MaxFrameSize];
-    while (true)
-    {
-        int length;
-        try
+        var line = await Task.Run(Console.In.ReadLine, CancellationToken.None).WaitAsync(token);
+        if (line is null)
         {
-            length = device.ReadFrame(buffer);
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[reader] stopped: {ex.Message}");
+            await Task.Delay(Timeout.Infinite, token);
             return;
         }
 
-        if (length == 0 || !ControlFrame.TryReadId(buffer[..length], out var id))
+        if (line.Trim().TrimStart('﻿') is "exit" or "quit" or "shutdown")
         {
-            continue;
+            return;
         }
 
-        var frame = buffer[..length];
-        var text = id switch
+        var result = await controller.ExecuteAsync(line, token);
+        lock (consoleGate)
         {
-            ControlMessageId.Handshake when ControlFrame.TryDecode<Handshake>(frame, out var m) =>
-                $"Handshake: ProtocolVersion={m.ProtocolVersion}, FirmwareVersion={m.FirmwareVersion}, BuildType={m.BuildType}",
-            ControlMessageId.Handshake => "Handshake (malformed)",
-            ControlMessageId.VolumeChanged when ControlFrame.TryDecode<VolumeChanged>(frame, out var m) =>
-                $"VolumeChanged: Volume={m.Volume}",
-            ControlMessageId.MuteToggled when ControlFrame.TryDecode<MuteToggled>(frame, out var m) =>
-                $"MuteToggled: Muted={m.Muted}",
-            ControlMessageId.ChangeStart => "ChangeStart",
-            ControlMessageId.ResyncRequest => "ResyncRequest",
-            ControlMessageId.ChangeEnd => "ChangeEnd",
-            ControlMessageId.EnterLoaderAck => "EnterLoaderAck",
-            _ => $"(unrecognized or malformed frame, id=0x{(byte)id:X2}, length={length})",
-        };
-
-        Console.WriteLine($"  <- {text}");
-
-        // Checked before the simulator reacts, so a violation is printed next to the frame that
-        // caused it rather than after whatever answer that frame provoked.
-        checker.OnPodFrame(id, frame);
-        service.OnPodFrame(id, frame);
+            Console.WriteLine(result.Ok
+                ? result.Result is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var text) ? text : result.Result?.ToJsonString(Json.Indented) ?? "ok"
+                : $"!! {result.Error}");
+        }
     }
 }

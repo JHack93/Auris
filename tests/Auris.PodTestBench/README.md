@@ -1,50 +1,65 @@
 # Pod Test Bench
 
-A console that presents itself to a real Auris Pod (over WinUSB) the way Auris Service would, without the service. It is the mirror image of `tools/debug/Auris.VirtualPod`: that one simulates a Pod for Service, this one simulates Service for a real Pod. It is standalone and depends only on `Auris.Contracts` (the generated protocol types and `PodIdentityPolicy`) and on WinUSB via CsWin32, not on `Auris.Service`.
+An SDK and a front end for testing and debugging a real Auris Pod without Auris Service — not an emulator of Service. The bench speaks the control protocol to the Pod at whatever layer it is asked to: raw transfers, typed frames, or a Service-like session from opt-in helpers. Every layer reports into one trace and one `state` document. It depends on `Auris.Contracts` only, never on `Auris.Service`, so it can check Service's assumptions about the Pod.
 
-It lives under `tests/` rather than `tools/debug/`, which is reserved for throwaway bricks that are deleted once a result is captured. This is a permanent, reusable example.
+Projects:
+- `tests/Auris.PodTestBench.Sdk`: the SDK. Transports (WinUSB to a real Pod, the debug pipe to a Virtual Pod), the message catalog, the session tracker, the invariant checker, the outbound shaper, waits, and the Service-like helper.
+- `tests/Auris.PodTestBench`: this front end. A console and a control pipe on the SDK, with no logic of its own.
+- `tests/Auris.PodTestBench.Tests`: the SDK's tests, against fakes and an in-process Virtual Pod.
 
-It validates the firmware (`src/Auris.Pod/`) end to end on real hardware: enumeration as a **single non-composite node with four endpoints** ([pod §2.1](../../docs/pod/02-usb-transport.md)/[§2.3](../../docs/pod/02-usb-transport.md)), the handshake, and the Pod's duplex behaviour: bracketed intent from a real finger, `StateSync` handling, resync, and service-loss handling.
+## Running it
 
-```
-dotnet run --project tests/Auris.PodTestBench
-```
-
-On start it finds the Pod through `PodIdentityPolicy.DeviceInterfaceGuid`, opens it, **lists the pipes**, and immediately sends `HandshakeRequest` (Service always initiates, [service §16.2](../../docs/service/16-pod-protocol.md)). It then prints every incoming Pod→Service frame with a timestamp, including the brackets produced by touch.
-
-The Pod exposes four pipes on one WinUSB handle. The bench picks the **Interrupt** (Control) pair **by endpoint type**, not by position. Taking "the last IN / last OUT seen" would silently choose the Bulk pair, the wrong channel, with no error. The Bulk pair (Data channel) is enumerated but has no application logic yet, and the bench does not use it. A pipe count other than four points straight at the descriptor set, before protocol traffic muddies the picture.
-
-A typical session (the firmware version shown is illustrative):
+A real Pod (stop the installed Auris Service first: WinUSB gives the Pod to one process at a time):
 
 ```
-Opened Pod: VID 0x1209, PID 0x4155, serial 716F4DA814D79F65
-Pipes (4):
-  0x01  OUT  Interrupt  max 64  interval 1
-  0x81  IN   Interrupt  max 64  interval 1
-  0x02  OUT  Bulk       max 64  interval 0
-  0x82  IN   Bulk       max 64  interval 0
-Control channel: OUT 0x01, IN 0x81
-Sending HandshakeRequest (Service always initiates, docs/service/16-pod-protocol.md §16.2)...
-  <- Handshake: ProtocolVersion=4, FirmwareVersion=0.8.0, BuildType=DevRelease
-> pod-name Desk Pod
-> audio-name capture Desk mic
-> state-sync 3000 off paired audio-available
-  <- ChangeStart
-  <- VolumeChanged: Volume=3100
-  <- ChangeEnd
-> exit
+dotnet run --project tests/Auris.PodTestBench -- run [--serial <serial>]
 ```
 
-Drag the arc or tap the mute button on the Pod to see the brackets arrive. `help` lists everything.
+A Virtual Pod, with no hardware. The bench hosts the debug pipe Service would host, and Virtual Pod connects to it:
 
-## Commands
+```
+dotnet run --project tests/Auris.PodTestBench -- run --pipe
+dotnet run --project tools/debug/Auris.VirtualPod -- run --serial VPOD-1 --pipe Auris.PodTestBench
+```
 
-**Service → Pod**: `handshake-request`, `handshake-reject <version>`, `set-volume`, `set-mute` (the debug-injection pair), `state-sync <0-10000> <on|off> [paired] [audio-available]`, `audio-name <render|capture> <alias>`, `pod-name [name]` and `service-stopping`.
+By default the bench behaves like Service: it handshakes each Pod as it attaches, introduces it, confirms each bracket as asked, and answers every `ResyncRequest`. `--raw` starts with every policy off, so the bench sends only what it is told to. The console prints the trace and takes commands. `--name` names the control pipe; it defaults to the serial, or `bench`. The trace is also written to `%LocalAppData%\Auris\PodTestBench\<name>\trace.jsonl` unless `--trace` names another file.
 
-`state-sync`, `audio-name` and `pod-name` do not send a raw frame. They go through the built-in Service simulator, which owns those values. Otherwise a hand-typed value would silently revert at the next resync or handshake and make a working firmware look broken. The simulator also sends `PodName` and `AudioName` **before** the `StateSync` that reveals the controls, on the same triggers as `AurisPair` ([service §16.4](../../docs/service/16-pod-protocol.md), [§16.7](../../docs/service/16-pod-protocol.md)): `Paired` rising (so after every handshake), `AudioAvailable` rising while paired, and a rename. That order is what lets the Pod know what it is driving, and so draw the right icon and name, at the moment the controls appear.
+## Controlling it
 
-**Service behaviour generators** (for the duplex and load tests, [pod §2.9](../../docs/pod/02-usb-transport.md)): `resync`, `answer-resync`, `resync-delay`, `diverge`, `mid-bracket-probe` and `external` (an unsolicited `StateSync` feed that stays quiet during brackets).
+From any shell, one command at a time:
 
-**Firmware update** ([pod §10](../../docs/pod/10-firmware-update.md)): `enter-loader` sends `EnterLoader`. The Pod shows its updating screen, answers `EnterLoaderAck` and reboots into the boot ROM's loader, where the bench loses it; picotool then reads, writes and reboots it. Starting the bench with `--reject-handshake` answers every handshake with `HandshakeRejected` instead of the post-handshake state. A Pod on a trial boot then never sees a `StateSync` and never confirms its image, which is how its fallback to the other slot is tested.
+```
+Auris.PodTestBench ctl bench state session
+Auris.PodTestBench ctl bench send SetVolume Volume=4250
+Auris.PodTestBench ctl bench expect ChangeEnd timeout=3000
+Auris.PodTestBench ctl bench wait session.synced.volume=4250
+Auris.PodTestBench ctl bench shutdown
+```
 
-**Invariant checking**: `stats`, `invariants <on|off>` and `invariants reset`. Structural rules are always on, and violations print as they happen. The volume-continuity rule reports false violations on injected changes until it is fixed (open in [pod §8](../../docs/pod/08-open-product-decisions.md)); switch it off with `invariants off`.
+The control pipe is `\\.\pipe\Auris.PodTestBench.<name>`, current user only, the same shape as Virtual Pod's:
+- one command line in, one JSON line out (`{"ok":true,"result":…}` or `{"ok":false,"error":"…"}`);
+- `ctl` exits non-zero on failure;
+- `watch` streams the trace;
+- `shutdown` stops the bench gracefully.
+
+`help` lists every command. In short:
+- **Reading**: `state [path]`, `trace`, `frames`, `violations`.
+- **Waiting**:
+  - `wait <path op value>…` re-checks on every change.
+  - `expect <frame match>` returns the first matching frame since the last sending command began, so the answer to a send is never missed.
+  - A timeout says what was there instead.
+- **Sending**: `send <Message> [Field=value]…` builds any catalog message; `raw <hex>` sends exact bytes; `connect` performs a Service-like handshake.
+- **The Service-like helper**:
+  - `service on|off|state|audio-name|pod-name|introduce|sync`, which sends `PodName`, then `AudioName`, then `StateSync`, on Service's triggers;
+  - policies for the handshake (accept, reject, delay), the post-`ChangeEnd` resync (match, diverge, delay, off) and answering `ResyncRequest`;
+  - generators: an external feed held during brackets, and a mid-bracket probe.
+- **Transfers and USB**:
+  - `read stop|start`: stopping reads leaves the Pod's frame in flight and leads to its stall verdict, over WinUSB and over the debug pipe alike;
+  - `shape` drops, delays, duplicates or holds (reorders) outgoing frames;
+  - `control`, `descriptor`, `pipe reset|abort` work on a real Pod only.
+- **Checks**: `check on` starts the invariant checker. Its rules hold for real input: bracket structure, whole-percent volumes unless injected, no frame before the handshake beyond one orphan, no bracket before the session is controllable, and confirmations matching the bracket when the resync policy confirms as asked. `check rule <name> off` switches one rule off.
+- **Devices**: `devices`, `open [serial]`, `close`.
+
+## Not covered yet
+
+Detecting Pod arrival and removal by itself, the boot ROM loader, trial boots and the scripted suite are the next steps of the restructure (`docs/clipboard/support-test-apps.md`).

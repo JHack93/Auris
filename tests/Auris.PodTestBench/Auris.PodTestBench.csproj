@@ -1,27 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Standalone WinUSB test bench for real Auris Pod hardware (root CLAUDE.md session that
-       scoped the first Pod firmware draft). Isolated from Auris.Service — the mirror image of
-       tools/debug/Auris.VirtualPod: that one simulates a Pod for Service; this one simulates
-       Service for a real Pod. Kept under tests/ (not tools/debug/, which is for throwaway
-       bricks deleted once their finding is captured) as a permanent, reusable example of
-       driving a real Pod's protocol over WinUSB — confirmed working against real hardware. -->
+  <!--
+    The Pod test bench's front end: a console and a control pipe on the bench SDK (tests/Auris.PodTestBench.Sdk), for a
+    person or an agent driving a real Pod over WinUSB, or a Virtual Pod over the debug pipe, without Auris Service.
+    No logic of its own: every command is an SDK call. Kept under tests/ (tools/debug/ holds throwaway bricks).
+  -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <RootNamespace>Auris.PodTestBench</RootNamespace>
+    <RootNamespace>Auris.PodTestBench.Host</RootNamespace>
     <AssemblyName>Auris.PodTestBench</AssemblyName>
     <IsPackable>false</IsPackable>
-    <!-- Required by CsWin32-generated interop, same as Auris.Service. -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
+    <ProjectReference Include="..\Auris.PodTestBench.Sdk\Auris.PodTestBench.Sdk.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\Auris.Contracts\Auris.Contracts.csproj" />
+    <InternalsVisibleTo Include="Auris.PodTestBench.Tests" />
   </ItemGroup>
 
 </Project>

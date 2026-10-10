@@ -58,6 +58,9 @@ public sealed class PodBench : IAsyncDisposable
     /// <summary>A frame was recorded, in wire order.</summary>
     public event Action<FrameRecord>? FrameObserved;
 
+    /// <summary>A transport was attached and its reads started; raised on the attaching thread.</summary>
+    public event Action<IBenchTransport>? Attached;
+
     public TimeProvider Time { get; }
 
     public BenchTrace Trace { get; }
@@ -108,6 +111,7 @@ public sealed class PodBench : IAsyncDisposable
         }
 
         RaiseChanged();
+        Attached?.Invoke(transport);
     }
 
     /// <summary>Stops reading and closes the transport.</summary>

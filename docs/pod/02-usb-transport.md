@@ -298,6 +298,8 @@ Before it, everything confirmed was half-duplex in practice: the bench spoke onl
 
 **The echo-filter race, measured.** At a zero gap between gestures, 54 of 917 delivered external syncs (5.9%) landed inside a Pod bracket despite the bench's own suppression; every one was caught by the Pod's per-field filter (§2.7). A residual remains even when the host models the bracket, because **the Pod opens its bracket before its `ChangeStart` reaches the host** — the same race one layer down, unmodellable from the host. This is the measured basis of [service §16.6](../service/16-pod-protocol.md)'s "suppression is not load-bearing".
 
+**The campaign's continuity rule did not outlive its simulator.** The checker predicted every volume step as the 800 bp delta of the on-Pod interaction simulator, deleted in `cd96cc5`; real touch jumps by any whole percent and an injection carries an absolute target. Replaced 2026-10-10 by rules that hold for real input: no step size is predicted, and an injected target is matched rather than flagged (`InvariantChecker` in `tests/Auris.PodTestBench.Sdk`).
+
 **Counters in a diagnostic must saturate, never wrap.** Every counter that feeds a *decision* is a `uint32_t` difference (wrap-immune under 49.7 days: `STL`, `tx_pending`) or compared only with `!=` (`confirm_seq`). A counter that *accumulates* and is then thresholded must saturate: a saturating counter under-reports a disaster, a wrapping one can report a disaster as perfect health.
 
 **Harness lessons** (each produced traces that looked like a silent Pod when it was not):

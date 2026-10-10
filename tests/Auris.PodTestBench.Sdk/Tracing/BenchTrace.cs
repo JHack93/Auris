@@ -100,7 +100,8 @@ public sealed class BenchTrace : IDisposable
         }
     }
 
-    public static string Format(TraceEntry e) => $"{e.TimeMs,10:F3} {e.Layer,-9} {e.Kind,-14} {e.Text}";
+    public static string Format(TraceEntry e) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{e.TimeMs,10:F3} {e.Layer,-9} {e.Kind,-14} {e.Text}");
 
     public void Dispose()
     {

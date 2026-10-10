@@ -16,6 +16,5 @@ Genuinely undecided items needing the user's call (protocol and design decisions
 - **Ring overflow policy** ([§3.5](03-multicore.md)) for the intent and injection rings under load heavier than anything tested; measured margin 16× ([§2.9](02-usb-transport.md)), so close to theoretical.
 - **Core-0-hang backstop** beyond the dual-liveness watchdog ([§3.5](03-multicore.md)).
 - **Whether the shape-must-match-the-device rule ([§2.2](02-usb-transport.md)) generalises** beyond the one Windows build it was tested on.
-- **`Auris.PodTestBench`'s volume-continuity invariant is stale** — `InvariantChecker.VolumeStepBp = 800`, the delta size of the interaction simulator deleted in `cd96cc5`; injections carry an absolute target, so every injected change reports a false violation. Bench-side fix.
 - **Panel judgement still owed**: icon weight and grade, `volume_off`'s optical centring, the two-line name layout, the 15–90% brightness range ([§4.8](04-display-rendering.md), [§4.12](04-display-rendering.md)); the settings-panel slide calibration values ([§4.11](04-display-rendering.md)).
 - **Heavy inbound traffic during a flash write** — only lightly exercised ([§9.4](09-runtime-tunables.md)).

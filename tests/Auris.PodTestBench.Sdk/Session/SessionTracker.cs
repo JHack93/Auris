@@ -270,7 +270,7 @@ public sealed class SessionTracker
             ["preHandshakeFrames"] = PreHandshakeFrames,
             ["pod"] = new JsonObject
             {
-                ["protocol"] = PodProtocolVersion,
+                ["protocol"] = (int?)PodProtocolVersion,
                 ["firmware"] = PodFirmwareVersion,
                 ["build"] = PodBuildType?.ToString(),
                 ["legacyHandshake"] = HandshakeAtMs is null ? null : PodLegacyHandshake,
@@ -284,11 +284,11 @@ public sealed class SessionTracker
                 ["openedAt"] = BracketOpenedAtMs,
                 ["count"] = Brackets,
             },
-            ["asked"] = new JsonObject { ["volume"] = AskedVolume, ["muted"] = AskedMuted },
+            ["asked"] = new JsonObject { ["volume"] = (int?)AskedVolume, ["muted"] = (int?)AskedMuted },
             ["synced"] = new JsonObject
             {
-                ["volume"] = SyncedVolume,
-                ["muted"] = SyncedMuted,
+                ["volume"] = (int?)SyncedVolume,
+                ["muted"] = (int?)SyncedMuted,
                 ["flags"] = SyncedFlags?.ToString().Replace(", ", "|"),
                 ["at"] = SyncedAtMs,
             },
