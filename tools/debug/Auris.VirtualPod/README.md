@@ -25,4 +25,4 @@ Auris.VirtualPod ctl VPOD-1 shutdown
 Projects:
 - `Auris.VirtualPod.Firmware` — the ported firmware, threadless, behind board seams.
 - `Auris.VirtualPod` — the device runtime (cores, emulated USB bus), the control pipe and the CLI.
-- `Auris.VirtualPod.Client` — the raw debug-pipe client and frame formatter, also used by `tests/Auris.Service.Tests` for wire-level scenarios.
+- `Auris.VirtualPod.Client` — the raw debug-pipe client, also used by `tests/Auris.Service.Tests` for wire-level scenarios.

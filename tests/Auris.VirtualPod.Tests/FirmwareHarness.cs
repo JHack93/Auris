@@ -109,7 +109,7 @@ internal sealed class FirmwareHarness : IUsbPort, IPodClock, IPodChip
     /// <summary>The ids of everything transmitted since the last call.</summary>
     public List<string> TakeSent()
     {
-        var sent = Transmitted.Select(f => Client.ControlFrameFormatter.Describe(f)).ToList();
+        var sent = Transmitted.Select(f => ControlFrameFormatter.Describe(f)).ToList();
         Transmitted.Clear();
         return sent;
     }

@@ -1,8 +1,6 @@
-using Auris.Contracts.Protocol;
+namespace Auris.Contracts.Protocol;
 
-namespace Auris.VirtualPod.Client;
-
-/// <summary>Human-readable rendering of any control-channel frame, valid or not.</summary>
+/// <summary>Human-readable rendering of any control-channel frame, valid or not. Shared by Virtual Pod and the Pod test bench so both describe the wire alike.</summary>
 public static class ControlFrameFormatter
 {
     public static string Describe(ReadOnlySpan<byte> frame)

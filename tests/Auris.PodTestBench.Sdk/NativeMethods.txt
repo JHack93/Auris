@@ -1,0 +1,15 @@
+CM_Get_Device_Interface_List_Size
+CM_Get_Device_Interface_List
+CreateFile
+CancelIoEx
+WinUsb_Initialize
+WinUsb_Free
+WinUsb_GetDescriptor
+WinUsb_QueryInterfaceSettings
+WinUsb_QueryPipe
+WinUsb_ReadPipe
+WinUsb_WritePipe
+WinUsb_ControlTransfer
+WinUsb_ResetPipe
+WinUsb_AbortPipe
+WIN32_ERROR

@@ -1,5 +1,4 @@
 using Auris.Contracts.Protocol;
-using Auris.VirtualPod.Client;
 using Auris.VirtualPod.Firmware.Core1;
 
 namespace Auris.VirtualPod.Tests;

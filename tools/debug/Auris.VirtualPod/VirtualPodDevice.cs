@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.IO.Pipes;
 using Auris.Contracts.DebugBridge;
 using Auris.Contracts.Protocol;
-using Auris.VirtualPod.Client;
 using Auris.VirtualPod.Firmware;
 using Auris.VirtualPod.Firmware.Board;
 using Auris.VirtualPod.Firmware.Core1;
