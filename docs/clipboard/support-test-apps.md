@@ -1,54 +1,84 @@
-Support test apps — handoff (Virtual Pod done, PodTestBench next)
-Belongs to: service §9 (debug bridge, Virtual Pod), pod §2.9 / §8 (bench, duplex campaign); the shared principles should end up in a chapter of their own once the bench is done.
+Support test apps — handoff (PodTestBench phases 1–3 done, suite and docs next)
+Belongs to: service §9 (debug bridge, Virtual Pod), pod §2.9 / §10 (bench, duplex campaign, firmware update); the shared principles should end up in a chapter of their own once the bench is done.
 
-## Where things stand (2026-10-10)
+## Where things stand (2026-10-11)
 
-- **Virtual Pod — done**, commit `735c714`. An emulator of the Pod firmware's logic, for testing Service without hardware: service §9.1–§9.3 is the reference, `tools/debug/Auris.VirtualPod/README.md` the quick start. 39 tests in `tests/Auris.VirtualPod.Tests`, two end-to-end flow tests in `tests/Auris.Service.Tests/DebugBridge/DebugBridgeFlowTests.cs` (`EmulatedPod_*`), verified live against a dev Service and a real capture endpoint.
-- **PodTestBench — next session.** `tests/Auris.PodTestBench` today: a console that talks to a *real* Pod over WinUSB (`PodDevice.cs` CsWin32 WinUSB, `ServiceSimulator.cs` a few Service-like replies and the duty-cycle generators, `InvariantChecker.cs` wire rules, `Program.cs` the command loop, `TimestampedWriter.cs`). README in the project folder.
-- Open items left by the Virtual Pod session: Virtual Pod GUI, the debug-pipe handshake timeout (service §14).
+- **Virtual Pod — done**, commit `735c714` (service §9.1–§9.3).
+- **PodTestBench — restructured into an SDK, phases 1–3 of 5 done.** It is an SDK for testing and debugging the real Pod without Auris Service, not an emulator of Service. Three commits:
+  - `feat(tests): add the Pod test bench SDK core`
+  - `feat(tests): rebuild the Pod test bench front end on the SDK`
+  - `feat(tests): follow the Pod through every device state and its loader`
 
-## What PodTestBench becomes (user, 2026-10-10)
+  `tests/Auris.PodTestBench/README.md` is the quick start and the command overview; `help` lists every command.
+- Projects (all in `Auris.slnx`, `Auris.Contracts` the only dependency):
+  - `tests/Auris.PodTestBench.Sdk`:
+    - `Transport/`: `IBenchTransport`, WinUSB (overlapped, every pipe, endpoint 0, query-remove release), and the debug pipe hosted for Virtual Pod (`--pipe <base>`).
+    - `Protocol/`: the catalog by reflection over the generated structs, and the frame splitter.
+    - `Session/`: the tracker.
+    - `Checks/`: the invariant checker.
+    - `Shaping/`: the outbound shaper.
+    - `Observation/`: conditions and frame matches.
+    - `Service/`: `ServiceHelper`, with opt-in policies and generators.
+    - `Devices/`: `DeviceWatcher`, `PodFollower`, the CM and power monitors.
+    - `Loader/`: `LoaderClient`, picotool by serial.
+    - `PodBench`: the runtime; modules add sections to its one state document.
+  - `tests/Auris.PodTestBench`: the front end: console, control pipe `\\.\pipe\Auris.PodTestBench.<name>`, `ctl <name> <command>`.
+  - `tests/Auris.PodTestBench.Tests`: 63 tests, on fakes and on an in-process Virtual Pod over a real pipe.
+- `ControlFrameFormatter` moved to `Auris.Contracts` (shared by both tools). The pod §8 stale-checker item is closed; its outcome is in pod §2.9.
 
-**An SDK and testing suite for testing and debugging the real Pod without running Auris Service — not an emulator of Service.** Service is already a Windows app; emulating it would only produce a second copy of it. So, unlike Virtual Pod:
-- No port of `PodLink`/`AurisPair`. The bench speaks the protocol to the Pod and does exactly what the test or the user asks; Service-like conveniences (identity-then-state ordering, answering a resync) are helpers the SDK offers, not a simulated Service running on its own.
-- **The SDK covers every state a real Pod can be in, not only the happy path** (user, 2026-10-10): anything a real Pod does is expected and handled, so the agent can use the tools fully in any situation. At least:
-  - **running Auris firmware**: enumerated as `VID_1209&PID_4155`, before/after handshake, rejected (protocol mismatch), Release vs Dev-Release build (what each accepts), Unanswered, service-loss detected;
-  - **in the boot ROM loader** (`VID_2E8A&PID_000F`, same serial, pod §10.2): found and identified, inspected, written (picotool or its own path, as Service's update driver does, service §23), rebooted back; a Pod that went to the loader from `EnterLoader` is followed across the re-enumeration by serial;
-  - **trial boot after an update**: confirming the image (a `StateSync`) or deliberately withholding it to exercise the fallback to the other slot;
-  - **plug/unplug, disable/enable, sleep/resume, a Pod held by another process** (the installed Service): detected and reported clearly, never a hang or a raw Win32 error;
-  - **firmware older than the current protocol** (legacy Handshake without `BuildType`, pre-try-before-you-buy images): recognised and reported the way Service reads them (service §16.2, §23.4).
-  Each state is visible in `state`, waitable with `wait`, and has the commands that make sense in it.
-- **The agent can step into any part of the communication** (user, 2026-10-10) — to control, diagnose, stage scenarios and test behaviours. Every layer is reachable, not only the top one:
-  - **USB/device**: enumerate, open/close, read descriptors and pipes, reset, observe arrival/removal, hold or release the device;
-  - **transfers**: send raw bytes on any pipe (Control and Bulk), read raw, stop reading (so the Pod's IN transfers stall, as with a dead Service), delay, drop, duplicate or reorder what goes out;
-  - **frames**: typed send/receive of every catalog message, malformed and out-of-order frames, frames before the handshake, coalesced transfers;
-  - **session**: handshake (accept, reject, ignore, answer late), state/identity/name pushes, injections, resync answering policy, `ServiceStopping`, a Service that vanishes without one;
-  - **loader and update**: enter, inspect, write, reboot, confirm or withhold on trial boot;
-  - **scenarios**: composable, scriptable sequences of the above with timing, assertions and recorded traces, runnable one-shot from `ctl` or as suite tests;
-  - **observation everywhere**: every layer reports into the same trace and `state`, so a failure can be located at the layer it happened in.
-  Defaults behave sensibly (a Service-like session on request), but nothing is hidden behind them — each default is just a helper over the lower layers the agent can also call directly.
-- Its product is **an SDK** (find and open a Pod in whatever state it is, send/receive typed frames, await a frame or a condition, observe and record traffic, drive the loader and the update path) **plus a suite of scripted tests** against the real Pod built on that SDK (handshake, brackets from injection, echo filtering, resync and Unanswered, service-loss detection, `ServiceStopping`, identity/name, loader entry, trial-boot fallback, duplex/load generators), plus an interactive/agent front end on the same SDK.
+## Decisions taken (user approved the plan 2026-10-10)
 
-## Principles to carry over (from the Virtual Pod work, minus emulation)
+- picotool for the loader, not a PICOBOOT client of the bench's own: it is independent of Service's writer. Limit: it cannot cut a write at a chosen sector.
+- The bench lives under `tests/`. The front end is Service-like by default; `--raw` turns every policy off.
+- `expect` with no `after=` starts where the last sending command began. A policy's own answer can overtake "after the last frame sent" (found live).
+- Every number in a state document is an int, so readers can use `GetValue<int>()` (`ushort` in a `JsonValue` throws).
 
-The user's brief for these tools: *modular and scalable, rebuilt from the ground up if needed; a GUI cheap to add later; easy for the agent to control and diagnose, since the tool exists to serve testing; the user does not want to spend time deciding on it — follow Claude's recommendations, make it most useful for Claude.*
+## Hardware facts from this session (to write into chapters in phase 5)
 
-1. **Layered and modular.** A transport seam at the bottom (WinUSB today; the Virtual Pod debug pipe is a natural second transport, letting the SDK and suite run with no hardware and letting the bench and Virtual Pod test each other), a threadless protocol/session layer above it, front ends on top (test suite, interactive console, control pipe). Nothing above the transport knows which one it has.
-2. **Deterministic where it can be.** Logic takes an injected clock and transport, so the SDK's own behaviour is unit-tested in milliseconds without a Pod; only the suite against hardware runs in real time.
-3. **Agent-first control surface** (same shape as Virtual Pod, so one habit serves both): a named control pipe, current user only; one command line in → one JSON line out; a `ctl` one-shot client exiting non-zero on failure; `watch` to stream; `shutdown` for a graceful stop; the console takes the same commands.
-4. **Diagnosable by construction.** `state` as one JSON document (link, last frames, counters, what the Pod last reported); `wait`/`expect` that is event-driven over any state path or "next frame matching X", with a timeout error saying what actually happened; a timestamped trace of every frame in both directions, as a tail in memory and a JSONL file.
-5. **Actions return when they are done**: a command that sends something returns after the transfer completed (and, where it asks for one, after the Pod's answer arrived or the wait timed out), so a script never races the device.
-6. **A GUI is a client**: if one is ever wanted, it uses the same control pipe and draws `state`/`watch`; no logic of its own.
-7. **Generators and checkers are named, opt-in modules** (the duty-cycle generators, the invariant checker), not behaviour baked into the session.
-8. **Say what it does not cover**, in its chapter.
-9. **Verification standard**: unit tests of the SDK, the suite run on the real Pod (Dev-Release firmware), the full solution in all three configurations, and a live session driven only through the control surface.
-
-(Emulator-only principles from Virtual Pod that do **not** apply here: porting the counterpart file for file, mirroring its threads, a published view model.)
+- On a disable, Windows asks every handle holder to let go (query-remove). A bench that ignored it never saw the disable, and Windows asked the user to restart. Fixed by `HandleNotification`.
+- A disabled Pod keeps its device node with problem 22; that is how a disable is told from an unplug. Windows sends two resume notifications on wake (one is reported).
+- The debug pipe created with no buffer quota makes a Virtual Pod's write wait for the bench's read. Stopping reads therefore stalls it to `ServiceUnavailable`, as on USB (`ReadStallsDevice`).
+- `picotool load -p <n> -v -x` gives the trial boot; `info -a` reports the last booted partition. picotool does not list Auris's own build-type binary-info entry.
+- **Another erase on confirm** (for pod §10.5 and service §23.3's tally): a same-version 0.8.0 trial confirmed in slot B erased slot A.
+- The Pod now runs a local 0.8.0 Dev-Release build (`tools/release/build-pod-release.ps1 -Local`, `artifacts/pod-release/0.8.0-local/`) from slot B. Slot A is empty.
+- `src/Auris.Pod/build-devrel/auris_pod.uf2` is a **0.7.9** image, not current HEAD. Check a binary's version with `picotool info -a <file>` before using it.
+- The installed `AurisService` stops and starts without elevation (`Stop-Service`/`Start-Service`). Restart it after hardware work.
 
 ## Next session, in order
 
-1. **Read**: the bench's five files and README; Service's loader and update driver (service §23, the picotool/loader code under `src/Auris.Service`) and memory note "Pod firmware update" for the test-rig traps (enter-loader, picotool at 0x0, nested lockout); service §16 (protocol), §3.6 (brackets, echo), §6.5 (flags), §16.4/§16.7 (identity/name ordering), §23 (firmware update); pod §2.7–§2.9 (link behaviour and the duplex campaign the generators came from), pod §10 (loader, trial boot).
-2. **Known bug** (pod §8): `InvariantChecker.VolumeStepBp = 800` comes from `interaction_sim.c`'s fixed delta, deleted in `cd96cc5`. Real touch sends absolute percent values (100 bp granularity, any jump) and injections carry an absolute target. Replace it with rules that hold for real input: every `VolumeChanged`/`MuteToggled` inside a bracket, volume a multiple of 100 bp within 0–10000, no frame before the session's `Handshake` answer, the confirmation after `ChangeEnd` matching the last value sent when the test confirms it. Close the pod §8 item.
-3. **Plan the restructure** (non-trivial, root §10.3: plan first and wait for a go-ahead): SDK library + test suite project + host/CLI, the transport seam, what moves where from the five current files, which existing commands map to SDK calls and which become suite tests. Flag that the bench stays independent of `Auris.Service` (depends on `Auris.Contracts` only) — that independence is what makes it a check on Service's assumptions.
-4. **Hardware**: enumerate the Pod live (`Get-PnpDevice -PresentOnly`, `VID_1209&PID_4155`), flash/keep the Dev-Release build (pod §7.2), drive it yourself, ask the user only for physical touches. The installed Auris Service must not hold the Pod while the bench runs — stop it gracefully and restart it after.
-5. **Docs**: a home chapter for the bench (pod §2.9 or a new section), its README, and a chapter for the shared principles above so this file can be deleted.
+1. **Phase 4 — the suite.** Build a `tests/Auris.PodTestBench.Suite` library of named scenarios on the SDK, each a script of steps (send, expect, wait, delay, assert) that is recorded as it runs.
+   - Scenarios:
+     - handshake and introduction (PodName → AudioName → StateSync);
+     - injection brackets;
+     - echo filtering (mid-bracket probe);
+     - resync and Unanswered;
+     - service-loss detection (`read stop`);
+     - `ServiceStopping` (the Pod goes to `WaitingHandshake`, not `ServiceUnavailable`);
+     - identity and name;
+     - a rejected handshake;
+     - malformed frames;
+     - loader entry, real Pod only;
+     - trial-boot fallback, real Pod only;
+     - duplex/load generators.
+   - xUnit runs the suite against an in-process Virtual Pod in the normal test run.
+   - `ctl suite list|run [names]` runs it against whatever is attached, the real Pod included.
+   - Hardware run: stop `AurisService`, run the bench on USB, drive it through `ctl`, then restart the Service. Ask the user only for physical touches.
+2. **Phase 5 — docs.**
+   - A pod chapter for the bench (`docs/pod/11-test-bench.md` plus its row in `src/Auris.Pod/CLAUDE.md`), including what it does not cover.
+   - The shared test-tool principles in a new root chapter (`docs/root/11-test-tools.md` plus its row in the root `CLAUDE.md`), from the principles below.
+   - Rewrite the old-bench references in pod §2.9 (ServiceSimulator, TimestampedWriter, bench-hold.ps1) and pod §10.6 (`--reject-handshake`) to point at the new bench.
+   - Add the erase-on-confirm data point to pod §10.5.
+   - Update root §6 and service §15.1 (the layout).
+   - Delete this file.
+
+## Principles (from the Virtual Pod work, for the root chapter)
+
+1. **Layered:** a transport seam at the bottom, threadless logic above it, front ends on top.
+2. **Deterministic where possible:** an injected clock and transport.
+3. **Agent-first control surface:** a control pipe, one line in and one JSON line out, `ctl`, `watch`, `shutdown`.
+4. **Diagnosable:** one `state` document; waits triggered by events whose timeouts say what was there; a timestamped trace in memory and as JSONL.
+5. **Actions return when done.**
+6. **A GUI is only a client** of the control pipe.
+7. **Generators and checkers are opt-in modules.**
+8. **Say what the tool does not cover.**
+9. **Verification:** unit tests, a hardware run, all three configurations, and a live session driven only through the control surface.
