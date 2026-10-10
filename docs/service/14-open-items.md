@@ -5,7 +5,7 @@ Only what is still open. A decided item is removed and its decision written into
 ## Unverified on hardware
 
 - **The vetoed query-remove branch** ([§3.2](03-macro-architecture.md)): a removal vetoed by someone else after we released the handle must reopen the device. Logic is unit-tested through the `IUsbPodDeviceHandle` seam; no natural trigger has been found on hardware, and it has the worst failure mode (a Pod dead until replugged).
-- **`ShutdownPhaseHints`** ([§8](08-shutdown.md)): guessed, never measured. Ready to do on an installed Service: watch the System log for a wait-hint overrun during a real stop, ideally with more than one Pod.
+- **`ShutdownPhaseHints` with more than one Pod** ([§8](08-shutdown.md)): one Pod measured 2026-10-10, far inside every hint; a multi-Pod stop is still owed before tightening them.
 - **A driver reinstall with a paired endpoint**, the one live Core Audio check not run (unplug, disable, rename, port move and service-account volume/mute passed 2026-10-01). Expected: the slot-free `…ByFormFactor` tiers recognise it ([§17.2](17-audio-endpoint-identity.md)).
 
 ## Undecided

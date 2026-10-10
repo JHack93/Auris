@@ -12,6 +12,13 @@ still to come.
 
 ## [Unreleased]
 
+### Known issues
+
+- Changing a log level in Auris Nexus's Settings shows "Something went wrong" in place of the page. The new level is
+  saved anyway; press Retry to bring the page back.
+- Double-clicking Auris Nexus's title bar maximises the window, but double-clicking it again does not restore it;
+  use the restore button instead.
+
 <a id="v0.10.0-beta.1"></a>
 
 ## [0.10.0-beta.1] — 2026-10-09
