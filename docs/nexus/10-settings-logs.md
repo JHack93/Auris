@@ -19,7 +19,7 @@ Read once at startup by whichever component owns them; a saved change is *pendin
 - Saving or resetting such a setting **asks at once whether to restart**, restarting only what is needed (`Hosting/RestartCoordinator.cs`): a Service setting restarts `AurisService` through the SCM (`ServiceStarter.Restart`, using Setup's granted rights) and Nexus reconnects and refetches; a Nexus setting relaunches Nexus with its own arguments plus `--restarted-from <pid>`, the new process waiting for the old one to exit before taking the single-instance lock.
 - **Later** leaves `Components/RestartBanner.razor` up, with **Restart now**, until nothing is pending. Service's catalog is fetched at startup and after every reconnect, so the banner appears without opening Settings.
 - **Debug builds** run Service under `dotnet run`, which Nexus cannot restart: the prompt and banner say to restart it by hand and offer only the Nexus restart.
-- Verified live in Debug against a dev Service (prompt, banner, Nexus relaunch with a new PID, banner clearing after a manual Service restart). **The SCM restart path is not yet exercised** on an installed build ([§13](13-open-items.md)).
+- Verified live in Debug against a dev Service (prompt, banner, Nexus relaunch with a new PID, banner clearing after a manual Service restart). The SCM path passed live on an installed 0.10.0-beta.1 Dev-Release (2026-10-10): `audio-lineage-depth` 4→5→4, each **Restart now** a new Service process, Nexus back by itself with the value in use and nothing pending; the reconnecting and restart banners show only for the moment the Service is down.
 
 ## ui-state.json
 
