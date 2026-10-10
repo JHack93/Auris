@@ -71,7 +71,7 @@
         </div>
         <div class="kv-row">
             <div class="kv-label">@T["PodDetail_FirmwareVersion"]</div>
-            <div class="kv-value mono">@(Pod.FirmwareVersion ?? "—")</div>
+            <div class="kv-value mono">@(Pod.FirmwareVersion ?? "—")<BuildTag Developer="BuildTag.RunsDeveloper(Pod)" /></div>
         </div>
     </div>
 </div>

@@ -13,7 +13,7 @@
 <div class="card">
     <div class="kv-row">
         <div class="kv-label">@T["Firmware_Installed"]</div>
-        <div class="kv-value mono">@(Pod.FirmwareVersion ?? "—")</div>
+        <div class="kv-value mono">@(Pod.FirmwareVersion ?? "—")<BuildTag Developer="BuildTag.RunsDeveloper(Pod)" /></div>
     </div>
     <div class="kv-row">
         <div class="kv-label">@T["Firmware_Available"]</div>
@@ -21,7 +21,7 @@
             @switch (Catalog.CheckState)
             {
                 case UpdateCheckState.Ready or UpdateCheckState.NotChecked when Catalog.LatestFor(Pod) is { } latest:
-                    <span class="version">@latest.Version</span>
+                    <span class="version">@latest.Version</span><BuildTag Developer="Catalog.OffersDevBuild(Pod)" />
                     @if (_upToDate)
                     {
                         <span class="muted-text"> · @T["Firmware_UpToDate"]</span>

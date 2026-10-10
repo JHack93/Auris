@@ -18,6 +18,8 @@ The full registry, including persisted-but-absent (`Disconnected`) Pods — wher
 
 **Header (shared with Sound Card Detail, §5.6)**: title and status, sub-line, any note about the Pod (fault reason, suspended pair, the dev stale-input note), then the tabs form one column left of the device preview, with one divider under both. The column is at least the preview's height (`--device-frame-size`), so title and tabs sit at the same heights on both detail pages and a note never pushes the tabs down. The device preview is the Dashboard's component, worded rather than icon-only here ([§8.5](08-theming.md)).
 
+**Build tag** (`Components/BuildTag.razor`, decided 2026-10-10): every firmware version on this page — the header's sub-line, General's Identity row, the Firmware tab's Installed and Available — carries a "Developer" chip when that version is the developer build, and nothing for the standard one (an unknown build counts as standard). Each tag describes the version beside it, so on a normal Nexus a developer Pod shows the tag on Installed and not on Available: the switch to standard firmware is visible in the rows. A build name, so the same word in every language.
+
 **Tab strip** (`Components/TabStrip`, both detail pages): tabs that do not fit scroll sideways, with chevrons that carry their own edge fade and show only on a side with more to scroll to (`nexus.js` `aurisTabs`, kept current by scroll events and resize observation), scroll snapping that leaves a whole tab beside a chevron, and drag-to-scroll. The browser's `::scroll-button` was tried and dropped: in this WebView it stayed drawn with nothing to scroll, which DevTools' state reading did not reveal — only a screenshot did.
 
 Tabs:

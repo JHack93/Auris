@@ -475,16 +475,36 @@ h1, h2, h3 { font-weight: 700; }
     will-change: transform;
 }
 
+/* The chip's text is trimmed to its capitals and baseline, so the symmetric padding centres the box on the capitals
+   (Segoe UI's line box has more room above them than below the baseline). */
 .dev-chip {
+    display: inline-block;
+    vertical-align: middle;
+    text-box: trim-both cap alphabetic;
     font-size: var(--text-2xs);
     font-weight: 800;
     letter-spacing: .03em;
-    padding: round(.1rem, 1px) var(--space-3);
+    padding: var(--space-2) var(--space-3);
     border-radius: var(--radius-pill);
     background: var(--dev-bg);
     color: var(--dev);
     white-space: nowrap;
 }
+
+/* A chip right after text: one gap everywhere, never a space, which is wider in a monospaced run and which Razor
+   drops before a code block. */
+/* Its padding hangs outside the line (negative block margins): only its capitals count towards the line's height, so
+   a chip never makes its line taller, and never moves what comes after it off the pixel grid. */
+.dev-chip.after-text {
+    margin: calc(-1 * var(--space-2)) 0 calc(-1 * var(--space-2)) var(--space-3);
+    vertical-align: calc((var(--host-cap) - 1cap) / 2);
+}
+
+/* The cap height of the text a chip follows, in that text's own font, carried down to the chip: on the shared
+   baseline, raised by half the difference of the two cap heights, the chip's middle is the text's capitals' middle
+   at any size, zoom or font (the chip's own text is trimmed to its capitals, so its box is centred on them). */
+@property --host-cap { syntax: "<length>"; inherits: true; initial-value: 0; }
+:has(> .dev-chip.after-text) { --host-cap: 1cap; }
 
 /* Semantic tone, one class per meaning, applied to whichever of the above shapes is in play. */
 .tone-success { background: var(--success-bg); color: var(--success); }
@@ -1000,7 +1020,10 @@ span.row-title + span.row-sub { margin-left: var(--space-5); }
 .tab {
     border: none;
     background: transparent;
-    padding: var(--space-4) var(--space-10);
+    /* A fixed height with the label centred in it, no vertical padding: the label is trimmed to its capitals and
+       baseline (.tab-label), so the room above the capitals and below the baseline is equal at any scale. */
+    min-height: round(3.6rem, 2px);
+    padding: 0 var(--space-10);
     border-radius: var(--radius-pill);
     font-size: var(--text-base);
     line-height: round(2rem, 2px);
@@ -1017,6 +1040,9 @@ span.row-title + span.row-sub { margin-left: var(--space-5); }
     transition: background var(--dur-instant) var(--ease-standard), color var(--dur-instant) var(--ease-standard);
 }
 
+/* Segoe UI's line box has more room over the capitals than under the baseline; trimmed to both, the label's box is
+   exactly what the eye centres on. */
+.tab-label { text-box: trim-both cap alphabetic; }
 .tab:hover { background: var(--surface-2); color: var(--text); }
 .tab.active { background: var(--surface-2); color: var(--text); }
 .tab.active:hover { background: var(--surface-2); color: var(--text); }
@@ -1115,9 +1141,8 @@ span.row-title + span.row-sub { margin-left: var(--space-5); }
     text-transform: uppercase;
     color: var(--text-faint);
     margin: 0 0 var(--space-5) var(--space-2);
-    display: flex;
-    align-items: center;
-    gap: var(--space-5);
+    /* Snapped: the font's own line height left a fraction that every row below inherited. */
+    line-height: round(1.8rem, 2px);
 }
 
 .setting-row {
@@ -1143,7 +1168,9 @@ span.row-title + span.row-sub { margin-left: var(--space-5); }
 
 .category-card > .scope-label:first-child { border-top: none; padding-top: var(--space-5); }
 .setting-label { font-size: var(--text-base); font-weight: 600; }
-.setting-desc { font-size: var(--text-md); color: var(--text-faint); margin-top: var(--space-1); }
+/* An even line height, like the label's: a row centres label and description against its control, and an odd total
+   put every row with a taller control on a half pixel, where the text snaps and what sits beside it does not. */
+.setting-desc { font-size: var(--text-md); line-height: round(2rem, 2px); color: var(--text-faint); margin-top: var(--space-1); }
 .setting-note { font-size: var(--text-sm); color: var(--warning); margin-top: var(--space-2); }
 
 .tune-row {

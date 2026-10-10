@@ -67,6 +67,9 @@ public sealed class FirmwareCatalog : IDisposable
     /// </summary>
     public bool LeavesDevBuild(PodInfo pod) => !_updates.DevChannel && PodBuildTypes.HasDevTools(pod.BuildType ?? PodBuildType.Release);
 
+    /// <summary>Whether what this Nexus offers <paramref name="pod"/> — <see cref="LatestFor"/>, <see cref="OfferFor"/> — is the developer build.</summary>
+    public bool OffersDevBuild(PodInfo pod) => _updates.DevChannelFor(pod);
+
     /// <summary>Looks the releases up again, whatever the check interval.</summary>
     public Task CheckAsync() => _updates.CheckNowAsync();
 

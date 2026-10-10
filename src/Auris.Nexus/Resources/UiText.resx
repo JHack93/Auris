@@ -648,6 +648,10 @@
   <data name="Dev_Badge" xml:space="preserve">
     <value>DEV</value>
   </data>
+  <data name="Firmware_BuildDeveloper" xml:space="preserve">
+    <value>Developer</value>
+    <comment>A build name: the same word in every language.</comment>
+  </data>
   <data name="Dev_ReleaseBadge" xml:space="preserve">
     <value>DEV-RELEASE</value>
   </data>

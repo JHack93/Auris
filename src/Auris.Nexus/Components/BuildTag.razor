@@ -1,0 +1,11 @@
+@inherits NexusComponentBase
+
+@*
+    docs/nexus/05-screens.md §5.3. The build of the firmware version it sits beside: a tag for the developer build, nothing for the standard
+    one. A build name, so the same word in every language (docs/nexus/09-localization.md §9).
+*@
+
+@if (Developer)
+{
+    <span class="dev-chip after-text">@T["Firmware_BuildDeveloper"]</span>
+}

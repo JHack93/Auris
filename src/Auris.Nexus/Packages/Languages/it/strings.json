@@ -324,6 +324,7 @@
   "Firmware_ReleaseNotes": "Note di rilascio",
   "Firmware_Check": "Controlla di nuovo",
   "Firmware_Update": "Aggiorna",
+  "Firmware_BuildDeveloper": "Developer",
   "Firmware_PhaseDownloading": "Download del firmware {0}…",
   "Firmware_PhaseChecking": "Verifica del download…",
   "Firmware_PhaseStarting": "Avvio dell'aggiornamento…",

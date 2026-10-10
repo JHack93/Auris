@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- Auris Nexus: a Pod running the developer firmware shows a "Developer" tag beside its firmware version, on the Pod
+  page and in the Firmware tab, which also tags the available version when it is a developer build.
+
 ### Changed
 - Logs now record warnings and errors only by default, so they stay short in normal use. An installation that already
   has a log level keeps it; choose "Information" in Settings → Log for more detail.

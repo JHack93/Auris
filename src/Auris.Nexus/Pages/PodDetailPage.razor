@@ -65,7 +65,7 @@
                                 }
                             </span>
                         </div>
-                        <p class="detail-sub">@SubLine(_pod)</p>
+                        <p class="detail-sub">@SubLine(_pod)<BuildTag Developer="BuildTag.RunsDeveloper(_pod)" /></p>
 
                         @* Notes sit under the sub-line, beside the preview, so they never push the tabs down. *@
                         @if (_pod.Status is PodStatus.Incompatible or PodStatus.Warning)
@@ -101,21 +101,21 @@
                         <TabStrip>
                             <button class="tab @(_tab == "general" ? "active" : null)" role="tab"
                                     aria-selected="@(_tab == "general" ? "true" : "false")" @onclick='() => Go("general")'>
-                                @T["PodDetail_TabGeneral"]
+                                <span class="tab-label">@T["PodDetail_TabGeneral"]</span>
                             </button>
                             <button class="tab @(_tab == "pairing" ? "active" : null)" role="tab"
                                     aria-selected="@(_tab == "pairing" ? "true" : "false")" @onclick='() => Go("pairing")'>
-                                @T["PodDetail_TabPairing"]
+                                <span class="tab-label">@T["PodDetail_TabPairing"]</span>
                             </button>
                             <button class="tab @(_tab == "firmware" ? "active" : null)" role="tab"
                                     aria-selected="@(_tab == "firmware" ? "true" : "false")" @onclick='() => Go("firmware")'>
-                                @T["PodDetail_TabFirmware"]
+                                <span class="tab-label">@T["PodDetail_TabFirmware"]</span>
                             </button>
                             @if (DevToolsBuild)
                             {
                                 <button class="tab @(_tab == "debug" ? "active" : null)" role="tab"
                                         aria-selected="@(_tab == "debug" ? "true" : "false")" @onclick='() => Go("debug")'>
-                                    @T["PodDetail_TabDebug"] <span class="dev-chip">@T["Dev_Badge"]</span>
+                                    <span class="tab-label">@T["PodDetail_TabDebug"]</span> <span class="dev-chip">@T["Dev_Badge"]</span>
                                 </button>
                             }
                         </TabStrip>
