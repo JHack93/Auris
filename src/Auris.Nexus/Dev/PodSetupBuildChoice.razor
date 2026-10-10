@@ -10,7 +10,7 @@
     <span class="grow">@T["Dev_PodBuild"]</span>
     <span class="dev-chip">@T["Dev_Badge"]</span>
     <div class="seg">
-        <button class="seg-btn @(DevBuild ? "active" : null)" @onclick="() => ChooseAsync(true)">@T["Dev_PodBuildDev"]</button>
-        <button class="seg-btn @(DevBuild ? null : "active")" @onclick="() => ChooseAsync(false)">@T["Dev_PodBuildRelease"]</button>
+        <button class="seg-btn @(DevBuild ? "active" : null)" @onclick="() => ChooseAsync(true)"><span class="label">@T["Dev_PodBuildDev"]</span></button>
+        <button class="seg-btn @(DevBuild ? null : "active")" @onclick="() => ChooseAsync(false)"><span class="label">@T["Dev_PodBuildRelease"]</span></button>
     </div>
 </div>

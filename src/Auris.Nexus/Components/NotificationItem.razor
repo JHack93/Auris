@@ -35,7 +35,7 @@
         }
         else if (Item.IsActive && Item.Action is { } action)
         {
-            <button class="btn notification-action" disabled="@_running" @onclick="() => RunAsync(action)">@Text(action.Label)</button>
+            <button class="btn notification-action" disabled="@_running" @onclick="() => RunAsync(action)"><span class="label">@Text(action.Label)</span></button>
         }
     </div>
 

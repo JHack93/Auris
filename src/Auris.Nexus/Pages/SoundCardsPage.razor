@@ -69,7 +69,7 @@
                            href="@($"/pods/{Uri.EscapeDataString(owner.Serial)}")"
                            @onclick:stopPropagation="true">
                             <span class="pod-avatar"><Icon Name="IconName.Pod" Class="icon-md" /></span>
-                            @Display.PodName(owner)
+                            <span class="label">@Display.PodName(owner)</span>
                         </a>
                     }
                     else

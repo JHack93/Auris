@@ -185,6 +185,108 @@ public partial class MarkupRulesTests
         Assert.True(found.Count == 0, "Icons without a size class (icon-xs …, app.css):\n" + string.Join("\n", found));
     }
 
+    /// <summary>
+    /// A labelled control's text is its own <c>.label</c> element, never bare text: only the label is trimmed to its
+    /// capitals and baseline, which is what centres it in the control (docs/nexus/08-theming.md §8.10). A bare label
+    /// falls back to the font's own line box and reads low again.
+    /// </summary>
+    [Fact]
+    public void EveryLabelledControl_WrapsItsText()
+    {
+        var found = new List<string>();
+        foreach (var file in NexusSource.Files(".razor"))
+        {
+            var source = RazorComment().Replace(File.ReadAllText(file), string.Empty);
+            foreach (Match start in ControlStart().Matches(source))
+            {
+                var tag = start.Groups["tag"].Value;
+                var open = StartTagEnd(source, start.Index + start.Length);
+                if (open < 0 || source[open - 1] == '/')
+                {
+                    continue;
+                }
+
+                var startTag = source[start.Index..(open + 1)];
+                if (!ControlClass().IsMatch(startTag) || startTag.Contains("icon-only", StringComparison.Ordinal)
+                    || startTag.Contains("seg-icon", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var close = CloseOf(source, tag, open + 1);
+                if (close < 0)
+                {
+                    continue;
+                }
+
+                // What is left once every child element, with its content, is taken out.
+                var rest = source[(open + 1)..close];
+                string previous;
+                do
+                {
+                    previous = rest;
+                    rest = InnermostElement().Replace(rest, string.Empty);
+                }
+                while (rest != previous);
+
+                if (rest.Trim().Length > 0)
+                {
+                    found.Add($"{NexusSource.Relative(file)}: {startTag.Split('\n')[0].Trim()} … {rest.Trim()}");
+                }
+            }
+        }
+
+        Assert.True(found.Count == 0, "Labelled controls with bare text (wrap it in <span class=\"label\">):\n" + string.Join("\n", found));
+    }
+
+    /// <summary>The start tag's closing '>': the first one outside parentheses that is not a lambda's arrow.</summary>
+    private static int StartTagEnd(string source, int from)
+    {
+        var depth = 0;
+        for (var i = from; i < source.Length; i++)
+        {
+            switch (source[i])
+            {
+                case '(':
+                    depth++;
+                    break;
+                case ')':
+                    depth--;
+                    break;
+                case '>' when depth <= 0 && source[i - 1] != '=':
+                    return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Where the element opened before <paramref name="from"/> closes, counting nested elements of its name.</summary>
+    private static int CloseOf(string source, string tag, int from)
+    {
+        var level = 1;
+        foreach (Match t in new Regex($@"<(/?){tag}\b[^>]*?(/?)>").Matches(source, from))
+        {
+            level += t.Groups[1].Value == "/" ? -1 : t.Groups[2].Value == "/" ? 0 : 1;
+            if (level == 0)
+            {
+                return t.Index;
+            }
+        }
+
+        return -1;
+    }
+
+    [GeneratedRegex(@"<(?<tag>button|a|span)\b")]
+    private static partial Regex ControlStart();
+
+    [GeneratedRegex("""\bclass="(?:btn|pill|chip|seg-btn|link-chip)(?=[\s"])""")]
+    private static partial Regex ControlClass();
+
+    /// <summary>A self-closing element, or one with no element inside it.</summary>
+    [GeneratedRegex(@"<(\w+)\b[^<>]*/>|<(\w+)\b[^<>]*>[^<]*</\2>", RegexOptions.Singleline)]
+    private static partial Regex InnermostElement();
+
     [GeneratedRegex("""\sstyle\s*=\s*"[^"]*(?:"[^"]*")*?[^"]*"(?=[\s/>@])""")]
     private static partial Regex InlineStyle();
 

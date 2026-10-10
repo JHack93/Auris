@@ -47,7 +47,7 @@
                 <input class="slider" type="range" min="0" max="100" @bind="_volume" @bind:event="oninput"
                        aria-label="@T["Dev_Volume"]" />
                 <div class="mono inject-value">@_volume%</div>
-                <button class="btn" @onclick="InjectVolumeAsync" disabled="@_busy">@T["Dev_Inject"]</button>
+                <button class="btn" @onclick="InjectVolumeAsync" disabled="@_busy"><span class="label">@T["Dev_Inject"]</span></button>
             </div>
 
             <div class="tune-row">
@@ -55,7 +55,7 @@
                 <div class="grow"></div>
                 <button class="toggle @(_muted ? "on" : null)" role="switch" aria-checked="@(_muted ? "true" : "false")"
                         aria-label="@T["Dev_Mute"]" @onclick="() => _muted = !_muted"></button>
-                <button class="btn" @onclick="InjectMuteAsync" disabled="@_busy">@T["Dev_Inject"]</button>
+                <button class="btn" @onclick="InjectMuteAsync" disabled="@_busy"><span class="label">@T["Dev_Inject"]</span></button>
             </div>
         </div>
     }
@@ -90,7 +90,7 @@
                            aria-label="@Humanize(tunable.Key)"
                            @onchange="e => OnTunableEdited(tunable.Key, e.Value?.ToString())" />
                     <button class="btn" @onclick="() => ResetTunableAsync(tunable)" disabled="@_busy">
-                        @T["Common_Reset"]
+                        <span class="label">@T["Common_Reset"]</span>
                     </button>
                 </div>
             }
@@ -103,7 +103,7 @@
                 @(_tunables.All(t => !t.Delivered) ? T["Dev_TunablesUndelivered"] : "")
             </span>
             <button class="btn primary" @onclick="SaveTunablesAsync" disabled="@(_busy || _edits.Count == 0)">
-                @T["Dev_SaveOverrides"]
+                <span class="label">@T["Dev_SaveOverrides"]</span>
             </button>
         </div>
     }
@@ -115,7 +115,7 @@
             <div class="setting-label">@T["Dev_ForceResync"]</div>
             <div class="setting-desc">@T["Dev_ForceResyncHelp"]</div>
         </div>
-        <button class="btn" @onclick="ForceResyncAsync" disabled="@_busy">@T["Dev_ForceResyncAction"]</button>
+        <button class="btn" @onclick="ForceResyncAsync" disabled="@_busy"><span class="label">@T["Dev_ForceResyncAction"]</span></button>
     </div>
 
     <div class="setting-row action-row divided">
@@ -123,7 +123,7 @@
             <div class="setting-label">@T["Dev_DropPod"]</div>
             <div class="setting-desc">@T["Dev_DropPodHelp"]</div>
         </div>
-        <button class="btn warn" @onclick="() => _confirmDrop = true" disabled="@_busy">@T["Dev_DropPodAction"]</button>
+        <button class="btn warn" @onclick="() => _confirmDrop = true" disabled="@_busy"><span class="label">@T["Dev_DropPodAction"]</span></button>
     </div>
 </div>
 

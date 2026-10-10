@@ -34,8 +34,8 @@
             <div class="splash-error">@error.Text</div>
             <DevDetail Text="@error.Detail" />
             <div class="hstack tight">
-                <button class="btn" @onclick="() => Shell.Quit()">@T["Common_Quit"]</button>
-                <button class="btn primary" @onclick="RunAsync">@T["Common_Retry"]</button>
+                <button class="btn" @onclick="() => Shell.Quit()"><span class="label">@T["Common_Quit"]</span></button>
+                <button class="btn primary" @onclick="RunAsync"><span class="label">@T["Common_Retry"]</span></button>
             </div>
         }
         else

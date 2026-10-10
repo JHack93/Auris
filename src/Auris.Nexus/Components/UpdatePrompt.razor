@@ -35,11 +35,11 @@
             }
 
             <div class="row-actions">
-                <button class="btn" @onclick="Close" disabled="@busy">@T["Common_Cancel"]</button>
+                <button class="btn" @onclick="Close" disabled="@busy"><span class="label">@T["Common_Cancel"]</span></button>
                 <button class="btn" @onclick="() => InstallAsync(quick: false)" disabled="@busy" title="@T["Update_CustomizeHelp"]">
-                    @T["Update_Customize"]
+                    <span class="label">@T["Update_Customize"]</span>
                 </button>
-                <button class="btn primary" @onclick="() => InstallAsync(quick: true)" disabled="@busy">@T["Update_Install"]</button>
+                <button class="btn primary" @onclick="() => InstallAsync(quick: true)" disabled="@busy"><span class="label">@T["Update_Install"]</span></button>
             </div>
         </div>
     </div>

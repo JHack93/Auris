@@ -35,7 +35,7 @@
                     <h2 id="pod-setup-title">@T["PodSetup_Title"]</h2>
                     <p>@T["PodSetup_InUse"]</p>
                     <div class="row-actions">
-                        <button class="btn" @onclick="CloseAsync">@T["Common_Close"]</button>
+                        <button class="btn" @onclick="CloseAsync"><span class="label">@T["Common_Close"]</span></button>
                     </div>
                     break;
 
@@ -86,7 +86,7 @@
                         {
                             <button class="btn" @onclick="SearchAgainAsync">
                                 <Icon Name="IconName.Rescan" Class="icon-xs" />
-                                @T["PodSetup_SearchAgain"]
+                                <span class="label">@T["PodSetup_SearchAgain"]</span>
                             </button>
                         }
                         <span class="spacer"></span>
@@ -97,9 +97,9 @@
                         </span>
                     </div>
                     <div class="row-actions">
-                        <button class="btn" @onclick="CloseAsync">@T["Common_Cancel"]</button>
+                        <button class="btn" @onclick="CloseAsync"><span class="label">@T["Common_Cancel"]</span></button>
                         <span class="spacer"></span>
-                        <button class="btn primary" disabled="@(_picked is null)" @onclick="ToFirmware">@T["PodSetup_Next"]</button>
+                        <button class="btn primary" disabled="@(_picked is null)" @onclick="ToFirmware"><span class="label">@T["PodSetup_Next"]</span></button>
                     </div>
                     break;
 
@@ -144,16 +144,16 @@
                         {
                             <button class="btn setup-more" @onclick="ToggleOlder">
                                 <Icon Name="@(_showOlder ? IconName.ChevronUp : IconName.ChevronDown)" Class="icon-xs" />
-                                @T["PodSetup_OtherVersions"]
+                                <span class="label">@T["PodSetup_OtherVersions"]</span>
                             </button>
                         }
                     }
                     @DevFromFile
                     <div class="row-actions">
-                        <button class="btn" @onclick="CloseAsync">@T["Common_Cancel"]</button>
+                        <button class="btn" @onclick="CloseAsync"><span class="label">@T["Common_Cancel"]</span></button>
                         <span class="spacer"></span>
-                        <button class="btn" @onclick="ToBoard">@T["Common_Back"]</button>
-                        <button class="btn primary" disabled="@(_release is null && _file is null)" @onclick="ToReady">@T["PodSetup_Next"]</button>
+                        <button class="btn" @onclick="ToBoard"><span class="label">@T["Common_Back"]</span></button>
+                        <button class="btn primary" disabled="@(_release is null && _file is null)" @onclick="ToReady"><span class="label">@T["PodSetup_Next"]</span></button>
                     </div>
                     break;
 
@@ -183,10 +183,10 @@
                         </span>
                     </div>
                     <div class="row-actions">
-                        <button class="btn" @onclick="CloseAsync">@T["Common_Cancel"]</button>
+                        <button class="btn" @onclick="CloseAsync"><span class="label">@T["Common_Cancel"]</span></button>
                         <span class="spacer"></span>
-                        <button class="btn" @onclick="BackToFirmware">@T["Common_Back"]</button>
-                        <button class="btn danger" @onclick="CreateAsync">@T["PodSetup_Create"]</button>
+                        <button class="btn" @onclick="BackToFirmware"><span class="label">@T["Common_Back"]</span></button>
+                        <button class="btn danger" @onclick="CreateAsync"><span class="label">@T["PodSetup_Create"]</span></button>
                     </div>
                     break;
 
@@ -211,7 +211,7 @@
                     </div>
                     <p>@T["PodSetup_KeepPlugged"]</p>
                     <div class="row-actions">
-                        <button class="btn" disabled>@T["Common_Close"]</button>
+                        <button class="btn" disabled><span class="label">@T["Common_Close"]</span></button>
                     </div>
                     break;
 
@@ -227,7 +227,7 @@
                     </div>
                     <DevDetail Text="@outcome.Detail" />
                     <div class="row-actions center">
-                        <button class="btn primary" @onclick="CloseAsync">@(outcome.Success ? T["PodSetup_Done"] : T["Common_Close"])</button>
+                        <button class="btn primary" @onclick="CloseAsync"><span class="label">@(outcome.Success ? T["PodSetup_Done"] : T["Common_Close"])</span></button>
                     </div>
                     break;
             }

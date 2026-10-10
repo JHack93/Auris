@@ -422,21 +422,20 @@ h1, h2, h3 { font-weight: 700; }
 
 /* ---------------------------------------------------------------- pills, chips, badges (docs/nexus/08-theming.md §8.5) */
 
-/* Optical centring (backlog J10). Segoe UI's line box has more room above the letters than below, so a label centred
-   by its box reads about a pixel low. Each labelled control moves its text up by --lift (less padding on top, the same
-   amount more below: the height is unchanged) and moves its element children — icons, dots, avatars — back down by
-   the same amount, so they stay centred. A whole pixel (.1rem), because text snaps to whole pixels. Each control also
-   sets its line height in rem, so its height, and the circle a Reconnect button takes from a pill, is a whole and
-   even number of pixels. */
-.pill > *, .chip > *, .btn > *, .seg-btn > *, .link-chip > * { translate: 0 var(--lift); }
+/* Centring a label (docs/nexus/08-theming.md §8.10). Segoe UI's line box has more room above the capitals than below the
+   baseline, so a label centred by its line box reads low. A labelled control's text is its own .label element, trimmed
+   to its capitals and baseline; the control is a fixed, even height (min-height, so a row may still stretch it) that
+   centres its children, so the label, its icons, dots and avatars all sit on one centre line at any size — no offsets.
+   The height also gives the circle a Reconnect button takes from a pill. */
+:is(.pill, .chip, .btn, .seg-btn, .link-chip) > .label { text-box: trim-both cap alphabetic; }
 
 .pill {
     display: inline-flex;
     align-items: center;
     gap: var(--space-3);
     border-radius: var(--radius-pill);
-    --lift: round(.1rem, 1px);
-    padding: calc(var(--space-2) - var(--lift)) var(--space-6) calc(var(--space-2) + var(--lift));
+    min-height: round(2.8rem, 2px);
+    padding: 0 var(--space-6);
     font-size: var(--text-md);
     line-height: round(2rem, 2px);
     font-weight: 600;
@@ -448,11 +447,13 @@ h1, h2, h3 { font-weight: 700; }
 .dot { width: round(.8rem, 2px); height: round(.8rem, 2px); border-radius: 50%; flex-shrink: 0; background: currentColor; }
 
 .chip {
+    display: inline-flex;
+    align-items: center;
     font-size: var(--text-xs);
     line-height: round(1.6rem, 2px);
     font-weight: 700;
-    --lift: round(.1rem, 1px);
-    padding: calc(var(--space-2) - var(--lift)) var(--space-6) calc(var(--space-2) + var(--lift));
+    min-height: round(2.4rem, 2px);
+    padding: 0 var(--space-6);
     border-radius: var(--radius-pill);
     background: var(--surface-2);
     color: var(--text-muted);
@@ -522,8 +523,9 @@ h1, h2, h3 { font-weight: 700; }
     border: 1px solid var(--border);
     background: transparent;
     color: var(--text);
-    --lift: round(.1rem, 1px);
-    padding: calc(var(--space-4) - var(--lift)) var(--space-8) calc(var(--space-4) + var(--lift));
+    /* Border included (border-box): the same 3.8rem as an icon-only button beside it. */
+    min-height: round(3.8rem, 2px);
+    padding: 0 var(--space-8);
     font-size: var(--text-base);
     line-height: round(2rem, 2px);
     font-weight: 600;
@@ -542,11 +544,12 @@ h1, h2, h3 { font-weight: 700; }
 /* An icon-only button is a circle: icon-only elements share their X and Y size (backlog B6/J4). A fixed size rather
    than padding round its glyph, so a row of them (Rescan beside Create Pod) is one size whatever each glyph is; even
    pixels, as every glyph is, so each glyph sits centred. Its own layer snaps the whole circle to the pixel grid as
-   one piece, as .status-badge. It has no text to lift. */
+   one piece, as .status-badge. */
 .btn.icon-only {
-    --lift: 0rem;
     width: round(3.8rem, 2px);
     height: round(3.8rem, 2px);
+    /* No label: its size is its own (Pod Detail's Reconnect takes the status pill's height). */
+    min-height: 0;
     padding: 0;
     justify-content: center;
     will-change: transform;
@@ -731,8 +734,11 @@ h1, h2, h3 { font-weight: 700; }
 .seg-btn {
     border: none;
     background: transparent;
-    --lift: round(.1rem, 1px);
-    padding: calc(var(--space-3) - var(--lift)) var(--space-7) calc(var(--space-3) + var(--lift));
+    display: inline-flex;
+    align-items: center;
+    /* The same 3.2rem as an icon segment beside it. */
+    min-height: round(3.2rem, 2px);
+    padding: 0 var(--space-7);
     border-radius: var(--radius-pill);
     font-size: var(--text-md);
     line-height: round(2rem, 2px);
@@ -749,7 +755,6 @@ h1, h2, h3 { font-weight: 700; }
 /* Icon variant of a segment (the trace dock selector): a circle, as tall as a worded segment, so icon-only choices
    share their X and Y size (backlog B6/J4) and the chosen one is lit exactly as a worded one is. */
 .seg-btn.seg-icon {
-    --lift: 0rem;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -926,8 +931,8 @@ span.row-title + span.row-sub { margin-left: var(--space-5); }
     font-weight: 700;
     color: var(--primary);
     text-decoration: none;
-    --lift: round(.1rem, 1px);
-    padding: calc(var(--space-2) - var(--lift)) var(--space-5) calc(var(--space-2) + var(--lift)) var(--space-2);
+    /* Even padding round its avatar, which sets its height; the trimmed label centres beside it. */
+    padding: var(--space-2) var(--space-5) var(--space-2) var(--space-2);
     border-radius: var(--radius-pill);
     border: none;
     background: transparent;

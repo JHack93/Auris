@@ -13,11 +13,11 @@
             <h2 id="@_titleId">@Title</h2>
             <p>@Body</p>
             <div class="row-actions">
-                <button class="btn" @onclick="OnCancel">@(CancelLabel ?? T["Common_Cancel"])</button>
+                <button class="btn" @onclick="OnCancel"><span class="label">@(CancelLabel ?? T["Common_Cancel"])</span></button>
                 @if (ShowConfirm)
                 {
                     <button class="btn @(Destructive ? "danger" : "primary")" @onclick="OnConfirm" @ref="_confirmButton">
-                        @ConfirmLabel
+                        <span class="label">@ConfirmLabel</span>
                     </button>
                 }
             </div>

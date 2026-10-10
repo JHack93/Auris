@@ -64,11 +64,11 @@
         <div class="info-actions">
             <button class="btn" @onclick="CopyInfo">
                 <Icon Name="@(_copied ? IconName.Saved : IconName.Copy)" Class="icon-md" />
-                @(_copied ? T["Info_Copied"] : T["Info_CopyInfo"])
+                <span class="label">@(_copied ? T["Info_Copied"] : T["Info_CopyInfo"])</span>
             </button>
             <button class="btn" @onclick="OpenLogs">
                 <Icon Name="IconName.OpenFolder" Class="icon-md" />
-                @T["Info_OpenLogs"]
+                <span class="label">@T["Info_OpenLogs"]</span>
             </button>
         </div>
     </div>
@@ -94,7 +94,7 @@
                        title="@T["Update_WhatsNew"]" aria-label="@T["Update_WhatsNew"]">
                         <Icon Name="IconName.OpenExternal" Class="icon-sm" />
                     </a>
-                    <button class="btn primary" @onclick="Installer.RequestPrompt">@T["Notify_Update"]</button>
+                    <button class="btn primary" @onclick="Installer.RequestPrompt"><span class="label">@T["Notify_Update"]</span></button>
                 </div>
             }
             else if (Checker.PackageUpdates is { Count: > 0 } packages)
@@ -105,7 +105,7 @@
                     <div class="kv-label">@T["Info_PackageUpdates"]</div>
                     <div class="kv-value grow">@string.Join(", ", packages.Select(p => p.Package.Name ?? p.Package.Id))</div>
                     <button class="btn primary" @onclick="Installer.UpdatePackagesAsync" disabled="@busy">
-                        @(busy ? T["Update_Updating"] : T["Notify_Update"])
+                        <span class="label">@(busy ? T["Update_Updating"] : T["Notify_Update"])</span>
                     </button>
                 </div>
                 @if (job is { Stage: UpdateJobStage.Failed })

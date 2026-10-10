@@ -35,7 +35,7 @@
     {
         <div class="item-title strong">@T["CardDetail_NotPaired"]</div>
         <a class="btn" href="@($"/cards/{Uri.EscapeDataString(Card.Id)}/pairing")">
-            @T["CardDetail_GoPair"]
+            <span class="label">@T["CardDetail_GoPair"]</span>
             <Icon Name="IconName.Link" Class="icon-md" />
         </a>
     }
@@ -51,7 +51,7 @@
                placeholder="@Card.FriendlyName" aria-label="@T["CardDetail_NameTitle"]" />
         <button class="btn primary no-shrink" @onclick="SaveNameAsync"
                 disabled="@(!_nameDirty || _busy)">
-            @T["Common_Save"]
+            <span class="label">@T["Common_Save"]</span>
         </button>
     </div>
     @if (_message is { } message)

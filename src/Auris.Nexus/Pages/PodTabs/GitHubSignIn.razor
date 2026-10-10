@@ -20,13 +20,13 @@
                 <Icon Name="@(_copied ? IconName.Saved : IconName.Copy)" Class="icon-2xl" />
             </button>
             <a class="btn primary" href="@device.VerificationUri" target="_blank" rel="noopener">
-                @T["GitHub_Open"]
+                <span class="label">@T["GitHub_Open"]</span>
                 <Icon Name="IconName.OpenExternal" Class="icon-sm" />
             </a>
         </div>
         <div class="row-sub mt-sm">@T["GitHub_Waiting"]</div>
         <div class="row-actions">
-            <button class="btn" @onclick="CancelSignIn">@T["Common_Cancel"]</button>
+            <button class="btn" @onclick="CancelSignIn"><span class="label">@T["Common_Cancel"]</span></button>
         </div>
     }
     else if (_tokenMode)
@@ -35,15 +35,15 @@
             <input class="field" type="password" @bind="_token" @bind:event="oninput" @onkeydown="OnTokenKeyDown"
                    placeholder="@T["GitHub_TokenPlaceholder"]" aria-label="@T["GitHub_TokenPlaceholder"]" />
             <button class="btn primary no-shrink" @onclick="ApplyTokenAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_token))">
-                @T["GitHub_Apply"]
+                <span class="label">@T["GitHub_Apply"]</span>
             </button>
         </div>
     }
     else
     {
         <div class="hstack-center">
-            <button class="btn primary" @onclick="SignInAsync" disabled="@_busy">@T["GitHub_SignIn"]</button>
-            <button class="btn" @onclick="() => _tokenMode = true">@T["GitHub_UseToken"]</button>
+            <button class="btn primary" @onclick="SignInAsync" disabled="@_busy"><span class="label">@T["GitHub_SignIn"]</span></button>
+            <button class="btn" @onclick="() => _tokenMode = true"><span class="label">@T["GitHub_UseToken"]</span></button>
         </div>
     }
 

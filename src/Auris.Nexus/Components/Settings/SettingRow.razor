@@ -44,7 +44,7 @@
                 {
                     <button class="seg-btn @(option == _value ? "active" : null)" disabled="@Busy"
                             @onclick="() => CommitAsync(option)">
-                        @OptionLabel(option)
+                        <span class="label">@OptionLabel(option)</span>
                     </button>
                 }
             </div>

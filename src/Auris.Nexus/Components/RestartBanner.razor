@@ -15,7 +15,7 @@
         <span class="grow">@T[Restart.DescriptionKey]@(_error is null ? null : " " + T[_error])</span>
         @if (Restart.CanRestartAutomatically)
         {
-            <button class="btn" disabled="@_busy" @onclick="RestartAsync">@T["Restart_Now"]</button>
+            <button class="btn" disabled="@_busy" @onclick="RestartAsync"><span class="label">@T["Restart_Now"]</span></button>
         }
     </div>
 }

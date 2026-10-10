@@ -70,7 +70,7 @@
             </div>
         }
         <div class="row-actions">
-            <button class="btn primary" @onclick="UpdateAsync">@(_reinstall ? T["Firmware_Reinstall"] : T["Firmware_Update"])</button>
+            <button class="btn primary" @onclick="UpdateAsync"><span class="label">@(_reinstall ? T["Firmware_Reinstall"] : T["Firmware_Update"])</span></button>
         </div>
     }
 
@@ -81,7 +81,7 @@
             <span class="grow">@outcome.Text</span>
             @if (outcome.CanRetry)
             {
-                <button class="btn" @onclick="UpdateAsync">@T["Common_Retry"]</button>
+                <button class="btn" @onclick="UpdateAsync"><span class="label">@T["Common_Retry"]</span></button>
             }
         </div>
         <DevDetail Text="@outcome.Detail" />
@@ -97,6 +97,6 @@
 
 @* The firmware's own changelog (docs/nexus/05-screens.md §5.8): versioned apart from the PC software, so it has its own. *@
 <a class="btn mt-lg" href="@ProductInfo.PodChangelog" target="_blank" rel="noopener">
-    @T["Info_PodChangelog"]
+    <span class="label">@T["Info_PodChangelog"]</span>
     <Icon Name="IconName.OpenExternal" Class="icon-sm" />
 </a>

@@ -27,7 +27,7 @@
         </div>
         <button class="btn primary" @onclick="OpenTrace" disabled="@Ui.TraceOpen">
             <Icon Name="IconName.Terminal" Class="icon-md" />
-            @T["Trace_Open"]
+            <span class="label">@T["Trace_Open"]</span>
         </button>
     </div>
 
@@ -36,7 +36,7 @@
             <div class="setting-label">@T["Dev_SaveNow"]</div>
             <div class="setting-desc">@T["Dev_SaveNowHelp"]</div>
         </div>
-        <button class="btn" @onclick="SaveNowAsync" disabled="@_busy">@T["Dev_SaveNowAction"]</button>
+        <button class="btn" @onclick="SaveNowAsync" disabled="@_busy"><span class="label">@T["Dev_SaveNowAction"]</span></button>
     </div>
 
     <div class="setting-row">
@@ -45,7 +45,7 @@
             <div class="setting-desc text-warning">@T["Dev_ReloadStateHelp"]</div>
         </div>
         <button class="btn warn" @onclick="() => _confirmReload = true" disabled="@_busy">
-            @T["Dev_ReloadStateAction"]
+            <span class="label">@T["Dev_ReloadStateAction"]</span>
         </button>
     </div>
 

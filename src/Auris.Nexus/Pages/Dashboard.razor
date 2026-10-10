@@ -90,7 +90,7 @@
                     else if (pod.PairedAudioId is null)
                     {
                         <a class="btn self-center above-card-link" href="@($"/pods/{Uri.EscapeDataString(pod.Serial)}/pairing")"
-                          >@T["Dashboard_PairCard"]</a>
+                          ><span class="label">@T["Dashboard_PairCard"]</span></a>
                     }
                     else if (card is { Present: false })
                     {

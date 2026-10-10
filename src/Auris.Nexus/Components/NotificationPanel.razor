@@ -18,7 +18,7 @@
             <span class="spacer"></span>
             @if (_history.Count > 0)
             {
-                <button class="btn" @onclick="() => Notifications.ClearHistory()">@T["Notify_ClearHistory"]</button>
+                <button class="btn" @onclick="() => Notifications.ClearHistory()"><span class="label">@T["Notify_ClearHistory"]</span></button>
             }
         </div>
 

@@ -49,7 +49,7 @@
                 @if (theirCard is not null)
                 {
                     <span class="chip tone-warning" title="@T["CardDetail_PairedElsewhere", Display.AudioName(theirCard)]">
-                        @Display.AudioName(theirCard)
+                        <span class="label">@Display.AudioName(theirCard)</span>
                     </span>
                 }
                 else
@@ -86,9 +86,9 @@
     }
 
     <div class="row-actions">
-        <button class="btn" @onclick="Reset" disabled="@(!_dirty || _busy)">@T["Common_Cancel"]</button>
+        <button class="btn" @onclick="Reset" disabled="@(!_dirty || _busy)"><span class="label">@T["Common_Cancel"]</span></button>
         <button class="btn primary" @onclick="SaveAsync" disabled="@(!_dirty || _busy)">
-            @T["Pairing_Save"]
+            <span class="label">@T["Pairing_Save"]</span>
         </button>
     </div>
 </div>

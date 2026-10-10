@@ -38,7 +38,7 @@
     {
         <div class="item-title strong">@T["PodDetail_NotPaired"]</div>
         <a class="btn" href="@($"/pods/{Uri.EscapeDataString(Pod.Serial)}/pairing")">
-            @T["PodDetail_GoPair"]
+            <span class="label">@T["PodDetail_GoPair"]</span>
             <Icon Name="IconName.Link" Class="icon-md" />
         </a>
     }
@@ -53,7 +53,7 @@
         <input class="field" @bind="_name" @bind:event="oninput" aria-label="@T["PodDetail_NameTitle"]"
                @onkeydown="OnNameKeyDown" />
         <button class="btn primary no-shrink" @onclick="SaveNameAsync" disabled="@(!_nameDirty || _busy)">
-            @T["Common_Save"]
+            <span class="label">@T["Common_Save"]</span>
         </button>
     </div>
 </div>
@@ -83,7 +83,7 @@
         <div class="row-sub">@T["PodDetail_ForgetHelp"]</div>
     </div>
     <button class="btn danger" @onclick="() => _confirmForget = true" disabled="@_busy">
-        @T["PodDetail_ForgetAction"]
+        <span class="label">@T["PodDetail_ForgetAction"]</span>
     </button>
 </div>
 
