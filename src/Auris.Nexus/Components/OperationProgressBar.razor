@@ -1,0 +1,18 @@
+@inherits NexusComponentBase
+
+@*
+    docs/nexus/05-screens.md §5.9. A running operation as a label over a bar, determinate when its percent is known: one drawing for every
+    place that follows the same operation (a notification, the screen it belongs to), so they never disagree.
+*@
+
+<div class="operation-progress">
+    <div class="row-sub">@Label</div>
+    @if (Progress.Percent is { } percent)
+    {
+        <progress class="progress" max="100" value="@percent"></progress>
+    }
+    else
+    {
+        <progress class="progress"></progress>
+    }
+</div>

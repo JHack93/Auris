@@ -77,11 +77,11 @@
                                 @(_pod.StatusDetail ?? T[StatusPresentation.For(_pod.Status).LabelKey].Value)
                             </div>
                         }
-                        else if (_pair is { ChannelState: PairChannelState.Suspended })
+                        else if (ShowSuspendedNote && _pair is { } suspended)
                         {
                             <div class="inline-note tone-warning">
                                 <Icon Name="IconName.Warning" Class="icon-xs" />
-                                @T["Pairing_Suspended", SuspendedReason(_pair)]
+                                @T["Pairing_Suspended", SuspendedReason(suspended)]
                             </div>
                         }
 

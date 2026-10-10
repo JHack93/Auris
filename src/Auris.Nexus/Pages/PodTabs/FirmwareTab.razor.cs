@@ -17,6 +17,8 @@ public partial class FirmwareTab
 
     [Inject] private FirmwareUpdateCoordinator Updates { get; set; } = default!;
 
+    [Inject] private FirmwareProgress Progress { get; set; } = default!;
+
     private PodRelease? _offer;
 
     /// <summary>The offer is the recovery for a Pod in its loader, not a newer version: the button says Reinstall.</summary>
@@ -25,7 +27,7 @@ public partial class FirmwareTab
 
     /// <summary>The offer would take the Pod off Dev-Release firmware (docs/nexus/11-updates.md §11): said before the button.</summary>
     private bool _leavesDevBuild;
-    private Progress? _progress;
+    private OperationProgress? _progress;
     private Outcome? _outcome;
 
 #if AURIS_DEV_TOOLS
@@ -45,13 +47,15 @@ public partial class FirmwareTab
         Subscribe(h => State.Changed += h, h => State.Changed -= h);
         Subscribe(h => Catalog.Changed += h, h => Catalog.Changed -= h);
         Subscribe(h => Updates.Changed += h, h => Updates.Changed -= h);
+        var operation = Progress.For(Pod.Serial);
+        Subscribe(h => operation.Changed += h, h => operation.Changed -= h);
     }
 
     protected override void OnParametersSet()
     {
         var job = Updates.JobFor(Pod.Serial);
         var update = State.FindFirmwareUpdate(Pod.Serial);
-        _progress = ProgressOf(job, update);
+        _progress = Progress.For(Pod.Serial).Current;
         _outcome = _progress is null ? OutcomeOf(job, update) : null;
 
         // Nothing is offered while an update runs; a Pod sitting in its loader is offered its reinstall here, and only here.
@@ -71,40 +75,6 @@ public partial class FirmwareTab
 
     private Task UpdateAsync() => Updates.UpdateAsync(Pod.Serial);
 
-    /// <summary>
-    /// What is running right now, in order: Nexus's own part, then Service's as it last reported it, then the Pod's
-    /// status alone — for a Service too old to list its running updates on a reconnect, until its next push.
-    /// </summary>
-    private Progress? ProgressOf(FirmwareJob? job, FirmwareUpdateInfo? update)
-    {
-        switch (job?.Stage)
-        {
-            case FirmwareJobStage.Downloading:
-                return new Progress(T["Firmware_PhaseDownloading", job.Version], null);
-            case FirmwareJobStage.Verifying:
-                return new Progress(T["Firmware_PhaseChecking"], null);
-            case FirmwareJobStage.Starting:
-                return new Progress(T["Firmware_PhaseStarting"], null);
-        }
-
-        if (update is { } u && u.Phase is not (FirmwareUpdatePhase.Done or FirmwareUpdatePhase.Failed or FirmwareUpdatePhase.Cancelled))
-        {
-            var label = u.Phase switch
-            {
-                FirmwareUpdatePhase.WaitingForLoader => T["Firmware_PhaseWaitingForLoader"],
-                FirmwareUpdatePhase.EnteringLoader => T["Firmware_PhaseEnteringLoader"],
-                FirmwareUpdatePhase.Writing => T["Firmware_PhaseWriting", u.Version],
-                FirmwareUpdatePhase.Verifying => T["Firmware_PhaseVerifying"],
-                _ => T["Firmware_PhaseRestarting"],
-            };
-            return new Progress(label, u.Phase is FirmwareUpdatePhase.Writing or FirmwareUpdatePhase.Verifying ? u.Percent : null);
-        }
-
-        return Pod.Status is PodStatus.Updating or PodStatus.WaitingForLoader
-            ? new Progress(T[StatusPresentation.For(Pod.Status).LabelKey], null)
-            : null;
-    }
-
     /// <summary>How the last attempt ended: Nexus's own failure first, since it is the more recent of the two.</summary>
     private Outcome? OutcomeOf(FirmwareJob? job, FirmwareUpdateInfo? update)
     {
@@ -121,8 +91,6 @@ public partial class FirmwareTab
             _ => null,
         };
     }
-
-    private sealed record Progress(string Label, int? Percent);
 
     /// <param name="Detail">The technical reason, for <see cref="Components.DevDetail"/>; never part of <paramref name="Text"/>.</param>
     private sealed record Outcome(string Tone, IconName Icon, string Text, bool CanRetry, string? Detail = null);

@@ -17,6 +17,11 @@ still to come.
   has a log level keeps it; choose "Information" in Settings → Log for more detail.
 
 ### Fixed
+- Auris Nexus: a Pod that comes back on older firmware is offered the update as soon as it connects, without
+  searching again.
+- Auris Nexus: once a firmware update starts, its notification shows the update's progress instead of the Update
+  button.
+- Auris Nexus: during a firmware update, the Pod page no longer says the Pod is not connected.
 - Auris Nexus: changing a log level in Settings no longer shows "Something went wrong" in place of the page.
 - Auris Nexus: double-clicking the title bar of a maximised window restores it again, and dragging it restores the
   window and moves it in one go, as in other Windows apps.

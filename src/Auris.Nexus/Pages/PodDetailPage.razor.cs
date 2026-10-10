@@ -35,6 +35,15 @@ public partial class PodDetailPage
 #else
     private static bool ShowStaleInputGuard => false;
 #endif
+
+    /// <summary>
+    /// The pairing waits for the Pod to come back. Not said while the Pod updates or sits in its loader: the status pill
+    /// already says why it is away, and "not connected" would read as the update losing the Pod.
+    /// </summary>
+    private bool ShowSuspendedNote =>
+        _pair is { ChannelState: PairChannelState.Suspended }
+        && _pod?.Status is not (PodStatus.Updating or PodStatus.WaitingForLoader or PodStatus.InLoader);
+
     private string _name = "";
     private string _tab = "general";
 

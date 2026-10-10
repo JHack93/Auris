@@ -8,16 +8,11 @@ how to verify. Make your own plan from the open items; plan before building (mul
 
 ## Left, suggested order
 
-3. **Firmware notification keeps Update during an update**: becomes a progress bar matching the Firmware tab's
-   (user's design, in the item).
-4. **"Waiting — the Pod is not connected" during an update** (`Pairing_Suspended` on Pod Detail while `Updating`,
-   `WaitingForLoader`, `InLoader`). Smallest; do it first or with 3.
-5. **No offer when a Pod arrives with older firmware** until Search again: user's event-driven design is in the item
-   (compare with the cache on arrival, check online only if that says an update exists).
+3, 4, 5 are built, unit-tested and verified live on the real Pod (2026-10-10). The notification side is generic:
+`INotificationOperation` (docs/nexus/05-screens.md §5.9).
+
 6. **Show the Pod's firmware build type**: where and how is still the user's call. Proposed, not yet answered: a small
    "Developer" tag beside the version in Pod Detail's header and the Firmware tab, nothing for a standard build.
-
-4, 3 and 5 were meant as one firmware-update batch, planned together.
 
 ## State of the machine
 

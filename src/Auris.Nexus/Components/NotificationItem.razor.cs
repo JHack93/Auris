@@ -8,6 +8,9 @@ public partial class NotificationItem
 {
     private bool _running;
 
+    /// <summary>The operation this component listens to: the item is replaced on every change, the operation usually not.</summary>
+    private INotificationOperation? _operation;
+
     [Parameter, EditorRequired] public Notification Item { get; set; } = default!;
 
     /// <summary>Drawn as a toast: it gets a dismiss control and reports hover, which pauses its timer.</summary>
@@ -38,6 +41,34 @@ public partial class NotificationItem
         NotificationTone.Danger => IconName.Error,
         _ => IconName.Info,
     };
+
+    protected override void OnParametersSet()
+    {
+        var operation = Item.IsActive ? Item.Operation : null;
+        if (!ReferenceEquals(operation, _operation))
+        {
+            if (_operation is not null)
+            {
+                _operation.Changed -= OnOperationChanged;
+            }
+
+            _operation = operation;
+            if (_operation is not null)
+            {
+                _operation.Changed += OnOperationChanged;
+            }
+        }
+    }
+
+    protected override void OnDisposing()
+    {
+        if (_operation is not null)
+        {
+            _operation.Changed -= OnOperationChanged;
+        }
+    }
+
+    private void OnOperationChanged() => InvokeAsync(StateHasChanged);
 
     private string Text(NotificationText text) => T[text.Key, text.Args];
 

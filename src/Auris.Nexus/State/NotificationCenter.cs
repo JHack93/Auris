@@ -38,6 +38,7 @@ public sealed record NotificationAction(NotificationText Label, Func<Task> Run);
 /// <summary>
 /// One notification. Immutable: every change replaces it, so a component rendering one can never see it change
 /// half-way. <paramref name="Detail"/> is text from elsewhere (a Service error message) shown as it came.
+/// <paramref name="Operation"/> is the process it is about, read live while it runs.
 /// </summary>
 public sealed record Notification(
     Guid Id,
@@ -51,7 +52,8 @@ public sealed record Notification(
     NotificationText? ResolvedTitle = null,
     DateTimeOffset? ResolvedAt = null,
     bool IsRead = false,
-    bool ToastVisible = true)
+    bool ToastVisible = true,
+    INotificationOperation? Operation = null)
 {
     /// <summary>A condition still true. Everything else is history.</summary>
     public bool IsActive => Kind == NotificationKind.Condition && ResolvedAt is null;
@@ -127,7 +129,8 @@ public sealed class NotificationCenter(TimeProvider? timeProvider = null)
         NotificationText title,
         NotificationText resolvedTitle,
         string? detail = null,
-        NotificationAction? action = null) =>
+        NotificationAction? action = null,
+        INotificationOperation? operation = null) =>
         Mutate(items =>
         {
             var index = items.FindIndex(n => n.IsActive && n.ConditionKey == key);
@@ -135,17 +138,22 @@ public sealed class NotificationCenter(TimeProvider? timeProvider = null)
             {
                 var current = items[index];
                 if (current.Tone == tone && current.Title == title && current.ResolvedTitle == resolvedTitle
-                    && current.Detail == detail && (current.Action is null) == (action is null))
+                    && current.Detail == detail && (current.Action is null) == (action is null)
+                    && ReferenceEquals(current.Operation, operation))
                 {
                     return false; // the same condition re-asserted: the common case, and not a change
                 }
 
-                items[index] = current with { Tone = tone, Title = title, ResolvedTitle = resolvedTitle, Detail = detail, Action = action };
+                items[index] = current with
+                {
+                    Tone = tone, Title = title, ResolvedTitle = resolvedTitle, Detail = detail, Action = action, Operation = operation,
+                };
                 return true;
             }
 
             items.Add(new Notification(
-                Guid.NewGuid(), NotificationKind.Condition, tone, title, detail, action, _time.GetUtcNow(), key, resolvedTitle));
+                Guid.NewGuid(), NotificationKind.Condition, tone, title, detail, action, _time.GetUtcNow(), key, resolvedTitle,
+                Operation: operation));
             return true;
         });
 

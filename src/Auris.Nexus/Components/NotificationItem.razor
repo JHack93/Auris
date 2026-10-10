@@ -3,7 +3,8 @@
 
 @*
     docs/nexus/05-screens.md §5.9. One notification, drawn the same way as a toast and as a panel row, so the two can never disagree about
-    what it says. Its action is offered only while it is active: a resolved condition has nothing left to fix.
+    what it says. Its action is offered only while it is active: a resolved condition has nothing left to fix. While the operation it
+    carries runs, that operation's progress takes the action's place.
 *@
 
 <div class="notification @(Toast ? "toast" : null) @ActiveClass" role="@(Toast ? "status" : null)"
@@ -26,7 +27,13 @@
                 @Time(Item.RaisedAt)
             }
         </div>
-        @if (Item.IsActive && Item.Action is { } action)
+        @if (Item.IsActive && Item.Operation?.Current is { } progress)
+        {
+            <div class="notification-action">
+                <OperationProgressBar Progress="progress" />
+            </div>
+        }
+        else if (Item.IsActive && Item.Action is { } action)
         {
             <button class="btn notification-action" disabled="@_running" @onclick="() => RunAsync(action)">@Text(action.Label)</button>
         }

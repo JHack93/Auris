@@ -10,8 +10,10 @@ namespace Auris.Nexus.Firmware;
 /// Dashboard badge: this and the Firmware tab are where an update is offered.
 ///
 /// It re-reads the mirror and the catalog on every change, like <see cref="SourceHealthNotifier"/>, and the center's
-/// de-duplication makes the re-assert free. A Pod mid-update is left alone, so a condition neither resolves nor
-/// re-raises half way through; one that is forgotten is withdrawn rather than resolved.
+/// de-duplication makes the re-assert free. The condition carries the Pod's <see cref="FirmwareProgress"/> operation, so
+/// once an update starts — from here, the panel or the Firmware tab — it shows the progress in place of Update. A Pod
+/// mid-update is otherwise left alone, so a condition neither resolves nor re-raises half way through; one that is
+/// forgotten is withdrawn rather than resolved.
 /// </summary>
 public sealed class FirmwareUpdateNotifier : IDisposable
 {
@@ -22,15 +24,22 @@ public sealed class FirmwareUpdateNotifier : IDisposable
     private readonly FirmwareUpdateCoordinator _coordinator;
     private readonly NotificationCenter _notifications;
     private readonly PodCreationBoards _creating;
+    private readonly FirmwareProgress _progress;
 
     public FirmwareUpdateNotifier(
-        NexusState state, FirmwareCatalog catalog, FirmwareUpdateCoordinator coordinator, NotificationCenter notifications, PodCreationBoards creating)
+        NexusState state,
+        FirmwareCatalog catalog,
+        FirmwareUpdateCoordinator coordinator,
+        NotificationCenter notifications,
+        PodCreationBoards creating,
+        FirmwareProgress progress)
     {
         _state = state;
         _catalog = catalog;
         _coordinator = coordinator;
         _notifications = notifications;
         _creating = creating;
+        _progress = progress;
 
         _state.Changed += Evaluate;
         _catalog.Changed += Evaluate;
@@ -66,7 +75,8 @@ public sealed class FirmwareUpdateNotifier : IDisposable
                     NotificationTone.Info,
                     new NotificationText("Notify_FirmwareAvailable", version, name),
                     new NotificationText("Notify_FirmwareInstalled", version, name),
-                    action: new NotificationAction(new NotificationText("Notify_UpdateFirmware"), () => _coordinator.UpdateAsync(serial)));
+                    action: new NotificationAction(new NotificationText("Notify_UpdateFirmware"), () => _coordinator.UpdateAsync(serial)),
+                    operation: _progress.For(serial));
             }
             else if (_catalog.LatestFor(pod) is { } latest
                 && FirmwareVersion.TryParse(pod.FirmwareVersion, out var running)

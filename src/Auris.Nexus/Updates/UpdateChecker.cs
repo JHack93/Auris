@@ -54,7 +54,7 @@ public sealed record UpdateEnvironment(
 /// <list type="bullet">
 /// <item>at startup, once local settings are loaded, if the check interval (<see cref="LocalSettingsCatalog.UpdateCheckKey"/>)
 /// has passed since the last successful check;</item>
-/// <item>when a Pod connects, if the interval has passed;</item>
+/// <item>when a Pod connects or reports different firmware, if the interval has passed or the cache says it is behind;</item>
 /// <item>when the network comes back after a check that failed for want of it;</item>
 /// <item>on <see cref="CheckNowAsync"/> (Check now, a sign-in), whatever the interval.</item>
 /// </list>
@@ -79,7 +79,8 @@ public sealed class UpdateChecker : IDisposable
     private readonly TimeProvider _time;
     private readonly ILogger<UpdateChecker> _logger;
     private readonly Lock _gate = new();
-    private readonly HashSet<string> _connected = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Each connected Pod's <see cref="Reported"/> firmware as last compared with the cache.</summary>
+    private readonly Dictionary<string, string> _compared = new(StringComparer.OrdinalIgnoreCase);
 
     private UpdateCacheData _data;
     private Task? _running;
@@ -265,7 +266,12 @@ public sealed class UpdateChecker : IDisposable
         }
     }
 
-    /// <summary>A Pod that was not connected and now is: checked when the interval has passed, or when the cache says it is behind.</summary>
+    /// <summary>
+    /// A connected Pod reporting firmware not yet compared — it has just arrived, or its handshake has just replaced the
+    /// version last seen on it, which is what a reconnecting Pod carries until then. Checked when the interval has
+    /// passed, or at once when the cache says it is behind, whether or not this run has checked already: the offer then
+    /// follows what GitHub has now (docs/nexus/11-updates.md §11).
+    /// </summary>
     private void OnStateChanged()
     {
         if (_state.ConnectionState != NexusConnectionState.Connected)
@@ -276,14 +282,19 @@ public sealed class UpdateChecker : IDisposable
         bool check;
         lock (_gate)
         {
-            var now = _state.Pods.Where(p => p.Connected).ToList();
-            var arrived = now.Where(p => !_connected.Contains(p.Serial)).ToList();
-            _connected.Clear();
-            _connected.UnionWith(now.Select(p => p.Serial));
+            var now = _state.Pods.Where(p => p.Connected).ToDictionary(p => p.Serial, Reported, StringComparer.OrdinalIgnoreCase);
+            var arrived = _state.Pods
+                .Where(p => p.Connected && !(_compared.TryGetValue(p.Serial, out var seen) && seen == now[p.Serial]))
+                .ToList();
+            _compared.Clear();
+            foreach (var (serial, reported) in now)
+            {
+                _compared[serial] = reported;
+            }
 
             check = arrived.Count > 0
                 && Interval() != LocalSettingsCatalog.UpdateCheck.Never
-                && (Due() || (!_checkedThisRun && arrived.Any(p => IsBehind(p, PodRelease.Latest(_data.Releases, DevChannelFor(p))))));
+                && (Due() || arrived.Any(p => IsBehind(p, PodRelease.Latest(_data.Releases, DevChannelFor(p)))));
         }
 
         if (check)
@@ -409,6 +420,9 @@ public sealed class UpdateChecker : IDisposable
         NewerApp(data) is not null
         || NewerPackages(data).Count > 0
         || _state.Pods.Any(p => p.Connected && IsBehind(p, PodRelease.Latest(data.Releases, DevChannelFor(p))));
+
+    /// <summary>What a Pod's comparison with the cache depends on: the firmware it reports, and whether it is in its loader.</summary>
+    private static string Reported(PodInfo pod) => (pod.Status == PodStatus.InLoader ? "loader:" : "") + pod.FirmwareVersion;
 
     private static bool IsBehind(PodInfo pod, PodRelease? latest) =>
         latest is not null

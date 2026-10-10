@@ -60,11 +60,12 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
         var coordinator = new FirmwareUpdateCoordinator(client, state, catalog, source, NullLogger<FirmwareUpdateCoordinator>.Instance);
         var notifications = new NotificationCenter();
         var creating = new PodCreationBoards();
-        var notifier = new FirmwareUpdateNotifier(state, catalog, coordinator, notifications, creating);
+        var progress = new FirmwareProgress(state, coordinator);
+        var notifier = new FirmwareUpdateNotifier(state, catalog, coordinator, notifications, creating, progress);
 
         _disposables.Add(service);
         _disposables.Add(client);
-        _disposablesSync.AddRange([state, source, updates, catalog, coordinator, notifier]);
+        _disposablesSync.AddRange([state, source, updates, catalog, coordinator, progress, notifier]);
 
         await client.ConnectAsync();
         await catalog.CheckAsync();
@@ -290,6 +291,46 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
         await resolved.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.Equal("Notify_FirmwareInstalled", Assert.Single(rig.Notifications.History).ResolvedTitle?.Key);
+    }
+
+    /// <summary>The notification carries the update as a live operation: progress while it runs, Update again when it stops.</summary>
+    [Fact]
+    public async Task TheNotification_FollowsTheUpdate_ThroughItsOperation()
+    {
+        var rig = await StartAsync(Published(), Pod("0.6.0"));
+        var operation = Assert.Single(rig.Notifications.Active).Operation;
+        Assert.NotNull(operation);
+        Assert.Null(operation.Current);
+
+        async Task PublishAndWait(FirmwareUpdateInfo update, Func<OperationProgress?, bool> reached)
+        {
+            var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void Handler()
+            {
+                if (reached(operation.Current))
+                {
+                    seen.TrySetResult();
+                }
+            }
+
+            operation.Changed += Handler;
+            try
+            {
+                await rig.Service.PublishAsync(PipeEventNames.FirmwareUpdateChanged, update);
+                await seen.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            }
+            finally
+            {
+                operation.Changed -= Handler;
+            }
+        }
+
+        await PublishAndWait(new FirmwareUpdateInfo("POD-1", FirmwareUpdatePhase.Writing, "0.7.0", 42, null), p => p?.Percent == 42);
+        Assert.Equal(new NotificationText("Firmware_PhaseWriting", "0.7.0"), operation.Current!.Label);
+        Assert.Same(operation, Assert.Single(rig.Notifications.Active).Operation); // the same channel, not a re-raised copy
+
+        await PublishAndWait(new FirmwareUpdateInfo("POD-1", FirmwareUpdatePhase.Failed, "0.7.0", null, "boom"), p => p is null);
+        Assert.Equal("Notify_UpdateFirmware", Assert.Single(rig.Notifications.Active).Action?.Label.Key);
     }
 
     [Fact]

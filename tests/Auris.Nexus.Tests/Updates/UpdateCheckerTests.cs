@@ -27,6 +27,7 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
     private readonly string _directory = Directory.CreateTempSubdirectory("auris-updates-").FullName;
     private readonly List<IDisposable> _disposables = [];
     private readonly List<IAsyncDisposable> _asyncDisposables = [];
+    private FakeService? _service;
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
@@ -62,7 +63,8 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
         string interval = LocalSettingsCatalog.UpdateCheck.Daily,
         string current = "0.7.0-beta.1",
         int installedItalian = 0,
-        bool load = true)
+        bool load = true,
+        PodInfo[]? pods = null)
     {
         File.WriteAllText(Path.Combine(_directory, "settings.json"), JsonSerializer.Serialize(new Dictionary<string, string>
         {
@@ -70,8 +72,9 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
         }));
         var settings = new LocalSettingsStore(Path.Combine(_directory, "settings.json"), NullLogger<LocalSettingsStore>.Instance);
 
-        var service = new FakeService().On("status", Fixtures.Ready()).On("list-pods", Array.Empty<PodInfo>()).On("list-audio", Array.Empty<AudioInfo>());
+        var service = new FakeService().On("status", Fixtures.Ready()).On("list-pods", pods ?? []).On("list-audio", Array.Empty<AudioInfo>());
         service.Start();
+        _service = service;
         var client = Fixtures.Client(service);
         var state = new NexusState(client, NullLogger<NexusState>.Instance);
 
@@ -99,6 +102,11 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
         if (load)
         {
             await settings.LoadAsync();
+        }
+
+        if (pods is not null)
+        {
+            await client.ConnectAsync();
         }
 
         return checker;
@@ -284,6 +292,59 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
         checker.OnNetworkAvailable();
         await WaitUntilAsync(() => checker.State == UpdateCheckState.Ready);
         Assert.Equal(Now, checker.LastChecked);
+    }
+
+    private static readonly string PodTag = $"pod-v0.8.0{Dev}-beta.1";
+
+    private static GitHubRelease CachedPod() =>
+        new(PodTag, false, "https://example/pod", [
+            new ReleaseAsset($"Auris.Pod-0.8.0{Dev}-beta.1.uf2", "https://api.github.com/p"),
+            new ReleaseAsset("SHA256SUMS.txt", "https://api.github.com/s"),
+        ]);
+
+    private static FakeGitHub WithPod(FakeGitHub github) =>
+        github.Release(PodTag, false, ($"Auris.Pod-0.8.0{Dev}-beta.1.uf2", [1]), ("SHA256SUMS.txt", Sums));
+
+    private static PodInfo PodOn(string firmware, PodStatus status = PodStatus.Paired, bool connected = true) =>
+        Fixtures.Pod(status: status) with
+        {
+            Connected = connected,
+            FirmwareVersion = firmware,
+            BuildType = PodRelease.DevChannel ? Auris.Contracts.Protocol.PodBuildType.DevRelease : Auris.Contracts.Protocol.PodBuildType.Release,
+        };
+
+    /// <summary>
+    /// The reported case (docs/nexus/13-open-items.md): the Pod comes back on older firmware, but it reconnects still
+    /// carrying the version last seen on it, and only its handshake reports the older one. That report is when it is
+    /// compared with the cache, and being behind is checked online at once and offered.
+    /// </summary>
+    [Fact]
+    public async Task APodThatComesBackOnOlderFirmware_IsCheckedOnline_AndOffered_OnceItReportsIt()
+    {
+        SeedCache(Now.AddHours(-2), CachedApp("0.7.0-beta.1"), CachedPod());
+        var github = WithPod(WithApp(new FakeGitHub(), "0.7.0-beta.1"));
+        var checker = await StartAsync(github, pods: [PodOn("0.8.0")]);
+        await Task.Delay(200);
+        Assert.Equal(0, github.ListRequests); // up to date by the cache, within the interval
+
+        await _service!.PublishAsync(PipeEventNames.PodChanged, PodOn("0.8.0", PodStatus.Disconnected, connected: false));
+        await _service.PublishAsync(PipeEventNames.PodChanged, PodOn("0.8.0", PodStatus.Handshaking));
+        await _service.PublishAsync(PipeEventNames.PodChanged, PodOn("0.7.9"));
+
+        await WaitUntilAsync(() => github.ListRequests == 1 && checker.State == UpdateCheckState.Ready);
+        Assert.Equal(PodTag, checker.LatestPodFor(PodOn("0.7.9"))?.Tag);
+    }
+
+    [Fact]
+    public async Task APodBehindTheCache_IsCheckedOnArrival_EvenAfterThisRunHasChecked()
+    {
+        var github = WithPod(WithApp(new FakeGitHub(), "0.7.0-beta.1"));
+        var checker = await StartAsync(github, LocalSettingsCatalog.UpdateCheck.EveryStartup, pods: []);
+        await WaitUntilAsync(() => checker.State == UpdateCheckState.Ready);
+
+        await _service!.PublishAsync(PipeEventNames.PodChanged, PodOn("0.7.9"));
+
+        await WaitUntilAsync(() => github.ListRequests == 2);
     }
 
     [Fact]

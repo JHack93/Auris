@@ -57,15 +57,7 @@
     @if (_progress is { } progress)
     {
         <div class="firmware-progress">
-            <div class="row-sub">@progress.Label</div>
-            @if (progress.Percent is { } percent)
-            {
-                <progress class="progress" max="100" value="@percent"></progress>
-            }
-            else
-            {
-                <progress class="progress"></progress>
-            }
+            <OperationProgressBar Progress="progress" />
         </div>
     }
     else if (_offer is not null && _outcome is not { CanRetry: true })
