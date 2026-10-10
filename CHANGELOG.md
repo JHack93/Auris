@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.11.0-beta.1"></a>
+
+## [0.11.0-beta.1] — 2026-10-10
+
 ### Added
 - Auris Nexus: a Pod running the developer firmware shows a "Developer" tag beside its firmware version, on the Pod
   page and in the Firmware tab, which also tags the available version when it is a developer build.
@@ -333,7 +337,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.10.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.11.0-beta.1...HEAD
+[0.11.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.11.0-beta.1
 [0.10.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.10.0-beta.1
 [0.9.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.9.0-beta.1
 [0.8.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.8.0-beta.1
