@@ -30,7 +30,7 @@ Interrupt IN worked on WinUSB's default pipe policies (`ALLOW_PARTIAL_READS` def
 4. The Win32 code behind a "closed" transport was not logged → a read ending as closed logs `transport closed on read: {error} ({code})` at Information. Seen since: a surprise removal is `ERROR_GEN_FAILURE` (31) or `ERROR_NO_SUCH_DEVICE` (433) — no fixed code, which is why `IsClosed` keeps the whole set (`ERROR_DEVICE_NOT_CONNECTED`, `ERROR_NO_SUCH_DEVICE`, `ERROR_BAD_COMMAND`, `ERROR_GEN_FAILURE`, `ERROR_FILE_NOT_FOUND`, `ERROR_INVALID_HANDLE`, `ERROR_OPERATION_ABORTED`); a Device Manager Disable is `ERROR_OPERATION_ABORTED` (995).
 5. The Pod kept showing operational while disabled → the Pod now handles bus suspend (firmware 0.5.0, [pod §2.7](../pod/02-usb-transport.md)).
 
-What this run could not reach is in [§14](14-open-items.md) (the vetoed query-remove branch, the shutdown hints).
+What this run could not reach: the vetoed query-remove branch, left unprovoked for the reason in [§3.2](03-macro-architecture.md), and the multi-Pod shutdown hints, still in [§14](14-open-items.md).
 
 ## 22.3 Retired
 
