@@ -69,6 +69,7 @@ public sealed class ServiceHelper : IDisposable
         _bench = bench;
         _bench.FrameObserved += OnFrame;
         _bench.Attached += OnAttached;
+        _bench.AddStateSection("service", ToJson);
     }
 
     /// <summary>Whether a newly attached Pod is handshaked and introduced at once, as Service does the instant it has a transport (docs/service/16-pod-protocol.md §16.2).</summary>
@@ -536,7 +537,12 @@ public sealed class ServiceHelper : IDisposable
         _bench.Checker.ExpectConfirmations = Resync == ResyncPolicy.Match && !external;
     }
 
-    private void Note(string kind, string text) => _bench.Trace.Write(TraceLayer.Bench, kind, text);
+    // Every helper action notes itself, so this is also where waits on the helper's part of the state are re-checked.
+    private void Note(string kind, string text)
+    {
+        _bench.Trace.Write(TraceLayer.Bench, kind, text);
+        _bench.NotifyChanged();
+    }
 
     public JsonObject ToJson()
     {

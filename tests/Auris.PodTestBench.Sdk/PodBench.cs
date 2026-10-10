@@ -38,6 +38,7 @@ public sealed class PodBench : IAsyncDisposable
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private readonly LinkedList<FrameRecord> _frames = new();
     private readonly Dictionary<byte, Reader> _readers = [];
+    private readonly List<(string Name, Func<JsonNode?> Provider)> _sections = [];
     private readonly bool _ownsTrace;
     private IBenchTransport? _transport;
     private bool _checksEnabled;
@@ -147,13 +148,16 @@ public sealed class PodBench : IAsyncDisposable
             }
 
             _transport = null;
-            _closedReason ??= "the transport went away";
+            _closedReason ??= transport.ClosedReason ?? "the transport went away";
             Session.OnTransportClosed();
             _readers.Clear();
         }
 
         Trace.Write(TraceLayer.Transport, "closed", _closedReason ?? "");
         RaiseChanged();
+
+        // A transport that closed by itself (unplugged, released to Windows) still holds its registrations and buffers.
+        _ = transport.DisposeAsync().AsTask();
     }
 
     private IBenchTransport RequireTransport() =>
@@ -489,8 +493,42 @@ public sealed class PodBench : IAsyncDisposable
 
     // ---------------------------------------------------------------- observation
 
+    /// <summary>
+    /// Adds a part of the state document owned by another module (the Service helper, the device watcher), so one
+    /// document — and one <see cref="WaitAsync"/> — covers every layer. The module calls <see cref="NotifyChanged"/>
+    /// when its part changes.
+    /// </summary>
+    public void AddStateSection(string name, Func<JsonNode?> provider)
+    {
+        lock (_gate)
+        {
+            _sections.Add((name, provider));
+        }
+    }
+
+    /// <summary>Re-checks every pending wait: a module's part of the state changed.</summary>
+    public void NotifyChanged() => RaiseChanged();
+
     /// <summary>Everything the bench knows, as one document.</summary>
     public JsonObject State()
+    {
+        var state = CoreState();
+        (string Name, Func<JsonNode?> Provider)[] sections;
+        lock (_gate)
+        {
+            sections = [.. _sections];
+        }
+
+        // Outside the bench's lock: a module takes its own.
+        foreach (var (name, provider) in sections)
+        {
+            state[name] = provider();
+        }
+
+        return state;
+    }
+
+    private JsonObject CoreState()
     {
         lock (_gate)
         {

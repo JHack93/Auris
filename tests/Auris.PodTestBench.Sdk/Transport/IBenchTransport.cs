@@ -81,6 +81,9 @@ public interface IBenchTransport : IAsyncDisposable
     /// <summary>Completes once the transport has gone away, for whatever reason.</summary>
     Task Closed { get; }
 
+    /// <summary>Why it closed, once it has: the bench, the Pod gone, Windows taking the device back.</summary>
+    string? ClosedReason { get; }
+
     ValueTask<int> ReadAsync(byte pipe, Memory<byte> buffer, CancellationToken cancellationToken);
 
     ValueTask WriteAsync(byte pipe, ReadOnlyMemory<byte> data, CancellationToken cancellationToken);

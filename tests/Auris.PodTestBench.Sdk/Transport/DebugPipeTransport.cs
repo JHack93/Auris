@@ -115,6 +115,8 @@ public sealed class DebugPipeTransport : IBenchTransport
 
     public Task Closed => _closed.Task;
 
+    public string? ClosedReason => _closed.Task.IsCompleted ? "the Virtual Pod disconnected" : null;
+
     public async ValueTask<int> ReadAsync(byte pipe, Memory<byte> buffer, CancellationToken cancellationToken)
     {
         RequirePipe(pipe, PipeIn);

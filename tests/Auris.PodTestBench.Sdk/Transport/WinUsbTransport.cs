@@ -37,6 +37,7 @@ internal sealed class WinUsbTransport : IBenchTransport
     private bool _closing;
     private bool _disposed;
     private int _inFlight;
+    private IDisposable? _notification; // a HandleNotification, registered only on Windows 8 and later
 
     private WinUsbTransport(string path, SafeFileHandle file, WinUsb_FreeSafeHandle usb, PodIdentity identity, IReadOnlyList<PipeInfo> pipes, byte controlIn, byte controlOut)
     {
@@ -50,6 +51,10 @@ internal sealed class WinUsbTransport : IBenchTransport
         Capabilities = TransportCapabilities.ControlTransfers | TransportCapabilities.PipeReset | TransportCapabilities.ReadStallsDevice
             | (pipes.Any(p => p.Type == PipeType.Bulk) ? TransportCapabilities.DataChannel : TransportCapabilities.None);
         _bound = ThreadPoolBoundHandle.BindHandle(file);
+        if (OperatingSystem.IsWindowsVersionAtLeast(8))
+        {
+            _notification = HandleNotification.TryRegister(file, ReleaseForWindows);
+        }
     }
 
     private unsafe delegate BOOL NativeCall(WINUSB_INTERFACE_HANDLE handle, byte* data, uint length, NativeOverlapped* overlapped);
@@ -69,6 +74,8 @@ internal sealed class WinUsbTransport : IBenchTransport
     public TransportCapabilities Capabilities { get; }
 
     public Task Closed => _closed.Task;
+
+    public string? ClosedReason { get; private set; }
 
     /// <summary>Opens the Pod at a device interface path. Every failure is a <see cref="BenchException"/> saying what was found.</summary>
     public static WinUsbTransport Open(string path)
@@ -230,13 +237,22 @@ internal sealed class WinUsbTransport : IBenchTransport
             }
 
             _disposed = true;
-            _closing = true;
-            CancelAll();
+            if (!_closing)
+            {
+                _closing = true;
+                ClosedReason ??= "closed by the bench";
+                CancelAll();
+            }
+
             if (_inFlight == 0)
             {
                 _drained.TrySetResult();
             }
         }
+
+        // Here, on the teardown thread, never inside the notification's own callback.
+        _notification?.Dispose();
+        _notification = null;
 
         var drained = await Task.WhenAny(_drained.Task, Task.Delay(CloseDrain)) == _drained.Task;
         _usb.Dispose();
@@ -358,7 +374,39 @@ internal sealed class WinUsbTransport : IBenchTransport
             or WIN32_ERROR.ERROR_FILE_NOT_FOUND
             or WIN32_ERROR.ERROR_INVALID_HANDLE;
 
-    private void MarkClosed() => _closed.TrySetResult();
+    private void MarkClosed()
+    {
+        lock (_gate)
+        {
+            ClosedReason ??= "the Pod went away";
+        }
+
+        _closed.TrySetResult();
+    }
+
+    /// <summary>The answer to Windows' query-remove: stop everything and close the handle now, inside the PnP callback.</summary>
+    private void ReleaseForWindows(string why)
+    {
+        lock (_gate)
+        {
+            if (_closing)
+            {
+                return;
+            }
+
+            _closing = true;
+            ClosedReason = why;
+            CancelAll();
+            if (_inFlight == 0)
+            {
+                _drained.TrySetResult();
+            }
+        }
+
+        _usb.Dispose();
+        _file.Dispose();
+        _closed.TrySetResult();
+    }
 
     private void OnFinished()
     {

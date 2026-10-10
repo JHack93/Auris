@@ -58,8 +58,19 @@ The control pipe is `\\.\pipe\Auris.PodTestBench.<name>`, current user only, the
   - `shape` drops, delays, duplicates or holds (reorders) outgoing frames;
   - `control`, `descriptor`, `pipe reset|abort` work on a real Pod only.
 - **Checks**: `check on` starts the invariant checker. Its rules hold for real input: bracket structure, whole-percent volumes unless injected, no frame before the handshake beyond one orphan, no bracket before the session is controllable, and confirmations matching the bracket when the resync policy confirms as asked. `check rule <name> off` switches one rule off.
-- **Devices**: `devices`, `open [serial]`, `close`.
+- **Devices**: on USB the bench follows every Pod by serial through `Running`, `Disabled`, `InLoader` and `Absent`, and records the PC sleeping and waking. Arrivals and removals are event-driven.
+  - `devices` lists each Pod's presence, its interface or loader paths, whether the loader's drive is enabled (entered with the BOOT button), and whether another process holds the Pod.
+  - `wait devices.<serial>.presence=InLoader` waits for a state.
+  - The followed Pod (`follow <serial|any>`) is opened whenever it runs: after a replug, a re-enable, or a return from the loader.
+  - When Windows asks for the device back (a disable in Device Manager), the bench lets it go, as Service does; otherwise Windows asks for a restart instead.
+  - `open [serial]` and `close` open and release it by hand.
+- **Loader**: picotool, selecting the device by serial. It is an implementation independent of Service's PICOBOOT client.
+  - `loader enter` sends `EnterLoader`, waits for the ack, and follows the Pod into its loader.
+  - `loader info` shows each slot's image and the partition that booted last; `loader partitions` shows the partition table.
+  - `loader load <file.uf2> partition=<n>` writes and verifies one slot, then trial-boots it. It refuses the slot that booted last.
+  - `loader reboot [usb]` restarts into the application, or back into the loader.
+  - A trial image confirms itself on its first `StateSync`. `policy handshake reject` withholds that `StateSync`, and the next normal boot falls back to the other slot.
 
 ## Not covered yet
 
-Detecting Pod arrival and removal by itself, the boot ROM loader, trial boots and the scripted suite are the next steps of the restructure (`docs/clipboard/support-test-apps.md`).
+The scripted suite is the next step of the restructure (`docs/clipboard/support-test-apps.md`). The loader layer cannot interrupt a write at a chosen sector; that would need a PICOBOOT client of the bench's own.

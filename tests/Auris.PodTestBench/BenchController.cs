@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
 using Auris.Contracts.Protocol;
 using Auris.PodTestBench.Checks;
+using Auris.PodTestBench.Devices;
+using Auris.PodTestBench.Loader;
 using Auris.PodTestBench.Observation;
 using Auris.PodTestBench.Service;
 using Auris.PodTestBench.Shaping;
@@ -14,7 +16,7 @@ namespace Auris.PodTestBench.Host;
 /// The bench's command table: one line in, one <see cref="CommandResult"/> out, the same from the console and the
 /// control pipe. Every command is a call into the SDK; nothing here decides anything about the Pod.
 /// </summary>
-public sealed class BenchController(PodBench bench, ServiceHelper service, Func<string?, Task>? open)
+public sealed class BenchController(PodBench bench, ServiceHelper service, DeviceWatcher? watcher, PodFollower? follower, LoaderClient loader)
 {
     private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(5);
 
@@ -63,9 +65,18 @@ public sealed class BenchController(PodBench bench, ServiceHelper service, Func<
           check on|off|reset
           check rule <name> on|off              rules: pre-handshake not-controllable delta-outside-bracket nested-bracket
                                                 unmatched-end empty-bracket volume-range volume-granularity mute-repeat confirmation
-        Devices
-          devices                               running Pods on USB
+        Devices (USB)
+          devices                               every Pod by serial: Running, Disabled, InLoader or Absent, and held
+          follow <serial|any> | follow auto on|off
+                                                the Pod the bench opens by itself whenever it is running
           open [serial] | close
+        Loader (docs/pod/10-firmware-update.md; through picotool, by serial)
+          loader enter [timeout=ms]             EnterLoader, its ack, then the same serial in the loader
+          loader info | loader partitions       each slot's image, the last booted partition; the partition table
+          loader load <file.uf2> partition=<n> [noexec] [force]
+                                                write and verify one slot, then trial-boot it (refuses the last booted slot)
+          loader reboot [usb]                   back to the application (or to the loader)
+          A trial image confirms itself on its first StateSync: 'policy handshake reject' withholds it.
         shutdown | exit
         """;
 
@@ -106,8 +117,9 @@ public sealed class BenchController(PodBench bench, ServiceHelper service, Func<
                 return Help;
 
             case "state":
-                return args.Count == 0 ? FullState() : StatePath.Resolve(FullState(), args[0])?.DeepClone()
-                    ?? throw new BenchException($"no state at '{args[0]}'");
+                return args.Count == 0 ? FullState()
+                    : StatePath.TryResolve(FullState(), args[0], out var part) ? part?.DeepClone()
+                    : throw new BenchException($"no state at '{args[0]}'");
 
             case "trace":
                 return new JsonArray(bench.Trace.Tail(args.Count > 0 ? (int)Number(args[0], "n") : 40)
@@ -230,32 +242,42 @@ public sealed class BenchController(PodBench bench, ServiceHelper service, Func<
                 return Check(args);
 
             case "devices":
-                return new JsonArray(UsbPods.List().Select(p => (JsonNode?)new JsonObject { ["serial"] = p.Serial, ["path"] = p.Path }).ToArray());
+                return FullState()["devices"]?.DeepClone()
+                    ?? new JsonArray(UsbPods.List().Select(p => (JsonNode?)new JsonObject { ["serial"] = p.Serial, ["path"] = p.Path }).ToArray());
 
             case "open":
-                if (open is null)
-                {
-                    throw new BenchException("this bench takes Virtual Pods on the debug pipe; they connect by themselves");
-                }
-
-                await open(args.Count > 0 ? args[0] : null);
+                await RequireFollower().OpenAsync(args.Count > 0 ? args[0] : null, ct);
                 return FullState()["transport"]?.DeepClone();
 
             case "close":
                 await bench.DetachAsync();
                 return "closed";
 
+            case "follow":
+            {
+                var follower = RequireFollower();
+                if (args[0].Equals("auto", StringComparison.OrdinalIgnoreCase))
+                {
+                    follower.AutoOpen = OnOff(args[1], "auto");
+                }
+                else
+                {
+                    follower.Serial = args[0].Equals("any", StringComparison.OrdinalIgnoreCase) ? null : args[0].ToUpperInvariant();
+                }
+
+                bench.NotifyChanged();
+                return FullState()["follow"]?.DeepClone();
+            }
+
+            case "loader":
+                return await LoaderAsync(args, ct);
+
             default:
                 throw new BenchException($"unknown command '{command}'; 'help' lists them");
         }
     }
 
-    public JsonObject FullState()
-    {
-        var state = bench.State();
-        state["service"] = service.ToJson();
-        return state;
-    }
+    public JsonObject FullState() => bench.State();
 
     private async Task<JsonNode?> ServiceAsync(List<string> args, CancellationToken ct)
     {
@@ -497,6 +519,75 @@ public sealed class BenchController(PodBench bench, ServiceHelper service, Func<
 
         return bench.State()["checks"]!.DeepClone();
     }
+
+    private async Task<JsonNode?> LoaderAsync(List<string> args, CancellationToken ct)
+    {
+        var options = TakeOptions(args, "serial", "partition", "timeout");
+        var serial = LoaderSerial(options.GetValueOrDefault("serial"));
+        switch (args[0].ToLowerInvariant())
+        {
+            case "enter":
+            {
+                // The firmware's own way in (docs/pod/10-firmware-update.md §10.2): the ack, then the same serial in the loader.
+                var cursor = bench.Cursor;
+                await bench.SendAsync(new EnterLoader(), ct);
+                var timeout = Timeout(options);
+                var ack = await bench.ExpectAsync(FrameMatch.Parse("in EnterLoaderAck"), timeout, cursor, ct);
+                await bench.WaitAsync([Condition.Parse($"devices.{serial}.presence=InLoader")], timeout, ct);
+                return new JsonObject { ["ackAt"] = ack.TimeMs, ["device"] = FullState()["devices"]?[serial]?.DeepClone() };
+            }
+
+            case "info":
+                return await loader.InfoAsync(serial, ct);
+
+            case "partitions":
+                return await loader.PartitionsAsync(serial, ct);
+
+            case "load":
+            {
+                if (!options.TryGetValue("partition", out var partition))
+                {
+                    throw new BenchException("loader load <file.uf2> partition=<n> [noexec] [force]");
+                }
+
+                var flags = args.Skip(2).Select(a => a.ToLowerInvariant()).ToHashSet();
+                return await loader.LoadAsync(serial, args[1], (int)Number(partition, "partition"), execute: !flags.Contains("noexec"), force: flags.Contains("force"), ct);
+            }
+
+            case "reboot":
+                return await loader.RebootAsync(serial, toLoader: args.Skip(1).Any(a => a.Equals("usb", StringComparison.OrdinalIgnoreCase)), ct);
+
+            default:
+                throw new BenchException("loader enter|info|partitions|load|reboot");
+        }
+    }
+
+    /// <summary>The Pod a loader command is about: named, followed, open, or the only one in its loader.</summary>
+    private string LoaderSerial(string? named)
+    {
+        if (named is not null)
+        {
+            return named.ToUpperInvariant();
+        }
+
+        if (follower?.Serial is { } followed)
+        {
+            return followed;
+        }
+
+        if (bench.Transport is { } transport)
+        {
+            return transport.Identity.Serial.ToUpperInvariant();
+        }
+
+        var inLoader = watcher?.Devices.Where(d => d.Presence == PodPresence.InLoader).ToList() ?? [];
+        return inLoader.Count == 1
+            ? inLoader[0].Serial
+            : throw new BenchException(inLoader.Count == 0 ? "no Pod named, followed, open or in its loader" : "several Pods are in their loader; name one with serial=");
+    }
+
+    private PodFollower RequireFollower() =>
+        follower ?? throw new BenchException("this bench takes Virtual Pods on the debug pipe; they connect by themselves");
 
     private IBenchTransport RequireTransport() => bench.Transport ?? throw new BenchException("no Pod is open");
 

@@ -47,7 +47,7 @@ public class HostTests
             },
         };
         await bench.AttachAsync(pod);
-        var controller = new BenchController(bench, service, open: null);
+        var controller = new BenchController(bench, service, watcher: null, follower: null, new Loader.LoaderClient(bench.Trace));
         Assert.True((await controller.ExecuteAsync("wait session.controllable=true", default)).Ok);
 
         Assert.True((await controller.ExecuteAsync("send SetVolume Volume=4200", default)).Ok);
@@ -63,7 +63,7 @@ public class HostTests
     {
         await using var bench = new PodBench();
         using var service = new ServiceHelper(bench);
-        var controller = new BenchController(bench, service, open: null);
+        var controller = new BenchController(bench, service, watcher: null, follower: null, new Loader.LoaderClient(bench.Trace));
 
         var result = await controller.ExecuteAsync("send Heartbeat", default);
         var json = JsonNode.Parse(result.ToJsonLine())!;

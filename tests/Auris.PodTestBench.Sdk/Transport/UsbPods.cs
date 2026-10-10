@@ -28,9 +28,9 @@ public static class UsbPods
         return WinUsbTransport.Open(pod.Path);
     }
 
-    internal static string? SerialFromPath(string path)
+    public static string? SerialFromPath(string path)
     {
         var parts = path.Split('#');
-        return parts.Length >= 3 ? parts[2] : null;
+        return parts.Length >= 3 ? parts[2].ToUpperInvariant() : null; // notification paths can come lower-cased
     }
 }

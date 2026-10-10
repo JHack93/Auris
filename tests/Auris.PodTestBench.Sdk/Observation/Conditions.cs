@@ -83,25 +83,29 @@ public sealed record Condition(string Path, CompareOp Op, string Value)
 /// <summary>Resolves dotted paths in a state document.</summary>
 public static class StatePath
 {
-    public static JsonNode? Resolve(JsonNode? root, string path)
+    public static JsonNode? Resolve(JsonNode? root, string path) => TryResolve(root, path, out var node) ? node : null;
+
+    /// <summary>Whether <paramref name="path"/> exists; its value may still be JSON null.</summary>
+    public static bool TryResolve(JsonNode? root, string path, out JsonNode? node)
     {
-        var node = root;
+        node = root;
         foreach (var part in path.Split('.'))
         {
-            node = node switch
+            switch (node)
             {
-                JsonObject obj => obj.FirstOrDefault(p => p.Key.Equals(part, StringComparison.OrdinalIgnoreCase)).Value,
-                JsonArray array when int.TryParse(part, out var index) && index >= 0 && index < array.Count => array[index],
-                _ => null,
-            };
-
-            if (node is null)
-            {
-                return null;
+                case JsonObject obj when obj.FirstOrDefault(p => p.Key.Equals(part, StringComparison.OrdinalIgnoreCase)) is { Key: not null } entry:
+                    node = entry.Value;
+                    break;
+                case JsonArray array when int.TryParse(part, out var index) && index >= 0 && index < array.Count:
+                    node = array[index];
+                    break;
+                default:
+                    node = null;
+                    return false;
             }
         }
 
-        return node;
+        return true;
     }
 }
 

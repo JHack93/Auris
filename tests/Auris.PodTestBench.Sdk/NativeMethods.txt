@@ -1,5 +1,16 @@
 CM_Get_Device_Interface_List_Size
 CM_Get_Device_Interface_List
+CM_Register_Notification
+CM_Unregister_Notification
+CM_NOTIFY_FILTER
+CM_NOTIFY_EVENT_DATA
+CM_Locate_DevNode
+CM_Get_DevNode_Status
+CM_Get_Parent
+CM_Get_Device_ID
+CM_Get_Device_ID_Size
+PowerRegisterSuspendResumeNotification
+PowerUnregisterSuspendResumeNotification
 CreateFile
 CancelIoEx
 WinUsb_Initialize

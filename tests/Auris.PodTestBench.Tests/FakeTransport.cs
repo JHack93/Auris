@@ -36,6 +36,8 @@ internal sealed class FakeTransport : IBenchTransport
 
     public Task Closed => _closed.Task;
 
+    public string? ClosedReason => _closed.Task.IsCompleted ? "the fake Pod is gone" : null;
+
     public List<(byte Pipe, byte[] Bytes)> Written { get; } = [];
 
     /// <summary>Answers each write, as a Pod would; called on the writer's thread.</summary>

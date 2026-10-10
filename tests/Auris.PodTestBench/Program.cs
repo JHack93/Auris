@@ -1,4 +1,6 @@
 using Auris.PodTestBench;
+using Auris.PodTestBench.Devices;
+using Auris.PodTestBench.Loader;
 using Auris.PodTestBench.Host;
 using Auris.PodTestBench.Service;
 using Auris.PodTestBench.Tracing;
@@ -88,7 +90,8 @@ Console.CancelKeyPress += (_, e) =>
     stop.Cancel();
 };
 
-Func<string?, Task>? open = null;
+DeviceWatcher? watcher = null;
+PodFollower? follower = null;
 Task sourceLoop = Task.CompletedTask;
 await using var pipeHost = pipeBase is null ? null : new DebugPipeHost(pipeBase);
 if (pipeHost is not null)
@@ -112,14 +115,14 @@ if (pipeHost is not null)
 }
 else
 {
-    open = async requested =>
-    {
-        var transport = UsbPods.Open(requested ?? serial);
-        await bench.AttachAsync(transport);
-    };
+    // Every Pod by serial through every state, and the followed one opened whenever it runs.
+    watcher = new DeviceWatcher(trace, bench);
+    follower = new PodFollower(bench, watcher, serial);
 }
 
-var controller = new BenchController(bench, service, open);
+using var watcherScope = watcher;
+using var followerScope = follower;
+var controller = new BenchController(bench, service, watcher, follower, new LoaderClient(trace));
 var server = new ControlServer(name, controller, trace);
 server.ShutdownRequested += stop.Cancel;
 
@@ -129,17 +132,8 @@ Console.WriteLine(pipeHost is null
 Console.WriteLine($"Control: Auris.PodTestBench ctl {name} <command>   (pipe {ControlServer.PipeNameFor(name)}; 'help' lists commands)");
 Console.WriteLine($"Trace {tracePath}. Ctrl+C stops it.");
 
-if (open is not null)
-{
-    try
-    {
-        await open(null);
-    }
-    catch (BenchException ex)
-    {
-        trace.Write(TraceLayer.Device, "open", $"{ex.Message}; 'open [serial]' once it is there");
-    }
-}
+// Starting lists what is present; the follower opens a running Pod from that alone.
+watcher?.Start();
 
 var serving = server.RunAsync(stop.Token);
 var console = ConsoleLoopAsync(stop.Token);
