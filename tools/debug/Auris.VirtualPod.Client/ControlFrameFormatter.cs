@@ -23,7 +23,7 @@ public static class ControlFrameFormatter
             ControlMessageId.ServiceStopping => Fields<ServiceStopping>(frame, _ => ""),
             ControlMessageId.PodName => Fields<PodName>(frame, m => $"Name=\"{PodNameText.ToString(in m.Name)}\""),
             ControlMessageId.EnterLoader => Fields<EnterLoader>(frame, _ => ""),
-            ControlMessageId.Handshake => Fields<Handshake>(frame, m => $"ProtocolVersion={m.ProtocolVersion} FirmwareVersion={m.FirmwareVersion}"),
+            ControlMessageId.Handshake => Fields<Handshake>(frame, m => $"ProtocolVersion={m.ProtocolVersion} FirmwareVersion={m.FirmwareVersion} BuildType={m.BuildType}"),
             ControlMessageId.VolumeChanged => Fields<VolumeChanged>(frame, m => $"Volume={m.Volume}"),
             ControlMessageId.MuteToggled => Fields<MuteToggled>(frame, m => $"Muted={m.Muted}"),
             ControlMessageId.ChangeStart => Fields<ChangeStart>(frame, _ => ""),

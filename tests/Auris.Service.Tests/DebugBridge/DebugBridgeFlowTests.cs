@@ -13,7 +13,7 @@ using Auris.VirtualPod.Client;
 namespace Auris.Service.Tests.DebugBridge;
 
 /// <summary>
-/// docs/service/09-debug-bridge.md §9/§9.1, docs/service/10-security.md §10.3 — Auris Service driven by Virtual Pods over the real debug pipe: real preamble,
+/// docs/service/09-debug-bridge.md §9, §9.2, docs/service/10-security.md §10.3 — Auris Service driven by Virtual Pods over the real debug pipe: real preamble,
 /// real message-mode framing, real frame encode/decode on both ends. Audio stays simulated.
 /// </summary>
 public class DebugBridgeFlowTests
@@ -213,86 +213,61 @@ public class DebugBridgeFlowTests
         await host.DisposeAsync();
     }
 
+    /// <summary>The emulated firmware (docs/service/09-debug-bridge.md §9.2) answers, pairs and controls on its own.</summary>
     [Fact]
-    public async Task VirtualPodConsole_DrivesTheService_OneTypedCommandPerFrame()
+    public async Task EmulatedPod_HandshakesAndControlsItsEndpoint_ThroughItsOwnFirmwareAndTouchPath()
     {
         SimulatedAudioEndpoint mic = null!;
-        await using var host = await StartAsync(h => mic = h.Audio.AddEndpoint("mic", "Mic", volume: 0.5f));
-        await using var connection = await VirtualPodConnection.ConnectAsync(host.PipeName, "VPOD-REPL");
-        var input = new ScriptedInput();
-        var output = new StringWriter();
-        var repl = new VirtualPodRepl(connection, input, TextWriter.Synchronized(output)).RunAsync();
+        await using var host = await StartAsync(h => mic = h.Audio.AddEndpoint("mic", "Desk Mic", volume: 0.5f));
+        var (device, controller) = StartEmulatedPod(host.PipeName, "VPOD-EMU");
+        await using var _ = device;
 
-        input.Type($"Handshake {ProtocolInfo.Version} 0.9.0");
-        await host.Events.WaitForPodStatusAsync("VPOD-REPL", PodStatus.Orphaned);
-        await host.RunOkAsync("pair --serial VPOD-REPL --endpoint mic");
-        await host.Events.WaitForPodStatusAsync("VPOD-REPL", PodStatus.Paired);
+        await host.Events.WaitForPodStatusAsync("VPOD-EMU", PodStatus.Orphaned);
+        Assert.Equal("0.8.0", (await host.GetPodAsync("VPOD-EMU")).FirmwareVersion);
+        await RunAsync(controller, "wait view=NoPairing");
 
-        input.Type("ChangeStart");
-        input.Type("VolumeChanged 2500");
-        input.Type("ChangeEnd");
+        await host.RunOkAsync("pair --serial VPOD-EMU --endpoint mic");
+        var screen = await RunAsync(controller, "wait view=Controls volume=50");
+        Assert.Equal("Desk Mic", screen["screen"]!["alias"]!.GetValue<string>());
+        Assert.Equal("Auris Pod", screen["screen"]!["nameLabel"]!.GetValue<string>());
+
+        await RunAsync(controller, "volume 25");
         await mic.WaitForStateAsync(s => Math.Abs(s.Volume - 0.25f) < 0.001f);
+        await RunAsync(controller, "wait mirror.volume=2500 sync=Confirmed");
 
-        input.Type("bogus");
-        input.Type("status");
-        input.Type("exit");
-        await repl.WaitAsync(TimeSpan.FromSeconds(5));
-
-        var log = output.ToString();
-        Assert.Contains("<< HandshakeRequest", log);
-        Assert.Contains($">> Handshake ProtocolVersion={ProtocolInfo.Version} FirmwareVersion=0.9.0", log);
-        Assert.Contains(">> VolumeChanged Volume=2500", log);
-        Assert.Contains("!! unknown command 'bogus'", log);
-        Assert.Contains("sent 4 frame(s)", log);
-        Assert.Equal("0.9.0", (await host.GetPodAsync("VPOD-REPL")).FirmwareVersion);
+        await RunAsync(controller, "tap mute");
+        await mic.WaitForStateAsync(s => s.Muted);
+        await RunAsync(controller, "wait mirror.muted=true sync=Confirmed");
     }
 
     [Fact]
-    public async Task VirtualPodConsole_Exits_WhenTheServiceGoesAway_EvenWhileBlockedOnInput()
+    public async Task EmulatedPod_ShowsNoService_AfterAGracefulStop()
     {
         var host = await StartAsync();
-        await using var connection = await VirtualPodConnection.ConnectAsync(host.PipeName, "VPOD-REPL");
-        using var input = new BlockingConsoleInput();
-        var output = new StringWriter();
-        // Started on the pool: if the read ever blocks the caller again, this test fails on its timeout instead of hanging.
-        var repl = Task.Run(() => new VirtualPodRepl(connection, input, TextWriter.Synchronized(output)).RunAsync());
-        await host.Events.WaitForPodStatusAsync("VPOD-REPL", PodStatus.Handshaking);
+        var (device, controller) = StartEmulatedPod(host.PipeName, "VPOD-EMU");
+        await using var _ = device;
+        await host.Events.WaitForPodStatusAsync("VPOD-EMU", PodStatus.Orphaned);
 
-        await host.DisposeAsync(); // nobody types anything: the console is parked inside a blocking read
+        await host.DisposeAsync();
 
-        await repl.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.EndsWith("Disconnected." + Environment.NewLine, output.ToString());
+        await RunAsync(controller, "wait link=WaitingHandshake view=NoService connected=false");
     }
 
-    /// <summary>Behaves like <c>Console.In</c>: its "async" read blocks the calling thread until a line is typed.</summary>
-    private sealed class BlockingConsoleInput : TextReader
+    private static (VirtualPodDevice Device, VirtualPodController Controller) StartEmulatedPod(string commandPipe, string serial)
     {
-        private readonly ManualResetEventSlim _never = new();
-
-        public override string? ReadLine()
-        {
-            _never.Wait();
-            return null;
-        }
-
-        public override ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken) => ValueTask.FromResult(ReadLine());
-
-        protected override void Dispose(bool disposing)
-        {
-            _never.Set(); // releases the parked read; the event itself is left to the GC so that read never touches a disposed handle
-            base.Dispose(disposing);
-        }
+        var trace = new TraceHub(null);
+        var identity = Auris.VirtualPod.Firmware.Board.PodIdentityInfo.Default(serial);
+        var device = new VirtualPodDevice(identity, new PodIdentity(PodIdentityPolicy.VendorId, PodIdentityPolicy.ProductId, serial), commandPipe,
+            new Auris.VirtualPod.Firmware.Board.RamPodFlash(), trace);
+        device.PowerOn();
+        return (device, new VirtualPodController(device, trace, null, null));
     }
 
-    /// <summary>Console input typed one line at a time, so the REPL waits for each like it waits for a human.</summary>
-    private sealed class ScriptedInput : TextReader
+    private static async Task<System.Text.Json.Nodes.JsonNode> RunAsync(VirtualPodController controller, string command)
     {
-        private readonly System.Threading.Channels.Channel<string> _lines = System.Threading.Channels.Channel.CreateUnbounded<string>();
-
-        public void Type(string line) => _lines.Writer.TryWrite(line);
-
-        public override async ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken) =>
-            await _lines.Reader.ReadAsync(cancellationToken);
+        var result = await controller.ExecuteAsync(command);
+        Assert.True(result.Ok, $"'{command}': {result.Error}");
+        return result.Result!;
     }
 }
 #endif

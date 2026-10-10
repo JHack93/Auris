@@ -60,7 +60,7 @@ dotnet run --project src/Auris.Nexus -c Dev-Release -- --pipe Auris.Service.Dev 
 
 `appsettings.Development.json` (in Service) defines three simulated audio endpoints; the Pods come from the environment overrides above so the checked-in file stays empty. Add `$env:Auris__Simulation__Pods__1__ProtocolVersion="999"` (with a second serial) for an incompatible Pod.
 
-The simulated Pods only answer the handshake, so real change brackets need a Pod that sends them: a Virtual Pod over the debug bridge (`tools/debug/Auris.VirtualPod`, `Debug` Service build only) sends whatever is typed.
+The simulated Pods only answer the handshake, so real change brackets need a Pod that sends them: a Virtual Pod over the debug bridge (`tools/debug/Auris.VirtualPod`, `Debug` Service build only), which runs the Pod firmware's own logic and is driven by touch commands ([service §9.3](../../docs/service/09-debug-bridge.md)).
 
 ## Running the back end without a UI
 

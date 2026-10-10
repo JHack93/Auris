@@ -10,28 +10,64 @@
 - No component downstream ever checks "is this fake" — the knowledge lives entirely in which discovery source produced the event, decided once at startup composition (DI registration), not at runtime. The Orchestrator subscribes to "all registered `IPodDiscoverySource` instances," so it doesn't even need to know how many exist.
 - **`DebugPipePodDiscovery` and everything that depends on it is excluded at compile time** in Release builds via a dedicated conditional-compilation symbol (`AURIS_DEBUG_BRIDGE`, distinct from the generic `DEBUG` symbol, so that ordinary debugging doesn't automatically also open the simulator; defined by `Directory.Build.targets` for the `Debug` configuration alone since 2026-09-21, [§15.2](15-implementation.md), [§18.3](18-release-variants.md)) — not a runtime flag, so the code and its attack surface literally do not exist in either release variant. Also gated behind its own `Auris:DebugBridge:Enabled` setting (off by default; `appsettings.Development.json` turns it on), so an ordinary debug build still doesn't open the bridge unless asked to.
 - The debug pipe's own ACL is restricted to the same user that started the service ([§10.3](10-security.md)).
-- **Virtual Pod** — the companion interactive tool under `tools/debug/` (per [root §6](../root/06-repository-structure.md), "isolated debug/test mini-projects") that connects to the debug pipe and speaks the real control-channel protocol using the same generated `Auris.Contracts` types real firmware is generated from, launched by hand from the developer's own terminal — Service never spawns or manages it. A **console REPL** for v1: the operator types commands (e.g. `ChangeStart`, `VolumeChanged 4200`, `ChangeEnd`, and a manual `Handshake 3 0.6.0` reply — the literal §9.1 catalog, not a `volume`/`mute`-style convenience layer) that fire the corresponding Pod→Service frame — nothing auto-replies, including the Handshake response itself, since a real Pod's firmware is what decides when and how to answer, not a script. A future GUI (mirroring the Pod's on-device controls — mute area, arc slider — to exercise real-time behaviour and automate replies like Handshake) and mirroring the reserved Bulk data channel are both open ([§14](14-open-items.md)). Lets Pod-handling logic be developed and tested before firmware exists, matching the root document's Service→Pod→Nexus development order. See §9.1 for its command catalog.
-- **The console form is a thin protocol surface, not a Pod emulator — deliberately.** It only encodes/decodes frames via `Auris.Contracts` and prints what it receives; it never decides on its own what "a Pod" would do (no auto-reply to `HandshakeRequest`, no timers, no simulated gesture pacing). Every outgoing frame is the direct result of a human typing a command — the human is the emulation, the tool is just the mouthpiece. This is intentional, not a gap to quietly patch with "just auto-reply, it's more convenient": real Pod-like autonomous behavior is exactly what the future GUI form is for (above), and it would replace the human at the console without either side of the debug pipe changing.
-- **Shared client library, not duplicated protocol logic (decided).** The debug-pipe client (connect, send/receive, frame encode/decode) lives in its own small library, referenced both by `tools/debug/`'s interactive console host and directly by `tests/Auris.Service.Tests` for scripted, non-interactive scenarios. The "no auto-behavior" rule above describes the console host's UX choice, not a limitation of the library — the library itself is a plain protocol client with no opinion about when to send what, so automated flow tests can drive a full discovery→handshake→pairing→traffic scenario over the real debug-pipe byte path without any human or REPL involved.
-
-## 9.1 Virtual Pod Command Catalog
-
-A **literal 1:1 surface** onto the Pod→Service messages in [§16.1](16-pod-protocol.md) — one command per message, nothing bundled or auto-sequenced. There is no `volume`/`mute`-style convenience command that fires a bracket for you: that would be exactly the automatic "what a Pod would do" behavior §9 already rules out for the console form. Testing a slider drag means typing `ChangeStart`, then each `VolumeChanged` tick one at a time, then `ChangeEnd` — a single discrete tap is the same three commands, per [§3.6](03-macro-architecture.md)'s rule that *any* change is bracketed, not just a continuous drag. The future GUI (§9) is what fires that whole sequence automatically from one real gesture; the console form never does.
-
-| Command | Sends | Notes |
-|---|---|---|
-| `Handshake <protocolVersion> <major.minor.patch> [release\|devrelease\|debug]` | `Handshake` (0x81) | Manual reply to a received `HandshakeRequest` — never auto-sent. The build defaults to `release`; injection needs `devrelease` or `debug` ([§16.2](16-pod-protocol.md)) |
-| `ChangeStart` | `ChangeStart` (0x84) | Opens a bracket — required before any `VolumeChanged`/`MuteToggled`, discrete or not ([§3.6](03-macro-architecture.md)) |
-| `VolumeChanged <level>` | `VolumeChanged` (0x82) | One tick; send as many as you like while a bracket is open. `<level>` is the literal wire value (`Volume:u16`, [§16.1](16-pod-protocol.md)), not a percentage — confirmed 2026-09-14: translation from a human-facing percentage belongs wherever a person actually touches the control (Pod touchscreen firmware today, potentially Nexus later), never in the debug bridge, which exists to exercise the wire protocol directly |
-| `MuteToggled <on\|off>` | `MuteToggled` (0x83) | Carries the resulting mute state, matching the wire field |
-| `ChangeEnd` | `ChangeEnd` (0x85) | Closes the bracket |
-| `ResyncRequest` | `ResyncRequest` (0x86) | Asks for the current state; answered with a `StateSync` unconditionally ([§16.6](16-pod-protocol.md)). Standalone — never inside a bracket, and the REPL does not arm it on `ChangeEnd` the way firmware does, since that would be exactly the autonomous "what a Pod would do" behaviour §9 rules out |
-| `raw <hex bytes>` | exactly those bytes | Escape hatch for anything not in the catalog above, or for deliberately malformed/out-of-order input |
-| `status` | — | Prints what's been sent/received so far this connection; no wire effect |
-| `disconnect` / `exit` | closes the pipe connection | Lets connection-loss detection (§9) be exercised deliberately |
-| `help` | — | Lists commands |
-
-Command names are case-insensitive but deliberately spelled the same as the protocol message they send, so there's no translation layer to keep in sync as the catalog grows. The REPL never enforces bracket discipline either — you can send `VolumeChanged` with no open `ChangeStart`, two `ChangeStart`s in a row, or a stray `ChangeEnd` — because deliberately producing that malformed/out-of-order input is exactly how [§10.4](10-security.md)'s soft-error handling gets tested.
-
-Every inbound frame (`HandshakeRequest`, `StateSync`, `SetVolume`, `SetMute`, `HandshakeRejected`, `AudioName`, `ServiceStopping`, `PodName`) is decoded and printed — the REPL never reacts to one on its own.
+- **Virtual Pod** — the companion tool under `tools/debug/` ([root §6](../root/06-repository-structure.md)) that connects to the debug pipe as an Auris Pod: an **emulator of the Pod firmware's logic** (§9.1, §9.2), driven through its own control surface (§9.3). Launched by hand from a developer's (or an agent's) shell; Service never spawns or manages it.
+- **Shared client library, not duplicated protocol logic (decided).** The debug-pipe client (`VirtualPodConnection`: connect, preamble, raw frame send/receive, and the frame formatter) lives in `tools/debug/Auris.VirtualPod.Client` and is referenced directly by `tests/Auris.Service.Tests` for scripted, wire-level scenarios — a plain protocol client with no opinion about when to send what, so a flow test can produce any sequence, malformed and out-of-order ones included, which is how [§10.4](10-security.md)'s soft-error handling is tested. Virtual Pod uses the same formatter for its trace.
 - In-process fake implementations of `IPodTransport`/`IPodDiscoverySource` (no real pipe, direct method calls) additionally cover fast, deterministic automated/unit tests — complementary to, not a replacement for, Virtual Pod (which exercises the real frame encode/decode path).
+
+## 9.1 Virtual Pod: an emulator, not a protocol surface (user, 2026-10-10)
+
+Virtual Pod emulates the device as far as it can without emulating the hardware. It runs the firmware's own rules — the automatic `Handshake` reply, echo filtering mid-bracket, the two-phase resync and Unanswered, lazy Service-death detection, the swallow rule, injection replay, the loader entry, the settings commit — so a test against it exercises Service against the behaviour a real Pod has, not against a script of it. Replaced (2026-10-10): a console REPL that was a literal 1:1 surface onto the Pod→Service messages, with the `Handshake` typed by hand and nothing autonomous; it tested the wire but none of the firmware's rules, and it had fallen behind the catalog (no `EnterLoaderAck`). Raw, malformed and out-of-order input stays available, through the client library (§9) and the `raw` command (§9.3).
+
+Design rules:
+- **The firmware's logic is ported, file for file**, into `tools/debug/Auris.VirtualPod.Firmware`; each class names the C file it mirrors and cites it for the reasoning rather than restating it. **A change to the firmware's logic updates the port in the same change** ([pod index](../../src/Auris.Pod/CLAUDE.md)); a port that drifts tests a Pod that does not exist.
+- **Only the hardware is replaced**, behind the seams in `Board/`: `IUsbPort` (TinyUSB's device stack: `tud_ready` and one IN transfer at a time), `IPodFlash` (the settings sector), `IPodChip` (`rom_reset_usb_boot`), `IPodClock`.
+- **Two cores, two threads, the same scopes** ([pod §3](../pod/03-multicore.md)): Core 0 owns the link, the mirror and the control link; Core 1 owns the screen, touch and the settings panel; they meet only through the ported SPSC rings (16 deep, peaks and drops counted) and latest-wins mailboxes. The firmware library itself is threadless (`PodFirmware`): the runtime calls each core's members from that core's thread, and tests call them from one thread in whatever interleaving they pin.
+- **The display is a model**: Core 1 publishes a `ScreenModel` (view, displayed volume and mute — provisional until adopted — glyph, name, alias, panel state and page, settings, effective brightness). A GUI draws that and nothing else, exactly as the real panel shows only what Core 1 draws; it never reads Core 0's state.
+- **Built to be driven and diagnosed by an agent**: one-shot commands with JSON results, event-driven waits on any state path, and a trace of every frame, publish and intent tagged by core (§9.3).
+
+## 9.2 The emulated firmware
+
+| Firmware (`src/Auris.Pod/src/`) | Virtual Pod (`tools/debug/Auris.VirtualPod.Firmware/`) |
+|---|---|
+| `control_link.c` | `Core0/ControlLink.cs` — framing, handlers, brackets and swallow, two-phase resync, stall verdict, bus callbacks, loader entry |
+| `auris_link.c` (Control channel) | `Core0/Link.cs` — 16-slot TX queue dropping the newest, one transfer in flight, stall clock, drop counters |
+| `pod_state.c` | `Core0/PodState.cs` |
+| `tunables.c` | `Core0/Tunables.cs` |
+| `core1/core1_main.c` | `Core1/Core1Loop.cs` — touch, mirror, injection drain, updating screen and `LoaderReady` |
+| `ui/main_screen.c` | `Core1/MainScreen.cs` — hit areas, mute tap, arc jump and dead gap, pull, status-view resync, view decision, adopt-on-new-confirmation |
+| `ui/settings_panel.c` | `Core1/SettingsPanel.cs` — the pull's release rule, buttons, pages, live settings, commit on settle |
+| `ui/input_tunables.c`, `pod_settings.c`, `ui/i18n.c` (catalogue, status strings) | `Core1/InputTunables.cs`, `PodSettings.cs`, `Core1/Strings.cs` |
+| `ipc/event_ring.c`, `ipc/*_mailbox.c`, `ipc/events.h` | `Ipc/` |
+
+Touch arrives as samples on the physical 466×466 panel, rotated by the stored orientation as `lv_port.c` does, and goes through the same hit-testing as the firmware's; the arc's drag tracking approximates lv_arc's (slew limit, the `min_close` end-pinning across the gap). **Not emulated**: LVGL rendering and every animation (state changes are immediate), the settings panel's button layout and scrolling (its buttons, sliders and language list take semantic actions; its swipes are real touch), the dev-tools Info page, the render benchmark, the watchdog, A/B slots (a trial image's confirmation is only counted), the boot ROM loader, and the Bulk channel ([§14](14-open-items.md)).
+
+**The bus keeps USB's semantics, not the pipe's** (`VirtualPodDevice`), because that is what the firmware reacts to ([pod §2.7](../pod/02-usb-transport.md)):
+- A Service that dies breaks the pipe but not the bus: the device stays mounted, a frame in flight stays in flight, the stall clock runs, and the next Service's connection receives that frame first — the orphan of [§16.2](16-pod-protocol.md). Virtual Pod reconnects as soon as the debug pipe is back, as a Pod that never left the bus.
+- `disable` suspends and drops the handle; `enable` re-enumerates (bus reset, new mount, no resume); `suspend`/`resume` keep the session; `hold-tx` stops the host reading, which is how the Service-death verdict is reached with a live Service; `unplug`/`plug` are power, so RAM state is lost and settings come back from the flash file.
+- After `EnterLoaderAck` is delivered the Pod "reboots into the loader": it leaves the pipe and stays there (power `Loader`); the loader itself is not emulated, so Service's update path stops at the point where it would look for VID `2E8A`. `power-cycle` brings the application back.
+
+Timing is real time: Core 0 sleeps until a frame, a completed transfer, the intent ring's doorbell or the 500 ms nudge; Core 1 ticks at `tick_ms` and is woken early by touch and by a new mirror. Measured live 2026-10-10 against a dev Service and a real capture endpoint: the `Handshake` 5 ms after `HandshakeRequest`, a gesture's StateSync ~1 ms after its `ChangeEnd`, the stall verdict at 1 s.
+
+## 9.3 Running and controlling it
+
+```
+dotnet run --project tools/debug/Auris.VirtualPod -- run --serial VPOD-1 [--pipe <service command pipe>] [--firmware 0.8.0]
+    [--build release|devrelease|debug] [--protocol <n>] [--vid <hex>] [--pid <hex>] [--flash <file>] [--trace <file>] [--quiet]
+Auris.VirtualPod ctl VPOD-1 <command>
+```
+
+`run` hosts one Pod (one process per Pod, like one device per cable; `--serial` is required, so two never share one); the console prints the trace and accepts the same commands. The build defaults to `devrelease`, the build Pods are tested on, so injection works; `--protocol`/`--build`/`--firmware` emulate a mismatched or Release Pod. Flash and trace default to `%LocalAppData%\Auris\VirtualPod\<serial>\` (`flash.json`, `trace.jsonl`).
+
+**Control pipe** `\\.\pipe\Auris.VirtualPod.<serial>`, current user only: one command line in, one JSON line out (`{"ok":true,"result":…}` / `{"ok":false,"error":"…"}`), any number per connection; `ctl` sends one and exits non-zero on failure. `watch` turns a connection into a stream of `trace` and `screen` events until the client closes it; `shutdown` stops the process gracefully.
+
+| Command | Does |
+|---|---|
+| `state`, `screen`, `trace [n]`, `tunables` | Read: everything (identity, bus, Core 0 mirror, diagnostics, screen, settings, tunables), the screen alone, the trace's tail |
+| `wait <key>=<value>… [timeout=ms]` | Until every condition holds, re-checked on every change (no timer); keys are state paths (`mirror.volume`, `diag.txPending`) or the short names `view volume muted panel page link sync controllable flags power connected bracket resync pending`; on timeout the error says what each one actually is |
+| `tap mute`, `tap status`, `tap <x> <y>`, `volume <percent>`, `drag-volume <from> <to> [ms]`, `swipe <x1> <y1> <x2> <y2> [ms]`, `press`/`move <x> <y>`, `release`, `pull-settings` | Touch, as samples paced at the touch read period through the firmware's own input path; each returns once both cores have acted on it |
+| `panel <display\|rotate\|language\|info\|bench>`, `slider <brightness\|idle-brightness\|dim-after> <value>`, `language <id>`, `back`, `close-panel` | The settings panel |
+| `unplug`, `plug`, `power-cycle`, `disable`, `enable`, `suspend`, `resume`, `hold-tx <on\|off>` | The bus and power (§9.2) |
+| `raw <hex>` | Bytes straight onto the pipe, bypassing the firmware — a bus analyser's injection, for malformed input |
+| `tunable <name> <value>` | A protocol tunable (Core 0) or an input tunable (Core 1), clamped as the firmware clamps |
+
+**A GUI** is a client of this pipe: it draws `screen` events and sends touch commands. Whether to build one is open ([§14](14-open-items.md)).

@@ -26,7 +26,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md), especi
 | 6 | [Entity lifecycle](../../docs/service/06-entity-lifecycle.md) | Pod/Audio state names, persistence trigger rule, `StateSync` flags, pair channel state | — |
 | 7 | [Startup](../../docs/service/07-startup.md) | Single-instance guard, bootstrap order, the development identity (dev pipe/data dir) | Steady-state behaviour |
 | 8 | [Shutdown](../../docs/service/08-shutdown.md) | Stop sequence, SCM checkpoints and wait hints | Startup |
-| 9 | [Debug bridge](../../docs/service/09-debug-bridge.md) | `IPodTransport`/discovery seams, the debug pipe, Virtual Pod and its REPL catalog, VID/PID values | Real-USB-only work |
+| 9 | [Debug bridge](../../docs/service/09-debug-bridge.md) | `IPodTransport`/discovery seams, the debug pipe, VID/PID values; Virtual Pod, the firmware emulator, and its control pipe | Real-USB-only work |
 | 10 | [Security](../../docs/service/10-security.md) | Pipe ACL and console-session check, why there is no elevation gate, `%ProgramData%` ACLs, service account | — |
 | 11 | [Logging](../../docs/service/11-logging.md) | Serilog channels, Event Log source handling, log settings | — |
 | 12 | [Naming notes](../../docs/service/12-naming-notes.md) | Naming a new type or block | Otherwise |

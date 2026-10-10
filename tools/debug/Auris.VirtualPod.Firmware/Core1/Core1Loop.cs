@@ -1,0 +1,199 @@
+using Auris.VirtualPod.Firmware.Ipc;
+
+namespace Auris.VirtualPod.Firmware.Core1;
+
+/// <summary>
+/// src/Auris.Pod/src/core1/core1_main.c's loop body, one <see cref="Tick"/> per iteration: input, then the latest mirror,
+/// then the injection drain (only while controllable), then the screen. On <see cref="PodLinkState.Updating"/> it shows
+/// the updating screen, reports <see cref="IntentKind.LoaderReady"/> (retried until the ring takes it) and from then on
+/// only beats. Core 1 only.
+/// </summary>
+public sealed class Core1Loop
+{
+    private readonly Mailbox<RenderState> _state;
+    private readonly EventRing<IntentEvent> _intents;
+    private readonly EventRing<InjectEvent> _injections;
+    private readonly Mailbox<ScreenModel> _screen;
+    private readonly PodSettings _settings;
+    private readonly IPodTrace _trace;
+    private readonly Queue<TouchSample> _touches = new();
+    private readonly Lock _touchGate = new();
+    private bool _loaderReported;
+    private long _lastTouchMs;
+
+    public Core1Loop(
+        Mailbox<RenderState> state,
+        EventRing<IntentEvent> intents,
+        EventRing<InjectEvent> injections,
+        Mailbox<ScreenModel> screen,
+        PodSettings settings,
+        InputTunables input,
+        bool devTools,
+        IPodTrace trace)
+    {
+        _state = state;
+        _intents = intents;
+        _injections = injections;
+        _screen = screen;
+        _settings = settings;
+        _trace = trace;
+        Input = input;
+        Panel = new SettingsPanel(settings, input, devTools, trace);
+        Main = new MainScreen(input, Panel, intents, trace);
+    }
+
+    public InputTunables Input { get; }
+
+    public SettingsPanel Panel { get; }
+
+    public MainScreen Main { get; }
+
+    public bool Updating { get; private set; }
+
+    /// <summary>The FT6146 interrupt: queues a sample, in physical panel coordinates, for the next tick. Any thread.</summary>
+    public void QueueTouch(TouchSample sample)
+    {
+        lock (_touchGate)
+        {
+            _touches.Enqueue(sample);
+        }
+    }
+
+    /// <summary>Runs <paramref name="action"/> on Core 1 at the next tick: the panel's semantic actions.</summary>
+    public void Post(Action action)
+    {
+        lock (_touchGate)
+        {
+            _posted.Enqueue(action);
+        }
+    }
+
+    private readonly Queue<Action> _posted = new();
+
+    public void Tick(long nowMs)
+    {
+        if (Updating)
+        {
+            ReportLoaderReady();
+            return;
+        }
+
+        foreach (var sample in DrainTouches())
+        {
+            _lastTouchMs = sample.TimeMs;
+            Main.OnTouch(Rotate(sample, _settings.Values.Orientation));
+        }
+
+        foreach (var action in DrainPosted())
+        {
+            _lastTouchMs = nowMs;
+            action();
+        }
+
+        var snapshot = _state.Read();
+        if (snapshot.LinkState == PodLinkState.Updating)
+        {
+            Updating = true;
+            _trace.Write(TraceSource.Core1, "view", "updating screen on the panel");
+            Publish(nowMs, updating: true);
+            ReportLoaderReady();
+            return;
+        }
+
+        Main.ApplyState(snapshot);
+
+        while (snapshot.Controllable && _injections.TryPop(out var inject))
+        {
+            _trace.Write(TraceSource.Core1, "inject-replay", $"{inject.Kind} {inject.Value}");
+            Emit(IntentKind.ChangeStart);
+            Emit(inject.Kind == InjectKind.Volume ? IntentKind.VolumeDelta : IntentKind.MuteDelta, inject.Value);
+            Emit(IntentKind.ChangeEnd);
+        }
+
+        Publish(nowMs, updating: false);
+    }
+
+    private void ReportLoaderReady()
+    {
+        if (!_loaderReported)
+        {
+            _loaderReported = _intents.TryPush(new IntentEvent(IntentKind.LoaderReady));
+        }
+    }
+
+    private void Emit(IntentKind kind, ushort value = 0)
+    {
+        if (!_intents.TryPush(new IntentEvent(kind, value)))
+        {
+            _trace.Write(TraceSource.Core1, "ring-full", $"intent ring refused {kind}");
+        }
+    }
+
+    private List<TouchSample> DrainTouches()
+    {
+        lock (_touchGate)
+        {
+            var samples = _touches.ToList();
+            _touches.Clear();
+            return samples;
+        }
+    }
+
+    private List<Action> DrainPosted()
+    {
+        lock (_touchGate)
+        {
+            var actions = _posted.ToList();
+            _posted.Clear();
+            return actions;
+        }
+    }
+
+    /// <summary>The UI is drawn rotated by <c>orientation</c> quarter-turns clockwise; touch is mapped back into it (docs/pod/04-display-rendering.md §4.12).</summary>
+    private static TouchSample Rotate(TouchSample s, int quarterTurns)
+    {
+        var (x, y) = (s.X, s.Y);
+        for (var i = 0; i < quarterTurns; i++)
+        {
+            (x, y) = (y, PanelGeometry.Size - 1 - x);
+        }
+
+        return s with { X = x, Y = y };
+    }
+
+    private void Publish(long nowMs, bool updating)
+    {
+        var settings = _settings.Values;
+        var view = updating ? ScreenView.Updating : Main.View;
+        var dimmed = settings.IdleDimTimeoutS > 0 && nowMs - _lastTouchMs >= settings.IdleDimTimeoutS * 1000L;
+        var model = new ScreenModel
+        {
+            View = view,
+            StatusText = Strings.For(view, settings.LanguageId),
+            VolumePercent = Main.VolumePercent,
+            Muted = Main.Muted,
+            Glyph = Main.Flow == Contracts.Protocol.AudioNameFlow.Render ? "speaker" : "mic",
+            NameLabel = Main.PodName.Length > 0 ? Main.PodName : "Auris Pod",
+            Alias = Main.Alias,
+            MutePressed = Main.MutePressed,
+            ArcPressed = Main.ArcPressed,
+            AdoptionHeld = Main.AdoptionHeld,
+            Panel = Panel.State,
+            PanelOffsetPercent = Panel.OffsetPercent,
+            Page = Panel.Page,
+            PanelButtons = Panel.Buttons,
+            Settings = settings,
+            Dimmed = dimmed,
+            EffectiveBrightness = dimmed ? settings.Brightness * settings.DimBrightness / 100 : settings.Brightness,
+            LastTouchMs = _lastTouchMs,
+        };
+
+        if (!SameScreen(model, _screen.Read()))
+        {
+            _screen.Publish(model);
+        }
+    }
+
+    private static bool SameScreen(ScreenModel a, ScreenModel b) =>
+        a with { PanelButtons = b.PanelButtons } == b && a.PanelButtons.SequenceEqual(b.PanelButtons);
+}

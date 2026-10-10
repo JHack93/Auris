@@ -63,7 +63,7 @@ public sealed class VirtualPodConnection : IAsyncDisposable
         where T : unmanaged, IControlMessage =>
         SendRawAsync(ControlFrame.Encode(in message), cancellationToken);
 
-    /// <summary>Exactly these bytes as one message — including malformed ones, deliberately (docs/service/09-debug-bridge.md §9.1 <c>raw</c>).</summary>
+    /// <summary>Exactly these bytes as one message — including malformed ones, deliberately (docs/service/09-debug-bridge.md §9).</summary>
     public async ValueTask SendRawAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken = default)
     {
         await _writeGate.WaitAsync(cancellationToken);

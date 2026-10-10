@@ -14,6 +14,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). The wi
 - **Keep animated regions small** — there is no usable tearing-effect signal on this board ([§4.3](../../docs/pod/04-display-rendering.md)).
 - **USB descriptors**: compute every MS OS 2.0 length from named constants; `bcdDevice` stays `0x0001` forever (never tied to the firmware version); never request idle suspend ([§2.2, §2.4](../../docs/pod/02-usb-transport.md)).
 - **The flash map is a contract** with every Pod in the field (settings at `0xFF0000`, blob region at `0x800000`, A/B slots) ([§9.3](../../docs/pod/09-runtime-tunables.md)).
+- **A change to the firmware's logic updates Virtual Pod in the same change**: `tools/debug/Auris.VirtualPod.Firmware` ports `control_link.c`, `auris_link.c`, `pod_state.c`, `core1_main.c`, `main_screen.c`'s and `settings_panel.c`'s logic, the tunables and the settings, file for file ([service §9.2](../../docs/service/09-debug-bridge.md)). Rendering, drivers and storage internals are not ported.
 - **Generated files are never hand-edited**: `generated/auris_protocol.h` (`tools/protocol-gen`), icon/text fonts (`tools/icon-gen`), `pt.bin`.
 - **Test on the Dev-Release build** (`build-devrel/`) until an SWD probe exists; Debug is `-O0` ([§7.2](../../docs/pod/07-toolchain-build.md)). Build through a multi-line `vcvarsall.bat` script, with tools found through `PICO_SDK_PATH`, `PATH` and `vswhere`, never a machine's folders ([§7](../../docs/pod/07-toolchain-build.md)). Drive hardware tests yourself; ask the user only for physical actions.
 

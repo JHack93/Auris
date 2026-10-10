@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Auris Pod firmware's logic, ported to C# (docs/service/09-debug-bridge.md §9.2): both cores, their rings and
+    mailboxes, the control link, the main screen's touch and view logic, the settings panel's model. Only the
+    hardware is replaced, behind the seams in Board/. A development tool, not part of any release.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Auris.VirtualPod.Firmware</RootNamespace>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Auris.Contracts\Auris.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Auris.VirtualPod.Tests" />
+  </ItemGroup>
+
+</Project>

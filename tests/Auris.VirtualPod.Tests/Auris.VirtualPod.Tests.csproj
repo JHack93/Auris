@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\tools\debug\Auris.VirtualPod\Auris.VirtualPod.csproj" />
+    <ProjectReference Include="..\..\tools\debug\Auris.VirtualPod.Firmware\Auris.VirtualPod.Firmware.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,407 @@
+using Auris.Contracts.Protocol;
+using Auris.VirtualPod.Firmware.Ipc;
+
+namespace Auris.VirtualPod.Firmware.Core1;
+
+/// <summary>
+/// src/Auris.Pod/src/ui/main_screen.c's logic without LVGL: the circular hit areas, the mute tap and its
+/// tap-versus-drag threshold, the arc's jump-to-finger with the dead gap (docs/pod/05-touch-interaction.md §5.2), the
+/// downward pull into the settings panel, the status view's touch-to-resync (docs/pod/02-usb-transport.md §2.8), the
+/// view decision and the adopt-on-new-confirmation rule. Animations are not emulated. Core 1 only.
+/// </summary>
+public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRing<IntentEvent> intents, IPodTrace trace)
+{
+    private enum Target
+    {
+        None,
+        Mute,
+        Arc,
+        Status,
+        Panel,
+    }
+
+    private ScreenView _view = ScreenView.NoService;
+    private bool _viewValid;
+    private bool _controllable;
+    private uint _adoptedSeq;
+
+    private Target _pressTarget;
+    private bool _pressMoved;
+    private bool _pulling;
+    private (int X, int Y) _pressOrigin;
+    private long _pressTimeMs;
+    private bool _arcBracket;
+    private bool _arcMinClose = true;
+    private double _arcLastAngle;
+    private long _arcLastMs;
+
+    public ScreenView View => _view;
+
+    /// <summary>Displayed values: provisional after a gesture until a confirmation is adopted.</summary>
+    public int VolumePercent { get; private set; }
+
+    public bool Muted { get; private set; }
+
+    public AudioNameFlow Flow { get; private set; } = AudioNameFlow.Capture;
+
+    public string PodName { get; private set; } = "";
+
+    public string Alias { get; private set; } = "";
+
+    public bool MutePressed => _pressTarget == Target.Mute && !_pressMoved;
+
+    public bool ArcPressed => _pressTarget == Target.Arc;
+
+    public bool AdoptionHeld { get; private set; }
+
+    // ---------------------------------------------------------------- touch
+
+    /// <summary>One sample from the touch queue, in panel coordinates after rotation.</summary>
+    public void OnTouch(TouchSample sample)
+    {
+        if (sample.Pressed && _pressTarget == Target.None)
+        {
+            Press(sample);
+        }
+        else if (sample.Pressed)
+        {
+            Pressing(sample);
+        }
+        else if (_pressTarget != Target.None)
+        {
+            Release(sample);
+        }
+    }
+
+    private void Press(TouchSample s)
+    {
+        _pressOrigin = (s.X, s.Y);
+        _pressTimeMs = s.TimeMs;
+        _pressMoved = false;
+        _pulling = false;
+
+        if (panel.Covering)
+        {
+            _pressTarget = Target.Panel;
+            return;
+        }
+
+        if (_view != ScreenView.Controls)
+        {
+            _pressTarget = Target.Status;
+            return;
+        }
+
+        var dx = s.X - PanelGeometry.Center;
+        var dy = s.Y - PanelGeometry.Center;
+        var inMuteCircle = (dx * dx) + (dy * dy) <= PanelGeometry.TouchR * PanelGeometry.TouchR;
+        if (inMuteCircle)
+        {
+            _pressTarget = Target.Mute;
+            return;
+        }
+
+        _pressTarget = Target.Arc;
+        _arcBracket = false;
+        if (!_controllable || !ArcJumpToPoint(s))
+        {
+            trace.Write(TraceSource.Core1, "arc-refused", _controllable ? "press in the dead gap" : "not controllable");
+            return;
+        }
+
+        _arcBracket = true;
+        Emit(IntentKind.ChangeStart);
+        Emit(IntentKind.VolumeDelta, (ushort)(VolumePercent * PanelGeometry.BpPerPercent));
+    }
+
+    private void Pressing(TouchSample s)
+    {
+        switch (_pressTarget)
+        {
+            case Target.Mute or Target.Status:
+                if (_pressMoved)
+                {
+                    PullTrack(s, firstMove: false);
+                    break;
+                }
+
+                var dx = s.X - _pressOrigin.X;
+                var dy = s.Y - _pressOrigin.Y;
+                var limit = input.MoveCancelPx;
+                if ((dx * dx) + (dy * dy) > limit * limit)
+                {
+                    _pressMoved = true;
+                    PullTrack(s, firstMove: true);
+                }
+
+                break;
+
+            case Target.Arc when _arcBracket:
+                ArcDrag(s);
+                break;
+
+            case Target.Panel:
+                // A drag up moves the open panel away (docs/pod/04-display-rendering.md §4.11); nothing scrolls with
+                // today's buttons, so there is no list to scroll first. A page closes on a sideways swipe.
+                var pdx = s.X - _pressOrigin.X;
+                var pdy = s.Y - _pressOrigin.Y;
+                if (!_pressMoved && (pdx * pdx) + (pdy * pdy) > input.MoveCancelPx * input.MoveCancelPx)
+                {
+                    _pressMoved = true;
+                    if (panel.State == PanelState.Page && Math.Abs(pdx) > Math.Abs(pdy))
+                    {
+                        panel.ClosePage();
+                    }
+                    else if (panel.State == PanelState.Open && pdy < 0 && -pdy >= Math.Abs(pdx))
+                    {
+                        panel.Close("swiped up");
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private void Release(TouchSample s)
+    {
+        var target = _pressTarget;
+        _pressTarget = Target.None;
+
+        switch (target)
+        {
+            case Target.Mute:
+                if (_pressMoved)
+                {
+                    PullRelease(s);
+                    break;
+                }
+
+                if (!_controllable)
+                {
+                    break;
+                }
+
+                Muted = !Muted;
+                Emit(IntentKind.ChangeStart);
+                Emit(IntentKind.MuteDelta, Muted ? (ushort)1 : (ushort)0);
+                Emit(IntentKind.ChangeEnd);
+                break;
+
+            case Target.Status:
+                if (PullRelease(s) || _pressMoved)
+                {
+                    break;
+                }
+
+                if (_view == ScreenView.Unanswered)
+                {
+                    Emit(IntentKind.ResyncRequest);
+                }
+
+                break;
+
+            case Target.Arc:
+                if (_arcBracket)
+                {
+                    Emit(IntentKind.ChangeEnd);
+                    _arcBracket = false;
+                }
+
+                break;
+        }
+    }
+
+    private void PullTrack(TouchSample s, bool firstMove)
+    {
+        var dx = s.X - _pressOrigin.X;
+        var dy = s.Y - _pressOrigin.Y;
+        if (firstMove)
+        {
+            if (dy > 0 && dy >= Math.Abs(dx))
+            {
+                _pulling = true;
+                panel.PullBegin(dy, _pressTimeMs, s.TimeMs);
+            }
+
+            return;
+        }
+
+        if (_pulling)
+        {
+            panel.PullMove(dy, s.TimeMs);
+        }
+    }
+
+    /// <summary>The release carries the lift point, which after a slow frame is part of the flick.</summary>
+    private bool PullRelease(TouchSample s)
+    {
+        if (!_pulling)
+        {
+            return false;
+        }
+
+        PullTrack(s, firstMove: false);
+        _pulling = false;
+        panel.PullEnd();
+        return true;
+    }
+
+    /// <summary>The finger's angle into the sweep, 0 at the start; values past the sweep are in the dead gap.</summary>
+    private static double SweepAngle(TouchSample s)
+    {
+        var angle = (Math.Atan2(s.Y - PanelGeometry.Center, s.X - PanelGeometry.Center) * 180 / Math.PI) - PanelGeometry.ArcRotation;
+        while (angle < 0)
+        {
+            angle += 360;
+        }
+
+        return angle % 360;
+    }
+
+    /// <summary><c>arc_jump_to_point</c>: near either end of the dead gap clamps to that end, deeper in is refused.</summary>
+    private bool ArcJumpToPoint(TouchSample s)
+    {
+        if (s.X == PanelGeometry.Center && s.Y == PanelGeometry.Center)
+        {
+            return false;
+        }
+
+        var angle = SweepAngle(s);
+        if (angle > PanelGeometry.ArcRangeDeg)
+        {
+            var tolerance = input.ArcGapToleranceDeg;
+            if (angle - PanelGeometry.ArcRangeDeg <= tolerance)
+            {
+                angle = PanelGeometry.ArcRangeDeg;
+            }
+            else if (360 - angle <= tolerance)
+            {
+                angle = 0;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        SetArcAngle(angle, s.TimeMs);
+        return true;
+    }
+
+    /// <summary>
+    /// lv_arc's own drag tracking, approximated: the knob follows the finger at no more than <c>arc_change_rate</c> degrees
+    /// per second, and a finger crossing the dead gap pins the knob to the end it was nearer (lv_arc's <c>min_close</c>).
+    /// </summary>
+    private void ArcDrag(TouchSample s)
+    {
+        var angle = SweepAngle(s);
+        if (angle > PanelGeometry.ArcRangeDeg)
+        {
+            angle = _arcMinClose ? 0 : PanelGeometry.ArcRangeDeg;
+        }
+
+        var maxStep = input.ArcChangeRate * Math.Max(0, s.TimeMs - _arcLastMs) / 1000.0;
+        var delta = Math.Clamp(angle - _arcLastAngle, -maxStep, maxStep);
+        var previous = VolumePercent;
+        SetArcAngle(_arcLastAngle + delta, s.TimeMs);
+        if (VolumePercent != previous)
+        {
+            Emit(IntentKind.VolumeDelta, (ushort)(VolumePercent * PanelGeometry.BpPerPercent));
+        }
+    }
+
+    private void SetArcAngle(double angle, long timeMs)
+    {
+        _arcLastAngle = angle;
+        _arcLastMs = timeMs;
+        _arcMinClose = angle < PanelGeometry.ArcRangeDeg / 2.0;
+        // lv_map: integer mapping of the angle onto 0..ARC_MAX.
+        VolumePercent = (int)((int)angle * PanelGeometry.ArcMax / PanelGeometry.ArcRangeDeg);
+    }
+
+    private void Emit(IntentKind kind, ushort value = 0)
+    {
+        if (!intents.TryPush(new IntentEvent(kind, value)))
+        {
+            trace.Write(TraceSource.Core1, "ring-full", $"intent ring refused {kind}");
+        }
+    }
+
+    // ---------------------------------------------------------------- state
+
+    /// <summary><c>decide_view</c>: order is priority.</summary>
+    public static ScreenView DecideView(RenderState s)
+    {
+        if (s.BusSuspended)
+        {
+            return ScreenView.NoService;
+        }
+
+        switch (s.LinkState)
+        {
+            case PodLinkState.WaitingHandshake or PodLinkState.ServiceUnavailable:
+                return ScreenView.NoService;
+            case PodLinkState.Rejected:
+                return ScreenView.BadFirmware;
+            case PodLinkState.Updating:
+                return ScreenView.Updating;
+        }
+
+        if (s.SyncState == PodSyncState.Unanswered)
+        {
+            return ScreenView.Unanswered;
+        }
+
+        if (!s.FlagsKnown || (s.Flags & StateSyncFlags.Paired) == 0)
+        {
+            return ScreenView.NoPairing;
+        }
+
+        return (s.Flags & StateSyncFlags.AudioAvailable) == 0 ? ScreenView.NoEndpoint : ScreenView.Controls;
+    }
+
+    /// <summary><c>main_screen_apply_state</c>.</summary>
+    public void ApplyState(RenderState snapshot)
+    {
+        _controllable = snapshot.Controllable;
+        Flow = snapshot.AudioIdentityKnown ? snapshot.AudioFlow : AudioNameFlow.Capture;
+        PodName = snapshot.PodName;
+        Alias = snapshot.AudioAlias;
+
+        var view = DecideView(snapshot);
+        if (view != _view || !_viewValid)
+        {
+            if (view != _view)
+            {
+                trace.Write(TraceSource.Core1, "view", $"{_view} -> {view}");
+            }
+
+            _view = view;
+            _viewValid = true;
+        }
+
+        if (view != ScreenView.Controls)
+        {
+            AdoptionHeld = false;
+            return;
+        }
+
+        if (snapshot.ConfirmSeq == _adoptedSeq)
+        {
+            AdoptionHeld = false;
+            return;
+        }
+
+        // A finger is down: hold the adoption rather than consume it.
+        if (_pressTarget is Target.Mute or Target.Arc)
+        {
+            AdoptionHeld = true;
+            return;
+        }
+
+        AdoptionHeld = false;
+        _adoptedSeq = snapshot.ConfirmSeq;
+        VolumePercent = snapshot.Volume / PanelGeometry.BpPerPercent;
+        Muted = snapshot.Muted;
+    }
+}

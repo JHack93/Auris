@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Virtual Pod console (docs/service/09-debug-bridge.md §9, §9.1). A development tool, not part of any release. -->
+  <!--
+    Virtual Pod (docs/service/09-debug-bridge.md §9.2): runs one emulated Auris Pod against Auris Service's debug bridge,
+    with its two cores on two threads, and exposes it on a control pipe for scripts, agents and a future GUI.
+    A development tool, not part of any release.
+  -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
@@ -11,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Auris.VirtualPod.Client\Auris.VirtualPod.Client.csproj" />
+    <ProjectReference Include="..\Auris.VirtualPod.Firmware\Auris.VirtualPod.Firmware.csproj" />
   </ItemGroup>
 
   <ItemGroup>

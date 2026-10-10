@@ -1,0 +1,95 @@
+using Auris.Contracts.Protocol;
+
+namespace Auris.VirtualPod.Firmware.Ipc;
+
+// src/Auris.Pod/src/ipc/events.h and pod_state.h's enums: the cross-core shapes. Records rather than byte-copied structs,
+// since nothing here crosses a real core boundary; the rings and mailboxes keep the same ownership rules.
+
+/// <summary><c>pod_link_state_t</c>.</summary>
+public enum PodLinkState : byte
+{
+    WaitingHandshake = 0,
+    Active = 1,
+    Rejected = 2,
+    ServiceUnavailable = 3,
+    Updating = 4,
+}
+
+/// <summary><c>pod_sync_state_t</c> (docs/pod/02-usb-transport.md §2.8).</summary>
+public enum PodSyncState : byte
+{
+    Confirmed = 0,
+    Pending = 1,
+    Unanswered = 2,
+}
+
+/// <summary><c>pod_render_state_event_t</c>: the Service-confirmed mirror, Core 0 → Core 1 through the latest-wins mailbox.</summary>
+public sealed record RenderState
+{
+    public ushort Volume { get; init; }
+    public bool Muted { get; init; }
+    public PodLinkState LinkState { get; init; }
+    public StateSyncFlags Flags { get; init; }
+    public bool FlagsKnown { get; init; }
+    public bool Controllable { get; init; }
+    public bool BusSuspended { get; init; }
+    public PodSyncState SyncState { get; init; }
+    public uint ConfirmSeq { get; init; }
+    public AudioNameFlow AudioFlow { get; init; } = AudioNameFlow.Capture;
+    public bool AudioIdentityKnown { get; init; }
+    public string AudioAlias { get; init; } = "";
+    public string PodName { get; init; } = "";
+
+    /// <summary>What <c>pod_state_mailbox_read</c> yields before the first publish: zeroed.</summary>
+    public static readonly RenderState Zero = new() { AudioFlow = 0 };
+}
+
+/// <summary><c>control_link.c</c>'s <c>resync_phase_t</c>.</summary>
+public enum ResyncPhase : byte
+{
+    Idle = 0,
+    WaitResync = 1,
+    WaitAnswer = 2,
+}
+
+/// <summary><c>pod_diag_event_t</c>: Core 0's telemetry for the debug screen, published only when something moved.</summary>
+public sealed record DiagState
+{
+    public uint RxCount { get; init; }
+    public uint TxDropped { get; init; }
+    public uint TxDroppedSession { get; init; }
+    public uint TxStallMs { get; init; }
+    public int IntentUsed { get; init; }
+    public int InjectUsed { get; init; }
+    public int RingCapacity { get; init; }
+    public int IntentPeak { get; init; }
+    public int InjectPeak { get; init; }
+    public int RingDropped { get; init; }
+    public ControlMessageId? LastRxId { get; init; }
+    public int TxPending { get; init; }
+    public bool BracketOpen { get; init; }
+    public ResyncPhase ResyncPhase { get; init; }
+}
+
+public enum InjectKind : byte
+{
+    Volume = 0,
+    Mute = 1,
+}
+
+/// <summary><c>pod_inject_event_t</c>, Core 0 → Core 1.</summary>
+public readonly record struct InjectEvent(InjectKind Kind, ushort Value);
+
+/// <summary><c>pod_intent_kind_t</c>.</summary>
+public enum IntentKind : byte
+{
+    ChangeStart = 0,
+    VolumeDelta = 1,
+    MuteDelta = 2,
+    ChangeEnd = 3,
+    ResyncRequest = 4,
+    LoaderReady = 5,
+}
+
+/// <summary><c>pod_intent_event_t</c>, Core 1 → Core 0.</summary>
+public readonly record struct IntentEvent(IntentKind Kind, ushort Value = 0);

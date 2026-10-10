@@ -19,7 +19,7 @@ Auris/
 │   └── Auris.Setup/               (Inno Setup script + provisioning scripts; own CLAUDE.md)
 ├── tests/                         (Auris.Service.Tests, Auris.Nexus.Tests, Auris.VirtualPod.Tests, Auris.Repo.Tests — root §7's file rules, Auris.PodTestBench — a WinUSB bench driving a real Pod)
 └── tools/
-    ├── debug/                     (throwaway debug/bring-up projects, and Virtual Pod: tools/debug/Auris.VirtualPod + .Client)
+    ├── debug/                     (throwaway debug/bring-up projects, and Virtual Pod, the Pod firmware emulator: tools/debug/Auris.VirtualPod + .Firmware + .Client)
     ├── icon-gen/                  (Pod icon/text font manifest + generator, app icon generator — [pod §4.6](../pod/04-display-rendering.md))
     ├── protocol-gen/              (schema + generator for the Pod↔Service protocol — [§5.4](05-interoperability.md))
     └── release/                   (PC, Pod and package release scripts — [setup §8](../setup/08-release-pipeline.md), [pod §7.1](../pod/07-toolchain-build.md), [setup §10.1](../setup/10.1-language-packs.md))

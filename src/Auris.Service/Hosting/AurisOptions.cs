@@ -65,7 +65,7 @@ public sealed class AurisOptions
     {
         public bool Enabled { get; set; }
 
-        /// <summary>Generous on purpose: a Handshake reply is typed by hand at the Virtual Pod console (docs/service/16-pod-protocol.md §16.2).</summary>
+        /// <summary>Generous: chosen for a Handshake typed by hand; whether it should still differ from the USB value is open (docs/service/14-open-items.md).</summary>
         public TimeSpan HandshakeTimeout { get; set; } = TimeSpan.FromMinutes(10);
     }
 

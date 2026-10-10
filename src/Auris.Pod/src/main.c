@@ -1,8 +1,6 @@
 ﻿// Auris Pod firmware entry point — Core 0 = I/O (USB + protocol), Core 1 = render/interaction
-// (docs/pod/03-multicore.md §3.2). Core 1 runs the debug screen and replays host
-// injections (core1/core1_main.h); touch and LVGL are not written yet. The self-driving
-// interaction simulator that stood in for them - long enough to verify the whole
-// USB/multicore/protocol path end to end - was removed when the duplex campaign closed.
+// (docs/pod/03-multicore.md §3.2). Core 1 runs LVGL, touch, the main screen and the settings
+// panel, and replays host injections (core1/core1_main.h).
 
 #include "hardware/sync.h"
 #include "pico/multicore.h"

@@ -1,0 +1,194 @@
+namespace Auris.VirtualPod.Firmware.Core1;
+
+/// <summary>
+/// src/Auris.Pod/src/ui/settings_panel.c's behaviour without its drawing (docs/pod/04-display-rendering.md §4.11): the
+/// pull that opens it with the shared release rule, the buttons and pages, live-applied settings, and the one commit
+/// when it settles hidden. Inside the open panel the emulator takes semantic actions (a button, a slider value, a
+/// swipe) instead of hit-testing the button layout; the settle animations are instant. Core 1 only.
+/// </summary>
+public sealed class SettingsPanel(PodSettings settings, InputTunables input, bool devTools, IPodTrace trace)
+{
+    /// <summary><c>s_timeout_steps_s</c>: "never" sits at the far right.</summary>
+    public static readonly IReadOnlyList<int> IdleTimeoutSteps = [10, 15, 30, 60, 120, 300, 600, 0];
+
+    private int _pullDy;
+    private long _pullStartMs;
+    private (int Dy, long T) _previous;
+    private (int Dy, long T) _last;
+
+    public PanelState State { get; private set; }
+
+    public PanelPage Page { get; private set; }
+
+    public int OffsetPercent => State switch
+    {
+        PanelState.Following => Math.Clamp(_pullDy * 100 / PanelGeometry.Size, 0, 100),
+        PanelState.Open or PanelState.Page => 100,
+        _ => 0,
+    };
+
+    public IReadOnlyList<string> Buttons => devTools ? ["display", "rotate", "language", "info", "bench"] : ["display", "rotate", "language", "info"];
+
+    /// <summary>Whether the panel owns the touch: anywhere but hidden, it covers the main screen.</summary>
+    public bool Covering => State != PanelState.Hidden;
+
+    // ---------------------------------------------------------------- the pull, handed over by the main screen
+
+    public void PullBegin(int dy, long pressMs, long nowMs)
+    {
+        State = PanelState.Following;
+        _pullDy = Math.Max(0, dy);
+        _pullStartMs = pressMs;
+        _previous = (0, pressMs);
+        _last = (_pullDy, nowMs);
+    }
+
+    public void PullMove(int dy, long nowMs)
+    {
+        _previous = _last;
+        _pullDy = Math.Clamp(dy, 0, PanelGeometry.Size);
+        _last = (_pullDy, nowMs);
+    }
+
+    public void PullEnd()
+    {
+        if (SlideRelease(_pullDy, PanelGeometry.Size, Velocity()))
+        {
+            State = PanelState.Open;
+            trace.Write(TraceSource.Core1, "panel", "opened");
+        }
+        else
+        {
+            SettleHidden("pull released short");
+        }
+    }
+
+    /// <summary>
+    /// <c>slide_release</c>: a flick faster than the fling speed decides by direction alone; any clear movement (faster
+    /// than an eighth of it) decides by direction; a finger held still decides by position against the commit share.
+    /// </summary>
+    private bool SlideRelease(int travelled, int full, double velocityPxS)
+    {
+        // A fling and a clear movement both decide by direction, so one test covers the two rules.
+        if (Math.Abs(velocityPxS) > input.SlideFlingPxS / 8.0)
+        {
+            return velocityPxS > 0;
+        }
+
+        return travelled * 100 >= full * input.SlideCommitPct;
+    }
+
+    private double Velocity()
+    {
+        var (from, to) = _last.T > _previous.T ? (_previous, _last) : ((0, _pullStartMs), _last);
+        var dt = to.Item2 - from.Item2;
+        return dt <= 0 ? 0 : (to.Item1 - from.Item1) * 1000.0 / dt;
+    }
+
+    // ---------------------------------------------------------------- inside the open panel
+
+    /// <summary>A drag up moves the panel away: the same release rule, travelled upward.</summary>
+    public void Close(string why)
+    {
+        if (State == PanelState.Hidden)
+        {
+            return;
+        }
+
+        SettleHidden(why);
+    }
+
+    public bool PressButton(string button)
+    {
+        if (State != PanelState.Open || !Buttons.Contains(button))
+        {
+            return false;
+        }
+
+        switch (button)
+        {
+            case "display":
+                OpenPage(PanelPage.Display);
+                break;
+            case "language":
+                OpenPage(PanelPage.Language);
+                break;
+            case "info":
+                OpenPage(PanelPage.Info);
+                break;
+            case "bench":
+                OpenPage(PanelPage.BenchConfirm);
+                break;
+            case "rotate":
+                var turns = settings.SetOrientation(settings.Values.Orientation + 1);
+                trace.Write(TraceSource.Core1, "panel", $"rotate: orientation {turns}");
+                break;
+        }
+
+        return true;
+    }
+
+    /// <summary>A sideways swipe closes a page and returns to the panel.</summary>
+    public bool ClosePage()
+    {
+        if (State != PanelState.Page)
+        {
+            return false;
+        }
+
+        trace.Write(TraceSource.Core1, "panel", $"page {Page} closed");
+        Page = PanelPage.None;
+        State = PanelState.Open;
+        return true;
+    }
+
+    public bool SetSlider(string slider, int value)
+    {
+        if (State != PanelState.Page || Page != PanelPage.Display)
+        {
+            return false;
+        }
+
+        switch (slider)
+        {
+            case "brightness":
+                settings.SetBrightness(value);
+                return true;
+            case "idle-brightness":
+                settings.SetDimBrightness(value);
+                return true;
+            case "dim-after":
+                settings.SetIdleDimTimeoutS(IdleTimeoutSteps[Math.Clamp(value, 0, IdleTimeoutSteps.Count - 1)]);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    public bool SelectLanguage(byte id)
+    {
+        if (State != PanelState.Page || Page != PanelPage.Language || !PodLanguages.IsKnown(id))
+        {
+            return false;
+        }
+
+        settings.SetLanguageId(id);
+        return true;
+    }
+
+    private void OpenPage(PanelPage page)
+    {
+        Page = page;
+        State = PanelState.Page;
+        trace.Write(TraceSource.Core1, "panel", $"page {page} opened");
+    }
+
+    private void SettleHidden(string why)
+    {
+        State = PanelState.Hidden;
+        Page = PanelPage.None;
+        _pullDy = 0;
+        trace.Write(TraceSource.Core1, "panel", $"hidden ({why}); commit requested");
+        settings.RequestCommit();
+    }
+}
