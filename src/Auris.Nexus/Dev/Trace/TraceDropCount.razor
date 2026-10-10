@@ -1,10 +1,11 @@
 @namespace Auris.Nexus.Components.Trace
 @inherits NexusComponentBase
 
-@* docs/nexus/07-release-variants.md §7.3: dropped events are shown, never silently absorbed. *@
-<span class="trace-status">
-    @if (Trace.Log.DroppedCount > 0)
-    {
+@* docs/nexus/07-release-variants.md §7.3: dropped events are shown, never silently absorbed. Nothing at all is rendered
+   while none are: even an empty element is an item of the wrapping header, and would wrap onto a line of its own. *@
+@if (Trace.Log.DroppedCount > 0)
+{
+    <span class="trace-status">
         <span class="t-drop">@T["Trace_Dropped", Trace.Log.DroppedCount]</span>
-    }
-</span>
+    </span>
+}

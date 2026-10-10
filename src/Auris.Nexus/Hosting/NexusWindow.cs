@@ -1,8 +1,5 @@
-using System.Runtime.InteropServices;
 using System.Text.Json.Serialization;
 using System.Windows;
-using System.Windows.Input;
-using System.Windows.Interop;
 using Auris.Nexus.State;
 using Auris.Nexus.Theming;
 using Microsoft.Extensions.Logging;
@@ -49,40 +46,14 @@ public sealed class NexusWindow(ILogger<NexusWindow> logger)
 
     public void Close() => OnUi(() => _window?.Close());
 
-    /// <summary>
-    /// Hands the pointer to Windows' own move loop, as a press on a native caption does: Snap, and a maximised window
-    /// restoring under the pointer as it is dragged. Not <see cref="Window.DragMove"/>, which does nothing unless the
-    /// window is in its normal state. Blazor delivers the titlebar's press a moment after the physical one, so the loop
-    /// starts only if the left button is still down — a quick click already released is a click, not a drag.
-    /// </summary>
+    /// <summary>The titlebar's first press: Windows' own move loop, as a native caption's (<see cref="WindowFrame.BeginCaptionDrag"/>).</summary>
     public void BeginDrag() => OnUi(() =>
     {
-        if (_window is null || Mouse.LeftButton != MouseButtonState.Pressed)
+        if (_window is not null)
         {
-            return;
+            WindowFrame.BeginCaptionDrag(_window);
         }
-
-        var handle = new WindowInteropHelper(_window).Handle;
-        if (handle == IntPtr.Zero)
-        {
-            return;
-        }
-
-        // The press belongs to WebView2's child window; the caption press must come from no captured window at all.
-        ReleaseCapture();
-        SendMessage(handle, WmNcLButtonDown, HtCaption, IntPtr.Zero);
-        logger.LogTrace("Caption drag ended");
     });
-
-    private const int WmNcLButtonDown = 0x00A1;
-    private static readonly IntPtr HtCaption = 2;
-
-    [DllImport("user32.dll")]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ReleaseCapture();
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     /// <summary><paramref name="width"/> × <paramref name="height"/> at the default UI size, scaled to <paramref name="scale"/>.</summary>
     public static Size Scaled(double width, double height, double scale) => new(Math.Round(width * scale), Math.Round(height * scale));

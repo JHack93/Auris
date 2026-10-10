@@ -22,6 +22,9 @@ still to come.
   window and moves it in one go, as in other Windows apps.
 - Auris Nexus: a maximised window no longer cuts off the edges of the page; the title bar and the navigation bar keep
   their even spacing.
+- Dev-Release only: the trace window, when undocked, maximises and restores with a double-click on its title or its
+  own button, can be dragged out of a maximised state, and keeps its controls in view whatever the length of the
+  lines. Docked on the right or undocked, its controls now share rows as the width allows instead of stacking.
 
 <a id="v0.10.0-beta.1"></a>
 

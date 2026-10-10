@@ -2,13 +2,20 @@
 @inherits NexusComponentBase
 
 @*
-    Clear and close — kept apart from the dock controls so the narrow layouts can put them on the title line, where
-    they always fit, instead of letting the close button fall off the edge of a 340px panel.
+    Clear, close and — undocked, where the panel is the window's whole caption — maximise/restore, as the main
+    titlebar has it. Kept apart from the dock controls so the narrow layouts keep them on the title line, where they
+    always fit, instead of letting the close button fall off the edge of a 340px panel.
 *@
 <span class="panel-actions">
     <button class="icon-link" aria-label="@T["Trace_Clear"]" title="@T["Trace_Clear"]" @onclick="() => Trace.Log.Clear()">
         <Icon Name="IconName.TraceClear" Class="icon-xs" />
     </button>
+    @if (Floating)
+    {
+        <button class="icon-link" aria-label="@MaximizeLabel" title="@MaximizeLabel" @onclick="() => Window.ToggleMaximize()">
+            <Icon Name="@(Window.IsMaximized ? IconName.WindowRestore : IconName.WindowMaximize)" Class="icon-xs" />
+        </button>
+    }
     <button class="icon-link" aria-label="@T["Trace_Close"]" title="@T["Trace_Close"]" @onclick="CloseAsync">
         <Icon Name="IconName.TraceClose" Class="icon-xs" />
     </button>

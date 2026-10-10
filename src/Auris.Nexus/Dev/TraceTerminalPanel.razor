@@ -34,29 +34,24 @@
     <div class="dock-body">
         @if (Narrow)
         {
-            @* Right-docked and floating: the controls stack, because 340px will not hold them in a row. *@
+            @* Right-docked and floating: a title line, then a toolbar that wraps only as the width runs out. One
+               wrapping row with a break between the two; when the title line cannot hold the dock options too, the
+               panel's own width (a container query, app.css) moves them past the break, to lead the toolbar. *@
             <div class="dock-header stacked">
-                <div class="dock-header-line">
-                    @* Undocked, this is the window's caption: dragging it moves the window. The actions sit outside it,
-                       so a click on them is never read as the start of a drag (as in TitleBar.razor). *@
-                    <div class="dock-header-grip @(Position == TraceDock.Floating ? "drag" : null)" @onpointerdown="BeginDrag">
-                        <Icon Name="IconName.Terminal" Class="icon-xs" />
-                        <span class="dock-title">@T["Trace_Title"]</span>
-                        <span class="dev-chip">@T["Dev_Badge"]</span>
-                    </div>
-                    <TracePanelActions />
+                @* Undocked, this is the window's caption: dragging it moves the window, a double-click maximises or
+                   restores it. The actions sit outside it, so a click on them is never read as the start of a drag
+                   (as in TitleBar.razor). *@
+                <div class="dock-header-grip @(Position == TraceDock.Floating ? "drag" : null)" @onmousedown="OnGripPress">
+                    <Icon Name="IconName.Terminal" Class="icon-xs" />
+                    <span class="dock-title">@T["Trace_Title"]</span>
+                    <span class="dev-chip">@T["Dev_Badge"]</span>
                 </div>
-                <div class="dock-header-line">
-                    <TraceDockControls Position="Position" />
-                </div>
-                <div class="dock-header-line">
-                    <TraceTargetPicker />
-                </div>
-                <div class="dock-header-line">
-                    <TraceLevelPicker />
-                    <span class="spacer"></span>
-                    <TraceDropCount />
-                </div>
+                <TraceDockControls Position="Position" />
+                <TracePanelActions />
+                <span class="dock-header-break"></span>
+                <TraceTargetPicker />
+                <TraceLevelPicker />
+                <TraceDropCount />
             </div>
         }
         else

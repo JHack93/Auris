@@ -96,11 +96,24 @@ public partial class TraceTerminalPanel
         _followTail = await JS.InvokeAsync<bool>("aurisScroll.isAtBottom", _terminal);
     }
 
-    private void BeginDrag(PointerEventArgs e)
+    /// <summary>
+    /// Undocked, the grip is the window's caption: the first press drags, the second maximises or restores. Counted on
+    /// mousedown, as the main titlebar's press is (TitleBar.razor.cs says why not pointerdown or dblclick).
+    /// </summary>
+    private void OnGripPress(MouseEventArgs e)
     {
-        if (Position == TraceDock.Floating && e.Button == 0)
+        if (Position != TraceDock.Floating || e.Button != 0)
+        {
+            return;
+        }
+
+        if (e.Detail == 1)
         {
             TraceWindow.BeginDrag();
+        }
+        else if (e.Detail == 2)
+        {
+            TraceWindow.ToggleMaximize();
         }
     }
 

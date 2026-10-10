@@ -1328,10 +1328,18 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
 /* Floating: docs/nexus/07-release-variants.md §7.3's undocked state — the panel is the whole page of a window of its own (Hosting/TraceWindow.cs),
    whose corners, border and shadow are Windows'. */
 .trace-window { height: 100vh; display: flex; }
-.dock-panel.floating { flex-grow: 1; min-width: 0; flex-direction: column; }
+/* Exactly the window's width: shrinkable, unlike a docked panel, or a long trace line widens it past the window and
+   pushes the title line's controls out of sight; the terminal scrolls instead. */
+.dock-panel.floating { flex: 1 1 0; min-width: 0; flex-direction: column; }
 
 .dock-header-grip { flex-grow: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-5); align-self: stretch; }
 .dock-header-grip.drag { cursor: default; user-select: none; }
+/* Undocked, the grip is the caption, so it reaches over the header's padding to the window's top and left edges: a
+   press there would otherwise land on the header and do nothing. The padding gives back what the margin takes. */
+.dock-header.stacked > .dock-header-grip.drag {
+    margin: calc(-1 * var(--space-7)) 0 0 calc(-1 * var(--space-8));
+    padding: var(--space-7) 0 0 var(--space-8);
+}
 
 .dock-handle {
     position: relative;
@@ -1362,16 +1370,30 @@ html:has(.splash), html:has(.splash) body { background: transparent; }
     flex-shrink: 0;
 }
 
-/* Right dock: the same controls stacked, because a right-docked panel's width will not hold them in a row. Genuinely two layouts over
-   one data source, per docs/nexus/07-release-variants.md §7.3 — not one layout with a CSS flip. */
+/* Right dock and floating (docs/nexus/07-release-variants.md §7.3): a title line — grip, dock options, actions — then, past a
+   zero-height full-width break, a toolbar that stays one row while the width allows and wraps as it runs out. The
+   panel's own width decides, not the window's: below the width that holds the title line whole, the dock options
+   move past the break to lead the toolbar, and the actions keep the title line. */
 .dock-header.stacked {
-    flex-direction: column;
-    align-items: stretch;
+    container-type: inline-size;
+    flex-wrap: wrap;
     gap: var(--space-5);
     padding: var(--space-7) var(--space-8);
 }
 
-.dock-header-line { display: flex; align-items: center; gap: var(--space-5); }
+.dock-header.stacked > .dock-header-grip { flex: 1 1 auto; }
+.dock-header-break { flex-basis: 100%; height: 0; order: 1; }
+.dock-header.stacked > .dock-header-break ~ * { order: 2; }
+.dock-header.stacked > .trace-status { margin-left: auto; }
+
+/* Each the width the title line needs whole, measured 2026-10-10: ~30.4rem docked, ~33.4rem undocked (with maximise). */
+@container (max-width: round(31rem, 2px)) {
+    .dock-panel.right .dock-header.stacked > .dock-controls { order: 2; }
+}
+
+@container (max-width: round(34rem, 2px)) {
+    .dock-panel.floating .dock-header.stacked > .dock-controls { order: 2; }
+}
 .dock-title { font-size: var(--text-md); font-weight: 700; }
 
 .term {

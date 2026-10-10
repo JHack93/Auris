@@ -70,10 +70,57 @@ public static class WindowFrame
             }
         });
 
+        // A maximised window with custom chrome is sized past the work area by its frame on every side; a margin of
+        // exactly that overhang on the content keeps the page's edges on screen and the titlebar centred. Measured on
+        // SizeChanged too: StateChanged arrives while the window still has its previous size. A margin on the content,
+        // not Window.Padding, which the default Window template never applies.
+        void Fit()
+        {
+            if (window.Content is FrameworkElement content)
+            {
+                content.Margin = window.WindowState == WindowState.Maximized ? Displays.MaximisedOverhang(window) : new Thickness(0);
+            }
+        }
+
+        window.StateChanged += (_, _) => Fit();
+        window.SizeChanged += (_, _) => Fit();
         window.SourceInitialized += (_, _) => Paint();
         theme.Changed += OnThemeChanged;
         window.Closed += (_, _) => theme.Changed -= OnThemeChanged;
     }
+
+    /// <summary>
+    /// Hands the pointer to Windows' own move loop, as a press on a native caption does: Snap, and a maximised window
+    /// restoring under the pointer as it is dragged. Not <see cref="Window.DragMove"/>, which does nothing unless the
+    /// window is in its normal state. Blazor delivers a press a moment after the physical one, so the loop starts only
+    /// if the left button is still down — a quick click already released is a click, not a drag.
+    /// </summary>
+    public static void BeginCaptionDrag(Window window)
+    {
+        var handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero || System.Windows.Input.Mouse.LeftButton != System.Windows.Input.MouseButtonState.Pressed)
+        {
+            return;
+        }
+
+        // The press belongs to WebView2's child window; the caption press must come from no captured window at all.
+        ReleaseCapture();
+        SendMessage(handle, WmNcLButtonDown, HtCaption, IntPtr.Zero);
+    }
+
+    /// <summary>Maximises a normal window, restores a maximised one — the caption double-click and the maximise button.</summary>
+    public static void ToggleMaximize(Window window) =>
+        window.WindowState = window.WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    private const int WmNcLButtonDown = 0x00A1;
+    private static readonly IntPtr HtCaption = 2;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool ReleaseCapture();
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     // Both attributes need Windows 11; on Windows 10 the call fails harmlessly and the window keeps its square frame.
     [DllImport("dwmapi.dll")]

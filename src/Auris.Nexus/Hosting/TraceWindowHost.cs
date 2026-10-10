@@ -1,6 +1,5 @@
 #if AURIS_DEV_TOOLS
 using System.Windows;
-using System.Windows.Input;
 using Auris.Nexus.State;
 using Auris.Nexus.Trace;
 using Microsoft.Extensions.Logging;
@@ -44,21 +43,26 @@ public sealed class TraceWindowHost(
         Sync();
     }
 
-    /// <summary>The panel header's pointerdown while undocked: Windows' own move loop, as the titlebar's (docs/nexus/03-lifecycle.md §3.5).</summary>
+    /// <summary>Raised when the undocked window is maximised, restored or minimised, so its maximise button can swap its icon.</summary>
+    public event Action? StateChanged;
+
+    public bool IsMaximized => _window?.WindowState == WindowState.Maximized;
+
+    /// <summary>The panel header's first press while undocked: Windows' own move loop, as the titlebar's (docs/nexus/03-lifecycle.md §3.5).</summary>
     public void BeginDrag()
     {
-        if (_window is null || Mouse.LeftButton != MouseButtonState.Pressed)
+        if (_window is not null)
         {
-            return;
+            WindowFrame.BeginCaptionDrag(_window);
         }
+    }
 
-        try
+    /// <summary>The header's double-click and its maximise button while undocked.</summary>
+    public void ToggleMaximize()
+    {
+        if (_window is not null)
         {
-            _window.DragMove();
-        }
-        catch (InvalidOperationException ex)
-        {
-            logger.LogDebug(ex, "Trace window drag not started: the button was released first");
+            WindowFrame.ToggleMaximize(_window);
         }
     }
 
@@ -116,6 +120,7 @@ public sealed class TraceWindowHost(
         MoveResizeWatcher.OnMoveResizeEnded(window, () => SaveWindowBounds(window));
         window.Closing += (_, _) => SaveWindowBounds(window);
         window.Closed += async (_, _) => await OnClosedAsync(window);
+        window.StateChanged += (_, _) => StateChanged?.Invoke();
         _window = window;
         window.Show();
         logger.LogInformation("Trace window opened");
