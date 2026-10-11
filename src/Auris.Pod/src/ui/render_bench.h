@@ -42,7 +42,7 @@ typedef struct
 // 0.25 ms histogram, so they are exact to that step (100 ms and over share its last bin).
 //
 // Since the panel delivery moved to Core 0 (2026-10-11), `bus` is Core 1's wait for it (a band
-// handed back late, the frame's tail going out) and `rotate` is Core 0's transposing, which runs
+// handed back late, or the previous frame's tail still going out) and `rotate` is Core 0's transposing, which runs
 // alongside the drawing; `draw` is the frame less `bus` alone. All three are per-frame averages.
 typedef struct
 {

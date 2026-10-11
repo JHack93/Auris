@@ -380,7 +380,6 @@ typedef enum
     PHASE_SETUP,
     PHASE_FRAMES,
     PHASE_TEARDOWN,
-    PHASE_CATCH_UP, // the last frame's step of the benchmark's clock still ahead: wait it out (lv_port.h)
 } phase_t;
 
 static phase_t s_phase;
@@ -759,13 +758,8 @@ void render_bench_step(void)
         return;
 
     case PHASE_FRAMES:
-        // Never ahead of real time: a frame is due once the real clock has reached the benchmark's,
-        // so the run is paced like the panel's 60 Hz at most, and LVGL's clock is never ahead of the
-        // real one when the run hands it back.
-        if (!lv_port_bench_clock_caught_up())
-        {
-            return;
-        }
+        // Back to back, not on real time (lv_port.h): idle time between frames would hide the
+        // delivery's tail and let the chip cool, and only make the run longer.
         if (!play())
         {
             s_phase = PHASE_TEARDOWN;
@@ -788,16 +782,8 @@ void render_bench_step(void)
             return;
         }
         finish_bundles();
-        s_phase = PHASE_CATCH_UP;
-        return;
-    }
-
-    case PHASE_CATCH_UP:
-        if (!lv_port_bench_clock_caught_up())
-        {
-            return;
-        }
         break;
+    }
     }
 
     // Done: give the screen back, then show what was measured.

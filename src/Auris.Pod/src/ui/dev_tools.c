@@ -72,12 +72,13 @@ static const char *ms(char *out, size_t size, uint32_t us)
 // side by side on their main figures. The blank page at either end holds only the Close button:
 // leaving is deliberate, never a swipe past the end.
 //
-// The cards are the Info page's width, SETTINGS_PAGE_W (user, 2026-09-28). Nothing clips a column but
-// the circle; RESULT_VIEW_H is the band its ends rest in, ±190 px from centre, and the content is
-// padded so a card at rest never sits in the narrow part beyond it.
+// The cards are wider than the Info page's SETTINGS_PAGE_W: at 280 px their captions and values
+// stacked on top of each other (user, 2026-10-11). 320 px is the circle's chord 170 px from centre,
+// and the column's padding keeps a card's corners inside that while the page is at rest. Nothing clips
+// a column but the circle; RESULT_VIEW_H is the band its ends rest in, ±190 px from centre.
 #define RESULT_VIEW_H 380
-#define RESULT_VIEW_W SETTINGS_PAGE_W
-#define CARD_W SETTINGS_PAGE_W
+#define RESULT_VIEW_W 320
+#define CARD_W RESULT_VIEW_W
 #define CARD_PAD 12
 #define CARD_INNER_W (CARD_W - 2 * CARD_PAD)
 

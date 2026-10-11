@@ -27,6 +27,12 @@ Raise the frame rate in the heaviest scenarios — dragging or scrolling a setti
 - **Dev tools split into a hub and pages** (pod §4.9): `{ }` opens the Dev Tools hub (panel layout, 2 + 3 + 3: BENCH, LINK, INPUT, DRAW, SYSTEM, START/STOP, FREEZE/LIVE, RESET; Freeze now holds every page through one snapshot); DRAW's negligible kinds share a *Minor* row, *Masked* row dropped. Committed cc18a9, checked on the Pod.
 - **Settings layout**: the status stays fixed, rows fade into it through a 24 px dithered strip and a disc-coloured cover below (pod §4.11). Checked on the Pod.
 
+## Session 4 (2026-10-11): benchmark baseline on hardware
+
+- Second suite's first runs found three benchmark faults, fixed (pod §6.6): LVGL's own refresh drew scripted changes unmeasured, frames were paced with idle between them, and each frame waited for its tail on the bus.
+- Baseline: Normal 9.8 / 22.5 ms, Dev 18.0 / 30.0, nothing under 30 fps. **Draw-bound**: bus 1.0–1.2 ms a frame, so releasing bands with a copy on Core 0 is not worth it yet.
+- **Normal's tail is the panel sliding over the whole screen** (~22.8 / 23.5 ms in every scene that opens it); Info has the worst frame (28.9). **Dev pages are 17–21 ms on average**, DRAW the heaviest: dense label cards, drawing cost. Next targets, measured with the DRAW page.
+
 ## What is left in a scrolling frame (90°, mid range)
 
 Style ~7.9 ms, other ~9.2, glyphs ~5.8, shapes 2.7, rect 2.1, labels 1.6, rounded 0.9, layout 0.4; Core 0 3.3 in parallel, Core 1 never waits.
@@ -43,7 +49,7 @@ Font data in SRAM, 240–250 MHz and 52-line bands are held by the user (2026-10
 
 - **DRAW page** (Dev-Release, settings panel → DRAW): per finger class, frames filed slow (>40 ms) / mid / fast (<22.2 ms); rows per kind (rect, rounded, glyphs, labels, image, shapes, layers, ring, layout, style, wait, other), masked, Core 0 delivery µs, object draws, style lookups; tap a card to cycle ms / share / worst frame; Reset clears it and the frame cards. Labels/layout/lookups/object draws come from ld `--wrap` (dev builds only, CMakeLists.txt); style time from the DWT cycle counter.
 - **Dev-tools page** frame cards (pod §4.9).
-- **Render benchmark** (Dev Tools hub → BENCH, pod §6.6), **frozen**; second suite of scripted user scenarios since 2026-10-11, normal and dev bundles (first hardware run pending: `pod-render-bench.md`); its split means bus = Core 1's wait for delivery, rotate = Core 0's transpose (in parallel), draw = frame − bus.
+- **Render benchmark** (Dev Tools hub → BENCH, pod §6.6), **frozen**; second suite of scripted user scenarios since 2026-10-11, normal and dev bundles, baseline recorded (draw-bound, bus ~1 ms); its split means bus = Core 1's wait for delivery, rotate = Core 0's transpose (in parallel), draw = frame − bus.
 - Flashing without hands: the Pod test bench (`tests/Auris.PodTestBench`, pod §11): stop `AurisService`, `run --name bench`, `ctl bench loader enter`, `loader info`, `loader load <uf2> partition=<the one that did not boot last>`, wait for the handshake, `shutdown`, start the Service again.
 
 ## Draw profile results

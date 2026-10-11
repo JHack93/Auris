@@ -20,10 +20,12 @@
 // LVGL's clock (lv_conf.h's LV_TICK_CUSTOM_SYS_TIME_EXPR). During a render benchmark run it is the
 // benchmark's own (lv_port_bench_begin): it moves only when a scripted frame advances it, by the
 // same step every frame, so animations, momentum and page timers do the same work on every run
-// whatever each frame cost.
+// whatever each frame cost. A run ends with its clock ahead of the real one (lv_port.h), so from
+// then on LVGL's clock is the real one plus that lead: it never goes back.
 #ifdef POD_DEV_TOOLS
 static bool s_bench_clock;
 static uint32_t s_bench_now_ms;
+static uint32_t s_tick_lead_ms;
 #endif
 
 uint32_t lv_port_tick_ms(void)
@@ -33,8 +35,10 @@ uint32_t lv_port_tick_ms(void)
     {
         return s_bench_now_ms;
     }
-#endif
+    return to_ms_since_boot(get_absolute_time()) + s_tick_lead_ms;
+#else
     return to_ms_since_boot(get_absolute_time());
+#endif
 }
 
 // Band height, in lines. LVGL walks the object tree and sends every object's draw events once per
@@ -671,6 +675,14 @@ static void draw_frame_begin(void)
 
 static void refr_timer_cb(lv_timer_t *timer)
 {
+    // Pausing the timer does not hold it during a benchmark run: LVGL resumes it on every
+    // invalidation (lv_refr.c's _lv_inv_area), so a scripted touch would be drawn here, unmeasured,
+    // and the benchmark's own frame would find nothing left. Every frame of a run is
+    // lv_port_bench_frame's.
+    if (s_bench_clock)
+    {
+        return;
+    }
     draw_frame_begin();
     _lv_disp_refr_timer(timer);
 }
@@ -934,13 +946,13 @@ void lv_port_set_orientation(uint8_t quarter_turns)
 #ifdef POD_DEV_TOOLS
 void lv_port_bench_begin(void)
 {
-    s_bench_now_ms = to_ms_since_boot(get_absolute_time());
+    s_bench_now_ms = lv_port_tick_ms();
     s_bench_clock = true;
     s_bench_sample.state = LV_INDEV_STATE_RELEASED;
     s_bench_input = true;
     // Nothing renders or reads input on LVGL's own schedule while the script drives both: every
-    // frame is the benchmark's (lv_port_bench_frame), every sample one per step.
-    lv_timer_pause(lv_disp_get_default()->refr_timer);
+    // frame is the benchmark's (lv_port_bench_frame), every sample one per step. The refresh is held
+    // in refr_timer_cb, since LVGL resumes a paused refresh timer on every invalidation.
     lv_timer_pause(s_indev_drv.read_timer);
 }
 
@@ -961,18 +973,19 @@ void lv_port_bench_advance(void)
     lv_timer_handler();
 }
 
-bool lv_port_bench_clock_caught_up(void)
-{
-    return (int32_t)(to_ms_since_boot(get_absolute_time()) - s_bench_now_ms) >= 0;
-}
-
 void lv_port_bench_end(void)
 {
+    delivery_drain();
     s_bench_sample.state = LV_INDEV_STATE_RELEASED;
     s_bench_input = false;
+    // How far the run's clock got ahead of LVGL's normal one, which is the real clock plus the lead.
+    const int32_t ahead = (int32_t)(s_bench_now_ms - (to_ms_since_boot(get_absolute_time()) + s_tick_lead_ms));
+    if (ahead > 0)
+    {
+        s_tick_lead_ms += (uint32_t)ahead;
+    }
     s_bench_clock = false;
     lv_timer_resume(s_indev_drv.read_timer);
-    lv_timer_resume(lv_disp_get_default()->refr_timer);
 }
 
 void lv_port_bench_frame(lv_port_frame_cost_t *out)
@@ -986,11 +999,9 @@ void lv_port_bench_frame(lv_port_frame_cost_t *out)
     s_benching = true;
     lv_refr_now(NULL);
     s_benching = false;
-    // A frame is not on the panel until the delivery has sent its last band, so that wait belongs
-    // to this frame.
-    const uint32_t tail = time_us_32();
-    delivery_drain();
-    s_bench_wait_us += time_us_32() - tail;
+    // No drain: the last band goes out while the next step runs, as it does after a refresh in
+    // normal use. A frame that comes along before it has gone waits for it in wait_cb, and that
+    // wait is counted there.
 
     out->total_us = time_us_32() - t0;
     out->bus_us = s_bench_wait_us;

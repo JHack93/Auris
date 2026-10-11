@@ -72,10 +72,11 @@ static inline int32_t lv_port_idle_level_bp(uint8_t brightness, uint8_t dim_perc
 #ifdef POD_DEV_TOOLS
 // What one frame cost, for the render benchmark (ui/render_bench.h). Dev builds only.
 //
-//   total_us  the whole frame: rasterization, and the wait until its last band is on the panel
+//   total_us  the whole frame, until its last band is handed to the delivery — as in normal use,
+//             the tail goes out while whatever comes next runs, and only a next frame that finds
+//             it still going waits for it
 //   bus_us    this core's wait for the panel delivery (display/panel_delivery.h): a buffer not
-//             yet handed back, and the frame's tail going out — time the rasterizer was NOT
-//             hidden behind the delivery
+//             yet handed back — time the rasterizer was NOT hidden behind the delivery
 //   rotate_us Core 0's time transposing or reversing the frame's bands for a non-zero orientation
 //             (docs/pod/04-display-rendering.md §4.12), which runs alongside the rasterizing
 //   px        pixels handed to flush_cb, after rounding
@@ -89,7 +90,8 @@ typedef struct
     uint32_t px;
 } lv_port_frame_cost_t;
 
-// Renders everything currently invalidated, now, and measures it. Returns with the bus idle.
+// Renders everything currently invalidated, now, and measures it. Returns with the last band still
+// going out.
 void lv_port_bench_frame(lv_port_frame_cost_t *out);
 
 // The benchmark's hold on LVGL (ui/render_bench.h), from begin to end:
@@ -98,20 +100,20 @@ void lv_port_bench_frame(lv_port_frame_cost_t *out);
 //     lv_port_bench_advance, LV_PORT_BENCH_FRAME_MS per step — a frame as a 60 fps refresh would
 //     space them. Animations, momentum, page refreshes and gesture speeds are then the same work on
 //     every run, whatever each frame cost.
-//   - its own refresh and input timers are paused: frames are drawn only by lv_port_bench_frame,
+//   - its own refresh is held and its input timer paused: frames are drawn only by lv_port_bench_frame,
 //     and input is read once per advance;
 //   - the input is the scripted finger set by lv_port_bench_touch, in logical coordinates (no
 //     rotation applied). The panel's real samples are taken and dropped.
 //
-// A step can be longer than a cheap frame takes to draw, so the benchmark's clock could run ahead of
-// the real one. The caller paces itself on lv_port_bench_clock_caught_up — a step only once the real
-// clock has reached the benchmark's — and ends only then: LVGL's clock must never go back.
+// The caller steps as fast as frames draw, not on real time: pacing put idle time between frames,
+// during which the delivery finished unseen and the chip cooled, so frames measured cheaper than
+// back to back. The benchmark's clock therefore ends ahead of the real one; lv_port_bench_end moves
+// LVGL's clock forward to keep it there, since it must never go back.
 #define LV_PORT_BENCH_FRAME_MS 16u
 
 void lv_port_bench_begin(void);
 void lv_port_bench_touch(bool pressed, lv_coord_t x, lv_coord_t y);
 void lv_port_bench_advance(void);
-bool lv_port_bench_clock_caught_up(void);
 void lv_port_bench_end(void);
 
 // Every refresh LVGL completes in normal use, for the dev-tools page (docs/pod/04-display-rendering.md

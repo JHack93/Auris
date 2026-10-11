@@ -154,6 +154,14 @@ void core1_main_entry(void)
                              inject.value);
         }
 
+#ifdef POD_DEV_TOOLS
+        // A benchmark run steps back to back: the tick's sleep would idle between its frames
+        // (ui/lv_port.h, beside LV_PORT_BENCH_FRAME_MS, says why that skews them).
+        if (render_bench_running())
+        {
+            continue;
+        }
+#endif
         sleep_ms(input_tunables()->tick_ms);
     }
 }
