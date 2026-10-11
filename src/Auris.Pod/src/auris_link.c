@@ -19,6 +19,9 @@
 #include "pico/time.h"
 #include "tusb.h"
 #include "device/usbd_pvt.h"
+#ifdef POD_DEV_TOOLS
+#include "ipc/diag_mailbox.h"
+#endif
 
 #include "auris_link.h"
 #include "usb_descriptors.h"
@@ -42,8 +45,10 @@ CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static tx_slot_t s_tx_queue[TX_QUEUE_DEP
 static uint8_t s_tx_head; // slot currently in flight, or the next to send
 static uint8_t s_tx_count;
 static bool s_tx_busy;
+#ifdef POD_DEV_TOOLS
 static uint32_t s_tx_dropped;         // since boot
 static uint32_t s_tx_dropped_session; // since the current session's Handshake
+#endif
 static uint32_t s_tx_inflight_since_ms;
 
 CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_control_rx[EP_SIZE];
@@ -96,8 +101,13 @@ bool auris_link_send(const void *frame, uint16_t len)
     // ChangeStart would leave later deltas unbracketed, which is worse.
     if (s_tx_count >= TX_QUEUE_DEPTH)
     {
-        s_tx_dropped++;
-        s_tx_dropped_session++;
+#ifdef POD_DEV_TOOLS
+        if (pod_diag_recording())
+        {
+            s_tx_dropped++;
+            s_tx_dropped_session++;
+        }
+#endif
         return false;
     }
 
@@ -143,6 +153,7 @@ uint8_t auris_link_tx_pending(void)
     return s_tx_count;
 }
 
+#ifdef POD_DEV_TOOLS
 uint32_t auris_link_tx_dropped(void)
 {
     return s_tx_dropped;
@@ -157,6 +168,13 @@ void auris_link_tx_dropped_begin_session(void)
 {
     s_tx_dropped_session = 0;
 }
+
+void auris_link_tx_dropped_reset(void)
+{
+    s_tx_dropped = 0;
+    s_tx_dropped_session = 0;
+}
+#endif
 
 //--------------------------------------------------------------------+
 // Class driver callbacks
@@ -173,8 +191,10 @@ static void link_reset_transport(void)
 static void auris_init(void)
 {
     link_reset_transport();
+#ifdef POD_DEV_TOOLS
     s_tx_dropped = 0;
     s_tx_dropped_session = 0;
+#endif
 }
 
 static bool auris_deinit(void)

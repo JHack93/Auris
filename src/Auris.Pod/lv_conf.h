@@ -35,9 +35,8 @@
 
 /*Swap the 2 bytes of RGB565 color. Useful if the display has an 8-bit interface (e.g. SPI)*/
 /*AURIS: 1. The CO5300 takes RGB565 MSB-first, so a little-endian uint16_t must be stored
- *pre-swapped - settled on hardware 2026-09-19 (docs/pod/04-display-rendering.md §4.9, "Pixel byte order"), where
- *TEXT_RGB565 does the same thing by hand for the LVGL-free debug screen. The vendor's own
- *LVGL port agrees. Getting this wrong renders green as red rather than failing loudly.*/
+ *pre-swapped - settled on hardware 2026-09-19 (docs/pod/04-display-rendering.md §4.1, "Pixel byte order").
+ *The vendor's own LVGL port agrees. Getting this wrong renders green as red rather than failing loudly.*/
 #define LV_COLOR_16_SWAP 1
 
 /*Enable features to draw on transparent background.

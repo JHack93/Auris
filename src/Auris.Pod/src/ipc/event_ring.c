@@ -26,8 +26,9 @@ void event_ring_init(event_ring_t *ring, uint8_t *storage, uint16_t slot_size, u
     ring->tail = 0;
     ring->doorbell_num = doorbell_num;
     ring->consumer_core_mask = consumer_core_mask;
-    ring->peak_used = 0;
+#ifdef POD_DEV_TOOLS
     ring->push_dropped = 0;
+#endif
 }
 
 void event_ring_arm_consumer(const event_ring_t *ring)
@@ -50,10 +51,12 @@ bool event_ring_push(event_ring_t *ring, const void *item)
         // must never return to a small value: at UINT16_MAX a wrap would show a clean-looking
         // number and turn the row's red highlight back off, which is worse than no counter at all.
         // Sticking at the maximum reads as "at least this many", which is still true.
+#ifdef POD_DEV_TOOLS
         if (ring->push_dropped < UINT16_MAX)
         {
             ring->push_dropped++;
         }
+#endif
         return false;
     }
 
@@ -65,15 +68,6 @@ bool event_ring_push(event_ring_t *ring, const void *item)
 
     __dmb(); // publish the slot contents before publishing the new head
     ring->head = next_head;
-
-    // Measured after the publish, from the producer's side. `tail` can only advance underneath us,
-    // so this can understate a true peak but never overstate one — a conservative reading, which
-    // is the right direction for a number used to argue a ring has headroom.
-    const uint16_t used = event_ring_used(ring);
-    if (used > ring->peak_used)
-    {
-        ring->peak_used = used;
-    }
 
     multicore_doorbell_set_other_core(ring->doorbell_num);
     return true;

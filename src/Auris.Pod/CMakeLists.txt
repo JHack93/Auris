@@ -78,7 +78,6 @@ add_executable(auris_pod
     src/ipc/event_ring.c
     src/ipc/rings.c
     src/ipc/state_mailbox.c
-    src/ipc/diag_mailbox.c
     src/core1/core1_main.c
     src/display/qspi_pio.c
     src/display/co5300.c
@@ -120,7 +119,8 @@ endif ()
 
 # The developer tools' sources (POD_DEV_TOOLS is decided above, before the targets).
 if (POD_DEV_TOOLS)
-    target_sources(auris_pod PRIVATE src/ui/render_bench.c src/temp_monitor.c src/chip_info.c src/usb_bus_probe.c)
+    target_sources(auris_pod PRIVATE src/ui/render_bench.c src/temp_monitor.c src/chip_info.c src/usb_bus_probe.c
+        src/ipc/diag_mailbox.c)
     # The chip's temperature sensor, sampled on Core 0 (temp_monitor.c). Nothing else uses the ADC.
     target_link_libraries(auris_pod PRIVATE hardware_adc)
     # The build's name, printed on the benchmark summary so every result says what produced it.
@@ -144,11 +144,6 @@ else ()
 endif ()
 target_compile_definitions(auris_pod PRIVATE POD_BUILD_TYPE_ID=${POD_BUILD_TYPE_ID})
 
-# The LVGL-free debug screen (src/ui/text_panel.c, src/ui/font6x7.c, src/ui/debug_screen.c) is
-# deliberately NOT built. It is kept in the tree as the fallback for diagnosing the display layer
-# itself without LVGL in the picture — see docs/pod/04-display-rendering.md §4.9. Its ~37 KB of band buffers were the
-# reason to stop compiling it rather than leave it dormant; LVGL's own draw buffers replace them.
-
 # The panel's QSPI bus is a PIO program, not a hardware peripheral (docs/pod/04-display-rendering.md §4.1). The
 # assembled header lands in the build tree, which is why that is on the include path below.
 pico_generate_pio_header(auris_pod ${CMAKE_CURRENT_LIST_DIR}/src/display/qspi_pio.pio)
@@ -161,8 +156,8 @@ target_include_directories(auris_pod PRIVATE
 
 # No stdio over USB (pico_enable_stdio_usb) — the real descriptor set is vendor-class
 # only (docs/pod/02-usb-transport.md §2), no CDC interface exists to carry it (docs/pod/06-execution-budget.md §6.6). No UART wired
-# up yet either (docs/pod/07-toolchain-build.md §7). On-device observability is the debug SCREEN (src/ui/debug_screen.h),
-# which is deliberately not a USB channel: a channel over USB goes dark in the one case
+# up yet either (docs/pod/07-toolchain-build.md §7). On-device observability is the dev-tools PAGE
+# (docs/pod/04-display-rendering.md §4.9), which is deliberately not a USB channel: a channel over USB goes dark in the one case
 # that most needs watching, the host being gone. The WinUSB test bench
 # (tests/Auris.PodTestBench) remains the host-side half.
 pico_enable_stdio_usb(auris_pod 0)

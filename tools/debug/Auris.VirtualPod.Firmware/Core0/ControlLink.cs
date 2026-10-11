@@ -21,6 +21,7 @@ public sealed class ControlLink
     private readonly EventRing<IntentEvent> _intents;
     private readonly EventRing<InjectEvent> _injections;
     private readonly Mailbox<DiagState> _diag;
+    private readonly DiagControl _diagControl;
     private readonly IPodTrace _trace;
 
     private bool _bracketOpen;
@@ -28,8 +29,13 @@ public sealed class ControlLink
     private ResyncPhase _resyncPhase;
     private long _resyncDeadlineMs;
     private bool _resyncAwaitDelivery;
+    // The dev-tools telemetry (control_link.c, POD_DEV_TOOLS): recorded only by a dev build, and only while recording.
     private uint _rxCount;
+    private long _lastRxMs;
     private ControlMessageId? _lastRxId;
+    private int _intentPeak;
+    private int _injectPeak;
+    private int _ringDroppedBase;
     private bool _confirmDue;
 
     // enter_loader's bounded wait for the ack's delivery, made non-blocking: the C loop spins tud_task() until the queue
@@ -46,6 +52,7 @@ public sealed class ControlLink
         EventRing<IntentEvent> intents,
         EventRing<InjectEvent> injections,
         Mailbox<DiagState> diag,
+        DiagControl diagControl,
         IPodTrace trace)
     {
         _state = state;
@@ -57,8 +64,11 @@ public sealed class ControlLink
         _intents = intents;
         _injections = injections;
         _diag = diag;
+        _diagControl = diagControl;
         _trace = trace;
     }
+
+    private bool Recording => _identity.DevTools && _diagControl.Recording;
 
     /// <summary>Set once a trial image has been told it works (<c>pod_image_confirm_if_trial</c>); A/B slots are not emulated.</summary>
     public int ConfirmCalls { get; private set; }
@@ -111,8 +121,12 @@ public sealed class ControlLink
     private void HandleFrame(ReadOnlySpan<byte> frame)
     {
         var id = (ControlMessageId)frame[0];
-        _rxCount++;
-        _lastRxId = id;
+        if (Recording)
+        {
+            _rxCount++;
+            _lastRxMs = _clock.NowMs;
+            _lastRxId = id;
+        }
 
         if (_state.LinkState == PodLinkState.Updating)
         {
@@ -218,6 +232,18 @@ public sealed class ControlLink
         if (!_injections.TryPush(new InjectEvent(kind, value)))
         {
             _trace.Write(TraceSource.Core0, "ring-full", $"inject ring refused {kind} {value}");
+            return;
+        }
+
+        NotePeak(ref _injectPeak, _injections.Used);
+    }
+
+    /// <summary><c>note_peak</c>: both rings' high-water marks are taken on Core 0, so Core 1's push carries no telemetry.</summary>
+    private void NotePeak(ref int peak, int used)
+    {
+        if (Recording && used > peak)
+        {
+            peak = used;
         }
     }
 
@@ -280,12 +306,16 @@ public sealed class ControlLink
             ConfirmCalls++;
         }
 
+        NotePeak(ref _intentPeak, _intents.Used);
         while (_intents.TryPop(out var intent))
         {
             HandleIntent(intent);
         }
 
-        PublishDiag();
+        if (_identity.DevTools)
+        {
+            PublishDiag();
+        }
     }
 
     private void HandleIntent(IntentEvent intent)
@@ -497,18 +527,36 @@ public sealed class ControlLink
 
     private void PublishDiag()
     {
+        // Reset clears everything Core 0 records; published even while stopped. The temperature and USB-bus recorders
+        // are not emulated (docs/service/09-debug-bridge.md §9.2).
+        var reset = _diagControl.TakeResetRequest();
+        if (reset)
+        {
+            _rxCount = 0;
+            _intentPeak = 0;
+            _injectPeak = 0;
+            _ringDroppedBase = _intents.PushDropped + _injections.PushDropped;
+            _link.ResetDropCounts();
+        }
+
+        if (!_diagControl.Recording && !reset)
+        {
+            return;
+        }
+
         var diag = new DiagState
         {
             RxCount = _rxCount,
+            LastRxMs = _lastRxMs,
             TxDropped = _link.TxDropped,
             TxDroppedSession = _link.TxDroppedSession,
             TxStallMs = _link.TxStallMs,
             IntentUsed = _intents.Used,
             InjectUsed = _injections.Used,
             RingCapacity = _intents.Capacity,
-            IntentPeak = _intents.PeakUsed,
-            InjectPeak = _injections.PeakUsed,
-            RingDropped = Math.Min(_intents.PushDropped + _injections.PushDropped, ushort.MaxValue),
+            IntentPeak = _intentPeak,
+            InjectPeak = _injectPeak,
+            RingDropped = Math.Min(_intents.PushDropped + _injections.PushDropped - _ringDroppedBase, ushort.MaxValue),
             LastRxId = _lastRxId,
             TxPending = _link.TxPending,
             BracketOpen = _bracketOpen,

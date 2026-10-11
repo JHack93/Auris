@@ -54,7 +54,25 @@
 #define EVENT_CONTACT 0x02u
 
 static volatile bool s_irq;
+
+#ifdef POD_DEV_TOOLS
+#include "ipc/diag_mailbox.h"
+
+// The dev-tools page's touch counters (ft6146.h). Dev builds only: a normal release counts nothing,
+// and a dev build counts nothing while the page has recording stopped.
+#define TOUCH_STAT(expr)                                                                                               \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if (pod_diag_recording())                                                                                      \
+        {                                                                                                              \
+            expr;                                                                                                      \
+        }                                                                                                              \
+    } while (0)
 static volatile uint32_t s_irq_ms; // when the pending interrupt was raised, for the latency figure
+static ft6146_stats_t s_stats;
+#else
+#define TOUCH_STAT(expr) ((void)0)
+#endif
 
 static bool s_pressed;
 static uint16_t s_x;
@@ -68,8 +86,6 @@ static bool s_recovered;
 // ordinary end of every drag would look exactly like a contact that was never reported.
 static bool s_reported_press;
 
-static ft6146_stats_t s_stats;
-
 // docs/pod/04-display-rendering.md §4.7: gpio_set_irq_enabled_with_callback installs ONE callback for every GPIO IRQ on the chip,
 // not one per pin — calling it again for a second source silently replaces this registration.
 // Touch is the only consumer today, which is exactly why the dispatch on `gpio` is written now:
@@ -82,12 +98,14 @@ static void gpio_irq(uint gpio, uint32_t events)
         // Only the FIRST unserviced edge's timestamp is kept. The figure being measured is how
         // long an interrupt waited, so overwriting it with a later edge would report the shortest
         // wait in a burst rather than the longest — flattering exactly the case worth seeing.
+#ifdef POD_DEV_TOOLS
         if (!s_irq)
         {
             s_irq_ms = to_ms_since_boot(get_absolute_time());
         }
+#endif
         s_irq = true;
-        s_stats.irq_count++;
+        TOUCH_STAT(s_stats.irq_count++);
     }
 }
 
@@ -106,7 +124,7 @@ static void read_report(void)
         return;
     }
 
-    s_stats.reads++;
+    TOUCH_STAT(s_stats.reads++);
 
     uint16_t x = (uint16_t)(((uint16_t)(buf[1] & 0x0fu) << 8) | buf[2]);
     uint16_t y = (uint16_t)(((uint16_t)(buf[3] & 0x0fu) << 8) | buf[4]);
@@ -126,7 +144,7 @@ static void read_report(void)
 
     if (buf[0] != 1u)
     {
-        s_stats.empty_reads++;
+        TOUCH_STAT(s_stats.empty_reads++);
         s_pressed = false;
 
         // The contact is over. If it was never reported, it began and ended inside one gap between
@@ -142,7 +160,7 @@ static void read_report(void)
             s_x = x;
             s_y = y;
             s_recovered = true;
-            s_stats.recovered++;
+            TOUCH_STAT(s_stats.recovered++);
         }
         else
         {
@@ -233,11 +251,16 @@ bool ft6146_get_point(uint16_t *x, uint16_t *y)
 {
     if (s_irq)
     {
-        const uint32_t waited = to_ms_since_boot(get_absolute_time()) - s_irq_ms;
-        if (waited > s_stats.max_latency_ms)
+#ifdef POD_DEV_TOOLS
+        if (pod_diag_recording())
         {
-            s_stats.max_latency_ms = waited;
+            const uint32_t waited = to_ms_since_boot(get_absolute_time()) - s_irq_ms;
+            if (waited > s_stats.max_latency_ms)
+            {
+                s_stats.max_latency_ms = waited;
+            }
         }
+#endif
         s_irq = false;
         read_report();
     }
@@ -273,7 +296,14 @@ bool ft6146_get_point(uint16_t *x, uint16_t *y)
     return false;
 }
 
+#ifdef POD_DEV_TOOLS
 void ft6146_get_stats(ft6146_stats_t *out)
 {
     *out = s_stats;
 }
+
+void ft6146_reset_stats(void)
+{
+    s_stats = (ft6146_stats_t){0};
+}
+#endif

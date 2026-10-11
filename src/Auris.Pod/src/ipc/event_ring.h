@@ -18,15 +18,13 @@ typedef struct
     uint8_t doorbell_num;     // rung by the producer after a push, to wake the consumer core
     uint8_t consumer_core_mask; // 0b01 = core 0, 0b10 = core 1 (multicore_doorbell_* convention)
 
-    // Producer-owned telemetry: written only by the pushing core, so they need no barrier of their
-    // own and cannot tear against the consumer.
-    //
-    // Peak exists because instantaneous occupancy cannot answer docs/pod/03-multicore.md §3.5's question. The debug screen
-    // samples `event_ring_used` on its tick; a ring that fills to 12 and drains between two ticks
-    // reads 0 on both, which is exactly what Phase 5 saw at load. A high-water mark is the only
-    // reading that distinguishes "never came close" from "repeatedly nearly full".
-    uint16_t peak_used;
-    uint16_t push_dropped;    // pushes refused because the ring was full — the event is GONE
+#ifdef POD_DEV_TOOLS
+    // Pushes refused because the ring was full — the event is GONE. Producer-owned, so it needs no
+    // barrier and cannot tear against the consumer. Counted only on the full-ring path, which is
+    // itself the fault being diagnosed, so a working ring pays nothing for it. The high-water mark
+    // is not here: Core 0 takes it for both rings (control_link.c), so Core 1's push stays bare.
+    uint16_t push_dropped;
+#endif
 } event_ring_t;
 
 void event_ring_init(event_ring_t *ring, uint8_t *storage, uint16_t slot_size, uint16_t capacity,
@@ -52,7 +50,7 @@ static inline bool event_ring_is_empty(const event_ring_t *ring)
 
 // Slots currently occupied. Safe to call from either core, but only ever approximately true when
 // called from the core that does not own the index that moved — which is fine, because its only
-// caller is the debug screen's telemetry (ipc/events.h's pod_diag_event_t). Both indices are
+// caller is the dev-tools telemetry (ipc/events.h's pod_diag_event_t). Both indices are
 // single-word volatile reads, so the answer is always a real occupancy the ring held recently,
 // never a torn value.
 //

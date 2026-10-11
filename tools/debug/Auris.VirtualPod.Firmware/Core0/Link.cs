@@ -6,9 +6,10 @@ namespace Auris.VirtualPod.Firmware.Core0;
 /// <summary>
 /// src/Auris.Pod/src/auris_link.c's Control channel: a 16-slot TX queue with one transfer in flight, dropping the NEWEST
 /// frame when full (docs/pod/02-usb-transport.md §2.4), and the stall clock that is the Pod's only sign of a Service that
-/// died without <c>ServiceStopping</c>. Core 0 only.
+/// died without <c>ServiceStopping</c>. Core 0 only. The drop counts are dev-tools telemetry: paused while recording is
+/// stopped, cleared by its Reset.
 /// </summary>
-public sealed class Link(IUsbPort port, IPodClock clock)
+public sealed class Link(IUsbPort port, IPodClock clock, Ipc.DiagControl diag)
 {
     /// <summary><c>TX_QUEUE_DEPTH</c>.</summary>
     public const int TxQueueDepth = 16;
@@ -39,8 +40,12 @@ public sealed class Link(IUsbPort port, IPodClock clock)
 
         if (_queue.Count >= TxQueueDepth)
         {
-            TxDropped++;
-            TxDroppedSession++;
+            if (diag.Recording)
+            {
+                TxDropped++;
+                TxDroppedSession++;
+            }
+
             return false;
         }
 
@@ -69,6 +74,9 @@ public sealed class Link(IUsbPort port, IPodClock clock)
     public void RestartStallClock() => _inflightSinceMs = clock.NowMs;
 
     public void BeginSessionDropCount() => TxDroppedSession = 0;
+
+    /// <summary><c>auris_link_tx_dropped_reset</c>.</summary>
+    public void ResetDropCounts() => (TxDropped, TxDroppedSession) = (0, 0);
 
     /// <summary><c>auris_xfer_cb</c> on the Control IN endpoint: the host took the head frame.</summary>
     public void OnInTransferComplete()

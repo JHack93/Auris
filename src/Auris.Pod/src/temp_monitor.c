@@ -6,6 +6,8 @@
 #include "hardware/sync.h"
 #include "pico/time.h"
 
+#include "ipc/diag_mailbox.h"
+
 #define SAMPLE_PERIOD_US 1000000u
 #define WINDOW_SAMPLES 300u // 5 minutes at one a second
 
@@ -134,12 +136,27 @@ void temp_monitor_init(void)
 
 void temp_monitor_service(void)
 {
+    // Stopped from the dev-tools page: no samples, so the window, average and peaks hold still.
+    if (!pod_diag_recording())
+    {
+        return;
+    }
     const uint64_t now = time_us_64();
     if (now - s_last_us >= SAMPLE_PERIOD_US)
     {
         s_last_us = now;
         sample();
     }
+}
+
+void temp_monitor_reset(void)
+{
+    s_taken = 0;
+    s_sum = 0;
+    s_peak_head = 0;
+    s_peak_len = 0;
+    s_last_us = time_us_64();
+    sample(); // so the figures start again from a real reading rather than from nothing
 }
 
 void temp_monitor_read(temp_monitor_stats_t *out)

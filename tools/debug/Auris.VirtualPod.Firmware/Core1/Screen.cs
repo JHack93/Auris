@@ -80,6 +80,7 @@ public enum PanelPage
     Display,
     Language,
     Info,
+    DevTools,
     BenchConfirm,
 }
 
@@ -122,7 +123,7 @@ public sealed record ScreenModel
 
     public PanelPage Page { get; init; }
 
-    /// <summary>The panel's buttons in order; the dev build adds <c>bench</c>.</summary>
+    /// <summary>The panel's buttons in order; the dev build adds <c>dev</c> and <c>bench</c>.</summary>
     public IReadOnlyList<string> PanelButtons { get; init; } = [];
 
     public required PodSettingsValues Settings { get; init; }

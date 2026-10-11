@@ -1,3 +1,5 @@
+using Auris.VirtualPod.Firmware.Ipc;
+
 namespace Auris.VirtualPod.Firmware.Core1;
 
 /// <summary>
@@ -5,8 +7,10 @@ namespace Auris.VirtualPod.Firmware.Core1;
 /// pull that opens it with the shared release rule, the buttons and pages, live-applied settings, and the one commit
 /// when it settles hidden. Inside the open panel the emulator takes semantic actions (a button, a slider value, a
 /// swipe) instead of hit-testing the button layout; the settle animations are instant. Core 1 only.
+/// The dev-tools page's controls are ported for what they ask of Core 0 (<see cref="DiagControl"/>); Freeze only pauses
+/// the real page's drawing and has nothing here to pause.
 /// </summary>
-public sealed class SettingsPanel(PodSettings settings, InputTunables input, bool devTools, IPodTrace trace)
+public sealed class SettingsPanel(PodSettings settings, InputTunables input, bool devTools, DiagControl diag, IPodTrace trace)
 {
     /// <summary><c>s_timeout_steps_s</c>: "never" sits at the far right.</summary>
     public static readonly IReadOnlyList<int> IdleTimeoutSteps = [10, 15, 30, 60, 120, 300, 600, 0];
@@ -27,7 +31,7 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
         _ => 0,
     };
 
-    public IReadOnlyList<string> Buttons => devTools ? ["display", "rotate", "language", "info", "bench"] : ["display", "rotate", "language", "info"];
+    public IReadOnlyList<string> Buttons => devTools ? ["display", "rotate", "language", "info", "dev", "bench"] : ["display", "rotate", "language", "info"];
 
     /// <summary>Whether the panel owns the touch: anywhere but hidden, it covers the main screen.</summary>
     public bool Covering => State != PanelState.Hidden;
@@ -116,6 +120,9 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
             case "info":
                 OpenPage(PanelPage.Info);
                 break;
+            case "dev":
+                OpenPage(PanelPage.DevTools);
+                break;
             case "bench":
                 OpenPage(PanelPage.BenchConfirm);
                 break;
@@ -174,6 +181,29 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
 
         settings.SetLanguageId(id);
         return true;
+    }
+
+    /// <summary><c>dev_action</c>: Start/Stop toggles Core 0's recording, Reset asks it to zero the peaks.</summary>
+    public bool DevToolsAction(string action)
+    {
+        if (State != PanelState.Page || Page != PanelPage.DevTools)
+        {
+            return false;
+        }
+
+        switch (action)
+        {
+            case "record":
+                diag.SetRecording(!diag.Recording);
+                trace.Write(TraceSource.Core1, "panel", $"dev tools: recording {(diag.Recording ? "on" : "off")}");
+                return true;
+            case "reset":
+                diag.RequestReset();
+                trace.Write(TraceSource.Core1, "panel", "dev tools: reset peaks");
+                return true;
+            default:
+                return false;
+        }
     }
 
     private void OpenPage(PanelPage page)

@@ -5,7 +5,12 @@
 #include "pico/unique_id.h"
 #ifdef POD_DEV_TOOLS
 #include "hardware/clocks.h" // the benchmark summary reports the system clock
-#include "pico/time.h"       // the USB bus card's time since the last event
+#include "pico/time.h"       // the dev-tools page's elapsed times
+
+#include "ipc/diag_mailbox.h"
+#include "ipc/state_mailbox.h"
+#include "pod_state.h" // pod_link_state_t, pod_sync_state_t — the snapshot carries them as plain bytes
+#include "touch/ft6146.h"
 #endif
 
 #include "auris_protocol.h" // AURIS_PROTOCOL_VERSION, AURIS_AUDIO_ALIAS_LENGTH
@@ -538,6 +543,7 @@ typedef enum
     PAGE_LANGUAGE,
     PAGE_INFO,
 #ifdef POD_DEV_TOOLS
+    PAGE_DEV_TOOLS,
     PAGE_BENCH_CONFIRM,
     PAGE_BENCH_RESULT,
 #endif
@@ -545,6 +551,18 @@ typedef enum
 
 #ifdef POD_DEV_TOOLS
 static void bench_start_async(void *unused); // with the panel, below
+
+// The dev-tools page's controls, carried in each button's user data. 0 is "not a control", which is
+// what a tap on anything else on the page — a card — carries.
+typedef enum
+{
+    DEV_ACTION_NONE = 0,
+    DEV_ACTION_RECORD,
+    DEV_ACTION_FREEZE,
+    DEV_ACTION_RESET,
+} dev_action_t;
+
+static void dev_action(dev_action_t action); // with the dev-tools page, below
 #endif
 
 static slide_t s_page_slide;
@@ -759,13 +777,18 @@ static void page_event_cb(lv_event_t *e)
         }
         else if (code == LV_EVENT_RELEASED && !s_page_touch.moved && s_page_touch.target != s_page)
         {
-            // The only bubbling targets on any page are the language entries, each carrying its
-            // stable id, and the benchmark's start button.
+            // The only tappable targets on any page are the language entries, each carrying its
+            // stable id, the dev-tools controls, each carrying its action, and the benchmark's
+            // start button.
             if (s_page_kind == PAGE_LANGUAGE)
             {
                 language_select((uint8_t)(uintptr_t)lv_obj_get_user_data(s_page_touch.target));
             }
 #ifdef POD_DEV_TOOLS
+            else if (s_page_kind == PAGE_DEV_TOOLS)
+            {
+                dev_action((dev_action_t)(uintptr_t)lv_obj_get_user_data(s_page_touch.target));
+            }
             else if (s_page_kind == PAGE_BENCH_CONFIRM)
             {
                 // Asynchronous for page_rebuild_async's reason: it deletes the page this event is
@@ -1036,11 +1059,6 @@ static void info_row(lv_obj_t *col, str_id_t caption, const char *value)
     lv_obj_set_style_pad_bottom(v, 6, LV_PART_MAIN);
 }
 
-#ifdef POD_DEV_TOOLS
-static void info_diagnostics(lv_obj_t *col);   // with the benchmark pages, below
-static void page_scroll_if_tall(lv_obj_t *col); // ditto
-#endif
-
 static void page_build_info(void)
 {
     lv_obj_t *col = page_column(2);
@@ -1059,14 +1077,10 @@ static void page_build_info(void)
     info_row(col, STR_SERIAL, text);
 
     info_row(col, STR_HARDWARE, "RP2350 \xC2\xB7 CO5300");
-
-#ifdef POD_DEV_TOOLS
-    info_diagnostics(col);
-    page_scroll_if_tall(col);
-#endif
 }
 
 #ifdef POD_DEV_TOOLS
+static void page_scroll_if_tall(lv_obj_t *col); // with the dev-tools page, below
 // --- Render benchmark pages (dev builds only) --------------------------------------------------
 //
 // English only and in the monospace font: these are developer tools, and the summary is read off
@@ -1262,20 +1276,32 @@ static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
     bench_cell(temp, CARD_INNER_W / 2, "Peak", tenths(v, sizeof(v), r->temp_peak_dc), AURIS_COLOR_ON_SURFACE);
 }
 
-// --- Diagnostics on the Info page (dev builds only) -----------------------------------------------
+// --- The dev-tools page (dev builds only) ---------------------------------------------------------
 //
-// Five cards — processor, clocks, memory, temperature, USB bus — below the Info rows. Everything is
-// read only while the page exists, once a second: the chip's registers and counters (chip_info.h),
-// LVGL's heap monitor, Core 0's temperature snapshot (temp_monitor.h) and its bus-event counters
-// (usb_bus_probe.h). Nothing is sampled for this otherwise.
+// Everything a developer reads off the Pod itself, in one scrolling page (docs/pod/04-display-rendering.md
+// §4.9): at the top a status band naming which of the "Pod went quiet" states this is, its controls,
+// then cards — link, sending, the cross-core rings, touch, and the chip's own processor, clocks,
+// memory, temperature and USB bus.
+//
+// Costs Core 1 nothing while closed: its objects, its refresh timer and every read below exist only
+// while the page does. Core 0 keeps recording meanwhile (ipc/diag_mailbox.h), so peaks reached in
+// normal use are there when it opens; Start/Stop pauses that, Freeze pauses only this page.
+//
+// The page refreshes every DEV_REFRESH_MS, and a label is rewritten only when its text or colour
+// changed, so a steady page redraws nothing and a moving one only the values that moved. The chip
+// reads are slower and costlier (chip_info_read times two clocks), so they run once a second.
 //
 // One row per value, caption left and value right, at 18 px: two to a row, or a 24 px value, does
-// not fit the longer (Italian) captions inside the circle. Captions are translated like the rest of
-// the page, and numbers take the language's decimal separator.
+// not fit inside the circle. English only, whatever the Pod's language, like the benchmark pages: a
+// developer tool, read into notes (user, 2026-10-11). Protocol message names are the catalog's.
 
-#define DIAG_REFRESH_MS 1000u
-#define DIAG_CARD_W 280 // the page column's full width (PAGE_W)
+#define DEV_REFRESH_MS 250u
+#define DEV_CHIP_EVERY 4u // refreshes per chip read: once a second
+#define DIAG_CARD_W 280   // the page column's full width (PAGE_W)
 #define DIAG_INNER_W (DIAG_CARD_W - 2 * CARD_PAD)
+#define RING_BAR_H 10
+#define DEV_BUTTON_W 84
+#define DEV_BUTTON_H 48
 
 // A measured clock further than this from what was configured shows amber: a sign the overclock
 // (docs/pod/07-toolchain-build.md §7.2) is not holding.
@@ -1283,7 +1309,29 @@ static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
 
 enum
 {
-    DIAG_CPU = 0,
+    DIAG_SYNC = 0,
+    DIAG_FLAGS,
+    DIAG_VOLUME,
+    DIAG_MUTED,
+    DIAG_CONFIRMATIONS,
+    DIAG_LAST_MESSAGE,
+    DIAG_LAST_MESSAGE_AGE,
+    DIAG_RECEIVED,
+    DIAG_DROPPED_SESSION,
+    DIAG_DROPPED_BOOT,
+    DIAG_QUEUED,
+    DIAG_STALLED,
+    DIAG_BRACKET,
+    DIAG_RESYNC,
+    DIAG_TO_CORE0,
+    DIAG_TO_CORE1,
+    DIAG_RING_DROPPED,
+    DIAG_INTERRUPTS,
+    DIAG_READS,
+    DIAG_EMPTY_READS,
+    DIAG_RECOVERED,
+    DIAG_WORST_LATENCY,
+    DIAG_CPU,
     DIAG_VOLTAGE,
     DIAG_UPTIME,
     DIAG_RESET,
@@ -1308,9 +1356,49 @@ enum
 
 static lv_obj_t *s_diag_value[DIAG_COUNT];
 static lv_timer_t *s_diag_timer;
+static uint8_t s_diag_ticks;
 
-// `value` in units of 10^-decimals, with the language's separator: fixed(.., 2201, 1) is "220.1"
-// or "220,1".
+// The status band and the controls.
+static lv_obj_t *s_dev_state;
+static lv_obj_t *s_dev_mode;
+static lv_obj_t *s_dev_record_label;
+static lv_obj_t *s_dev_freeze_label;
+static bool s_dev_frozen;
+
+// One bar per ring: the fill is live occupancy, the marker the high-water mark.
+typedef struct
+{
+    lv_obj_t *fill;
+    lv_obj_t *peak;
+    lv_coord_t fill_w;
+    lv_coord_t peak_x;
+} ring_bar_t;
+
+static ring_bar_t s_ring_bar[2];
+
+// Confirmations are the mirror's confirm_seq, protocol state other code compares, so Reset cannot
+// zero them: the page counts from a baseline instead, and moves it past whatever arrived while
+// recording was stopped. Static, not per page: they outlive the page, as recording does.
+static uint32_t s_confirm_base;
+static uint32_t s_confirm_stop_seq;
+
+// When recording stopped: elapsed times are measured to here while it stays stopped, so nothing
+// recorded moves on the page.
+static uint32_t s_stopped_at_ms;
+
+// What a recorded value is drawn in: its own colour while recording, caption grey while stopped.
+static lv_color_t recorded(lv_color_t color)
+{
+    return pod_diag_recording() ? color : AURIS_COLOR_CAPTION;
+}
+
+// "Now" for an elapsed time on a recorded event.
+static uint32_t recorded_now_ms(void)
+{
+    return pod_diag_recording() ? to_ms_since_boot(get_absolute_time()) : s_stopped_at_ms;
+}
+
+// `value` in units of 10^-decimals: fixed(.., 2201, 1) is "220.1".
 static const char *fixed(char *out, size_t size, int32_t value, unsigned decimals)
 {
     int32_t scale = 1;
@@ -1325,16 +1413,29 @@ static const char *fixed(char *out, size_t size, int32_t value, unsigned decimal
     }
     else
     {
-        lv_snprintf(out, size, "%s%ld%s%0*ld", value < 0 ? "-" : "", (long)(a / scale), tr(STR_DECIMAL_SEPARATOR),
+        lv_snprintf(out, size, "%s%ld%s%0*ld", value < 0 ? "-" : "", (long)(a / scale), ".",
                     (int)decimals, (long)(a % scale));
     }
     return out;
 }
 
+// Only what changed is touched: setting a label's text invalidates it even when the text is the same,
+// and at DEV_REFRESH_MS that would repaint every value on the page four times a second.
+static void set_label(lv_obj_t *label, const char *text, lv_color_t color)
+{
+    if (strcmp(lv_label_get_text(label), text) != 0)
+    {
+        lv_label_set_text(label, text);
+    }
+    if (lv_obj_get_style_text_color(label, LV_PART_MAIN).full != color.full)
+    {
+        lv_obj_set_style_text_color(label, color, LV_PART_MAIN);
+    }
+}
+
 static void set_value(unsigned which, const char *text, lv_color_t color)
 {
-    lv_label_set_text(s_diag_value[which], text);
-    lv_obj_set_style_text_color(s_diag_value[which], color, LV_PART_MAIN);
+    set_label(s_diag_value[which], text, color);
 }
 
 // A measured clock in kHz, as MHz with one decimal, amber if it strays from the configured one.
@@ -1357,17 +1458,18 @@ static void set_mhz(unsigned which, uint32_t hz)
     set_value(which, text, AURIS_COLOR_ON_SURFACE);
 }
 
+// The temperature figures are recorded (temp_monitor.h): grey while stopped.
 static void set_celsius(unsigned which, bool valid, int16_t dc)
 {
     char num[16];
     char text[24];
     if (!valid)
     {
-        set_value(which, "-", AURIS_COLOR_ON_SURFACE);
+        set_value(which, "-", recorded(AURIS_COLOR_ON_SURFACE));
         return;
     }
     lv_snprintf(text, sizeof(text), "%s \xC2\xB0" "C", fixed(num, sizeof(num), dc, 1));
-    set_value(which, text, AURIS_COLOR_ON_SURFACE);
+    set_value(which, text, recorded(AURIS_COLOR_ON_SURFACE));
 }
 
 // hh:mm:ss, with days in front once it passes 24 hours.
@@ -1376,7 +1478,7 @@ static const char *duration(char *out, size_t size, uint32_t s)
     const uint32_t days = s / 86400u;
     if (days != 0u)
     {
-        lv_snprintf(out, size, "%lu%s %02lu:%02lu:%02lu", (unsigned long)days, tr(STR_DAY_SUFFIX),
+        lv_snprintf(out, size, "%lu%s %02lu:%02lu:%02lu", (unsigned long)days, "d",
                     (unsigned long)((s / 3600u) % 24u), (unsigned long)((s / 60u) % 60u), (unsigned long)(s % 60u));
     }
     else
@@ -1387,15 +1489,17 @@ static const char *duration(char *out, size_t size, uint32_t s)
     return out;
 }
 
+// A recorded count: grey while stopped.
 static void set_count(unsigned which, uint32_t n)
 {
     char text[12];
     lv_snprintf(text, sizeof(text), "%lu", (unsigned long)n);
-    set_value(which, text, AURIS_COLOR_ON_SURFACE);
+    set_value(which, text, recorded(AURIS_COLOR_ON_SURFACE));
 }
 
 // The last bus event names itself with its counter's caption. Unmount and suspend show amber: they
-// are the ones that mean the host is no longer talking to us.
+// are the ones that mean the host is no longer talking to us. All of it is recorded
+// (usb_bus_probe.h), so grey while stopped.
 static void refresh_usb_bus(void)
 {
     char text[32];
@@ -1407,34 +1511,33 @@ static void refresh_usb_bus(void)
     set_count(DIAG_USB_SUSPENDS, p.suspends);
     set_count(DIAG_USB_RESUMES, p.resumes);
 
-    static const str_id_t names[] = {
-        [USB_BUS_EVENT_MOUNT] = STR_USB_MOUNTED,
-        [USB_BUS_EVENT_UNMOUNT] = STR_USB_UNMOUNTED,
-        [USB_BUS_EVENT_SUSPEND] = STR_USB_SUSPENDED,
-        [USB_BUS_EVENT_RESUME] = STR_USB_RESUMED,
+    static const char *const names[] = {
+        [USB_BUS_EVENT_MOUNT] = "Mounted",
+        [USB_BUS_EVENT_UNMOUNT] = "Unmounted",
+        [USB_BUS_EVENT_SUSPEND] = "Suspended",
+        [USB_BUS_EVENT_RESUME] = "Resumed",
     };
     if (p.last == USB_BUS_EVENT_NONE)
     {
-        set_value(DIAG_USB_LAST, "-", AURIS_COLOR_ON_SURFACE);
-        set_value(DIAG_USB_SINCE, "-", AURIS_COLOR_ON_SURFACE);
+        set_value(DIAG_USB_LAST, "-", recorded(AURIS_COLOR_ON_SURFACE));
+        set_value(DIAG_USB_SINCE, "-", recorded(AURIS_COLOR_ON_SURFACE));
         return;
     }
     const bool away = p.last == USB_BUS_EVENT_UNMOUNT || p.last == USB_BUS_EVENT_SUSPEND;
-    set_value(DIAG_USB_LAST, tr(names[p.last]), away ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
-    const uint32_t now_ms = to_ms_since_boot(get_absolute_time());
-    set_value(DIAG_USB_SINCE, duration(text, sizeof(text), (now_ms - p.last_ms) / 1000u), AURIS_COLOR_ON_SURFACE);
+    set_value(DIAG_USB_LAST, names[p.last], recorded(away ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE));
+    set_value(DIAG_USB_SINCE, duration(text, sizeof(text), (recorded_now_ms() - p.last_ms) / 1000u),
+              recorded(AURIS_COLOR_ON_SURFACE));
 }
 
-static const str_id_t s_reset_text[] = {
-    [CHIP_RESET_POWER_ON] = STR_RESET_POWER_ON, [CHIP_RESET_BROWN_OUT] = STR_RESET_BROWN_OUT,
-    [CHIP_RESET_WATCHDOG] = STR_RESET_WATCHDOG, [CHIP_RESET_SOFTWARE] = STR_RESET_SOFTWARE,
-    [CHIP_RESET_PIN] = STR_RESET_PIN,           [CHIP_RESET_DEBUG] = STR_RESET_DEBUG,
-    [CHIP_RESET_GLITCH] = STR_RESET_GLITCH,     [CHIP_RESET_OTHER] = STR_RESET_OTHER,
+static const char *const s_reset_text[] = {
+    [CHIP_RESET_POWER_ON] = "Power-on", [CHIP_RESET_BROWN_OUT] = "Brown-out",
+    [CHIP_RESET_WATCHDOG] = "Watchdog", [CHIP_RESET_SOFTWARE] = "Software",
+    [CHIP_RESET_PIN] = "Reset pin",           [CHIP_RESET_DEBUG] = "Debugger",
+    [CHIP_RESET_GLITCH] = "Glitch",     [CHIP_RESET_OTHER] = "Other",
 };
 
-static void diag_refresh(lv_timer_t *timer)
+static void chip_refresh(void)
 {
-    (void)timer;
     char num[16];
     char text[32];
 
@@ -1456,7 +1559,7 @@ static void diag_refresh(lv_timer_t *timer)
               AURIS_COLOR_ON_SURFACE);
 
     // A timeout means a core stopped beating (docs/pod/03-multicore.md §3.4), which is the one reason worth flagging.
-    set_value(DIAG_RESET, tr(s_reset_text[chip.last_reset]),
+    set_value(DIAG_RESET, s_reset_text[chip.last_reset],
               chip.last_reset == CHIP_RESET_WATCHDOG ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
 
     set_clock(DIAG_USB, chip.usb_khz_measured, 48u * 1000u * 1000u);
@@ -1486,6 +1589,320 @@ static void diag_refresh(lv_timer_t *timer)
     refresh_usb_bus();
 }
 
+// The catalog's own names for what Service sends, shortened only where the full name does not fit
+// the row (docs/service/16-pod-protocol.md §16.1).
+static const char *msg_name(uint8_t id)
+{
+    switch (id)
+    {
+    case AURIS_MSG_HANDSHAKE_REQUEST:
+        return "HandshakeReq";
+    case AURIS_MSG_STATE_SYNC:
+        return "StateSync";
+    case AURIS_MSG_SET_VOLUME:
+        return "SetVolume";
+    case AURIS_MSG_SET_MUTE:
+        return "SetMute";
+    case AURIS_MSG_HANDSHAKE_REJECTED:
+        return "HandshakeRej";
+    case AURIS_MSG_AUDIO_NAME:
+        return "AudioName";
+    case AURIS_MSG_SERVICE_STOPPING:
+        return "ServiceStopping";
+    case AURIS_MSG_POD_NAME:
+        return "PodName";
+    case AURIS_MSG_ENTER_LOADER:
+        return "EnterLoader";
+    default:
+        return "?";
+    }
+}
+
+// The headline: which of the states that all look like "the Pod went quiet" from the host this one
+// is (docs/pod/04-display-rendering.md §4.9's table). The link state decides first; on a healthy
+// link, an unanswered resync outranks the flags, because it is the case that looks healthy from the
+// host while every gesture is reverted. "No state yet" is flags_known, NOT flags == 0: told nothing
+// and told it is orphaned both carry zero flags (docs/service/06-entity-lifecycle.md §6.5).
+static void refresh_status(const pod_render_state_event_t *s)
+{
+    const char *word;
+    lv_color_t color;
+    switch ((pod_link_state_t)s->link_state)
+    {
+    case POD_LINK_WAITING_HANDSHAKE:
+        word = "Waiting";
+        color = AURIS_STATUS_WARNING;
+        break;
+    case POD_LINK_REJECTED:
+        word = "Rejected";
+        color = AURIS_STATUS_ERROR;
+        break;
+    case POD_LINK_SERVICE_UNAVAILABLE:
+        word = "No service";
+        color = AURIS_STATUS_ERROR;
+        break;
+    case POD_LINK_UPDATING:
+        word = "Updating";
+        color = AURIS_STATUS_NEUTRAL;
+        break;
+    case POD_LINK_ACTIVE:
+    default:
+        if ((pod_sync_state_t)s->sync_state == POD_SYNC_UNANSWERED)
+        {
+            word = "Not responding";
+            color = AURIS_STATUS_ERROR;
+        }
+        else if (!s->flags_known)
+        {
+            word = "No state yet";
+            color = AURIS_STATUS_WARNING;
+        }
+        else if ((s->flags & AURIS_STATE_SYNC_FLAGS_PAIRED) == 0u)
+        {
+            word = "Not paired";
+            color = AURIS_STATUS_NEUTRAL;
+        }
+        else if ((s->flags & AURIS_STATE_SYNC_FLAGS_AUDIO_AVAILABLE) == 0u)
+        {
+            word = "Card unavailable";
+            color = AURIS_STATUS_WARNING;
+        }
+        else
+        {
+            word = "Active";
+            color = AURIS_STATUS_OK;
+        }
+        break;
+    }
+    set_label(s_dev_state, word, color);
+}
+
+// The mirror Core 1 already keeps (ipc/state_mailbox.h): live even while recording is stopped.
+static void refresh_link(const pod_render_state_event_t *s)
+{
+    char num[16];
+    char text[32];
+
+    static const char *const sync_text[] = {
+        [POD_SYNC_CONFIRMED] = "Confirmed",
+        [POD_SYNC_PENDING] = "Pending",
+        [POD_SYNC_UNANSWERED] = "Unanswered",
+    };
+    const pod_sync_state_t sync = (pod_sync_state_t)s->sync_state;
+    set_value(DIAG_SYNC, sync <= POD_SYNC_UNANSWERED ? sync_text[sync] : "?",
+              sync == POD_SYNC_CONFIRMED ? AURIS_COLOR_ON_SURFACE
+              : sync == POD_SYNC_PENDING ? AURIS_STATUS_WARNING
+                                         : AURIS_STATUS_ERROR);
+
+    // P/A/C as digits for every combination rather than named, so "P0 A0" (orphaned) and "P1 A0"
+    // (paired, audio endpoint absent) stay visibly different — two separate rows of
+    // docs/service/06-entity-lifecycle.md §6.2 and two separate reasons the Pod goes quiet.
+    if (!s->flags_known)
+    {
+        set_value(DIAG_FLAGS, "-", AURIS_STATUS_WARNING);
+    }
+    else
+    {
+        lv_snprintf(text, sizeof(text), "P%u A%u C%u", (s->flags & AURIS_STATE_SYNC_FLAGS_PAIRED) ? 1u : 0u,
+                    (s->flags & AURIS_STATE_SYNC_FLAGS_AUDIO_AVAILABLE) ? 1u : 0u, s->controllable ? 1u : 0u);
+        set_value(DIAG_FLAGS, text, s->controllable ? AURIS_COLOR_ON_SURFACE : AURIS_STATUS_WARNING);
+    }
+
+    // The CONFIRMED values, never the provisional ones the arc shows mid-gesture: showing those
+    // here would re-merge the two numbers docs/pod/02-usb-transport.md §2.8 keeps apart.
+    lv_snprintf(text, sizeof(text), "%s %%", fixed(num, sizeof(num), (int32_t)(s->volume / 10u), 1));
+    set_value(DIAG_VOLUME, text, AURIS_COLOR_ON_SURFACE);
+    set_value(DIAG_MUTED, (s->muted ? "Yes" : "No"), AURIS_COLOR_ON_SURFACE);
+
+    // Counted from the page's baseline, and held where it was while recording is stopped.
+    const uint32_t seq = pod_diag_recording() ? s->confirm_seq : s_confirm_stop_seq;
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)(seq - s_confirm_base));
+    set_value(DIAG_CONFIRMATIONS, text, recorded(AURIS_COLOR_ON_SURFACE));
+}
+
+// Core 0's figures (ipc/diag_mailbox.h). While recording is stopped they are what Core 0 last
+// published, so they turn caption grey: still readable, plainly not live.
+static void refresh_core0(const pod_diag_event_t *d)
+{
+    char num[16];
+    char text[32];
+    const bool live = pod_diag_recording();
+    const lv_color_t normal = live ? AURIS_COLOR_ON_SURFACE : AURIS_COLOR_CAPTION;
+    const lv_color_t warning = live ? AURIS_STATUS_WARNING : AURIS_COLOR_CAPTION;
+    const lv_color_t error = live ? AURIS_STATUS_ERROR : AURIS_COLOR_CAPTION;
+
+    // Link: the last frame, and how long ago — the age is what shows a Service that stopped talking.
+    if (d->last_rx_id == 0u)
+    {
+        set_value(DIAG_LAST_MESSAGE, "-", normal);
+        set_value(DIAG_LAST_MESSAGE_AGE, "-", normal);
+    }
+    else
+    {
+        set_value(DIAG_LAST_MESSAGE, msg_name(d->last_rx_id), normal);
+        const uint32_t age_ms = recorded_now_ms() - d->last_rx_ms;
+        if (age_ms < 60000u)
+        {
+            lv_snprintf(text, sizeof(text), "%s s", fixed(num, sizeof(num), (int32_t)(age_ms / 100u), 1));
+        }
+        else
+        {
+            duration(text, sizeof(text), age_ms / 1000u);
+        }
+        set_value(DIAG_LAST_MESSAGE_AGE, text, normal);
+    }
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)d->rx_count);
+    set_value(DIAG_RECEIVED, text, normal);
+
+    // Sending. The session count is the alarm; a since-boot total inherited from an earlier session
+    // is history, so amber (auris_link.h says why both exist).
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)d->tx_dropped_session);
+    set_value(DIAG_DROPPED_SESSION, text, d->tx_dropped_session != 0u ? error : normal);
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)d->tx_dropped);
+    set_value(DIAG_DROPPED_BOOT, text, d->tx_dropped != 0u ? warning : normal);
+    lv_snprintf(text, sizeof(text), "%u", (unsigned)d->tx_pending);
+    set_value(DIAG_QUEUED, text, normal);
+    // The raw input to SERVICE_UNAVAILABLE (docs/service/16-pod-protocol.md §16.5).
+    lv_snprintf(text, sizeof(text), "%lu ms", (unsigned long)d->tx_stall_ms);
+    set_value(DIAG_STALLED, text, d->tx_stall_ms != 0u ? warning : normal);
+    set_value(DIAG_BRACKET, (d->bracket_open ? "Yes" : "No"), normal);
+    static const char *const resync_text[] = {"Idle", "Awaiting Service", "Awaiting answer"};
+    set_value(DIAG_RESYNC, d->resync_phase < 3u ? resync_text[d->resync_phase] : "?",
+              d->resync_phase != 0u ? warning : normal);
+
+    // Rings. A dropped push is an event that no longer exists, so it outranks depth: red for that,
+    // amber for a peak past half of what the ring can hold.
+    const uint16_t usable = d->ring_capacity > 1u ? (uint16_t)(d->ring_capacity - 1u) : 1u;
+    const uint16_t used[2] = {d->intent_used, d->inject_used};
+    const uint16_t peak[2] = {d->intent_peak, d->inject_peak};
+    for (unsigned i = 0; i < 2u; i++)
+    {
+        lv_snprintf(text, sizeof(text), "%u \xC2\xB7 %s %u", (unsigned)used[i], "peak", (unsigned)peak[i]);
+        const bool deep = peak[i] * 2u > usable;
+        set_value(DIAG_TO_CORE0 + i, text, deep ? warning : normal);
+
+        ring_bar_t *bar = &s_ring_bar[i];
+        const lv_coord_t fill_w = (lv_coord_t)((uint32_t)DIAG_INNER_W * (used[i] > usable ? usable : used[i]) / usable);
+        if (fill_w != bar->fill_w)
+        {
+            bar->fill_w = fill_w;
+            lv_obj_set_width(bar->fill, fill_w);
+        }
+        lv_coord_t peak_x = (lv_coord_t)((uint32_t)DIAG_INNER_W * (peak[i] > usable ? usable : peak[i]) / usable);
+        peak_x = peak_x > DIAG_INNER_W - 3 ? DIAG_INNER_W - 3 : peak_x;
+        if (peak_x != bar->peak_x)
+        {
+            bar->peak_x = peak_x;
+            lv_obj_set_x(bar->peak, peak_x);
+        }
+        if (lv_obj_get_style_bg_color(bar->peak, LV_PART_MAIN).full != (deep ? warning : normal).full)
+        {
+            lv_obj_set_style_bg_color(bar->peak, deep ? warning : normal, LV_PART_MAIN);
+        }
+    }
+    lv_snprintf(text, sizeof(text), "%u", (unsigned)d->ring_dropped);
+    set_value(DIAG_RING_DROPPED, text, d->ring_dropped != 0u ? error : normal);
+}
+
+// Touch is this core's own (touch/ft6146.h), counted here and paused by the same Stop.
+static void refresh_touch(void)
+{
+    char text[24];
+    ft6146_stats_t t;
+    ft6146_get_stats(&t);
+    set_count(DIAG_INTERRUPTS, t.irq_count);
+    set_count(DIAG_READS, t.reads);
+    set_count(DIAG_EMPTY_READS, t.empty_reads);
+    // Non-zero answers docs/pod/05-touch-interaction.md §5.4's open question: this part does
+    // populate the event flag, and taps that would have been lost were rebuilt.
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)t.recovered);
+    set_value(DIAG_RECOVERED, text, recorded(t.recovered != 0u ? AURIS_STATUS_OK : AURIS_COLOR_ON_SURFACE));
+    lv_snprintf(text, sizeof(text), "%lu ms", (unsigned long)t.max_latency_ms);
+    set_value(DIAG_WORST_LATENCY, text, recorded(AURIS_COLOR_ON_SURFACE));
+}
+
+// Frozen beats stopped: a frozen page shows nothing live at all, Core 0's figures included.
+static void refresh_mode(void)
+{
+    set_label(s_dev_mode, s_dev_frozen ? "Frozen" : (pod_diag_recording() ? "" : "Recording stopped"),
+              AURIS_STATUS_WARNING);
+    set_label(s_dev_record_label, pod_diag_recording() ? "Stop" : "Start", AURIS_COLOR_ON_SURFACE);
+    set_label(s_dev_freeze_label, (s_dev_frozen ? "Live" : "Freeze"), AURIS_COLOR_ON_SURFACE);
+}
+
+static void dev_refresh(lv_timer_t *timer)
+{
+    (void)timer;
+    pod_render_state_event_t state;
+    pod_state_mailbox_read(&state);
+    pod_diag_event_t diag;
+    pod_diag_mailbox_read(&diag);
+
+    refresh_status(&state);
+    refresh_link(&state);
+    refresh_core0(&diag);
+    refresh_touch();
+    if (s_diag_ticks == 0u)
+    {
+        chip_refresh();
+    }
+    s_diag_ticks = (uint8_t)((s_diag_ticks + 1u) % DEV_CHIP_EVERY);
+}
+
+static void dev_action(dev_action_t action)
+{
+    pod_render_state_event_t state;
+    pod_state_mailbox_read(&state);
+
+    switch (action)
+    {
+    case DEV_ACTION_RECORD:
+        if (pod_diag_recording())
+        {
+            s_stopped_at_ms = to_ms_since_boot(get_absolute_time());
+            s_confirm_stop_seq = state.confirm_seq;
+            pod_diag_set_recording(false);
+        }
+        else
+        {
+            // Whatever was confirmed while stopped is not counted.
+            s_confirm_base += state.confirm_seq - s_confirm_stop_seq;
+            pod_diag_set_recording(true);
+        }
+        break;
+    case DEV_ACTION_FREEZE:
+        s_dev_frozen = !s_dev_frozen;
+        if (s_dev_frozen)
+        {
+            lv_timer_pause(s_diag_timer);
+        }
+        else
+        {
+            lv_timer_resume(s_diag_timer);
+        }
+        break;
+    case DEV_ACTION_RESET:
+        // Everything recorded starts again from zero. Core 0's figures clear at its next wake, which
+        // the request itself causes; the touch counters and the confirmations baseline are this
+        // core's and clear now. The tap on Reset is itself a touch, so the touch card starts again
+        // from that one.
+        pod_diag_request_reset();
+        ft6146_reset_stats();
+        s_confirm_base = state.confirm_seq;
+        s_confirm_stop_seq = state.confirm_seq;
+        s_stopped_at_ms = to_ms_since_boot(get_absolute_time());
+        break;
+    case DEV_ACTION_NONE:
+    default:
+        return;
+    }
+    refresh_mode();
+    if (!s_dev_frozen)
+    {
+        dev_refresh(NULL);
+    }
+}
+
 // The timer lives exactly as long as the section: deleting the page, by whichever path, deletes it.
 static void diag_section_deleted(lv_event_t *e)
 {
@@ -1497,17 +1914,17 @@ static void diag_section_deleted(lv_event_t *e)
     }
 }
 
-static lv_obj_t *diag_card(lv_obj_t *col, str_id_t title)
+static lv_obj_t *diag_card(lv_obj_t *col, const char *title)
 {
     lv_obj_t *card = bench_card(col);
     lv_obj_set_width(card, DIAG_CARD_W);
-    lv_obj_t *t = bench_text(card, &auris_text_18, BENCH_SECTION_COLOR, tr(title));
+    lv_obj_t *t = bench_text(card, &auris_text_18, BENCH_SECTION_COLOR, title);
     lv_obj_set_style_pad_bottom(t, 2, LV_PART_MAIN);
     return card;
 }
 
 // One "caption ........ value" line; returns the value label.
-static lv_obj_t *diag_row(lv_obj_t *card, str_id_t caption)
+static lv_obj_t *diag_row(lv_obj_t *card, const char *caption)
 {
     lv_obj_t *row = bare_obj(card);
     lv_obj_set_size(row, DIAG_INNER_W, LV_SIZE_CONTENT);
@@ -1515,58 +1932,158 @@ static lv_obj_t *diag_row(lv_obj_t *card, str_id_t caption)
     lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
-    bench_text(row, &auris_text_18, AURIS_COLOR_CAPTION, tr(caption));
+    bench_text(row, &auris_text_18, AURIS_COLOR_CAPTION, caption);
     return bench_text(row, &auris_text_18, AURIS_COLOR_ON_SURFACE, "-");
 }
 
-static void info_diagnostics(lv_obj_t *page_col)
+// A ring's occupancy as a bar under its row: a track the width of the row, the live fill, and a
+// thin marker at the high-water mark. Display only.
+static void ring_bar(lv_obj_t *card, ring_bar_t *bar)
 {
-    // Its own column, for the spacing: the Info rows above sit 2 px apart, cards need more.
-    lv_obj_t *col = bare_obj(page_col);
-    lv_obj_set_size(col, DIAG_CARD_W, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(col, 10, LV_PART_MAIN);
-    lv_obj_set_style_pad_top(col, 14, LV_PART_MAIN);
-    lv_obj_add_flag(col, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(col, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *track = bare_obj(card);
+    lv_obj_set_size(track, DIAG_INNER_W, RING_BAR_H);
+    lv_obj_set_style_radius(track, RING_BAR_H / 2, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(track, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_clip_corner(track, true, LV_PART_MAIN);
+    lv_obj_add_flag(track, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(track, LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t *cpu = diag_card(col, STR_DIAG_PROCESSOR);
-    s_diag_value[DIAG_CPU] = diag_row(cpu, STR_CPU_CLOCK);
-    s_diag_value[DIAG_VOLTAGE] = diag_row(cpu, STR_CORE_VOLTAGE);
-    s_diag_value[DIAG_UPTIME] = diag_row(cpu, STR_UPTIME);
-    s_diag_value[DIAG_RESET] = diag_row(cpu, STR_LAST_RESET);
+    bar->fill = bare_obj(track);
+    lv_obj_set_size(bar->fill, 0, RING_BAR_H);
+    lv_obj_set_style_bg_color(bar->fill, AURIS_COLOR_ON_SURFACE, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(bar->fill, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_clear_flag(bar->fill, LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t *clocks = diag_card(col, STR_DIAG_CLOCKS);
-    s_diag_value[DIAG_USB] = diag_row(clocks, STR_USB_CLOCK);
-    s_diag_value[DIAG_FLASH] = diag_row(clocks, STR_FLASH_CLOCK);
-    s_diag_value[DIAG_BUS] = diag_row(clocks, STR_DISPLAY_BUS);
+    bar->peak = bare_obj(track);
+    lv_obj_set_size(bar->peak, 3, RING_BAR_H);
+    lv_obj_set_style_bg_color(bar->peak, AURIS_COLOR_ON_SURFACE, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(bar->peak, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_clear_flag(bar->peak, LV_OBJ_FLAG_CLICKABLE);
 
-    lv_obj_t *mem = diag_card(col, STR_DIAG_MEMORY);
-    s_diag_value[DIAG_HEAP] = diag_row(mem, STR_UI_HEAP);
-    s_diag_value[DIAG_FRAG] = diag_row(mem, STR_FRAGMENTATION);
-    s_diag_value[DIAG_STACK1] = diag_row(mem, STR_CORE1_STACK);
+    bar->fill_w = 0;
+    bar->peak_x = 0;
+}
 
-    lv_obj_t *temp = diag_card(col, STR_DIAG_TEMPERATURE);
-    s_diag_value[DIAG_TEMP_NOW] = diag_row(temp, STR_TEMP_NOW);
-    s_diag_value[DIAG_TEMP_BOOT] = diag_row(temp, STR_TEMP_BOOT_PEAK);
-    s_diag_value[DIAG_TEMP_AVG5] = diag_row(temp, STR_TEMP_AVG5);
-    s_diag_value[DIAG_TEMP_PEAK5] = diag_row(temp, STR_TEMP_PEAK5);
+// A pill-shaped control. Bubbling, like a language entry: the tap is recognised in page_event_cb,
+// by distance, and a drag that starts on it still scrolls or closes the page.
+static lv_obj_t *dev_button(lv_obj_t *row, dev_action_t action)
+{
+    lv_obj_t *b = bare_obj(row);
+    lv_obj_set_size(b, DEV_BUTTON_W, DEV_BUTTON_H);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON_PRESSED, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_user_data(b, (void *)(uintptr_t)action);
 
-    lv_obj_t *usb = diag_card(col, STR_DIAG_USB_BUS);
-    s_diag_value[DIAG_USB_LAST] = diag_row(usb, STR_USB_LAST_EVENT);
-    s_diag_value[DIAG_USB_SINCE] = diag_row(usb, STR_USB_SINCE);
-    s_diag_value[DIAG_USB_MOUNTS] = diag_row(usb, STR_USB_MOUNTED);
-    s_diag_value[DIAG_USB_UNMOUNTS] = diag_row(usb, STR_USB_UNMOUNTED);
-    s_diag_value[DIAG_USB_SUSPENDS] = diag_row(usb, STR_USB_SUSPENDED);
-    s_diag_value[DIAG_USB_RESUMES] = diag_row(usb, STR_USB_RESUMED);
+    lv_obj_t *label = text_label(b, &auris_text_18, AURIS_COLOR_ON_SURFACE);
+    lv_label_set_text(label, "");
+    lv_obj_center(label);
+    return label;
+}
 
-    // On the section, not on one of its cards: a card can be added, moved or removed without the
-    // timer losing its owner, which is how it once outlived the page and wrote into freed labels.
-    // LVGL sends DELETE to the section before freeing its children, so no refresh can land between.
+static void page_build_dev_tools(void)
+{
+    lv_obj_t *col = page_column(10);
+    lv_obj_t *title = text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+    lv_label_set_text(title, "Dev tools");
+    lv_obj_set_style_pad_bottom(title, 8, LV_PART_MAIN); // as page_title
+
+    // The status band: one word in its status colour, and under it what the page itself is doing.
+    s_dev_state = text_label(col, &auris_text_24, AURIS_STATUS_NEUTRAL);
+    lv_label_set_text(s_dev_state, "");
+    s_dev_mode = text_label(col, &auris_text_18, AURIS_STATUS_WARNING);
+    lv_label_set_text(s_dev_mode, "");
+
+    lv_obj_t *controls = bare_obj(col);
+    lv_obj_set_size(controls, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(controls, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(controls, 8, LV_PART_MAIN);
+    lv_obj_set_style_pad_bottom(controls, 4, LV_PART_MAIN);
+    lv_obj_add_flag(controls, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(controls, LV_OBJ_FLAG_CLICKABLE);
+    s_dev_record_label = dev_button(controls, DEV_ACTION_RECORD);
+    s_dev_freeze_label = dev_button(controls, DEV_ACTION_FREEZE);
+    lv_label_set_text(dev_button(controls, DEV_ACTION_RESET), "Reset");
+
+    lv_obj_t *link = diag_card(col, "Link");
+    s_diag_value[DIAG_SYNC] = diag_row(link, "Sync");
+    s_diag_value[DIAG_FLAGS] = diag_row(link, "Flags");
+    s_diag_value[DIAG_VOLUME] = diag_row(link, "Volume");
+    s_diag_value[DIAG_MUTED] = diag_row(link, "Muted");
+    s_diag_value[DIAG_CONFIRMATIONS] = diag_row(link, "Confirmations");
+    s_diag_value[DIAG_LAST_MESSAGE] = diag_row(link, "Last message");
+    s_diag_value[DIAG_LAST_MESSAGE_AGE] = diag_row(link, "Elapsed");
+    s_diag_value[DIAG_RECEIVED] = diag_row(link, "Received");
+
+    lv_obj_t *sending = diag_card(col, "Sending");
+    s_diag_value[DIAG_DROPPED_SESSION] = diag_row(sending, "Lost, session");
+    s_diag_value[DIAG_DROPPED_BOOT] = diag_row(sending, "Lost, total");
+    s_diag_value[DIAG_QUEUED] = diag_row(sending, "Queued");
+    s_diag_value[DIAG_STALLED] = diag_row(sending, "In flight for");
+    s_diag_value[DIAG_BRACKET] = diag_row(sending, "Change open");
+    s_diag_value[DIAG_RESYNC] = diag_row(sending, "Resync");
+
+    lv_obj_t *rings = diag_card(col, "Core rings");
+    s_diag_value[DIAG_TO_CORE0] = diag_row(rings, "To core 0");
+    ring_bar(rings, &s_ring_bar[0]);
+    s_diag_value[DIAG_TO_CORE1] = diag_row(rings, "To core 1");
+    ring_bar(rings, &s_ring_bar[1]);
+    s_diag_value[DIAG_RING_DROPPED] = diag_row(rings, "Lost");
+
+    lv_obj_t *touch = diag_card(col, "Touch");
+    s_diag_value[DIAG_INTERRUPTS] = diag_row(touch, "Interrupts");
+    s_diag_value[DIAG_READS] = diag_row(touch, "Reads");
+    s_diag_value[DIAG_EMPTY_READS] = diag_row(touch, "Empty reads");
+    s_diag_value[DIAG_RECOVERED] = diag_row(touch, "Recovered taps");
+    s_diag_value[DIAG_WORST_LATENCY] = diag_row(touch, "Worst latency");
+
+    lv_obj_t *cpu = diag_card(col, "Processor");
+    s_diag_value[DIAG_CPU] = diag_row(cpu, "CPU clock");
+    s_diag_value[DIAG_VOLTAGE] = diag_row(cpu, "Core voltage");
+    s_diag_value[DIAG_UPTIME] = diag_row(cpu, "Uptime");
+    s_diag_value[DIAG_RESET] = diag_row(cpu, "Last reset");
+
+    lv_obj_t *clocks = diag_card(col, "Clocks");
+    s_diag_value[DIAG_USB] = diag_row(clocks, "USB");
+    s_diag_value[DIAG_FLASH] = diag_row(clocks, "Flash");
+    s_diag_value[DIAG_BUS] = diag_row(clocks, "Display bus");
+
+    lv_obj_t *mem = diag_card(col, "Memory");
+    s_diag_value[DIAG_HEAP] = diag_row(mem, "UI heap");
+    s_diag_value[DIAG_FRAG] = diag_row(mem, "Fragmentation");
+    s_diag_value[DIAG_STACK1] = diag_row(mem, "Core 1 stack");
+
+    lv_obj_t *temp = diag_card(col, "Chip temperature");
+    s_diag_value[DIAG_TEMP_NOW] = diag_row(temp, "Now");
+    s_diag_value[DIAG_TEMP_BOOT] = diag_row(temp, "Overall peak");
+    s_diag_value[DIAG_TEMP_AVG5] = diag_row(temp, "5 min average");
+    s_diag_value[DIAG_TEMP_PEAK5] = diag_row(temp, "5 min peak");
+
+    lv_obj_t *usb = diag_card(col, "USB bus");
+    s_diag_value[DIAG_USB_LAST] = diag_row(usb, "Last event");
+    s_diag_value[DIAG_USB_SINCE] = diag_row(usb, "Elapsed");
+    s_diag_value[DIAG_USB_MOUNTS] = diag_row(usb, "Mounted");
+    s_diag_value[DIAG_USB_UNMOUNTS] = diag_row(usb, "Unmounted");
+    s_diag_value[DIAG_USB_SUSPENDS] = diag_row(usb, "Suspended");
+    s_diag_value[DIAG_USB_RESUMES] = diag_row(usb, "Resumed");
+
+    // On the page's column, not on one of its cards: a card can be added, moved or removed without
+    // the timer losing its owner, which is how it once outlived the page and wrote into freed labels.
+    // LVGL sends DELETE to the column before freeing its children, so no refresh can land between.
     lv_obj_add_event_cb(col, diag_section_deleted, LV_EVENT_DELETE, NULL);
 
-    diag_refresh(NULL);
-    s_diag_timer = lv_timer_create(diag_refresh, DIAG_REFRESH_MS, NULL);
+    // A page rebuilt for a language change opens live again: Freeze belongs to the page, not to the
+    // Pod. Recording is the Pod's and is left as it is.
+    s_dev_frozen = false;
+    s_diag_ticks = 0;
+    refresh_mode();
+    dev_refresh(NULL);
+    s_diag_timer = lv_timer_create(dev_refresh, DEV_REFRESH_MS, NULL);
+
+    page_scroll_if_tall(col);
 }
 
 // A page_column page taller than the screen scrolls, through page_event_cb's vertical drag. Its
@@ -1641,6 +2158,9 @@ static void page_build(page_t kind)
         page_build_info();
         break;
 #ifdef POD_DEV_TOOLS
+    case PAGE_DEV_TOOLS:
+        page_build_dev_tools();
+        break;
     case PAGE_BENCH_CONFIRM:
         page_build_bench_confirm();
         break;
@@ -1696,24 +2216,28 @@ typedef enum
     BUTTON_LANGUAGE,
     BUTTON_INFO,
 #ifdef POD_DEV_TOOLS
+    BUTTON_DEV,
     BUTTON_BENCH,
 #endif
 } button_t;
 
-// The buttons in display order. `icon` NULL: a developer tool with no glyph of its own.
+// The buttons in display order. `icon` NULL: a developer tool with no glyph of its own, labelled
+// with `text` in the monospace font instead.
 typedef struct
 {
     const char *icon;
+    const char *text;
     button_t which;
 } button_def_t;
 
 static const button_def_t s_buttons[] = {
-    {AURIS_ICON_DISPLAY, BUTTON_DISPLAY},
-    {AURIS_ICON_ROTATE, BUTTON_ROTATE},
-    {AURIS_ICON_LANGUAGE, BUTTON_LANGUAGE},
-    {AURIS_ICON_INFO, BUTTON_INFO},
+    {AURIS_ICON_DISPLAY, NULL, BUTTON_DISPLAY},
+    {AURIS_ICON_ROTATE, NULL, BUTTON_ROTATE},
+    {AURIS_ICON_LANGUAGE, NULL, BUTTON_LANGUAGE},
+    {AURIS_ICON_INFO, NULL, BUTTON_INFO},
 #ifdef POD_DEV_TOOLS
-    {NULL, BUTTON_BENCH},
+    {NULL, "DEV", BUTTON_DEV},
+    {NULL, "BENCH", BUTTON_BENCH},
 #endif
 };
 #define BUTTON_COUNT (sizeof(s_buttons) / sizeof(s_buttons[0]))
@@ -1888,6 +2412,9 @@ static void button_activate(button_t which)
         page_open(PAGE_INFO);
         break;
 #ifdef POD_DEV_TOOLS
+    case BUTTON_DEV:
+        page_open(PAGE_DEV_TOOLS);
+        break;
     case BUTTON_BENCH:
         page_open(PAGE_BENCH_CONFIRM);
         break;
@@ -2001,7 +2528,7 @@ static void panel_event_cb(lv_event_t *e)
     }
 }
 
-static void panel_button(lv_obj_t *row, const char *icon, button_t which)
+static void panel_button(lv_obj_t *row, const button_def_t *def)
 {
     lv_obj_t *b = bare_obj(row);
     lv_obj_set_size(b, BUTTON_D, BUTTON_D);
@@ -2012,11 +2539,11 @@ static void panel_button(lv_obj_t *row, const char *icon, button_t which)
     // Bubbling hands every press to panel_event_cb, which is what lets a drag that starts on a
     // button still scroll the list or close the panel.
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_set_user_data(b, (void *)(uintptr_t)which);
+    lv_obj_set_user_data(b, (void *)(uintptr_t)def->which);
 
-    // `icon` NULL: a developer tool with no glyph of its own, labelled in the monospace font.
-    lv_obj_t *glyph = text_label(b, icon != NULL ? &auris_icons_48 : &lv_font_unscii_16, AURIS_COLOR_ON_SURFACE);
-    lv_label_set_text(glyph, icon != NULL ? icon : "BENCH");
+    lv_obj_t *glyph =
+        text_label(b, def->icon != NULL ? &auris_icons_48 : &lv_font_unscii_16, AURIS_COLOR_ON_SURFACE);
+    lv_label_set_text(glyph, def->icon != NULL ? def->icon : def->text);
     lv_obj_center(glyph);
 }
 
@@ -2059,7 +2586,7 @@ void settings_panel_init(void)
         const uint8_t in_row = r == 0u ? s_top_row_buttons : columns;
         for (uint8_t i = 0; i < in_row; i++, next++)
         {
-            panel_button(row, s_buttons[next].icon, s_buttons[next].which);
+            panel_button(row, &s_buttons[next]);
         }
     }
 

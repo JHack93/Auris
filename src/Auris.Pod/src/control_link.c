@@ -8,11 +8,14 @@
 
 #include "auris_link.h"
 #include "auris_protocol.h"
+#ifdef POD_DEV_TOOLS
 #include "ipc/diag_mailbox.h"
+#endif
 #include "ipc/events.h"
 #include "ipc/rings.h"
 #include "pod_image.h"
 #include "pod_version.h"
+#include "temp_monitor.h"
 #include "tunables.h"
 #include "usb_bus_probe.h"
 #include "watchdog.h"
@@ -185,6 +188,42 @@ static bool s2p_payload_size(uint8_t id, uint16_t *out_size)
 // endpoint, or hasn't been told where it stands yet must not emit intent, and injection is not
 // a way around that rule (docs/service/06-entity-lifecycle.md §6.2/§6.5). Developer tools only.
 #ifdef POD_DEV_TOOLS
+// Telemetry for the dev-tools page (ipc/diag_mailbox.h), recorded while pod_diag_recording() says so.
+//
+// Inbound frames are counted here rather than in the transport because this is where a frame is
+// known to be a catalog message: bytes that failed the ID lookup were never a frame at all, and
+// counting them would make a desync look like traffic.
+static uint32_t s_rx_count;
+static uint32_t s_last_rx_ms;
+static uint8_t s_last_rx_id;
+
+// The rings' high-water marks, both taken on this core so Core 1's push carries no telemetry: the
+// inject ring's right after this core pushes into it, the intent ring's as this core starts
+// draining it, which is when its backlog is deepest. Instantaneous occupancy cannot answer
+// docs/pod/03-multicore.md §3.5's question — a ring that fills to 12 and drains between two
+// refreshes reads 0 on both, which is exactly what the campaign's Phase 5 saw at load. Either
+// reading can understate a true peak by a push racing it, never overstate one: the conservative
+// direction for a number used to argue a ring has headroom.
+static uint16_t s_intent_peak;
+static uint16_t s_inject_peak;
+
+// Lost pushes are counted inside each ring by its producer, Core 1 for the intent ring, so Reset
+// cannot zero them from here without a second writer. It moves this baseline instead.
+static uint32_t s_ring_dropped_base;
+
+static void note_peak(uint16_t *peak, const event_ring_t *ring)
+{
+    if (!pod_diag_recording())
+    {
+        return;
+    }
+    const uint16_t used = event_ring_used(ring);
+    if (used > *peak)
+    {
+        *peak = used;
+    }
+}
+
 static void push_injection(const pod_state_t *state, pod_inject_kind_t kind, uint16_t value)
 {
     if (!pod_state_is_controllable(state))
@@ -193,23 +232,26 @@ static void push_injection(const pod_state_t *state, pod_inject_kind_t kind, uin
     }
 
     pod_inject_event_t event = {.kind = (uint8_t)kind, .value = value};
-    (void)event_ring_push(&g_inject_ring, &event);
+    if (event_ring_push(&g_inject_ring, &event))
+    {
+        note_peak(&s_inject_peak, &g_inject_ring);
+    }
 }
 #endif
-
-// Inbound telemetry for the debug screen. Counted here rather than in the transport because this
-// is where a frame is known to be a catalog message: bytes that failed the ID lookup were never
-// a frame at all, and counting them would make a desync look like traffic.
-static uint32_t s_rx_count;
-static uint8_t s_last_rx_id;
 
 // Set by a StateSync, acted on by control_link_poll (pod_image.h).
 static bool s_confirm_due;
 
 static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
 {
-    s_rx_count++;
-    s_last_rx_id = id;
+#ifdef POD_DEV_TOOLS
+    if (pod_diag_recording())
+    {
+        s_rx_count++;
+        s_last_rx_ms = to_ms_since_boot(get_absolute_time());
+        s_last_rx_id = id;
+    }
+#endif
 
     // On the way into the loader nothing Service says can change anything any more, and a
     // HandshakeRequest in particular must not bring the link back to ACTIVE under the updating
@@ -251,11 +293,13 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         // Hardware-confirmed failure, 2026-09-18.
         auris_link_flush_tx();
 
+#ifdef POD_DEV_TOOLS
         // Same boundary, same reasoning as the flush: drops charged to the session that produced
         // them. The since-boot total deliberately keeps running underneath (auris_link.h) — a
         // dying host's drops are only ever read after the next session opens, so zeroing the only
         // copy here would erase them at the moment someone finally looks.
         auris_link_tx_dropped_begin_session();
+#endif
 
         // A HandshakeRequest is evidence that the session any gesture in flight was addressed to
         // is OVER. The only realistic way one arrives mid-bracket is that the previous Service
@@ -648,16 +692,38 @@ static void check_resync_due(pod_state_t *state)
     s_resync_await_delivery = true;
 }
 
-// Publishes what the debug screen needs from Core 0 (ipc/events.h's pod_diag_event_t). Called at
+#ifdef POD_DEV_TOOLS
+// Publishes what the dev-tools page needs from Core 0 (ipc/events.h's pod_diag_event_t). Called at
 // the end of every poll, which is not a timer: Core 0 wakes on USB traffic and on the watchdog's
-// 500 ms nudge (docs/pod/03-multicore.md §3.4), so this rides on wakes that already happen rather than adding a periodic
-// anything (root CLAUDE.md §4.1).
+// 500 ms nudge (docs/pod/03-multicore.md §3.4), so this rides on wakes that already happen rather
+// than adding a periodic anything (root CLAUDE.md §4.1). Whether the page is open does not matter
+// here — Core 1 simply does not read it while closed — so the figures are current the moment it
+// opens. Skipped entirely while recording is stopped from the page.
 //
-// The comparison against the last publish is what keeps an idle Pod's screen genuinely idle —
-// no seqlock write, and so no repaint on the other core, when nothing has moved.
+// The comparison against the last publish is what keeps an idle Pod's mailbox genuinely idle — no
+// seqlock write when nothing has moved.
 static void publish_diag(void)
 {
     static pod_diag_event_t s_last;
+
+    // Reset clears everything Core 0 records, each on the core that owns it (the touch counters are
+    // Core 1's, and the page clears those itself). Published even while stopped, so the page shows
+    // the cleared figures rather than the stale ones.
+    const bool reset = pod_diag_take_reset_request();
+    if (reset)
+    {
+        s_rx_count = 0;
+        s_intent_peak = 0;
+        s_inject_peak = 0;
+        s_ring_dropped_base = (uint32_t)g_intent_ring.push_dropped + (uint32_t)g_inject_ring.push_dropped;
+        auris_link_tx_dropped_reset();
+        temp_monitor_reset();
+        usb_bus_probe_reset();
+    }
+    if (!pod_diag_recording() && !reset)
+    {
+        return;
+    }
 
     pod_diag_event_t diag;
     // memset before assignment, not a designated initializer: the struct has padding, and the
@@ -665,17 +731,19 @@ static void publish_diag(void)
     memset(&diag, 0, sizeof(diag));
 
     diag.rx_count = s_rx_count;
+    diag.last_rx_ms = s_last_rx_ms;
     diag.tx_dropped = auris_link_tx_dropped();
     diag.tx_dropped_session = auris_link_tx_dropped_session();
     diag.tx_stall_ms = auris_link_tx_stall_ms();
     diag.intent_used = event_ring_used(&g_intent_ring);
     diag.inject_used = event_ring_used(&g_inject_ring);
     diag.ring_capacity = g_intent_ring.capacity;
-    diag.intent_peak = g_intent_ring.peak_used;
-    diag.inject_peak = g_inject_ring.peak_used;
+    diag.intent_peak = s_intent_peak;
+    diag.inject_peak = s_inject_peak;
     // Summed with a saturating add for the same reason each term saturates: the sum of two
     // near-maximum counters must not wrap back through zero on its way to the panel.
-    const uint32_t dropped = (uint32_t)g_intent_ring.push_dropped + (uint32_t)g_inject_ring.push_dropped;
+    const uint32_t dropped =
+        (uint32_t)g_intent_ring.push_dropped + (uint32_t)g_inject_ring.push_dropped - s_ring_dropped_base;
     diag.ring_dropped = (uint16_t)(dropped > UINT16_MAX ? UINT16_MAX : dropped);
     diag.last_rx_id = s_last_rx_id;
     diag.tx_pending = auris_link_tx_pending();
@@ -690,6 +758,7 @@ static void publish_diag(void)
     s_last = diag;
     pod_diag_mailbox_publish(&diag);
 }
+#endif
 
 void control_link_poll(pod_state_t *state)
 {
@@ -702,6 +771,9 @@ void control_link_poll(pod_state_t *state)
         pod_image_confirm_if_trial();
     }
 
+#ifdef POD_DEV_TOOLS
+    note_peak(&s_intent_peak, &g_intent_ring);
+#endif
     pod_intent_event_t intent;
     while (event_ring_pop(&g_intent_ring, &intent))
     {
@@ -810,6 +882,8 @@ void control_link_poll(pod_state_t *state)
         }
     }
 
+#ifdef POD_DEV_TOOLS
     // Last, so the snapshot reflects everything this poll did rather than the state it started in.
     publish_diag();
+#endif
 }

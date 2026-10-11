@@ -34,7 +34,8 @@ typedef struct
     uint32_t last_ms; // ms since boot of the last event; meaningless while last is NONE
 } usb_bus_probe_t;
 
-void usb_bus_probe_record(usb_bus_event_t event);
+void usb_bus_probe_record(usb_bus_event_t event); // counts nothing while the dev-tools page has recording stopped
+void usb_bus_probe_reset(void);                   // Core 0, for the page's Reset
 void usb_bus_probe_read(usb_bus_probe_t *out);
 
 #endif

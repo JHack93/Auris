@@ -23,11 +23,15 @@ void ft6146_init(void (*beat)(void));
 // contact has gone suspiciously quiet — see the guard in the implementation).
 bool ft6146_get_point(uint16_t *x, uint16_t *y);
 
-// Instrumentation for "is a tap ever lost, and where".
+#ifdef POD_DEV_TOOLS
+// Instrumentation for "is a tap ever lost, and where". Dev builds only.
 //
 // The question this answers cannot be answered by feel: a tap that never reaches LVGL leaves no
 // trace anywhere else, and "it seems better now" is exactly the kind of verdict this project has
-// already learned to distrust. Read by the dev-tools panel; free when nobody looks.
+// already learned to distrust. Read by the dev-tools page. Counted on this core whether or not the
+// page is open — a few increments per touch read, nothing while the panel is untouched — because
+// touch is Core 1's and nothing else could count it; not counted while the page has recording
+// stopped (ipc/diag_mailbox.h, docs/pod/04-display-rendering.md §4.9).
 typedef struct
 {
     uint32_t irq_count;     // falling edges seen by the ISR — the controller's own view
@@ -38,3 +42,7 @@ typedef struct
 } ft6146_stats_t;
 
 void ft6146_get_stats(ft6146_stats_t *out);
+
+// Zeroes every counter: the dev-tools page's Reset. Core 1, like the counting.
+void ft6146_reset_stats(void);
+#endif

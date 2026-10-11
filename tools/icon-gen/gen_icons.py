@@ -2,9 +2,7 @@
 """Emit auris_icons.h and the lv_font_conv command lines from icons.json.
 
 The UTF-8 byte sequences in the header are computed, never typed. A mistyped
-escape in an icon table is invisible until it reaches a panel - the same trap
-src/ui/font6x7.c already guards against by writing its glyphs as binary
-literals.
+escape in an icon table is invisible until it reaches a panel.
 
 Usage:
     python gen_icons.py <codepoints-file> [--out <header path>]

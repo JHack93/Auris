@@ -29,6 +29,7 @@ public sealed class Core1Loop
         PodSettings settings,
         InputTunables input,
         bool devTools,
+        DiagControl diag,
         IPodTrace trace)
     {
         _state = state;
@@ -38,7 +39,7 @@ public sealed class Core1Loop
         _settings = settings;
         _trace = trace;
         Input = input;
-        Panel = new SettingsPanel(settings, input, devTools, trace);
+        Panel = new SettingsPanel(settings, input, devTools, diag, trace);
         Main = new MainScreen(input, Panel, intents, trace);
     }
 

@@ -24,13 +24,14 @@ public sealed class PodFirmware
         Injections = new EventRing<InjectEvent>();
         RenderMailbox = new Mailbox<RenderState>(RenderState.Zero);
         DiagMailbox = new Mailbox<DiagState>(new DiagState { RingCapacity = Intents.Capacity });
+        DiagControl = new DiagControl();
         ScreenMailbox = new Mailbox<ScreenModel>(new ScreenModel { Settings = Settings.Values });
 
         Tunables = new Tunables();
         State = new PodState(RenderMailbox);
-        Link = new Link(port, clock);
-        ControlLink = new ControlLink(State, Link, Tunables, identity, clock, chip, Intents, Injections, DiagMailbox, Trace);
-        Core1 = new Core1Loop(RenderMailbox, Intents, Injections, ScreenMailbox, Settings, new InputTunables(), identity.DevTools, Trace);
+        Link = new Link(port, clock, DiagControl);
+        ControlLink = new ControlLink(State, Link, Tunables, identity, clock, chip, Intents, Injections, DiagMailbox, DiagControl, Trace);
+        Core1 = new Core1Loop(RenderMailbox, Intents, Injections, ScreenMailbox, Settings, new InputTunables(), identity.DevTools, DiagControl, Trace);
 
         // main.c: so Core 1 has a first snapshot even before any Service traffic arrives.
         State.Publish();
@@ -46,6 +47,7 @@ public sealed class PodFirmware
     public EventRing<InjectEvent> Injections { get; }
     public Mailbox<RenderState> RenderMailbox { get; }
     public Mailbox<DiagState> DiagMailbox { get; }
+    public DiagControl DiagControl { get; }
     public Mailbox<ScreenModel> ScreenMailbox { get; }
 
     // Core 0.

@@ -55,8 +55,8 @@ void co5300_set_brightness_raw(uint8_t level);
 //
 // Byte order: the pixel bytes go to the panel exactly as they sit in memory, and the panel reads
 // RGB565 MSB-first — so a little-endian uint16_t must be stored ALREADY SWAPPED. Confirmed on
-// hardware 2026-09-19 (see the note on TEXT_RGB565 in ui/text_panel.h, which owns the swap).
-// Callers handing this function pixels are responsible for that; nothing here reorders anything.
+// hardware 2026-09-19 (docs/pod/04-display-rendering.md §4.1). LVGL stores them swapped
+// (LV_COLOR_16_SWAP in lv_conf.h); nothing here reorders anything.
 void co5300_flush_begin(const co5300_area_t *area, const uint16_t *pixels);
 
 // Starts a black fill of `area` and returns immediately. Needs no buffer at all (see

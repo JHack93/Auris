@@ -24,9 +24,9 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). The wi
 |---|---|---|---|
 | 2 | [USB transport & link](../../docs/pod/02-usb-transport.md) | Descriptors, MS OS 2.0 traps, endpoints, the class driver, TX queue; **link state, bus suspend/resume, availability gating, echo filtering, `ResyncRequest`, `Unanswered`**; the duplex test campaign and its lessons ([§2.9](../../docs/pod/02-usb-transport.md)) | Pure UI/rendering |
 | 3 | [Multicore](../../docs/pod/03-multicore.md) | Core split, cross-core rings/mailboxes, boot, stacks, watchdog, ring capacity results | Single-core logic |
-| 4 | [Display & UI](../../docs/pod/04-display-rendering.md) | Panel/bus facts, buffers, tearing, LVGL integration, main screen layout and views, colours, icons/fonts, settings panel, rotation, brightness, debug screen | USB/protocol work |
+| 4 | [Display & UI](../../docs/pod/04-display-rendering.md) | Panel/bus facts, buffers, tearing, LVGL integration, main screen layout and views, colours, icons/fonts, settings panel, rotation, brightness, dev-tools page | USB/protocol work |
 | 5 | [Touch](../../docs/pod/05-touch-interaction.md) | FT6146, hit areas, tap vs drag, arc behaviour, delta quantisation, touch defects and fixes | — |
-| 6 | [Execution budget](../../docs/pod/06-execution-budget.md) | Performance work: code in SRAM, clocks, memory, **render benchmark results**, temperature, Info-page diagnostics | Feature work with no perf angle |
+| 6 | [Execution budget](../../docs/pod/06-execution-budget.md) | Performance work: code in SRAM, clocks, memory, **render benchmark results**, temperature, chip diagnostics | Feature work with no perf angle |
 | 7 | [Toolchain & build](../../docs/pod/07-toolchain-build.md) | Building, toolchain versions and how each tool is found, flashing, **beta releases**, Debug/Dev-Release/Release variants, clock per variant | Code changes only |
 | 8 | [Open items](../../docs/pod/08-open-product-decisions.md) | Starting Pod work; product decisions awaiting the user | — |
 | 9 | [Tunables & storage](../../docs/pod/09-runtime-tunables.md) | Tunables ownership, persisted settings, the flash map, the settings journal, what flash writes do to USB | — |

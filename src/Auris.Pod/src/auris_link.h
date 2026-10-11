@@ -49,6 +49,9 @@ void auris_link_restart_stall_clock(void);
 // resync is due immediately rather than eventually. Read from Core 0 only.
 uint8_t auris_link_tx_pending(void);
 
+#ifdef POD_DEV_TOOLS
+// Dev builds only, for the dev-tools page (docs/pod/04-display-rendering.md §4.9).
+//
 // Frames dropped because the TX queue was full, since boot. Non-zero means the Control channel
 // was offered traffic faster than a 1 ms Interrupt endpoint could carry it — worth surfacing
 // rather than losing silently (docs/pod/03-multicore.md §3.5's ring-overflow question, transport side).
@@ -65,3 +68,7 @@ uint32_t auris_link_tx_dropped(void);
 // Handshake would have shown 0 and hidden the 135 that produced Phase 5's frame-budget finding.
 uint32_t auris_link_tx_dropped_session(void);
 void auris_link_tx_dropped_begin_session(void);
+
+// Both counts back to zero: the dev-tools page's Reset. While its recording is stopped neither counts.
+void auris_link_tx_dropped_reset(void);
+#endif

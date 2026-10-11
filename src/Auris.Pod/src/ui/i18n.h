@@ -31,43 +31,6 @@ typedef enum
     STR_SERIAL,
     STR_HARDWARE,
 
-    // Info page diagnostics (dev builds only, but translated like everything else).
-    STR_DECIMAL_SEPARATOR, // "." or ",": numbers on the diagnostics follow the language
-    STR_DAY_SUFFIX,        // uptime's day unit, "1d 03:14:05"
-    STR_DIAG_PROCESSOR,
-    STR_CPU_CLOCK,
-    STR_CORE_VOLTAGE,
-    STR_UPTIME,
-    STR_LAST_RESET,
-    STR_RESET_POWER_ON,
-    STR_RESET_BROWN_OUT,
-    STR_RESET_WATCHDOG,
-    STR_RESET_SOFTWARE,
-    STR_RESET_PIN,
-    STR_RESET_DEBUG,
-    STR_RESET_GLITCH,
-    STR_RESET_OTHER,
-    STR_DIAG_CLOCKS,
-    STR_USB_CLOCK,
-    STR_FLASH_CLOCK,
-    STR_DISPLAY_BUS,
-    STR_DIAG_MEMORY,
-    STR_UI_HEAP,
-    STR_FRAGMENTATION,
-    STR_CORE1_STACK,
-    STR_DIAG_TEMPERATURE,
-    STR_TEMP_NOW,
-    STR_TEMP_AVG5,
-    STR_TEMP_PEAK5,
-    STR_TEMP_BOOT_PEAK,
-    STR_DIAG_USB_BUS,
-    STR_USB_MOUNTED,
-    STR_USB_UNMOUNTED,
-    STR_USB_SUSPENDED,
-    STR_USB_RESUMED,
-    STR_USB_LAST_EVENT,
-    STR_USB_SINCE,
-
     STR_COUNT
 } str_id_t;
 

@@ -52,10 +52,14 @@ public enum ResyncPhase : byte
     WaitAnswer = 2,
 }
 
-/// <summary><c>pod_diag_event_t</c>: Core 0's telemetry for the debug screen, published only when something moved.</summary>
+/// <summary>
+/// <c>pod_diag_event_t</c>: Core 0's telemetry for the dev-tools page, published only when something moved, only by a dev
+/// build, and only while recording.
+/// </summary>
 public sealed record DiagState
 {
     public uint RxCount { get; init; }
+    public long LastRxMs { get; init; }
     public uint TxDropped { get; init; }
     public uint TxDroppedSession { get; init; }
     public uint TxStallMs { get; init; }

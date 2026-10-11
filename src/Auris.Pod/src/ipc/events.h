@@ -34,7 +34,7 @@ typedef struct
     // because `flags == 0` means two different things and a consumer cannot tell them apart:
     // "Service has not said where we stand yet" and "Service said: not paired, no audio". Those
     // are two of the five states that look identical from the host, so collapsing them is exactly
-    // the ambiguity the debug screen exists to remove (docs/service/06-entity-lifecycle.md §6.5).
+    // the ambiguity the dev-tools page exists to remove (docs/service/06-entity-lifecycle.md §6.5).
     uint8_t flags_known;
     // 1 when Service has confirmed this Pod is paired with a present audio endpoint, so user
     // intent has a live counterpart to act on. Computed on Core 0 — the policy lives with the
@@ -74,9 +74,10 @@ typedef struct
     char pod_name[AURIS_POD_NAME_LENGTH + 1];
 } pod_render_state_event_t;
 
-// Core 0 -> Core 1: everything the on-Pod debug screen needs that Core 0 owns and the state
-// mirror above deliberately does not (docs/pod/03-multicore.md §3.5, and docs/pod/04-display-rendering.md
-// §4.9).
+#ifdef POD_DEV_TOOLS
+// Core 0 -> Core 1: everything the dev-tools page needs that Core 0 owns and the state mirror above
+// deliberately does not (docs/pod/03-multicore.md §3.5, and docs/pod/04-display-rendering.md §4.9).
+// Dev builds only: a normal release carries none of it.
 //
 // Kept separate from pod_render_state_event_t rather than bolted onto it, for the same reason the
 // two are separate mailboxes: the mirror is protocol truth and changes only when Service speaks,
@@ -85,24 +86,26 @@ typedef struct
 //
 // This is telemetry, so it is read best-effort: the ring occupancies are sampled from the core
 // that owns only one end of each ring. A number that is one stale is not a problem here; a number
-// that cannot be seen at all is, which is the whole point of the screen.
+// that cannot be seen at all is, which is the whole point of the page.
 typedef struct
 {
     uint32_t rx_count;     // catalog frames accepted since boot
+    uint32_t last_rx_ms;   // to_ms_since_boot of the last accepted frame; meaningless while last_rx_id is 0
     uint32_t tx_dropped;         // auris_link_tx_dropped() — since boot
     uint32_t tx_dropped_session; // auris_link_tx_dropped_session() — since this session's Handshake
     uint32_t tx_stall_ms;  // auris_link_tx_stall_ms() — 0 when nothing is in flight
     uint16_t intent_used;  // Core 1 -> Core 0 ring occupancy
     uint16_t inject_used;  // Core 0 -> Core 1 ring occupancy
     uint16_t ring_capacity;
-    uint16_t intent_peak;  // high-water marks: the only reading that survives between screen ticks
-    uint16_t inject_peak;
+    uint16_t intent_peak;  // high-water marks: the only reading that survives between page refreshes,
+    uint16_t inject_peak;  // both taken by Core 0 (control_link.c) and zeroed by "Reset peaks"
     uint16_t ring_dropped; // pushes refused because a ring was full, both rings summed
     uint8_t last_rx_id;    // AURIS_MSG_* of the last accepted frame; 0 = none since boot
     uint8_t tx_pending;    // auris_link_tx_pending()
     uint8_t bracket_open;  // Core 0's own view — it is the one writing the brackets
     uint8_t resync_phase;  // control_link.c's resync_phase_t
 } pod_diag_event_t;
+#endif
 
 typedef enum
 {

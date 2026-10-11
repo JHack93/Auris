@@ -299,6 +299,7 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
         {
             Firmware.Intents.Doorbell += WakeCore0;
             Firmware.Settings.CommitRequested += WakeCore0;
+            Firmware.DiagControl.Signalled += WakeCore0;
             Firmware.RenderMailbox.Published += OnMirror;
             Firmware.ScreenMailbox.Published += OnScreen;
             Firmware.DiagMailbox.Published += _ => device.Changed?.Invoke();

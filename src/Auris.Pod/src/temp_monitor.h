@@ -24,7 +24,8 @@
 
 // Core 0 only.
 void temp_monitor_init(void);
-void temp_monitor_service(void); // from Core 0's loop; samples when a second has passed
+void temp_monitor_service(void); // from Core 0's loop; samples when a second has passed, while recording
+void temp_monitor_reset(void);   // the dev-tools page's Reset: empties the window and the peaks, then samples
 
 typedef struct
 {
@@ -32,7 +33,7 @@ typedef struct
     int16_t now_dc;       // the latest sample
     int16_t avg5_dc;      // average of the last 5 minutes (of what exists, just after boot)
     int16_t peak5_dc;     // highest of the last 5 minutes
-    int16_t boot_peak_dc; // highest since boot
+    int16_t boot_peak_dc; // highest since boot, or since the dev-tools page's last Reset
 } temp_monitor_stats_t;
 
 // Core 1. Always a consistent snapshot, never a mix of two publishes.

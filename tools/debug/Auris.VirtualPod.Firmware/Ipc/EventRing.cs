@@ -2,8 +2,9 @@ namespace Auris.VirtualPod.Firmware.Ipc;
 
 /// <summary>
 /// src/Auris.Pod/src/ipc/event_ring.c: a bounded single-producer/single-consumer ring between the cores. A full ring refuses
-/// the push (the producer decides what that means) and counts it; the high-water mark survives between reads
-/// (docs/pod/03-multicore.md §3.3, §3.5). The firmware's doorbell IRQ is <see cref="Doorbell"/>: it wakes the consumer.
+/// the push (the producer decides what that means) and counts it (docs/pod/03-multicore.md §3.3, §3.5); the high-water
+/// marks are Core 0's (<see cref="Core0.ControlLink"/>). The firmware's doorbell IRQ is <see cref="Doorbell"/>: it wakes the
+/// consumer.
 /// </summary>
 public sealed class EventRing<T>(int capacity = EventRing<T>.DefaultCapacity)
     where T : struct
@@ -30,8 +31,6 @@ public sealed class EventRing<T>(int capacity = EventRing<T>.DefaultCapacity)
         }
     }
 
-    public int PeakUsed { get; private set; }
-
     /// <summary>Saturates at <see cref="ushort.MaxValue"/>, as the firmware's 16-bit counter does.</summary>
     public int PushDropped { get; private set; }
 
@@ -46,7 +45,6 @@ public sealed class EventRing<T>(int capacity = EventRing<T>.DefaultCapacity)
             }
 
             _items.Enqueue(item);
-            PeakUsed = Math.Max(PeakUsed, _items.Count);
         }
 
         Doorbell?.Invoke();
