@@ -30,5 +30,21 @@ lv_obj_t *settings_page_column(lv_coord_t gap);
 // by as much as `max`.
 void settings_page_scroll_set(lv_obj_t *obj, lv_coord_t base_y, lv_coord_t max);
 
+// The same, starting `offset` down its range; `obj` NULL turns the page's scrolling off. A page may
+// bind again while open (one binding per carousel page, below): the scrollbar is kept, the coasting
+// stopped.
+void settings_page_scroll_bind(lv_obj_t *obj, lv_coord_t base_y, lv_coord_t max, lv_coord_t offset);
+
+// How far the open page's content has scrolled, 0..max.
+lv_coord_t settings_page_scroll_offset(void);
+
+#ifdef POD_DEV_TOOLS
+// Makes the open page a carousel: `strip` holds `count` pages of the disc's width side by side, and
+// a sideways drag moves between them instead of closing the page, never past the first or the last.
+// `changed` runs whenever a page has settled in view, starting with `index` now. Dev builds only:
+// the benchmark summary is its one user.
+void settings_page_pager_set(lv_obj_t *strip, uint8_t count, uint8_t index, void (*changed)(uint8_t index));
+#endif
+
 // A settings_page_column taller than the screen scrolls; one that fits stays centred.
 void settings_page_scroll_if_tall(lv_obj_t *col);

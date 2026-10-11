@@ -29,7 +29,14 @@ void lv_port_tick(void);
 // frame something else waits on — the updating screen (ui/updating_screen.h).
 void lv_port_render_now(void);
 
+#include <stdbool.h>
 #include <stdint.h>
+
+#include "lvgl.h"
+
+// LVGL's clock, ms (lv_conf.h's LV_TICK_CUSTOM_SYS_TIME_EXPR): the SDK's, except during a render
+// benchmark run (lv_port_bench_begin below).
+uint32_t lv_port_tick_ms(void);
 
 // Quarter turns clockwise, 0..3 (pod_settings.h's orientation). Rotation is done in software, in
 // flush_cb: the panel has no usable hardware rotation (the vendor BSP says so outright, and its
@@ -84,6 +91,28 @@ typedef struct
 
 // Renders everything currently invalidated, now, and measures it. Returns with the bus idle.
 void lv_port_bench_frame(lv_port_frame_cost_t *out);
+
+// The benchmark's hold on LVGL (ui/render_bench.h), from begin to end:
+//
+//   - LVGL runs on a clock of its own (lv_port_tick_ms), started at the real time and moved only by
+//     lv_port_bench_advance, LV_PORT_BENCH_FRAME_MS per step — a frame as a 60 fps refresh would
+//     space them. Animations, momentum, page refreshes and gesture speeds are then the same work on
+//     every run, whatever each frame cost.
+//   - its own refresh and input timers are paused: frames are drawn only by lv_port_bench_frame,
+//     and input is read once per advance;
+//   - the input is the scripted finger set by lv_port_bench_touch, in logical coordinates (no
+//     rotation applied). The panel's real samples are taken and dropped.
+//
+// A step can be longer than a cheap frame takes to draw, so the benchmark's clock could run ahead of
+// the real one. The caller paces itself on lv_port_bench_clock_caught_up — a step only once the real
+// clock has reached the benchmark's — and ends only then: LVGL's clock must never go back.
+#define LV_PORT_BENCH_FRAME_MS 16u
+
+void lv_port_bench_begin(void);
+void lv_port_bench_touch(bool pressed, lv_coord_t x, lv_coord_t y);
+void lv_port_bench_advance(void);
+bool lv_port_bench_clock_caught_up(void);
+void lv_port_bench_end(void);
 
 // Every refresh LVGL completes in normal use, for the dev-tools page (docs/pod/04-display-rendering.md
 // §4.9). Dev builds only; not counted while recording is stopped, nor for the benchmark's frames,

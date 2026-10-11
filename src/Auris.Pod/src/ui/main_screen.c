@@ -253,8 +253,20 @@ static char s_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
 // the invariant that no delta ever appears outside a bracket (docs/pod/02-usb-transport.md §2.7).
 static bool s_arc_bracket;
 
+#ifdef POD_DEV_TOOLS
+static bool s_bench_hold; // see main_screen_bench_hold
+#endif
+
 static void emit(pod_intent_kind_t kind, uint16_t value)
 {
+#ifdef POD_DEV_TOOLS
+    // The render benchmark's scripted gestures run the real handlers, so they must stop here:
+    // nothing it does may reach Service (docs/pod/06-execution-budget.md §6.6).
+    if (s_bench_hold)
+    {
+        return;
+    }
+#endif
     pod_intent_event_t intent = {.kind = (uint8_t)kind, .value = value};
     (void)event_ring_push(&g_intent_ring, &intent);
 }
@@ -1230,28 +1242,60 @@ void main_screen_refresh_texts(void)
 }
 
 #ifdef POD_DEV_TOOLS
-static bool s_bench_hold;
+// A fixed name for the endpoint and the Pod while held, so every run lays out the same text.
+#define BENCH_ALIAS "Desk microphone"
 
 void main_screen_bench_hold(bool hold)
 {
     s_bench_hold = hold;
     if (hold)
     {
-        s_controllable = false; // no gesture can open a bracket while the screen is not the truth
+        // Controllable, so the arc and the mute toggle answer the script as they answer a finger;
+        // emit() drops what they produce.
+        s_controllable = true;
+        s_view = VIEW_CONTROLS;
         show_view(VIEW_CONTROLS);
-        s_muted = false;
-        apply_mute_appearance();
+        s_flow = AURIS_AUDIO_NAME_FLOW_CAPTURE;
+        s_name[0] = '\0';
+        layout_name_label(s_name);
+        strncpy(s_alias, BENCH_ALIAS, sizeof(s_alias) - 1);
+        s_alias[sizeof(s_alias) - 1] = '\0';
+        update_panel_status();
+        main_screen_bench_reset();
         return;
     }
-    // Both 0/false are values the mailbox never carries as "already adopted", so the next tick
-    // redecides the view and re-adopts volume and mute from the current confirmation.
+    // Values the mailbox never carries as "already shown", so the next tick redecides the view,
+    // re-adopts volume and mute from the current confirmation, and re-lays the real names: 0 is not
+    // a sequence Core 0 publishes, 0xFF not a flow, and \x01 not a name.
     s_view_valid = false;
     s_adopted_seq = 0;
+    s_flow = 0xFFu;
+    s_name[0] = '\x01';
+    s_name[1] = '\0';
+    s_alias[0] = '\x01';
+    s_alias[1] = '\0';
 }
 
-void main_screen_bench_set_volume(uint16_t pct)
+void main_screen_bench_reset(void)
 {
-    lv_arc_set_value(s_arc, (int16_t)pct);
+    s_press_moved = false;
+    s_pulling = false;
+    s_arc_bracket = false;
+    s_volume_pct = 50;
+    lv_arc_set_value(s_arc, 50);
+    s_muted = false;
+    apply_mute_appearance();
+}
+
+void main_screen_bench_arc_point(uint8_t pct, lv_point_t *out)
+{
+    // The middle of the painted track, at the angle lv_arc gives `pct` (ARC_ROTATION, ARC_RANGE_DEG).
+    lv_area_t c;
+    lv_obj_get_coords(s_arc, &c);
+    const int32_t r = ARC_OUTER_D / 2 - ARC_WIDTH / 2;
+    const int16_t angle = (int16_t)(ARC_ROTATION + ARC_BG_START + (int32_t)pct * ARC_RANGE_DEG / ARC_MAX);
+    out->x = (lv_coord_t)((c.x1 + c.x2) / 2 + (r * lv_trigo_cos(angle)) / LV_TRIGO_SIN_MAX);
+    out->y = (lv_coord_t)((c.y1 + c.y2) / 2 + (r * lv_trigo_sin(angle)) / LV_TRIGO_SIN_MAX);
 }
 #endif
 

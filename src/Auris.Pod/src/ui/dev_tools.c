@@ -7,6 +7,7 @@
 #include "pico/time.h"       // elapsed times
 
 #include "auris_protocol.h"
+#include "display/co5300.h"
 #include "ipc/diag_mailbox.h"
 #include "ipc/state_mailbox.h"
 #include "pod_state.h" // pod_link_state_t, pod_sync_state_t — the snapshot carries them as plain bytes
@@ -36,7 +37,7 @@ void dev_tools_build_bench_confirm(void)
     lv_obj_t *c = settings_text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
     lv_obj_set_width(c, 240);
     lv_label_set_long_mode(c, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(c, "Runs from the main screen.\nTouch is ignored until it ends.");
+    lv_label_set_text(c, "Plays scripted scenes from the main screen.\nTouch is ignored until it ends.");
 
     lv_obj_t *start = settings_bare_obj(col);
     lv_obj_set_size(start, 200, 60);
@@ -62,10 +63,16 @@ static const char *ms(char *out, size_t size, uint32_t us)
     return out;
 }
 
-// The summary: a vertical list of cards, one for the run and one per scenario, scrolled by a
-// vertical drag and closed by a sideways one.
+// The summary: a carousel of pages (settings_page_pager_set), each a column of cards that scrolls by
+// a vertical drag when it is taller than the screen (user, 2026-10-11):
 //
-// The same width as the Info page's cards, SETTINGS_PAGE_W (user, 2026-09-28). Nothing clips the list but
+//   Close · Run · Normal · Normal scenes · Dev · Dev scenes · Close
+//
+// It opens on Run. A bundle's page is its performance as a whole; its scenes page sets the scenes
+// side by side on their main figures. The blank page at either end holds only the Close button:
+// leaving is deliberate, never a swipe past the end.
+//
+// The cards are the Info page's width, SETTINGS_PAGE_W (user, 2026-09-28). Nothing clips a column but
 // the circle; RESULT_VIEW_H is the band its ends rest in, ±190 px from centre, and the content is
 // padded so a card at rest never sits in the narrow part beyond it.
 #define RESULT_VIEW_H 380
@@ -185,35 +192,272 @@ static void bench_run_card(lv_obj_t *list)
     bench_text(card, &auris_text_18, AURIS_STATUS_ERROR, "slower than 30 fps");
 }
 
-static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
+// A share of `total` as a whole percentage, into `out`.
+static const char *percent(char *out, size_t size, uint32_t part, uint32_t total)
 {
-    lv_obj_t *card = bench_card(list);
-    bench_text(card, &auris_text_24, BENCH_TITLE_COLOR, r->name);
+    const uint32_t pct = total == 0u ? 0u : (uint32_t)(((uint64_t)part * 100u + total / 2u) / total);
+    lv_snprintf(out, size, "%lu%%", (unsigned long)pct);
+    return out;
+}
 
-    char text[32];
-    lv_snprintf(text, sizeof(text), "%u frames, %luk px each", (unsigned)r->frames,
-                (unsigned long)((r->px + 500u) / 1000u));
+static const char *const s_bundle_names[RENDER_BENCH_BUNDLES] = {"Normal", "Dev"};
+
+// A bundle as a whole: every drawn frame of its scenes together.
+static void bench_bundle_card(lv_obj_t *list, render_bench_bundle_id_t id)
+{
+    const render_bench_bundle_t *b = render_bench_bundle(id);
+    lv_obj_t *card = bench_card(list);
+    bench_text(card, &auris_text_24, BENCH_TITLE_COLOR, s_bundle_names[id]);
+
+    char text[48];
+    const uint32_t drawn_ms = (uint32_t)((b->total_us + 500u) / 1000u);
+    lv_snprintf(text, sizeof(text), "%u scenes, %lu frames, %lu.%lu s", (unsigned)b->scenes,
+                (unsigned long)b->frames, (unsigned long)(drawn_ms / 1000u), (unsigned long)(drawn_ms % 1000u / 100u));
     bench_text(card, &auris_text_18, AURIS_COLOR_CAPTION, text);
+    if (b->completed < b->scenes)
+    {
+        // A scene whose script stopped short measured less than it should: the run is not comparable.
+        lv_snprintf(text, sizeof(text), "%u did not finish", (unsigned)(b->scenes - b->completed));
+        bench_text(card, &auris_text_18, AURIS_STATUS_WARNING, text);
+    }
 
     char v[12];
     bench_section(card, "Frame time, ms");
     lv_obj_t *frame = bench_row(card);
-    bench_cell(frame, CARD_INNER_W / 2, "Average", ms(v, sizeof(v), r->avg_us), frame_color(r->avg_us));
-    bench_cell(frame, CARD_INNER_W / 2, "95th pct", ms(v, sizeof(v), r->p95_us), frame_color(r->p95_us));
-    bench_cell(frame, CARD_INNER_W / 2, "Best", ms(v, sizeof(v), r->min_us), frame_color(r->min_us));
-    bench_cell(frame, CARD_INNER_W / 2, "Worst", ms(v, sizeof(v), r->max_us), frame_color(r->max_us));
+    bench_cell(frame, CARD_INNER_W / 2, "Average", ms(v, sizeof(v), b->avg_us), frame_color(b->avg_us));
+    bench_cell(frame, CARD_INNER_W / 2, "95th pct", ms(v, sizeof(v), b->p95_us), frame_color(b->p95_us));
+    bench_cell(frame, CARD_INNER_W / 2, "99th pct", ms(v, sizeof(v), b->p99_us), frame_color(b->p99_us));
+    bench_cell(frame, CARD_INNER_W / 2, "Worst", ms(v, sizeof(v), b->max_us), frame_color(b->max_us));
+    bench_cell(frame, CARD_INNER_W / 2, "Best", ms(v, sizeof(v), b->min_us), frame_color(b->min_us));
+
+    bench_section(card, "Frames by rate");
+    lv_obj_t *rate = bench_row(card);
+    const uint32_t slower = b->frames - b->frames_60fps - b->frames_30fps;
+    bench_cell(rate, CARD_INNER_W / 3, "60 fps", percent(v, sizeof(v), b->frames_60fps, b->frames), AURIS_STATUS_OK);
+    bench_cell(rate, CARD_INNER_W / 3, "30 fps", percent(v, sizeof(v), b->frames_30fps, b->frames),
+               AURIS_STATUS_WARNING);
+    bench_cell(rate, CARD_INNER_W / 3, "Slower", percent(v, sizeof(v), slower, b->frames), AURIS_STATUS_ERROR);
 
     bench_section(card, "Split, ms per frame");
     lv_obj_t *split = bench_row(card);
-    bench_cell(split, CARD_INNER_W / 3, "Draw", ms(v, sizeof(v), r->draw_us), BENCH_DRAW_COLOR);
-    bench_cell(split, CARD_INNER_W / 3, "Bus", ms(v, sizeof(v), r->bus_us), BENCH_BUS_COLOR);
-    bench_cell(split, CARD_INNER_W / 3, "Rotate", ms(v, sizeof(v), r->rotate_us), BENCH_ROTATE_COLOR);
+    bench_cell(split, CARD_INNER_W / 3, "Draw", ms(v, sizeof(v), b->draw_us), BENCH_DRAW_COLOR);
+    bench_cell(split, CARD_INNER_W / 3, "Bus", ms(v, sizeof(v), b->bus_us), BENCH_BUS_COLOR);
+    bench_cell(split, CARD_INNER_W / 3, "Rotate", ms(v, sizeof(v), b->rotate_us), BENCH_ROTATE_COLOR);
+
+    lv_snprintf(text, sizeof(text), "%luk px per frame", (unsigned long)((b->px + 500u) / 1000u));
+    bench_text(card, &auris_text_18, AURIS_COLOR_CAPTION, text);
 
     // Neutral: the sensor is uncalibrated, so no absolute band is honest. Compare runs instead.
     bench_section(card, "Chip temperature, \xC2\xB0" "C");
     lv_obj_t *temp = bench_row(card);
-    bench_cell(temp, CARD_INNER_W / 2, "Average", tenths(v, sizeof(v), r->temp_avg_dc), AURIS_COLOR_ON_SURFACE);
-    bench_cell(temp, CARD_INNER_W / 2, "Peak", tenths(v, sizeof(v), r->temp_peak_dc), AURIS_COLOR_ON_SURFACE);
+    bench_cell(temp, CARD_INNER_W / 2, "Average", tenths(v, sizeof(v), b->temp_avg_dc), AURIS_COLOR_ON_SURFACE);
+    bench_cell(temp, CARD_INNER_W / 2, "Peak", tenths(v, sizeof(v), b->temp_peak_dc), AURIS_COLOR_ON_SURFACE);
+}
+
+// Three values in a row of equal columns, each in its own colour.
+static void bench_triple(lv_obj_t *card, const lv_font_t *font, const char *const values[3], const lv_color_t colors[3])
+{
+    lv_obj_t *row = bench_row(card);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    for (uint8_t i = 0; i < 3u; i++)
+    {
+        lv_obj_t *l = bench_text(row, font, colors[i], values[i]);
+        lv_obj_set_width(l, CARD_INNER_W / 3);
+    }
+}
+
+// A bundle's scenes side by side on their main figures: average, 95th percentile and worst frame.
+static void bench_scenes_card(lv_obj_t *list, render_bench_bundle_id_t id)
+{
+    lv_obj_t *card = bench_card(list);
+    char title[24];
+    lv_snprintf(title, sizeof(title), "%s scenes", s_bundle_names[id]);
+    bench_text(card, &auris_text_24, BENCH_TITLE_COLOR, title);
+
+    static const char *const heads[3] = {"Avg", "95th", "Worst"};
+    const lv_color_t head_colors[3] = {AURIS_COLOR_CAPTION, AURIS_COLOR_CAPTION, AURIS_COLOR_CAPTION};
+    bench_section(card, "Frame time, ms");
+    bench_triple(card, &auris_text_18, heads, head_colors);
+
+    for (uint8_t i = 0; i < render_bench_scene_count(); i++)
+    {
+        const render_bench_scene_t *r = render_bench_scene(i);
+        if (r->bundle != id)
+        {
+            continue;
+        }
+        char name[40];
+        lv_snprintf(name, sizeof(name), "%s%s", r->name, r->completed ? "" : " (stopped)");
+        lv_obj_t *l = bench_text(card, &auris_text_18, r->completed ? AURIS_COLOR_ON_SURFACE : AURIS_STATUS_WARNING, name);
+        lv_obj_set_style_pad_top(l, 6, LV_PART_MAIN);
+
+        char avg[12];
+        char p95[12];
+        char worst[12];
+        const char *const values[3] = {ms(avg, sizeof(avg), r->avg_us), ms(p95, sizeof(p95), r->p95_us),
+                                       ms(worst, sizeof(worst), r->max_us)};
+        const lv_color_t colors[3] = {frame_color(r->avg_us), frame_color(r->p95_us), frame_color(r->max_us)};
+        bench_triple(card, &auris_text_24, values, colors);
+    }
+}
+
+// --- The summary carousel ----------------------------------------------------------------------
+
+typedef enum
+{
+    BENCH_PAGE_CLOSE_FIRST = 0,
+    BENCH_PAGE_RUN,
+    BENCH_PAGE_NORMAL,
+    BENCH_PAGE_NORMAL_SCENES,
+    BENCH_PAGE_DEV,
+    BENCH_PAGE_DEV_SCENES,
+    BENCH_PAGE_CLOSE_LAST,
+    BENCH_PAGES
+} bench_page_t;
+
+#define BENCH_DOT_D 8
+#define BENCH_DOT_GAP 8
+#define BENCH_DOTS_BOTTOM 18 // from the disc's bottom edge, where the chord still holds the row
+
+// Each page's column and its scroll, kept while another page is in view. Valid while the summary
+// is open; the page deletes every object with itself.
+static struct
+{
+    lv_obj_t *col[BENCH_PAGES];
+    lv_coord_t base_y[BENCH_PAGES];
+    lv_coord_t max[BENCH_PAGES];
+    lv_coord_t offset[BENCH_PAGES];
+    lv_obj_t *dots[BENCH_PAGES];
+    uint8_t current;
+} s_bench_view;
+
+static lv_obj_t *bench_page_column(lv_obj_t *page)
+{
+    lv_obj_t *list = settings_bare_obj(page);
+    lv_obj_set_size(list, RESULT_VIEW_W, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_row(list, 12, LV_PART_MAIN);
+    // Keeps the first card clear of the window's top edge, where the circle is narrowest, and lets
+    // the last one scroll just as far up.
+    lv_obj_set_style_pad_ver(list, 40, LV_PART_MAIN);
+    lv_obj_add_flag(list, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(list, LV_OBJ_FLAG_CLICKABLE);
+    return list;
+}
+
+// The blank end pages: the one way out of the summary.
+static void bench_close_button(lv_obj_t *page)
+{
+    lv_obj_t *b = settings_bare_obj(page);
+    lv_obj_set_size(b, 104, 104);
+    lv_obj_center(b);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON_PRESSED, LV_STATE_PRESSED);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
+    // Bubbling, like every tappable thing on a page: the tap is recognised in page_event_cb.
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_user_data(b, (void *)(uintptr_t)DEV_TOOLS_BENCH_CLOSE);
+
+    lv_obj_t *label = settings_text_label(b, &lv_font_unscii_16, AURIS_COLOR_ON_SURFACE);
+    lv_label_set_text(label, "CLOSE");
+    lv_obj_center(label);
+}
+
+static void bench_page_changed(uint8_t index)
+{
+    s_bench_view.offset[s_bench_view.current] = settings_page_scroll_offset();
+    s_bench_view.current = index;
+    settings_page_scroll_bind(s_bench_view.max[index] > 0 ? s_bench_view.col[index] : NULL,
+                              s_bench_view.base_y[index], s_bench_view.max[index], s_bench_view.offset[index]);
+    for (uint8_t i = 0; i < BENCH_PAGES; i++)
+    {
+        lv_obj_set_style_bg_color(s_bench_view.dots[i], i == index ? AURIS_COLOR_ON_SURFACE : AURIS_COLOR_PANEL_BUTTON,
+                                  LV_PART_MAIN);
+    }
+}
+
+void dev_tools_build_bench_result(void)
+{
+    lv_obj_t *disc = settings_page_disc();
+    memset(&s_bench_view, 0, sizeof(s_bench_view));
+
+    // The pages side by side, each the disc's size: the pager moves the strip, and the disc clips it.
+    lv_obj_t *strip = settings_bare_obj(disc);
+    lv_obj_set_size(strip, (lv_coord_t)(CO5300_WIDTH * BENCH_PAGES), CO5300_HEIGHT);
+    lv_obj_set_pos(strip, 0, 0);
+    lv_obj_add_flag(strip, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(strip, LV_OBJ_FLAG_CLICKABLE);
+
+    for (uint8_t i = 0; i < BENCH_PAGES; i++)
+    {
+        lv_obj_t *page = settings_bare_obj(strip);
+        lv_obj_set_size(page, CO5300_WIDTH, CO5300_HEIGHT);
+        lv_obj_set_pos(page, (lv_coord_t)(i * CO5300_WIDTH), 0);
+        lv_obj_add_flag(page, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_clear_flag(page, LV_OBJ_FLAG_CLICKABLE);
+
+        if (i == BENCH_PAGE_CLOSE_FIRST || i == BENCH_PAGE_CLOSE_LAST)
+        {
+            bench_close_button(page);
+            continue;
+        }
+
+        lv_obj_t *list = bench_page_column(page);
+        switch ((bench_page_t)i)
+        {
+        case BENCH_PAGE_RUN:
+            bench_run_card(list);
+            break;
+        case BENCH_PAGE_NORMAL:
+            bench_bundle_card(list, RENDER_BENCH_NORMAL);
+            break;
+        case BENCH_PAGE_NORMAL_SCENES:
+            bench_scenes_card(list, RENDER_BENCH_NORMAL);
+            break;
+        case BENCH_PAGE_DEV:
+            bench_bundle_card(list, RENDER_BENCH_DEV);
+            break;
+        case BENCH_PAGE_DEV_SCENES:
+            bench_scenes_card(list, RENDER_BENCH_DEV);
+            break;
+        default:
+            break;
+        }
+
+        lv_obj_update_layout(list);
+        const lv_coord_t h = lv_obj_get_height(list);
+        // Centred, then moved so its top rests where the old window's top was; scrolling brings its
+        // bottom up to where the window's bottom was.
+        lv_obj_center(list);
+        s_bench_view.col[i] = list;
+        s_bench_view.base_y[i] = (lv_coord_t)(h / 2 - RESULT_VIEW_H / 2);
+        s_bench_view.max[i] = h > RESULT_VIEW_H ? (lv_coord_t)(h - RESULT_VIEW_H) : 0;
+        lv_obj_set_y(list, s_bench_view.max[i] > 0 ? s_bench_view.base_y[i] : 0);
+    }
+
+    // Which page is in view, on the disc itself so it stays put while the strip moves.
+    lv_obj_t *dots = settings_bare_obj(disc);
+    lv_obj_set_size(dots, LV_SIZE_CONTENT, BENCH_DOT_D);
+    lv_obj_set_flex_flow(dots, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(dots, BENCH_DOT_GAP, LV_PART_MAIN);
+    lv_obj_align(dots, LV_ALIGN_BOTTOM_MID, 0, -BENCH_DOTS_BOTTOM);
+    lv_obj_add_flag(dots, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(dots, LV_OBJ_FLAG_CLICKABLE);
+    for (uint8_t i = 0; i < BENCH_PAGES; i++)
+    {
+        lv_obj_t *d = settings_bare_obj(dots);
+        lv_obj_set_size(d, BENCH_DOT_D, BENCH_DOT_D);
+        lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(d, LV_OPA_COVER, LV_PART_MAIN);
+        lv_obj_add_flag(d, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_clear_flag(d, LV_OBJ_FLAG_CLICKABLE);
+        s_bench_view.dots[i] = d;
+    }
+
+    s_bench_view.current = BENCH_PAGE_RUN;
+    settings_page_pager_set(strip, BENCH_PAGES, BENCH_PAGE_RUN, bench_page_changed);
 }
 
 // --- The dev-tools pages ----------------------------------------------------------------------------
@@ -1511,32 +1755,3 @@ void dev_tools_build(dev_page_t page)
     settings_page_scroll_if_tall(col);
 }
 
-void dev_tools_build_bench_result(void)
-{
-    // Straight on the disc, with no clipping window: the round glass cuts whatever scrolls past the
-    // edge (user, 2026-09-28).
-    lv_obj_t *list = settings_bare_obj(settings_page_disc());
-    lv_obj_set_size(list, RESULT_VIEW_W, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(list, 12, LV_PART_MAIN);
-    // Keeps the first card clear of the window's top edge, where the circle is narrowest, and lets
-    // the last one scroll just as far up.
-    lv_obj_set_style_pad_ver(list, 40, LV_PART_MAIN);
-    lv_obj_add_flag(list, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(list, LV_OBJ_FLAG_CLICKABLE);
-
-    bench_run_card(list);
-    for (uint8_t i = 0; i < render_bench_result_count(); i++)
-    {
-        bench_scenario_card(list, render_bench_result(i));
-    }
-
-    lv_obj_update_layout(list);
-    const lv_coord_t h = lv_obj_get_height(list);
-    // Centred, then moved so its top rests where the old window's top was; scrolling brings its
-    // bottom up to where the window's bottom was.
-    lv_obj_center(list);
-    settings_page_scroll_set(list, (lv_coord_t)(h / 2 - RESULT_VIEW_H / 2),
-                             h > RESULT_VIEW_H ? (lv_coord_t)(h - RESULT_VIEW_H) : 0);
-}

@@ -36,6 +36,10 @@ bool dev_tools_frozen(void);
 void dev_tools_toggle_freeze(void);
 void dev_tools_reset(void);
 
-// The render benchmark's pages (ui/render_bench.h): the one that starts a run, and its summary.
+// The render benchmark's pages (ui/render_bench.h): the one that starts a run, and its summary, a
+// carousel whose end pages hold its Close button. A tap on that button carries
+// DEV_TOOLS_BENCH_CLOSE as its user data; the panel, which owns the page, acts on it.
+#define DEV_TOOLS_BENCH_CLOSE 1u
+
 void dev_tools_build_bench_confirm(void);
 void dev_tools_build_bench_result(void);

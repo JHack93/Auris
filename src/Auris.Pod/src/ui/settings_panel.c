@@ -678,6 +678,125 @@ static bool hub_restore(void);
 static void hub_drop(void);
 #endif
 
+#ifdef POD_DEV_TOOLS
+// A page made of pages side by side — the benchmark summary's carousel. A sideways drag moves the
+// strip between them instead of closing the page, and stops at the first and the last: leaving it
+// is deliberate, through a button (user, 2026-10-11). NULL strip: the open page has none.
+static struct
+{
+    lv_obj_t *strip;
+    uint8_t count;
+    uint8_t index;
+    lv_coord_t x; // the strip's offset, 0 showing the first page
+    velocity_t vel;
+    void (*changed)(uint8_t index);
+} s_pager;
+static bool s_page_paging;
+static void bench_result_close_async(void *unused);
+
+static void pager_apply(lv_coord_t x)
+{
+    s_pager.x = x;
+    lv_obj_set_x(s_pager.strip, x);
+}
+
+static void pager_anim_exec(void *var, int32_t value)
+{
+    (void)var;
+    pager_apply((lv_coord_t)value);
+}
+
+static void pager_ready(lv_anim_t *a)
+{
+    (void)a;
+    if (s_pager.changed != NULL)
+    {
+        s_pager.changed(s_pager.index);
+    }
+}
+
+// To page `index`, at the slides' settling speed (input_tunables.h), the same motion a page or the
+// panel finishes with.
+static void pager_go(uint8_t index)
+{
+    lv_anim_del(&s_pager, NULL);
+    s_pager.index = index;
+    const lv_coord_t target = (lv_coord_t)(-(int32_t)index * DISC_D);
+    const uint32_t distance = (uint32_t)abs_coord((lv_coord_t)(target - s_pager.x));
+    if (distance == 0u)
+    {
+        pager_apply(target);
+        pager_ready(NULL);
+        return;
+    }
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, &s_pager);
+    lv_anim_set_exec_cb(&a, pager_anim_exec);
+    lv_anim_set_values(&a, s_pager.x, target);
+    const uint32_t ms = distance * 1000u / input_tunables()->slide_settle_px_s;
+    lv_anim_set_time(&a, ms == 0u ? 1u : ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_ready_cb(&a, pager_ready);
+    lv_anim_start(&a);
+}
+
+// Follows the finger by `dx`, never past the first or the last page.
+static void pager_track(lv_coord_t dx)
+{
+    const lv_coord_t lo = (lv_coord_t)(-(int32_t)(s_pager.count - 1u) * DISC_D);
+    lv_coord_t x = (lv_coord_t)(s_pager.x + dx);
+    x = x < lo ? lo : (x > 0 ? 0 : x);
+    velocity_sample(&s_pager.vel, x, lv_port_input_time());
+    if (x != s_pager.x)
+    {
+        pager_apply(x);
+    }
+}
+
+// slide_release's rule for one page's width: a clear movement decides by its direction, a finger
+// that stopped by which page is nearer.
+static void pager_release(void)
+{
+    const int32_t v = velocity_px_s(&s_pager.vel); // positive: toward the first page
+    const int32_t clear = (int32_t)input_tunables()->slide_fling_px_s / 8;
+    const int32_t pos = -(int32_t)s_pager.x;
+    int32_t target;
+    if (v < -clear)
+    {
+        target = (pos + DISC_D - 1) / DISC_D;
+    }
+    else if (v > clear)
+    {
+        target = pos / DISC_D;
+    }
+    else
+    {
+        target = (pos + DISC_D / 2) / DISC_D;
+    }
+    target = target >= (int32_t)s_pager.count ? (int32_t)s_pager.count - 1 : target;
+    pager_go((uint8_t)target);
+}
+
+static void pager_clear(void)
+{
+    lv_anim_del(&s_pager, NULL);
+    s_pager.strip = NULL;
+    s_page_paging = false;
+}
+
+void settings_page_pager_set(lv_obj_t *strip, uint8_t count, uint8_t index, void (*changed)(uint8_t index))
+{
+    pager_clear();
+    s_pager.strip = strip;
+    s_pager.count = count;
+    s_pager.changed = changed;
+    s_pager.index = index;
+    pager_apply((lv_coord_t)(-(int32_t)index * DISC_D));
+    pager_ready(NULL);
+}
+#endif
+
 static slide_t s_page_slide;
 static lv_obj_t *s_page;
 static page_t s_page_kind;
@@ -711,10 +830,14 @@ static void page_scroll_apply(void)
     }
 }
 
-// Called by a page once it has decided it scrolls and set its offset and range.
+// Called by a page once it has decided it scrolls and set its offset and range. A page that binds
+// its scroll more than once (the benchmark summary, one binding per carousel page) keeps one bar.
 static void page_scroll_enable(void)
 {
-    s_page_scrollbar = scrollbar_create(s_page);
+    if (s_page_scrollbar == NULL)
+    {
+        s_page_scrollbar = scrollbar_create(s_page);
+    }
     page_scroll_apply();
 }
 
@@ -723,34 +846,53 @@ lv_obj_t *settings_page_disc(void)
     return s_page;
 }
 
-void settings_page_scroll_set(lv_obj_t *obj, lv_coord_t base_y, lv_coord_t max)
-{
-    s_page_scroll_obj = obj;
-    s_page_scroll = 0;
-    s_page_scroll_base_y = base_y;
-    s_page_scroll_max = max;
-    page_scroll_enable();
-}
-
 static kinetic_t s_page_kinetic = {
     .value = &s_page_scroll,
     .max = &s_page_scroll_max,
     .apply = page_scroll_apply,
 };
 
+void settings_page_scroll_set(lv_obj_t *obj, lv_coord_t base_y, lv_coord_t max)
+{
+    settings_page_scroll_bind(obj, base_y, max, 0);
+}
+
+void settings_page_scroll_bind(lv_obj_t *obj, lv_coord_t base_y, lv_coord_t max, lv_coord_t offset)
+{
+    kinetic_stop(&s_page_kinetic);
+    s_page_scroll_obj = obj;
+    s_page_scroll_base_y = base_y;
+    s_page_scroll_max = obj != NULL && max > 0 ? max : 0;
+    s_page_scroll = offset < 0 ? 0 : (offset > s_page_scroll_max ? s_page_scroll_max : offset);
+    if (obj == NULL)
+    {
+        if (s_page_scrollbar != NULL)
+        {
+            lv_obj_add_flag(s_page_scrollbar, LV_OBJ_FLAG_HIDDEN);
+        }
+        return;
+    }
+    page_scroll_enable();
+}
+
+lv_coord_t settings_page_scroll_offset(void)
+{
+    return s_page_scroll;
+}
+
 static void page_build(page_t kind);
 
 // While a page is open, the panel it was opened from is hidden — not merely covered (user,
 // 2026-09-28). LVGL v8 skips nothing hidden behind another object on the top layer, so with the
 // panel left in place every frame of a page's slide drew the panel and its buttons, then painted
-// the page over them: the "page over panel" benchmark scenario, the slowest one. It is the same
+// the page over them: the slowest case the render benchmark's first suite measured. It is the same
 // trade the panel already makes with the main screen (main_screen_set_covered): a page appears at
 // once, so the panel's disappearing is never seen, and a page swiped away slides off over black;
 // the panel returns when the page is gone. Defined with the panel, below.
 static bool panel_hide_under_page(void); // true if it hid a visible panel
 static void panel_restore_after_page(void);
 
-// A page opened with no panel under it — the benchmark summary — would slide over the live main
+// A page opened with no panel under it — the benchmark summary — would sit over the live main
 // screen instead, and its ring mask (ring_mask_create) would show there as a band of background
 // colour around the disc. So it covers the main screen (main_screen_set_covered) and uncovers it
 // once fully gone (user, 2026-09-28).
@@ -775,6 +917,9 @@ static void page_settled(bool shown)
     // current language.
     lv_port_backlight_preview(-1);
     kinetic_stop(&s_page_kinetic);
+#ifdef POD_DEV_TOOLS
+    pager_clear();
+#endif
     lv_obj_del_async(s_page);
     s_page = NULL;
     s_page_slide.obj = NULL;
@@ -841,6 +986,16 @@ static void page_event_cb(lv_event_t *e)
         track_press(&s_page_touch, e);
         s_page_swiping = false;
         s_page_scrolling = false;
+#ifdef POD_DEV_TOOLS
+        s_page_paging = false;
+        if (s_pager.strip != NULL)
+        {
+            // Grabbing a strip still settling stops it where it is.
+            lv_anim_del(&s_pager, NULL);
+            velocity_reset(&s_pager.vel);
+            velocity_sample(&s_pager.vel, s_pager.x, press_time());
+        }
+#endif
         kinetic_press(&s_page_kinetic);
         s_page_slide.from_shown = (s_page_slide.pos == 0);
         slide_samples_reset(&s_page_slide);
@@ -866,6 +1021,14 @@ static void page_event_cb(lv_event_t *e)
             s_page_touch.last = p;
             break;
         }
+#ifdef POD_DEV_TOOLS
+        if (s_page_paging)
+        {
+            pager_track((lv_coord_t)(p.x - s_page_touch.last.x));
+            s_page_touch.last = p;
+            break;
+        }
+#endif
         if (!s_page_swiping)
         {
             const lv_coord_t dx = (lv_coord_t)(p.x - s_page_touch.origin.x);
@@ -881,6 +1044,16 @@ static void page_event_cb(lv_event_t *e)
                 }
                 break;
             }
+#ifdef POD_DEV_TOOLS
+            if (s_pager.strip != NULL)
+            {
+                // Sideways on a carousel moves between its pages, for the rest of this press.
+                s_page_paging = true;
+                pager_track(dx);
+                s_page_touch.last = p;
+                break;
+            }
+#endif
             s_page_swiping = true;
             // The direction it leaves in is the direction it was first pushed, unless it is
             // already on its way out one side.
@@ -899,6 +1072,13 @@ static void page_event_cb(lv_event_t *e)
         {
             kinetic_release(&s_page_kinetic);
         }
+#ifdef POD_DEV_TOOLS
+        else if (s_page_paging)
+        {
+            pager_track((lv_coord_t)(p.x - s_page_touch.last.x)); // the lift point
+            pager_release();
+        }
+#endif
         else if (s_page_swiping)
         {
             // The lift point is a sample too — see settings_panel_pull_end's caller.
@@ -913,7 +1093,7 @@ static void page_event_cb(lv_event_t *e)
         {
             // The only tappable targets on any page are the language entries, each carrying its
             // stable id, the hub's buttons, each carrying its id, what the dev-tools pages make
-            // tappable, and the benchmark's start button.
+            // tappable, the benchmark's start button and the summary's Close.
             const uintptr_t data = (uintptr_t)lv_obj_get_user_data(s_page_touch.target);
             if (s_page_kind == PAGE_LANGUAGE)
             {
@@ -934,6 +1114,10 @@ static void page_event_cb(lv_event_t *e)
                 // still being dispatched on.
                 lv_async_call(bench_start_async, NULL);
             }
+            else if (s_page_kind == PAGE_BENCH_RESULT && data == DEV_TOOLS_BENCH_CLOSE)
+            {
+                lv_async_call(bench_result_close_async, NULL);
+            }
 #endif
         }
         break;
@@ -943,9 +1127,7 @@ static void page_event_cb(lv_event_t *e)
     }
 }
 
-// `hide_panel` false only for the render benchmark's "page over panel" scenario, which keeps
-// measuring the overlap the application no longer draws.
-static void page_open_ex(page_t kind, bool hide_panel)
+static void page_open(page_t kind)
 {
     if (s_page != NULL)
     {
@@ -966,7 +1148,7 @@ static void page_open_ex(page_t kind, bool hide_panel)
     page_build(kind);
     // Appears at once — only the swipe that closes it animates (user, 2026-09-25).
     slide_apply(&s_page_slide, 0);
-    if (hide_panel && !panel_hide_under_page())
+    if (!panel_hide_under_page())
     {
         // No panel was showing, so the main screen is what this page would slide over.
         s_page_covered_main = true;
@@ -974,10 +1156,6 @@ static void page_open_ex(page_t kind, bool hide_panel)
     }
 }
 
-static void page_open(page_t kind)
-{
-    page_open_ex(kind, true);
-}
 
 lv_obj_t *settings_page_column(lv_coord_t gap)
 {
@@ -1017,6 +1195,9 @@ static const uint16_t s_timeout_steps_s[] = {10, 15, 30, 60, 120, 300, 600, 0};
 #define TIMEOUT_STEPS (sizeof(s_timeout_steps_s) / sizeof(s_timeout_steps_s[0]))
 
 static lv_obj_t *s_timeout_caption;
+#ifdef POD_DEV_TOOLS
+static lv_obj_t *s_display_sliders[3]; // by slider_kind_t, while the Display page is open
+#endif
 
 static uint8_t timeout_step_of(uint16_t seconds)
 {
@@ -1141,24 +1322,41 @@ static void page_build_display(void)
     page_title(col, STR_DISPLAY);
 
     page_caption(col, tr(STR_BRIGHTNESS));
-    page_slider(col, 0, POD_PERCENT_MAX, s->brightness, SLIDER_BRIGHTNESS);
+    lv_obj_t *brightness = page_slider(col, 0, POD_PERCENT_MAX, s->brightness, SLIDER_BRIGHTNESS);
 
     // All the way right is 100% of the brightness above: idling changes nothing.
     page_caption(col, tr(STR_IDLE_BRIGHTNESS));
-    page_slider(col, 0, POD_PERCENT_MAX, s->dim_brightness, SLIDER_DIM);
+    lv_obj_t *dim = page_slider(col, 0, POD_PERCENT_MAX, s->dim_brightness, SLIDER_DIM);
 
     s_timeout_caption = settings_text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
     lv_obj_set_style_pad_top(s_timeout_caption, 10, LV_PART_MAIN);
     timeout_caption_update();
-    page_slider(col, 0, (int32_t)TIMEOUT_STEPS - 1, timeout_step_of(s->idle_dim_timeout_s), SLIDER_TIMEOUT);
+    lv_obj_t *timeout =
+        page_slider(col, 0, (int32_t)TIMEOUT_STEPS - 1, timeout_step_of(s->idle_dim_timeout_s), SLIDER_TIMEOUT);
+#ifdef POD_DEV_TOOLS
+    s_display_sliders[SLIDER_BRIGHTNESS] = brightness;
+    s_display_sliders[SLIDER_DIM] = dim;
+    s_display_sliders[SLIDER_TIMEOUT] = timeout;
+#else
+    (void)brightness;
+    (void)dim;
+    (void)timeout;
+#endif
 }
 
 // --- Language page ----------------------------------------------------------------------------
+
+#ifdef POD_DEV_TOOLS
+static lv_obj_t *s_language_col; // while the Language page is open
+#endif
 
 static void page_build_language(void)
 {
     lv_obj_t *col = settings_page_column(16);
     page_title(col, STR_LANGUAGE);
+#ifdef POD_DEV_TOOLS
+    s_language_col = col;
+#endif
 
     for (uint8_t i = 0; i < i18n_language_count(); i++)
     {
@@ -1516,6 +1714,14 @@ static void panel_settled(bool shown)
     kinetic_stop(&s_panel_kinetic);
     // The user has demonstrably finished: this is the moment pod_settings.h's commit policy names.
     // A no-op on Core 0 when nothing changed.
+#ifdef POD_DEV_TOOLS
+    // Not for the benchmark's scripted panel, which puts every setting back when it ends: a flash
+    // write mid-run would park this core inside a measured scenario (docs/pod/03-multicore.md §3.4).
+    if (render_bench_running())
+    {
+        return;
+    }
+#endif
     pod_settings_request_commit();
 }
 
@@ -2081,6 +2287,7 @@ static void page_drop(void)
         s_page_slide.obj = NULL;
         s_page_scroll_obj = NULL;
         s_page_scrollbar = NULL;
+        pager_clear();
         hub_drop();
         page_uncover_main();
         panel_restore_after_page();
@@ -2092,46 +2299,149 @@ static void page_drop(void)
 static void bench_start_async(void *unused)
 {
     (void)unused;
-    page_drop();
-    settings_panel_bench_panel_hide();
+    settings_panel_bench_reset();
     render_bench_start();
 }
 
-void settings_panel_bench_panel_at(lv_coord_t pos)
+void settings_panel_bench_reset(void)
 {
+    page_drop();
     lv_anim_del(&s_panel_slide, slide_anim_exec);
-    lv_obj_clear_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
     kinetic_stop(&s_panel_kinetic);
     s_scroll = 0;
     scroll_apply();
-    slide_apply(&s_panel_slide, pos);
-}
-
-void settings_panel_bench_panel_hide(void)
-{
-    lv_anim_del(&s_panel_slide, slide_anim_exec);
     slide_apply(&s_panel_slide, s_panel_slide.hidden);
     lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
 }
 
-// The panel is left in place under the page: the benchmark keeps measuring the overlap as it did
-// before pages started hiding the panel, so its results stay comparable.
-void settings_panel_bench_page_open(void)
+bool settings_panel_bench_closed(void)
 {
-    page_open_ex(PAGE_INFO, false);
+    return s_page == NULL && s_hub == NULL && lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
 }
 
-void settings_panel_bench_page_at(lv_coord_t x)
+// The middle of a grid button with user data `id`, if the grid shows it.
+static bool grid_point(const grid_t *g, uint8_t count, uint8_t id, lv_point_t *out)
 {
-    if (s_page != NULL)
+    for (uint8_t i = 0; i < count; i++)
     {
-        slide_apply(&s_page_slide, x);
+        lv_obj_t *button = lv_obj_get_parent(g->glyphs[i]);
+        if ((uintptr_t)lv_obj_get_user_data(button) != id)
+        {
+            continue;
+        }
+        if (!grid_shows(g, button))
+        {
+            return false;
+        }
+        lv_area_t c;
+        lv_obj_get_coords(button, &c);
+        out->x = (lv_coord_t)((c.x1 + c.x2) / 2);
+        out->y = (lv_coord_t)((c.y1 + c.y2) / 2);
+        return true;
     }
+    return false;
 }
 
-void settings_panel_bench_page_close(void)
+static bool obj_point(lv_obj_t *obj, lv_point_t *out)
 {
-    page_drop();
+    lv_area_t c;
+    lv_obj_get_coords(obj, &c);
+    out->x = (lv_coord_t)((c.x1 + c.x2) / 2);
+    out->y = (lv_coord_t)((c.y1 + c.y2) / 2);
+    return true;
+}
+
+bool settings_panel_bench_point(settings_bench_target_t target, uint8_t pct, lv_point_t *out)
+{
+    // Positions come from the last layout; one pass first, for a page built this very step.
+    lv_obj_update_layout(lv_layer_top());
+
+    switch (target)
+    {
+    case SETTINGS_BENCH_DISPLAY:
+    case SETTINGS_BENCH_ROTATE:
+    case SETTINGS_BENCH_LANGUAGE:
+    case SETTINGS_BENCH_INFO:
+    case SETTINGS_BENCH_DEV:
+    {
+        static const button_t buttons[] = {BUTTON_DISPLAY, BUTTON_ROTATE, BUTTON_LANGUAGE, BUTTON_INFO, BUTTON_DEV};
+        if (lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN) || s_page != NULL)
+        {
+            return false;
+        }
+        return grid_point(&s_grid, (uint8_t)BUTTON_COUNT, (uint8_t)buttons[target - SETTINGS_BENCH_DISPLAY], out);
+    }
+
+    case SETTINGS_BENCH_HUB_LINK:
+    case SETTINGS_BENCH_HUB_INPUT:
+    case SETTINGS_BENCH_HUB_DRAW:
+    case SETTINGS_BENCH_HUB_SYSTEM:
+    case SETTINGS_BENCH_HUB_RECORD:
+    case SETTINGS_BENCH_HUB_FREEZE:
+    {
+        static const hub_button_t buttons[] = {HUB_LINK, HUB_INPUT, HUB_DRAW, HUB_SYSTEM, HUB_RECORD, HUB_FREEZE};
+        if (s_page == NULL || s_page_kind != PAGE_DEV_HUB)
+        {
+            return false;
+        }
+        return grid_point(&s_hub_grid, (uint8_t)HUB_BUTTON_COUNT,
+                          (uint8_t)buttons[target - SETTINGS_BENCH_HUB_LINK], out);
+    }
+
+    case SETTINGS_BENCH_LANGUAGE_CURRENT:
+    case SETTINGS_BENCH_LANGUAGE_OTHER:
+    {
+        if (s_page == NULL || s_page_kind != PAGE_LANGUAGE)
+        {
+            return false;
+        }
+        // The entries are the column's clickable children, each carrying its language id.
+        lv_obj_t *col = s_language_col;
+        const bool want_current = target == SETTINGS_BENCH_LANGUAGE_CURRENT;
+        for (uint32_t i = 0; col != NULL && i < lv_obj_get_child_cnt(col); i++)
+        {
+            lv_obj_t *item = lv_obj_get_child(col, (int32_t)i);
+            if (!lv_obj_has_flag(item, LV_OBJ_FLAG_CLICKABLE))
+            {
+                continue;
+            }
+            const bool current = (uint8_t)(uintptr_t)lv_obj_get_user_data(item) == i18n_language();
+            if (current == want_current)
+            {
+                return obj_point(item, out);
+            }
+        }
+        return false;
+    }
+
+    case SETTINGS_BENCH_SLIDER_BRIGHTNESS:
+    case SETTINGS_BENCH_SLIDER_DIM:
+    case SETTINGS_BENCH_SLIDER_TIMEOUT:
+    {
+        if (s_page == NULL || s_page_kind != PAGE_DISPLAY)
+        {
+            return false;
+        }
+        lv_obj_t *slider = s_display_sliders[target - SETTINGS_BENCH_SLIDER_BRIGHTNESS];
+        lv_area_t c;
+        lv_obj_get_coords(slider, &c);
+        out->x = (lv_coord_t)(c.x1 + (int32_t)(c.x2 - c.x1) * pct / 100);
+        out->y = (lv_coord_t)((c.y1 + c.y2) / 2);
+        return true;
+    }
+    }
+    return false;
+}
+
+bool settings_panel_bench_page_scroll(lv_coord_t *offset, lv_coord_t *max)
+{
+    if (s_page == NULL || s_page_scroll_obj == NULL || s_page_scroll_max <= 0)
+    {
+        return false;
+    }
+    *offset = s_page_scroll;
+    *max = s_page_scroll_max;
+    return true;
 }
 
 // Opened with the panel hidden, so closing it lands on the main screen rather than the panel.
@@ -2139,5 +2449,18 @@ void settings_panel_bench_show_results(void)
 {
     page_drop();
     page_open(PAGE_BENCH_RESULT);
+}
+
+// The summary's Close: back to the menu the run was started from, the Dev Tools hub over the open
+// panel, from where the usual swipes lead back out.
+static void bench_result_close_async(void *unused)
+{
+    (void)unused;
+    page_drop();
+    lv_obj_clear_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+    s_scroll = 0;
+    scroll_apply();
+    slide_apply(&s_panel_slide, 0);
+    page_open(PAGE_DEV_HUB);
 }
 #endif

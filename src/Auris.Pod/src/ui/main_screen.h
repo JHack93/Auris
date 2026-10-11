@@ -24,10 +24,18 @@ void main_screen_refresh_texts(void);
 void main_screen_set_covered(bool covered);
 
 #ifdef POD_DEV_TOOLS
+#include "lvgl.h"
+
 // The render benchmark (ui/render_bench.h) needs the same screen on every run, whatever the link
-// is doing. While held, the controls are shown with a fixed value and mute off, and the mailbox is
-// ignored; on release the next snapshot is adopted as if it were the first, so the screen returns
-// to the real state. Nothing here emits intent.
+// is doing. While held, the controls are shown and controllable, with a fixed name and endpoint
+// alias, and the mailbox is ignored; the script's gestures run the real handlers, and what they
+// would emit is dropped, so nothing reaches Service. On release the next snapshot is adopted as if
+// it were the first, so the screen returns to the real state.
 void main_screen_bench_hold(bool hold);
-void main_screen_bench_set_volume(uint16_t pct);
+
+// Back to the held starting pose: volume 50, unmuted, no gesture or animation in progress.
+void main_screen_bench_reset(void);
+
+// Where a finger touches the arc to mean `pct` (0..100), on the screen.
+void main_screen_bench_arc_point(uint8_t pct, lv_point_t *out);
 #endif

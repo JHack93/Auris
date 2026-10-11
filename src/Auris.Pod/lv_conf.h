@@ -118,10 +118,15 @@
  *harmless here because LVGL only ever takes unsigned differences of it, so the wrap cancels -
  *the same reasoning docs/pod/04-display-rendering.md §4.9 records for STL and tx_pending. Anything that displays this
  *value rather than subtracting it must take the 64-bit clock instead.*/
+/*AURIS: through lv_port_tick_ms() (src/ui/lv_port.c) rather than the SDK clock directly, so the
+ *render benchmark can run LVGL on a clock of its own: every scripted frame then advances
+ *animations and timers by the same amount, run after run (docs/pod/06-execution-budget.md §6.6).
+ *Outside a benchmark run it is the SDK clock unchanged.*/
 #define LV_TICK_CUSTOM 1
 #if LV_TICK_CUSTOM
-    #define LV_TICK_CUSTOM_INCLUDE "pico/time.h"       /*Header for the system time function*/
-    #define LV_TICK_CUSTOM_SYS_TIME_EXPR (to_ms_since_boot(get_absolute_time()))
+    #define LV_TICK_CUSTOM_INCLUDE <stdint.h>       /*Header for the system time function*/
+    uint32_t lv_port_tick_ms(void);
+    #define LV_TICK_CUSTOM_SYS_TIME_EXPR (lv_port_tick_ms())
     /*If using lvgl as ESP32 component*/
     // #define LV_TICK_CUSTOM_INCLUDE "esp_timer.h"
     // #define LV_TICK_CUSTOM_SYS_TIME_EXPR ((esp_timer_get_time() / 1000LL))

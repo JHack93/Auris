@@ -17,6 +17,26 @@
 #include "hardware/structs/m33.h" // and its cycle counter
 #endif
 
+// LVGL's clock (lv_conf.h's LV_TICK_CUSTOM_SYS_TIME_EXPR). During a render benchmark run it is the
+// benchmark's own (lv_port_bench_begin): it moves only when a scripted frame advances it, by the
+// same step every frame, so animations, momentum and page timers do the same work on every run
+// whatever each frame cost.
+#ifdef POD_DEV_TOOLS
+static bool s_bench_clock;
+static uint32_t s_bench_now_ms;
+#endif
+
+uint32_t lv_port_tick_ms(void)
+{
+#ifdef POD_DEV_TOOLS
+    if (s_bench_clock)
+    {
+        return s_bench_now_ms;
+    }
+#endif
+    return to_ms_since_boot(get_absolute_time());
+}
+
 // Band height, in lines. LVGL walks the object tree and sends every object's draw events once per
 // band an object crosses, and on a scrolling page that per-band work — style lookups and the walk —
 // was ~60% of a frame (draw profile, 2026-10-11: docs/pod/06-execution-budget.md §6.6). Taller
@@ -269,9 +289,34 @@ uint32_t lv_port_input_time(void)
 // periodic bus read: it takes what the touch interrupts have already queued, and touches the bus
 // only through the driver's guards, which run only while a contact or a transfer is in progress.
 // docs/pod/05-touch-interaction.md §5.1 records this as the accepted reading of root CLAUDE.md §4.1.
+#ifdef POD_DEV_TOOLS
+// The benchmark's finger: while a run holds the input, LVGL reads this instead of the panel, in the
+// logical frame (no rotation applied, so a script reads the same at every orientation).
+static bool s_bench_input;
+static lv_indev_data_t s_bench_sample;
+#endif
+
 static void touch_read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
 {
     (void)drv;
+
+#ifdef POD_DEV_TOOLS
+    if (s_bench_input)
+    {
+        // A real finger changes nothing while a script runs: its samples are taken and dropped, so
+        // the driver's queue does not back up and its guards keep running.
+        ft6146_sample_t dropped;
+        bool more = true;
+        while (more && ft6146_take(&dropped, &more))
+        {
+        }
+        s_input_time = s_bench_now_ms;
+        data->point = s_bench_sample.point;
+        data->state = s_bench_sample.state;
+        data->continue_reading = false;
+        return;
+    }
+#endif
 
     ft6146_sample_t s;
     bool more = false;
@@ -887,6 +932,49 @@ void lv_port_set_orientation(uint8_t quarter_turns)
 }
 
 #ifdef POD_DEV_TOOLS
+void lv_port_bench_begin(void)
+{
+    s_bench_now_ms = to_ms_since_boot(get_absolute_time());
+    s_bench_clock = true;
+    s_bench_sample.state = LV_INDEV_STATE_RELEASED;
+    s_bench_input = true;
+    // Nothing renders or reads input on LVGL's own schedule while the script drives both: every
+    // frame is the benchmark's (lv_port_bench_frame), every sample one per step.
+    lv_timer_pause(lv_disp_get_default()->refr_timer);
+    lv_timer_pause(s_indev_drv.read_timer);
+}
+
+void lv_port_bench_touch(bool pressed, lv_coord_t x, lv_coord_t y)
+{
+    s_bench_sample.point.x = x;
+    s_bench_sample.point.y = y;
+    s_bench_sample.state = pressed ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+}
+
+void lv_port_bench_advance(void)
+{
+    s_bench_now_ms += LV_PORT_BENCH_FRAME_MS;
+    // Input first, as LVGL's own order within a period would have it, then everything that runs on
+    // time: animations, page refreshes, deferred calls. The refresh timer is paused, so nothing is
+    // drawn here.
+    lv_indev_read_timer_cb(s_indev_drv.read_timer);
+    lv_timer_handler();
+}
+
+bool lv_port_bench_clock_caught_up(void)
+{
+    return (int32_t)(to_ms_since_boot(get_absolute_time()) - s_bench_now_ms) >= 0;
+}
+
+void lv_port_bench_end(void)
+{
+    s_bench_sample.state = LV_INDEV_STATE_RELEASED;
+    s_bench_input = false;
+    s_bench_clock = false;
+    lv_timer_resume(s_indev_drv.read_timer);
+    lv_timer_resume(lv_disp_get_default()->refr_timer);
+}
+
 void lv_port_bench_frame(lv_port_frame_cost_t *out)
 {
     s_bench_wait_us = 0;

@@ -30,14 +30,46 @@ void settings_panel_pull_end(void);
 void settings_panel_set_status(const char *icon, lv_color_t color, const char *alias);
 
 #ifdef POD_DEV_TOOLS
-// Driven by the render benchmark (ui/render_bench.h), which moves the panel and a page itself
-// instead of through a finger. None of these commits settings or emits anything.
-void settings_panel_bench_panel_at(lv_coord_t pos); // vertical offset, 0 fully open
-void settings_panel_bench_panel_hide(void);
-void settings_panel_bench_page_open(void);
-void settings_panel_bench_page_at(lv_coord_t x); // horizontal offset, 0 fully shown
-void settings_panel_bench_page_close(void);
+// Driven by the render benchmark (ui/render_bench.h), whose scripted finger uses the panel through
+// the same touch path a real one does; these only put it in a known place and say where things are.
+// Nothing here commits settings or emits anything, and the panel commits nothing while a run lasts.
 
-// The summary page, opened over the main screen once a run ends. A side swipe closes it.
+// Every page closed and the panel hidden, at once: where each scenario starts and ends.
+void settings_panel_bench_reset(void);
+
+// Whether the panel and every page are closed — a scenario ends here when its script worked.
+bool settings_panel_bench_closed(void);
+
+// What a script can tap or drag. Panel buttons only while the panel shows them, hub buttons while
+// the hub is the open page, language entries and sliders while their page is open.
+typedef enum
+{
+    SETTINGS_BENCH_DISPLAY = 0,
+    SETTINGS_BENCH_ROTATE,
+    SETTINGS_BENCH_LANGUAGE,
+    SETTINGS_BENCH_INFO,
+    SETTINGS_BENCH_DEV,
+    SETTINGS_BENCH_HUB_LINK,
+    SETTINGS_BENCH_HUB_INPUT,
+    SETTINGS_BENCH_HUB_DRAW,
+    SETTINGS_BENCH_HUB_SYSTEM,
+    SETTINGS_BENCH_HUB_RECORD,
+    SETTINGS_BENCH_HUB_FREEZE,
+    SETTINGS_BENCH_LANGUAGE_CURRENT,
+    SETTINGS_BENCH_LANGUAGE_OTHER,
+    SETTINGS_BENCH_SLIDER_BRIGHTNESS,
+    SETTINGS_BENCH_SLIDER_DIM,
+    SETTINGS_BENCH_SLIDER_TIMEOUT,
+} settings_bench_target_t;
+
+// Where `target` is on screen; for a slider, the point `pct` (0..100) along its track. False when it
+// is not on screen now.
+bool settings_panel_bench_point(settings_bench_target_t target, uint8_t pct, lv_point_t *out);
+
+// The open page's vertical scroll, if it scrolls: how far it has moved, and how far it can.
+bool settings_panel_bench_page_scroll(lv_coord_t *offset, lv_coord_t *max);
+
+// The summary, opened over the main screen once a run ends. Its pages are a carousel; leaving it is
+// its Close button, which returns to the Dev Tools hub over the open panel.
 void settings_panel_bench_show_results(void);
 #endif
