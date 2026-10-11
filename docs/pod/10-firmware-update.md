@@ -58,7 +58,7 @@ Auris is built as a TBYB image (`PICO_CRT0_IMAGE_TYPE_TBYB`). After Service rebo
 
 - Not confirmed → the next reboot runs the previous slot.
 - Confirmed → kept across reboots, and the boot ROM boots the confirmed slot from then on.
-- **The other slot is not reliably erased.** The SDK documents the ROM's buy as erasing the other slot's first sector **only when the new image is a version downgrade**. The spike saw `OTHER_ERASED`, and one bring-up confirm erased it too, but six consecutive confirms in alternating slots (2026-10-03) all left the other image in place. Service never relies on either outcome ([service §23.3](../service/23-pod-firmware-update.md)).
+- **The other slot is not reliably erased.** The SDK documents the ROM's buy as erasing the other slot's first sector **only when the new image is a version downgrade**. The spike saw `OTHER_ERASED`, and one bring-up confirm erased it too, but six consecutive confirms in alternating slots (2026-10-03) all left the other image in place, and a same-version 0.8.0 trial confirmed in slot B erased slot A (2026-10-10). Service never relies on either outcome ([service §23.3](../service/23-pod-firmware-update.md)).
 - Hangs before USB → reset after ~17 s, previous slot.
 - Starts its own watchdog first (as Auris does, [§3.4](03-multicore.md)), then hangs → reset by that watchdog (2 s in the test), previous slot. An unconfirmed TBYB image is never chosen on a normal boot, so the fallback holds whichever watchdog fires.
 
@@ -77,7 +77,7 @@ Auris is built as a TBYB image (`PICO_CRT0_IMAGE_TYPE_TBYB`). After Service rebo
 - The firmware version declared as standard binary info (`pico_set_program_version`, parsed from `src/pod_version.h` by `CMakeLists.txt`), so Service can check a staged image is the version it was asked to install ([service §23.5](../service/23-pod-firmware-update.md)). Added with the Service work; picotool shows it too.
 - **All of the above ships in one firmware release, 0.6.0.** Then only two kinds of Pod exist in the field (§10.7): legacy ones, and ones that have every piece. A Pod that has the command therefore also has the updating screen and the address-translation fix, and the single-image layout survives only until each Pod's first update.
 
-Verified on the Pod with picotool standing in for Service's loader client, and `tests/Auris.PodTestBench` for Service. The bench gained `enter-loader`, and `--reject-handshake`, which answers every handshake with `HandshakeRejected` so a trial image never confirms. What was checked:
+Verified on the Pod with picotool standing in for Service's loader client, and the Pod test bench for Service ([§11](11-test-bench.md)). The bench sends `EnterLoader` (`loader enter`) and can withhold the `StateSync` that confirms a trial image (`policy handshake reject`); its suite repeats the fallback check as `trial-boot-fallback`. What was checked:
 - `EnterLoader` from an accepted session and from a rejected one;
 - the move onto the slots, done by hand;
 - a trial image that is never confirmed falling back to the other slot;

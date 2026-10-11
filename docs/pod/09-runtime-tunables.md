@@ -134,7 +134,7 @@ Nothing was lost, only delayed, which is the rings and the hardware NAK behaving
 
 > **Continuous writing starves Core 1.** Irrelevant to a settings commit, which is one 54 ms park at panel close. **Decisive for a future multi-sector blob write**, whose UI must not be interactive — it can show progress between sectors (§9.3), but a control it offered would respond half a second later.
 
-Two caveats on this run. Heavy *inbound* pressure was never applied (the bench's `external` feed was not started), so inbound rests on the twelve `SetVolume` frames that did arrive and were acted on mid-sweep — it works, but lightly exercised. And the bench reported 12 continuity "violations" which are **not** a Pod fault: its rule expects 800-unit volume steps, the delta size of the interaction simulator deleted in `cd96cc5`, whereas an injection carries an absolute target. `tests/Auris.PodTestBench`'s invariant needs updating to match how volume actually changes now.
+Two caveats on this run. Heavy *inbound* pressure was never applied (the bench's `external` feed was not started), so inbound rests on the twelve `SetVolume` frames that did arrive and were acted on mid-sweep — it works, but lightly exercised. And the bench reported 12 continuity "violations" which are **not** a Pod fault: its rule expects 800-unit volume steps, the delta size of the interaction simulator deleted in `cd96cc5`, whereas an injection carries an absolute target. The bench's invariant has since been replaced by rules that hold for real input ([§2.9](02-usb-transport.md)).
 
 ## 9.5 The settings journal
 

@@ -17,7 +17,7 @@ Auris/
 │   ├── Auris.Nexus/               (companion app; own CLAUDE.md; Packages/Languages = language packs)
 │   ├── Auris.Contracts/           (shared C# DTOs, pipe protocol, firmware-image parser, generated protocol types; no CLAUDE.md of its own)
 │   └── Auris.Setup/               (Inno Setup script + provisioning scripts; own CLAUDE.md)
-├── tests/                         (Auris.Service.Tests, Auris.Nexus.Tests, Auris.VirtualPod.Tests, Auris.Repo.Tests — root §7's file rules, Auris.PodTestBench — a WinUSB bench driving a real Pod)
+├── tests/                         (Auris.Service.Tests, Auris.Nexus.Tests, Auris.VirtualPod.Tests, Auris.Repo.Tests — root §7's file rules; Auris.PodTestBench + .Sdk + .Suite + .Tests — the bench driving a real Pod without Service, [pod §11](../pod/11-test-bench.md))
 └── tools/
     ├── debug/                     (throwaway debug/bring-up projects, and Virtual Pod, the Pod firmware emulator: tools/debug/Auris.VirtualPod + .Firmware + .Client)
     ├── icon-gen/                  (Pod icon/text font manifest + generator, app icon generator — [pod §4.6](../pod/04-display-rendering.md))

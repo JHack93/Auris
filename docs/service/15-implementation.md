@@ -27,6 +27,7 @@ Everything in [§2](../../src/Auris.Service/CLAUDE.md)–[§23](23-pod-firmware-
 | `src/Auris.Service/Hosting/` | Options, paths, DI composition root (`AddAurisService`), Serilog level binding, `IShutdownCheckpoint`/`AurisServiceLifetime`/`ShutdownPhaseHints` ([§8](08-shutdown.md)) |
 | `tests/Auris.Service.Tests/` | Unit tests (parser, frame codec, descriptors, identity/preamble, audio identity cascade, `state.json` schema), flow tests running the full composition in-process, USB and Core Audio discovery tests with fake native seams, CM and Core Audio interop smoke tests against the machine's real devices, and debug-bridge flow tests driving the service with Virtual Pods over the real pipe |
 | `tests/Auris.VirtualPod.Tests/` | The emulated firmware against the firmware's rules (one thread, hand-driven clock and bus), the settings panel, gesture geometry, the frame formatter |
+| `tests/Auris.PodTestBench*/` | The Pod test bench: drives a real Pod without Service, on `Auris.Contracts` only, so it checks Service's assumptions about the Pod rather than sharing them; its SDK, front end, scenario suite and tests ([pod §11](../pod/11-test-bench.md)) |
 
 ## 15.2 Runtime Wiring Notes
 

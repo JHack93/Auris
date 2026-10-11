@@ -29,7 +29,7 @@ Measured: writing and verifying a full Auris image (95 sectors) takes ~7.5 s; wi
   2. Otherwise **an empty slot** (no `IMAGE_DEF` in its first sector): the other one is the running image, or there is none — slot A when both are empty.
   3. Otherwise, both holding a confirmed image, **the slot that did not boot last.** The loader reports the last-booted partition in its boot info (picotool reads it as "last booted partition"), so Service asks for it rather than infer it from flash content. When the loader cannot say, the update is refused rather than guessed.
 
-  On the Pod both cases happen: of four confirmed updates through Service, one erased the other slot and the rest did not, so rule 3 is the normal case, not the exception. Anything at `0x0` that is neither an image, erased flash nor this exact partition table is refused.
+  On the Pod both cases happen: of four confirmed updates through Service, one erased the other slot and the rest did not, and a same-version trial confirmed through picotool erased it too (2026-10-10), so rule 3 is the normal case, not the exception. Anything at `0x0` that is neither an image, erased flash nor this exact partition table is refused.
 
 Writer rules, for every slot write:
 

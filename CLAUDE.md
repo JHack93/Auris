@@ -16,13 +16,14 @@ This file is the index and the rulebook: rules that apply to every task are writ
 
 Versions: PC software (Service, Nexus, Setup share one version) and Pod firmware version independently; all are `0.x` betas, each published as a normal and a Dev-Release variant (PC software from 0.9.0-beta.1, Pod firmware from 0.7.0); the first real release is 1.0.0 for every component.
 
-## Ecosystem chapters (§5, §6, §9)
+## Ecosystem chapters (§5, §6, §9, §11)
 
 | § | File | Read when | Skip when |
 |---|---|---|---|
 | 5 | [Interoperability](docs/root/05-interoperability.md) | Anything crossing a component boundary: component roles, the Nexus↔Service pipe contract (settings shape, mirrored and restart-required settings, scopes), the Pod↔Service USB shape and channels, protocol code generation, bootstrap, versioning, the firmware-update contract | Work wholly inside one component |
 | 6 | [Repository structure](docs/root/06-repository-structure.md) | Finding where something lives; other repos, kept branches, external reference material | You already know the path |
 | 9 | [Open items](docs/root/09-open-items.md) | Planning cross-cutting work; checking whether a topic is settled | Component-only work (use its own open-items chapter) |
+| 11 | [Test tools](docs/root/11-test-tools.md) | Building or changing a developer tool that drives a component (Virtual Pod, the Pod test bench): the principles every such tool follows | Using an existing tool (its own chapter and README) |
 
 ## 4. Architectural Principles (always apply)
 
