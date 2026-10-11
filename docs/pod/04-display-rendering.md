@@ -146,7 +146,7 @@ One constraint that falls out and is not adjustable later: **the icon cannot shr
 ## 4.6.1 Panel icons and text fonts (added 2026-09-25)
 
 - **`auris_icons_48`** (48 px, opsz 48, 4 bpp) holds two groups:
-  - the settings panel's buttons: `DISPLAY` (`brightness_medium`), `ROTATE` (`rotate_right`), `LANGUAGE` (`language`), `INFO` (`info`), at `0xE930`–`0xE933`;
+  - the settings panel's buttons: `DISPLAY` (`brightness_medium`), `ROTATE` (`rotate_right`), `LANGUAGE` (`language`), `INFO` (`info`), at `0xE930`–`0xE933`, and the dev builds' `DEV_TOOLS` (`data_object`, a pair of curly braces, as other devices mark developer tools) at `0xE934` — in every build, since the fonts are not split by variant, for 640 bytes;
   - `SMALL_*` versions of the fault glyphs plus `SMALL_UNANSWERED` (`sync_problem`), at `0xE938`–`0xE93C`, for the panel's bottom status.
 
   The fault glyphs are baked a second time on purpose, which departs from "no glyph is ever baked twice" above. A glyph cannot be scaled at runtime, and the panel shows a fault at a size that coexists with other content.
@@ -204,7 +204,7 @@ Built and hardware-confirmed 2026-09-20. `src/ui/lv_port.c` is the whole of it, 
 | `LV_TICK_CUSTOM` | 1, `to_ms_since_boot` | Removes a 1 ms timer whose only job would be `lv_tick_inc`. The 32-bit wrap at ~49.7 days is harmless because LVGL only takes unsigned differences of it. |
 | `LV_DPI_DEF` | 326 | Measured, not defaulted: 466 px across 1.43". LVGL sizes default paddings through `LV_DPX`, which at the stock 130 come out physically tiny on a screen this dense. |
 | `LV_INDEV_DEF_READ_PERIOD` | 5 | [§5.4](05-touch-interaction.md)'s first finding. Only the timer's starting value — `lv_port.c` then sets it from the tunable. |
-| `LV_FONT_UNSCII_16` | 1 | Monospace, for the developer buttons' labels (DEV, BENCH), which have no glyph. |
+| `LV_FONT_UNSCII_16` | 1 | Monospace, for the BENCH button's label, which has no glyph. |
 | `LV_FONT_MONTSERRAT_24` | 1 | The caption under a fault icon. 14 would be ~1.1 mm tall here. |
 | `LV_FONT_CUSTOM_DECLARE` | the two icon fonts | §4.6. |
 
@@ -260,8 +260,8 @@ The panel then travels the rest of the way at `slide_settle_px_s`, a constant sp
 **Persistence.** Settings apply from RAM immediately. When the panel settles hidden it calls `pod_settings_request_commit()`: a flag plus `__sev()`, serviced by Core 0's loop ([§9.3](09-runtime-tunables.md)'s commit policy, now implemented).
 
 **Developer tools** (Debug and Dev-Release builds only, [§7.2](07-toolchain-build.md)): after the user buttons, **DEV** opens the
-dev-tools page (§4.9) and **BENCH** the render benchmark ([§6.6](06-execution-budget.md)). Six buttons lay out 3 + 3. Both are labelled
-in the monospace font rather than with a glyph, since no icon was generated for them.
+dev-tools page (§4.9) and **BENCH** the render benchmark ([§6.6](06-execution-budget.md)). Six buttons lay out 3 + 3. DEV shows a pair
+of curly braces (§4.6.1); BENCH is labelled in the monospace font, since no icon was generated for it.
 
 **Not built yet**
 - Themes.

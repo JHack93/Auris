@@ -42,6 +42,7 @@
     { "macro": "ROTATE",           "codepoint": "0xE931", "glyph": "rotate_right",      "font": "auris_icons_48", "role": "settings" },
     { "macro": "LANGUAGE",         "codepoint": "0xE932", "glyph": "language",          "font": "auris_icons_48", "role": "settings" },
     { "macro": "INFO",             "codepoint": "0xE933", "glyph": "info",              "font": "auris_icons_48", "role": "settings" },
+    { "macro": "DEV_TOOLS",        "codepoint": "0xE934", "glyph": "data_object",       "font": "auris_icons_48", "role": "settings" },
     { "macro": "SMALL_NO_PAIRING",   "codepoint": "0xE938", "glyph": "link_off",         "font": "auris_icons_48", "role": "fault", "severity": "neutral" },
     { "macro": "SMALL_NO_ENDPOINT",  "codepoint": "0xE939", "glyph": "media_output_off", "font": "auris_icons_48", "role": "fault", "severity": "warning" },
     { "macro": "SMALL_NO_SERVICE",   "codepoint": "0xE93A", "glyph": "extension_off",    "font": "auris_icons_48", "role": "fault", "severity": "error" },

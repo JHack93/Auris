@@ -2236,7 +2236,7 @@ static const button_def_t s_buttons[] = {
     {AURIS_ICON_LANGUAGE, NULL, BUTTON_LANGUAGE},
     {AURIS_ICON_INFO, NULL, BUTTON_INFO},
 #ifdef POD_DEV_TOOLS
-    {NULL, "DEV", BUTTON_DEV},
+    {AURIS_ICON_DEV_TOOLS, NULL, BUTTON_DEV},
     {NULL, "BENCH", BUTTON_BENCH},
 #endif
 };

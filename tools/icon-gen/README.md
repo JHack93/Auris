@@ -40,8 +40,11 @@ Montserrat Medium with ASCII and Latin-1 Supplement added, for Italian and for n
 names. The generator prints their `lv_font_conv` lines too. The source is
 `scripts/built_in_font/Montserrat-Medium.ttf` from the LVGL v8.4.0 repository (SIL OFL 1.1).
 
-One PowerShell trap: quote every `--range A=>B` argument. Unquoted, PowerShell reads the `>` as
-a redirection, and `lv_font_conv` fails with "invalid range value".
+Two PowerShell traps: quote every `--range A=>B` argument — unquoted, PowerShell reads the `>` as
+a redirection, and `lv_font_conv` fails with "invalid range value". And call it as
+`node <npm prefix>\node_modules\lv_font_conv\lv_font_conv.js`, not through the `lv_font_conv.cmd`
+shim npm installs: the shim runs under `cmd`, which treats the `>` as a redirection again, quotes or
+not, and leaves a stray file named after the next codepoint.
 
 ## Tuning weight and grade
 
