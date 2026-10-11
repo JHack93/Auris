@@ -33,9 +33,8 @@ Style ~7.9 ms, other ~9.2, glyphs ~5.8, shapes 2.7, rect 2.1, labels 1.6, rounde
 
 ## Options to discuss next
 
-1. **Font glyph data in SRAM** — glyphs ~6 ms, font data still in flash. Measure the fonts' size first.
-2. **Clock 220 → 240–250 MHz** — near-linear on everything; needs a temperature/stability soak (pod §7.2).
-3. **52-line bands** — 9 bands instead of 11 (last 96% used); +23 KB more RAM, maybe ~10% more off style/other.
+Font data in SRAM, 240–250 MHz and 52-line bands are held by the user (2026-10-11, RAM kept for future work); pod §6.6 records why and what font data would cost.
+
 4. **Fewer objects per user-facing page** (Info first) — design, the user's call; measure Info scrolling, not only the dev-tools page.
 5. **Cheaper lookups** — set inherited text props on labels themselves to stop the parent walk; small per-lookup gain.
 6. **LVGL 9 parallel draw units on Core 0** — the big lever, deferred port (pod §4.4); now in line with the §3.2 principle, still a large change for the user to decide.
