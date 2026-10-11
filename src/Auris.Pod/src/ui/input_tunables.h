@@ -26,14 +26,14 @@
 
 typedef struct
 {
-    // Core 1's loop period. The ceiling on input sampling, because LVGL cannot read its input
-    // device more often than lv_timer_handler runs — keep it well under read_period_ms or the
-    // read period stops being in charge of the rate.
+    // Core 1's loop period. The ceiling on how often LVGL takes touch samples between frames,
+    // because LVGL cannot read its input device more often than lv_timer_handler runs — keep it
+    // well under read_period_ms or the read period stops being in charge of the rate.
     uint16_t tick_ms;
 
-    // How often LVGL asks the touch driver for a point. The touch path reads the controller's
-    // CURRENT state, so a contact shorter than one period is only seen at all thanks to the
-    // lift-up recovery in ft6146.c. A finger tap is 40-100 ms; 5 ms samples one many times over.
+    // How often LVGL takes what the touch driver has queued. Since 2026-10-11 this no longer sets
+    // how often the controller is read — its own interrupts do that, every report it raises — only
+    // how soon on an idle screen a reading reaches LVGL: up to one period late, plus the loop's.
     uint16_t read_period_ms;
 
     // How far a finger may travel before a press on the mute area stops being a tap. A finger is

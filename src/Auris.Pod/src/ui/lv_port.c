@@ -148,8 +148,6 @@ static void round_cb(lv_disp_drv_t *drv, lv_area_t *area)
 // from the other, and LVGL draws the next band while this one goes out.
 #define N ((lv_coord_t)CO5300_WIDTH)
 
-static void touch_sample_during_render(void); // with the touch queue, below
-
 // The render benchmark's counters (lv_port_bench_frame). They exist in dev builds only; elsewhere
 // the macros vanish, so the normal flush path carries no trace of them.
 #ifdef POD_DEV_TOOLS
@@ -158,6 +156,25 @@ static uint32_t s_bench_rotate_us;
 static uint32_t s_bench_px;
 #define BENCH_T0() const uint32_t bench_t0 = time_us_32()
 #define BENCH_ADD(acc) ((acc) += time_us_32() - bench_t0)
+
+// Frame statistics in normal use (lv_port_frame_stats). Filled from monitor_cb, one histogram per
+// class: 128 bins of 1 ms, the last one collecting everything slower. 1 KB of RAM, dev builds only.
+#include "ipc/diag_mailbox.h"
+
+#define FRAME_HIST_BINS 128u
+
+typedef struct
+{
+    uint32_t frames;
+    uint32_t sum_ms;
+    uint32_t max_ms;
+    uint32_t touch_us;
+    uint32_t hist[FRAME_HIST_BINS];
+} frame_class_t;
+
+static frame_class_t s_frame_class[2];
+static uint32_t s_frame_touch_cpu_us; // the driver's CPU total at the previous refresh
+static bool s_benching;               // the benchmark's frames are its own to measure
 #else
 #define BENCH_T0() ((void)0)
 #define BENCH_ADD(acc) ((void)0)
@@ -283,7 +300,6 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *pixe
     {
         s_beat();
     }
-    touch_sample_during_render();
 #ifdef POD_DEV_TOOLS
     s_bench_px += (uint32_t)lv_area_get_width(area) * (uint32_t)lv_area_get_height(area);
 #endif
@@ -325,102 +341,44 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *pixe
     lv_disp_flush_ready(drv);
 }
 
-// Touch samples taken while a frame renders.
+// Touch input.
 //
-// LVGL reads its input device only between timer runs, and a frame of a full-screen slide takes
-// 70-200 ms (measured 2026-09-25) — so a normal-speed swipe was read once or twice in total, and
-// the settings panel could not tell a flick from a finger that had stopped. flush_cb therefore also
-// samples the controller, once per band and never more often than the read period, into this
-// queue with the time each sample was actually taken. touch_read_cb then hands LVGL every queued
-// sample in order (continue_reading), and lv_port_input_time() tells a gesture when the one being
-// processed was taken, which is what its speed has to be computed from.
-typedef struct
-{
-    lv_coord_t x;
-    lv_coord_t y;
-    bool pressed;
-    uint32_t t;
-} touch_sample_t;
-
-#define TOUCH_QUEUE_LEN 32
-static touch_sample_t s_touch_queue[TOUCH_QUEUE_LEN];
-static uint8_t s_touch_head;
-static uint8_t s_touch_count;
-static touch_sample_t s_touch_last;
+// LVGL reads its input device only between timer runs, and a frame of a full-screen slide can take
+// tens of ms — so read only then, a normal-speed swipe would arrive as one or two samples and the
+// settings panel could not tell a flick from a finger that had stopped. The driver therefore reads
+// every report the controller raises, from its own interrupts, while frames render (touch/ft6146.h),
+// and queues each with the time it was raised. touch_read_cb hands LVGL every queued sample in order
+// (continue_reading), and lv_port_input_time() tells a gesture when the one being processed was
+// taken, which is what its speed has to be computed from.
+//
+// Until 2026-10-11 flush_cb sampled the controller once per band instead, with a blocking read that
+// cost 9.3% of every frame drawn with a finger down (docs/pod/06-execution-budget.md §6.6).
 static uint32_t s_input_time;
-
-static void touch_sample(void)
-{
-    uint16_t x = 0;
-    uint16_t y = 0;
-    const bool pressed = ft6146_get_point(&x, &y);
-    const touch_sample_t s = {.x = (lv_coord_t)x, .y = (lv_coord_t)y, .pressed = pressed, .t = lv_tick_get()};
-
-    // Only what changed is queued: a still finger during a long frame would otherwise fill the
-    // queue with copies. The newest sample always survives a full queue, since it says the most.
-    if (s.pressed == s_touch_last.pressed && s.x == s_touch_last.x && s.y == s_touch_last.y)
-    {
-        return;
-    }
-    s_touch_last = s;
-    if (s_touch_count == TOUCH_QUEUE_LEN)
-    {
-        s_touch_head = (uint8_t)((s_touch_head + 1u) % TOUCH_QUEUE_LEN);
-        s_touch_count--;
-    }
-    s_touch_queue[(s_touch_head + s_touch_count) % TOUCH_QUEUE_LEN] = s;
-    s_touch_count++;
-}
-
-// From flush_cb: sample if a read period has passed since the last one. The controller is read
-// over I2C only when it has raised its interrupt (ft6146.c), so an untouched Pod still costs nothing.
-static void touch_sample_during_render(void)
-{
-    static uint32_t last;
-    if (lv_tick_elaps(last) >= input_tunables()->read_period_ms)
-    {
-        last = lv_tick_get();
-        touch_sample();
-    }
-}
 
 uint32_t lv_port_input_time(void)
 {
     return s_input_time;
 }
 
-// LVGL calls this on its own timer (LV_INDEV_DEF_READ_PERIOD, 30 ms). That is a periodic function
-// CALL, not a periodic bus read: ft6146_get_point touches I2C only when the controller has raised
-// its interrupt. docs/pod/05-touch-interaction.md §5.1 records this as the accepted reading of root CLAUDE.md §4.1, which is about
-// not re-querying state on a timer rather than about how a library schedules its callbacks — and
-// notes that a fully IRQ-driven lv_indev_read() would be more plumbing for marginal benefit.
+// LVGL calls this on its own timer (read_period_ms). That is a periodic function CALL, not a
+// periodic bus read: it takes what the touch interrupts have already queued, and touches the bus
+// only through the driver's guards, which run only while a contact or a transfer is in progress.
+// docs/pod/05-touch-interaction.md §5.1 records this as the accepted reading of root CLAUDE.md §4.1.
 static void touch_read_cb(lv_indev_drv_t *drv, lv_indev_data_t *data)
 {
     (void)drv;
 
-    if (s_touch_count == 0u)
-    {
-        touch_sample();
-    }
-    touch_sample_t s = s_touch_last;
-    if (s_touch_count > 0u)
-    {
-        s = s_touch_queue[s_touch_head];
-        s_touch_head = (uint8_t)((s_touch_head + 1u) % TOUCH_QUEUE_LEN);
-        s_touch_count--;
-    }
-    else
-    {
-        s.t = lv_tick_get(); // nothing new: the current state, as of now
-    }
-    s_input_time = s.t;
-    data->continue_reading = s_touch_count > 0u;
+    ft6146_sample_t s;
+    bool more = false;
+    (void)ft6146_take(&s, &more);
+    s_input_time = s.t_ms;
+    data->continue_reading = more;
     const bool pressed = s.pressed;
 
     // The inverse of flush_cb's mapping: the controller reports physical coordinates, LVGL works in
     // the logical (rotated) frame.
-    const lv_coord_t px = s.x;
-    const lv_coord_t py = s.y;
+    const lv_coord_t px = (lv_coord_t)s.x;
+    const lv_coord_t py = (lv_coord_t)s.y;
     switch (s_orientation)
     {
     case 1:
@@ -458,10 +416,8 @@ static uint32_t s_perf_max_ms;
 static uint32_t s_perf_sum_ms;
 static uint32_t s_perf_since;
 
-static void monitor_cb(lv_disp_drv_t *drv, uint32_t time_ms, uint32_t px)
+static void perf_monitor(uint32_t time_ms)
 {
-    (void)drv;
-    (void)px;
     s_perf_frames++;
     s_perf_sum_ms += time_ms;
     if (time_ms > s_perf_max_ms)
@@ -506,6 +462,88 @@ static void perf_tick(void)
 }
 #endif
 
+#ifdef POD_DEV_TOOLS
+// Files one completed refresh under its class (lv_port_frame_stats). The touch figures belong to the
+// refresh just finished whether or not it is recorded, so they are cleared either way.
+static void frame_monitor(uint32_t time_ms)
+{
+    const bool touched = ft6146_take_pressed_seen();
+    ft6146_stats_t t;
+    ft6146_get_stats(&t);
+    // A Reset can drop the total below the last reading; that interval then counts as zero.
+    const uint32_t touch_us = t.cpu_us_total >= s_frame_touch_cpu_us ? t.cpu_us_total - s_frame_touch_cpu_us : 0u;
+    s_frame_touch_cpu_us = t.cpu_us_total;
+
+    if (s_benching || !pod_diag_recording())
+    {
+        return;
+    }
+    frame_class_t *c = &s_frame_class[touched ? LV_PORT_FRAMES_TOUCHED : LV_PORT_FRAMES_UNTOUCHED];
+    c->frames++;
+    c->sum_ms += time_ms;
+    c->touch_us += touch_us;
+    if (time_ms > c->max_ms)
+    {
+        c->max_ms = time_ms;
+    }
+    c->hist[time_ms < FRAME_HIST_BINS ? time_ms : FRAME_HIST_BINS - 1u]++;
+}
+
+// The smallest bin holding the pct-th percentile frame: the frame time pct% of frames did not exceed.
+static uint32_t frame_percentile(const frame_class_t *c, uint32_t pct)
+{
+    const uint32_t rank = (c->frames * pct + 99u) / 100u; // ceil, so a lone slow frame is not hidden
+    uint32_t seen = 0;
+    for (uint32_t ms = 0; ms < FRAME_HIST_BINS; ms++)
+    {
+        seen += c->hist[ms];
+        if (seen >= rank)
+        {
+            return ms;
+        }
+    }
+    return FRAME_HIST_BINS - 1u;
+}
+
+void lv_port_frame_stats(lv_port_frame_stats_t out[2])
+{
+    for (unsigned i = 0; i < 2u; i++)
+    {
+        const frame_class_t *c = &s_frame_class[i];
+        out[i] = (lv_port_frame_stats_t){
+            .frames = c->frames,
+            .avg_ms_x10 = c->frames != 0u ? c->sum_ms * 10u / c->frames : 0u,
+            .p95_ms = c->frames != 0u ? frame_percentile(c, 95u) : 0u,
+            .p99_ms = c->frames != 0u ? frame_percentile(c, 99u) : 0u,
+            .max_ms = c->max_ms,
+            .touch_us = c->touch_us,
+            .total_ms = c->sum_ms,
+        };
+    }
+}
+
+void lv_port_frame_stats_reset(void)
+{
+    s_frame_class[0] = (frame_class_t){0};
+    s_frame_class[1] = (frame_class_t){0};
+}
+#endif
+
+#if defined(POD_DEV_TOOLS) || defined(POD_PERF_MONITOR)
+// LVGL reports each completed refresh here, with its time in ms.
+static void monitor_cb(lv_disp_drv_t *drv, uint32_t time_ms, uint32_t px)
+{
+    (void)drv;
+    (void)px;
+#ifdef POD_DEV_TOOLS
+    frame_monitor(time_ms);
+#endif
+#ifdef POD_PERF_MONITOR
+    perf_monitor(time_ms);
+#endif
+}
+#endif
+
 void lv_port_init(void (*beat)(void))
 {
     s_beat = beat;
@@ -534,7 +572,7 @@ void lv_port_init(void (*beat)(void))
     s_disp_drv.draw_buf = &s_draw_buf;
     s_disp_drv.flush_cb = flush_cb;
     s_disp_drv.rounder_cb = round_cb;
-#ifdef POD_PERF_MONITOR
+#if defined(POD_DEV_TOOLS) || defined(POD_PERF_MONITOR)
     s_disp_drv.monitor_cb = monitor_cb;
 #endif
     lv_disp_drv_register(&s_disp_drv);
@@ -628,7 +666,9 @@ void lv_port_bench_frame(lv_port_frame_cost_t *out)
     s_bench_px = 0;
 
     const uint32_t t0 = time_us_32();
+    s_benching = true;
     lv_refr_now(NULL);
+    s_benching = false;
     // The last band is still on the bus when LVGL returns (flush_cb does not wait at exit), and a
     // frame is not on the panel until it has gone out, so that wait belongs to this frame.
     const uint32_t tail = time_us_32();

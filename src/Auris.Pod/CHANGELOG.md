@@ -14,6 +14,10 @@ that appears.
 
 ## [Unreleased]
 
+### Changed
+- Dragging and scrolling are smoother: the Pod no longer pauses its drawing to read the touch panel, which took
+  about a tenth of every frame while a finger was down.
+
 ## [0.8.0] — 2026-10-09 · release `pod-v0.8.0-beta.1`
 
 ### Added

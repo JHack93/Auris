@@ -2,6 +2,8 @@
 
 #include "hardware/gpio.h"
 #include "hardware/i2c.h"
+#include "hardware/irq.h"
+#include "hardware/sync.h"
 #include "pico/time.h"
 
 #include "display/co5300.h" // CO5300_WIDTH/HEIGHT — the panel the coordinates are clamped to
@@ -11,9 +13,14 @@
 // bsp_ft6146.h) — the category root CLAUDE.md's reference-material rule exists for. The structure
 // around them is ours.
 #define TOUCH_I2C i2c1
+#define TOUCH_I2C_IRQ I2C1_IRQ
 #define TOUCH_SDA_PIN 6
 #define TOUCH_SCL_PIN 7
-#define TOUCH_I2C_HZ 100000 // standard mode; not a constraint, since the bus is never polled (root CLAUDE.md §4.1)
+// Standard mode, as the vendor runs it. Every part on the bus is rated for 400 kHz, but the board's
+// single 10 kΩ pull-up pair is too weak for fast mode's 300 ns rise time on this much bus
+// (docs/pod/05-touch-interaction.md §5.1). Since no core waits on a transfer, speed would only
+// shorten a touch's latency by ~1 ms, not buy back any frame time.
+#define TOUCH_I2C_HZ 100000
 
 #define TOUCH_RST_PIN 17
 #define TOUCH_INT_PIN 20
@@ -37,7 +44,21 @@
 #define FT6146_PERIOD_MONITOR_AS_ACTIVE 0x08
 
 // One report is 11 bytes from 0x02: a point count, then six bytes per contact of which we use four.
+// The whole read — the register byte and 11 read commands — is 12 FIFO entries, inside the I2C
+// controller's 16-deep TX FIFO, so it is queued in one go and runs with no CPU involvement until
+// the 11th byte lands in the RX FIFO (also 16 deep).
 #define REPORT_LEN 11
+#define I2C_FIFO_DEPTH 16
+_Static_assert(1 + REPORT_LEN <= I2C_FIFO_DEPTH, "a report read must fit the TX FIFO in one go");
+
+// A transfer still in flight after this long is aborted and counted as failed. The read is ~130
+// bit-times — 1.3 ms at 100 kHz, measured 1.37 ms on hardware 2026-10-11 — so ten times that clears
+// any clock stretching the controller may do, while a bus held by a confused part is let go well
+// before a finger notices. Before the asynchronous read, a stuck bus would have hung Core 1 inside
+// i2c_read_blocking until the watchdog rebooted the Pod; now nothing waits on it, so this is what
+// takes that job.
+#define TRANSFER_BITS 130u
+#define TRANSFER_STUCK_MS (10u * TRANSFER_BITS * 1000u / TOUCH_I2C_HZ + 1u)
 
 // The wait before a silent contact is confirmed directly lives in ui/input_tunables.h. It is a
 // stuck-state guard, not polling, and the distinction is load-bearing: it can only run while a
@@ -49,11 +70,31 @@
 // The event flag the FT6x06 register family puts in the top two bits of the X-high byte. It is
 // what makes a lost tap recoverable: after a contact ends, TD_STATUS drops to zero but the touch
 // registers still describe the lift-up, including where it happened.
-#define EVENT_PRESS_DOWN 0x00u
 #define EVENT_LIFT_UP 0x01u
-#define EVENT_CONTACT 0x02u
 
-static volatile bool s_irq;
+// The sample queue between the interrupts (producer) and LVGL's input read (consumer). 32 samples
+// is ~450 ms of continuous contact at the controller's ~70 reports a second (measured 2026-10-11),
+// against a slowest frame of ~75 ms. Full, it drops the oldest, since the newest says the most;
+// that is safe here because the consumer takes a sample with interrupts masked, so the producer can
+// never overwrite one being copied out — unlike the cross-core rings (docs/pod/03-multicore.md §3.3).
+#define QUEUE_LEN 32
+
+static ft6146_sample_t s_queue[QUEUE_LEN];
+static uint8_t s_head;
+static uint8_t s_count;
+
+// The newest sample produced: the current state when the queue is empty, and the reference the
+// next one is compared with so a still finger does not fill the queue with copies.
+static ft6146_sample_t s_last;
+
+// The transfer in flight, if any. `s_pending` notes an interrupt that arrived during one, so its
+// report is read as soon as the bus is free rather than lost.
+static volatile bool s_busy;
+static volatile bool s_pending;
+static uint32_t s_transfer_ms; // when the transfer in flight was started
+static uint32_t s_report_ms;   // when the report it reads was raised: the sample's time
+static uint32_t s_pending_ms;
+static uint32_t s_last_read_ms; // when the last transfer finished, for the contact guard
 
 #ifdef POD_DEV_TOOLS
 #include "ipc/diag_mailbox.h"
@@ -68,59 +109,71 @@ static volatile bool s_irq;
             expr;                                                                                                      \
         }                                                                                                              \
     } while (0)
-static volatile uint32_t s_irq_ms; // when the pending interrupt was raised, for the latency figure
 static ft6146_stats_t s_stats;
+static uint32_t s_transfer_us; // when the transfer in flight was started, for its bus time
+static bool s_pressed_seen;
+#define CPU_T0() const uint32_t cpu_t0 = time_us_32()
+#define CPU_ADD() TOUCH_STAT(s_stats.cpu_us_total += time_us_32() - cpu_t0)
 #else
 #define TOUCH_STAT(expr) ((void)0)
+#define CPU_T0() ((void)0)
+#define CPU_ADD() ((void)0)
 #endif
 
-static bool s_pressed;
-static uint16_t s_x;
-static uint16_t s_y;
-static uint32_t s_last_read_ms;
-
-// A contact that began and ended between two reads, rebuilt from the lift-up report so it can be
-// handed to LVGL as a press followed by a release rather than being dropped.
-static bool s_recovered;
-// Whether the caller has been told about the contact currently being described. Without it, the
-// ordinary end of every drag would look exactly like a contact that was never reported.
-static bool s_reported_press;
-
-// docs/pod/04-display-rendering.md §4.7: gpio_set_irq_enabled_with_callback installs ONE callback for every GPIO IRQ on the chip,
-// not one per pin — calling it again for a second source silently replaces this registration.
-// Touch is the only consumer today, which is exactly why the dispatch on `gpio` is written now:
-// adding a second source later then means adding a branch here rather than discovering that one of
-// them stopped working.
-static void gpio_irq(uint gpio, uint32_t events)
+static inline uint32_t now_ms(void)
 {
-    if (gpio == TOUCH_INT_PIN && (events & GPIO_IRQ_EDGE_FALL) != 0u)
+    return to_ms_since_boot(get_absolute_time());
+}
+
+// Queues a reading, unless it says exactly what the last one did. Interrupt context, or the thread
+// with interrupts masked.
+static void __not_in_flash_func(emit)(bool pressed, uint16_t x, uint16_t y, uint32_t t_ms)
+{
+    if (pressed == s_last.pressed && x == s_last.x && y == s_last.y)
     {
-        // Only the FIRST unserviced edge's timestamp is kept. The figure being measured is how
-        // long an interrupt waited, so overwriting it with a later edge would report the shortest
-        // wait in a burst rather than the longest — flattering exactly the case worth seeing.
+        return;
+    }
+    const ft6146_sample_t s = {.x = x, .y = y, .pressed = pressed, .t_ms = t_ms};
+    s_last = s;
 #ifdef POD_DEV_TOOLS
-        if (!s_irq)
-        {
-            s_irq_ms = to_ms_since_boot(get_absolute_time());
-        }
+    s_pressed_seen |= pressed;
 #endif
-        s_irq = true;
-        TOUCH_STAT(s_stats.irq_count++);
+    if (s_count == QUEUE_LEN)
+    {
+        s_head = (uint8_t)((s_head + 1u) % QUEUE_LEN);
+        s_count--;
+    }
+    s_queue[(s_head + s_count) % QUEUE_LEN] = s;
+    s_count++;
+}
+
+// Queues the report read: the register address, then a restart and 11 reads, the last with a stop.
+// The controller raises RX_FULL when all 11 bytes are in (rx_tl) and TX_ABRT if it fails. Interrupt
+// context, or the thread with interrupts masked.
+static void __not_in_flash_func(start_transfer)(uint32_t report_ms)
+{
+    i2c_hw_t *hw = i2c_get_hw(TOUCH_I2C);
+    s_busy = true;
+    s_report_ms = report_ms;
+    s_transfer_ms = now_ms();
+#ifdef POD_DEV_TOOLS
+    s_transfer_us = time_us_32();
+#endif
+    hw->data_cmd = FT6146_REG_DATA_START;
+    for (unsigned i = 0; i < REPORT_LEN; i++)
+    {
+        hw->data_cmd = I2C_IC_DATA_CMD_CMD_BITS | (i == 0u ? I2C_IC_DATA_CMD_RESTART_BITS : 0u) |
+                       (i == REPORT_LEN - 1u ? I2C_IC_DATA_CMD_STOP_BITS : 0u);
     }
 }
 
-static void read_report(void)
+// Turns a fetched report into samples. `buf` is NULL when the transfer failed: a NACK or a wiring
+// fault must read as "no contact" rather than as a stale one held forever.
+static void __not_in_flash_func(take_report)(const uint8_t *buf, uint32_t t_ms)
 {
-    uint8_t reg = FT6146_REG_DATA_START;
-    uint8_t buf[REPORT_LEN];
-
-    s_last_read_ms = to_ms_since_boot(get_absolute_time());
-
-    // A NACK or a wiring fault must read as "no contact" rather than as a stale one held forever.
-    if (i2c_write_blocking(TOUCH_I2C, FT6146_ADDR, &reg, 1, true) < 0 ||
-        i2c_read_blocking(TOUCH_I2C, FT6146_ADDR, buf, REPORT_LEN, false) < 0)
+    if (buf == NULL)
     {
-        s_pressed = false;
+        emit(false, s_last.x, s_last.y, t_ms);
         return;
     }
 
@@ -142,46 +195,117 @@ static void read_report(void)
         y = CO5300_HEIGHT - 1;
     }
 
-    if (buf[0] != 1u)
+    if (buf[0] == 1u)
     {
-        TOUCH_STAT(s_stats.empty_reads++);
-        s_pressed = false;
-
-        // The contact is over. If it was never reported, it began and ended inside one gap between
-        // reads — a fast tap landing on a busy Core 1, which is the only way a tap goes missing
-        // once the sampling rate is sane. The registers still describe where it lifted, so it can
-        // be handed over as one press and then a release instead of vanishing.
-        //
-        // Speculative by design: if this part does not populate the event flag the way its FT6206
-        // relatives do, the condition simply never holds and nothing changes. `recovered` says
-        // which of those is true, rather than leaving it a belief.
-        if (event == EVENT_LIFT_UP && !s_reported_press)
-        {
-            s_x = x;
-            s_y = y;
-            s_recovered = true;
-            TOUCH_STAT(s_stats.recovered++);
-        }
-        else
-        {
-            // An ordinary release lifts somewhere too, and that point is the end of a flick. It
-            // used to be dropped here, so the release reported wherever the last read had found
-            // the finger — often a slow frame earlier — and a fast swipe read as having stopped
-            // (hardware, 2026-09-25). Taken only when the flag says this report IS the lift;
-            // otherwise the coordinates are not known to mean anything.
-            if (event == EVENT_LIFT_UP)
-            {
-                s_x = x;
-                s_y = y;
-            }
-            s_reported_press = false;
-        }
+        emit(true, x, y, t_ms);
         return;
     }
 
-    s_x = x;
-    s_y = y;
-    s_pressed = true;
+    TOUCH_STAT(s_stats.empty_reads++);
+
+    // The contact is over. If it was never reported, it began and ended before its report could be
+    // read — the controller's interrupt for the press was never seen. The registers still describe
+    // where it lifted, so it is handed over as one press and then a release instead of vanishing.
+    //
+    // Speculative by design: if this part does not populate the event flag the way its FT6206
+    // relatives do, the condition simply never holds and nothing changes. `recovered` says which
+    // of those is true, rather than leaving it a belief.
+    //
+    // A lift-up exactly where the last release was is that same lift read a second time — the
+    // registers keep describing it, and a read can follow another with no new contact in between
+    // (an interrupt arriving during a transfer). Rebuilding it would fire a tap nobody made, which
+    // on this screen toggles mute, so it is never rebuilt; a real tap lifting on that very pixel
+    // is the one case given up for it.
+    if (event == EVENT_LIFT_UP && !s_last.pressed && (x != s_last.x || y != s_last.y))
+    {
+        emit(true, x, y, t_ms);
+        emit(false, x, y, t_ms);
+        TOUCH_STAT(s_stats.recovered++);
+        return;
+    }
+
+    // An ordinary release lifts somewhere too, and that point is the end of a flick: reported at the
+    // last position read instead, a fast swipe would read as having stopped (hardware, 2026-09-25).
+    // Taken only when the flag says this report IS the lift; otherwise the coordinates are not
+    // known to mean anything.
+    if (event == EVENT_LIFT_UP)
+    {
+        emit(false, x, y, t_ms);
+    }
+    else
+    {
+        emit(false, s_last.x, s_last.y, t_ms);
+    }
+}
+
+// The transfer has ended, either way. Starts the next one if an interrupt came in meanwhile.
+static void __not_in_flash_func(finish_transfer)(const uint8_t *buf)
+{
+#ifdef POD_DEV_TOOLS
+    const uint32_t took = time_us_32() - s_transfer_us;
+    TOUCH_STAT(s_stats.read_us_total += took);
+    TOUCH_STAT(s_stats.read_us_max = took > s_stats.read_us_max ? took : s_stats.read_us_max);
+#endif
+    s_busy = false;
+    s_last_read_ms = now_ms();
+    take_report(buf, s_report_ms);
+    if (s_pending)
+    {
+        s_pending = false;
+        start_transfer(s_pending_ms);
+    }
+}
+
+static void __not_in_flash_func(i2c_irq)(void)
+{
+    CPU_T0();
+    i2c_hw_t *hw = i2c_get_hw(TOUCH_I2C);
+    if ((hw->raw_intr_stat & I2C_IC_RAW_INTR_STAT_TX_ABRT_BITS) != 0u)
+    {
+        // Reading the clear register clears the abort and its reason, and the hardware has already
+        // flushed both FIFOs and sent a stop.
+        (void)hw->clr_tx_abrt;
+        TOUCH_STAT(s_stats.failed_reads++);
+        finish_transfer(NULL);
+    }
+    else if (hw->rxflr >= REPORT_LEN)
+    {
+        uint8_t buf[REPORT_LEN];
+        for (unsigned i = 0; i < REPORT_LEN; i++)
+        {
+            buf[i] = (uint8_t)hw->data_cmd;
+        }
+        finish_transfer(buf);
+    }
+    CPU_ADD();
+}
+
+// docs/pod/04-display-rendering.md §4.7: gpio_set_irq_enabled_with_callback installs ONE callback for every GPIO IRQ on the chip,
+// not one per pin — calling it again for a second source silently replaces this registration.
+// Touch is the only consumer today, which is exactly why the dispatch on `gpio` is written now:
+// adding a second source later then means adding a branch here rather than discovering that one of
+// them stopped working.
+static void __not_in_flash_func(gpio_irq)(uint gpio, uint32_t events)
+{
+    if (gpio != TOUCH_INT_PIN || (events & GPIO_IRQ_EDGE_FALL) == 0u)
+    {
+        return;
+    }
+    CPU_T0();
+    TOUCH_STAT(s_stats.irq_count++);
+    const uint32_t t = now_ms();
+    if (s_busy)
+    {
+        // Only the latest is kept: one more read after this transfer fetches the newest report,
+        // which is all a second interrupt could have asked for.
+        s_pending = true;
+        s_pending_ms = t;
+    }
+    else
+    {
+        start_transfer(t);
+    }
+    CPU_ADD();
 }
 
 // Monitor mode entered as late as possible and scanning as fast as active mode — see the register
@@ -228,11 +352,9 @@ void ft6146_init(void (*beat)(void))
         }
     }
 
-    gpio_init(TOUCH_INT_PIN);
-    gpio_set_dir(TOUCH_INT_PIN, GPIO_IN);
-    gpio_pull_up(TOUCH_INT_PIN);
-    gpio_set_irq_enabled_with_callback(TOUCH_INT_PIN, GPIO_IRQ_EDGE_FALL, true, gpio_irq);
-
+    // The setup writes are the only blocking transfers this driver makes, and they happen before
+    // either interrupt is armed, so nothing else is on the bus.
+    //
     // Read once so the first contact after boot is not the first thing the bus has ever carried.
     uint8_t reg = FT6146_REG_CHIP_ID;
     uint8_t id = 0;
@@ -245,65 +367,100 @@ void ft6146_init(void (*beat)(void))
     const uint8_t ctrl[2] = {FT6146_REG_CTRL, FT6146_CTRL_KEEP_ACTIVE};
     (void)i2c_write_blocking(TOUCH_I2C, FT6146_ADDR, ctrl, 2, false);
     (void)write_fast_monitor();
+
+    // From here the bus is the interrupts'. The target is fixed (the SDK sets it per call, and the
+    // calls above left it on this part); the RX threshold makes the 11th byte the one that raises
+    // RX_FULL; only RX_FULL and TX_ABRT are unmasked — the controller's reset mask enables several
+    // more, which would fire on every transfer.
+    i2c_hw_t *hw = i2c_get_hw(TOUCH_I2C);
+    hw->enable = 0;
+    hw->tar = FT6146_ADDR;
+    hw->rx_tl = REPORT_LEN - 1u;
+    hw->intr_mask = I2C_IC_INTR_MASK_M_RX_FULL_BITS | I2C_IC_INTR_MASK_M_TX_ABRT_BITS;
+    hw->enable = 1;
+    irq_set_exclusive_handler(TOUCH_I2C_IRQ, i2c_irq);
+    irq_set_enabled(TOUCH_I2C_IRQ, true);
+
+    gpio_init(TOUCH_INT_PIN);
+    gpio_set_dir(TOUCH_INT_PIN, GPIO_IN);
+    gpio_pull_up(TOUCH_INT_PIN);
+    // Registers on the calling core, which is why ft6146_init must run on Core 1: the queue's
+    // producer then shares the core of its consumer.
+    gpio_set_irq_enabled_with_callback(TOUCH_INT_PIN, GPIO_IRQ_EDGE_FALL, true, gpio_irq);
 }
 
-bool ft6146_get_point(uint16_t *x, uint16_t *y)
+bool ft6146_take(ft6146_sample_t *out, bool *more)
 {
-    if (s_irq)
+    const uint32_t now = now_ms();
+    const uint32_t irq = save_and_disable_interrupts();
+
+    if (s_busy)
     {
-#ifdef POD_DEV_TOOLS
-        if (pod_diag_recording())
+        // The stuck-transfer guard. An abort makes the controller send a stop and raise TX_ABRT,
+        // which the interrupt handles as any failed transfer once interrupts are restored.
+        if (now - s_transfer_ms >= TRANSFER_STUCK_MS)
         {
-            const uint32_t waited = to_ms_since_boot(get_absolute_time()) - s_irq_ms;
-            if (waited > s_stats.max_latency_ms)
-            {
-                s_stats.max_latency_ms = waited;
-            }
+            i2c_get_hw(TOUCH_I2C)->enable |= I2C_IC_ENABLE_ABORT_BITS;
         }
+    }
+    else if (s_last.pressed && now - s_last_read_ms >= input_tunables()->contact_confirm_ms)
+    {
+        // The stuck-contact guard: only reachable with a contact already believed to be down.
+        s_last_read_ms = now;
+        start_transfer(now);
+    }
+
+    bool queued = false;
+    if (s_count > 0u)
+    {
+        *out = s_queue[s_head];
+        s_head = (uint8_t)((s_head + 1u) % QUEUE_LEN);
+        s_count--;
+        queued = true;
+    }
+    else
+    {
+        *out = s_last;
+        out->t_ms = now; // nothing new: the current state, as of now
+    }
+    *more = s_count > 0u;
+
+    restore_interrupts(irq);
+
+#ifdef POD_DEV_TOOLS
+    if (queued && pod_diag_recording())
+    {
+        const uint32_t waited = now - out->t_ms;
+        if (waited > s_stats.max_latency_ms)
+        {
+            s_stats.max_latency_ms = waited;
+        }
+    }
 #endif
-        s_irq = false;
-        read_report();
-    }
-    else if (s_pressed &&
-             to_ms_since_boot(get_absolute_time()) - s_last_read_ms >= input_tunables()->contact_confirm_ms)
-    {
-        // Only reachable with a contact already believed to be down — see the note above.
-        read_report();
-    }
-
-    // The last point is reported on release too: LVGL needs the coordinates the finger lifted at,
-    // not wherever it happened to have been before, to decide whether a release landed on the
-    // object that was pressed.
-    *x = s_x;
-    *y = s_y;
-
-    if (s_pressed)
-    {
-        s_reported_press = true;
-        return true;
-    }
-
-    // A recovered tap is handed over as exactly one pressed reading. The next call reports the
-    // release, which is what turns it into a press/release pair LVGL can resolve into a click.
-    if (s_recovered)
-    {
-        s_recovered = false;
-        s_reported_press = true;
-        return true;
-    }
-
-    s_reported_press = false;
-    return false;
+    return queued;
 }
 
 #ifdef POD_DEV_TOOLS
 void ft6146_get_stats(ft6146_stats_t *out)
 {
+    const uint32_t irq = save_and_disable_interrupts();
     *out = s_stats;
+    restore_interrupts(irq);
 }
 
 void ft6146_reset_stats(void)
 {
+    const uint32_t irq = save_and_disable_interrupts();
     s_stats = (ft6146_stats_t){0};
+    restore_interrupts(irq);
+}
+
+bool ft6146_take_pressed_seen(void)
+{
+    const uint32_t irq = save_and_disable_interrupts();
+    const bool seen = s_pressed_seen || s_last.pressed;
+    s_pressed_seen = false;
+    restore_interrupts(irq);
+    return seen;
 }
 #endif

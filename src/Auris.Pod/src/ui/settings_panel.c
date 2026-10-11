@@ -1331,7 +1331,13 @@ enum
     DIAG_EMPTY_READS,
     DIAG_RECOVERED,
     DIAG_WORST_LATENCY,
-    DIAG_CPU,
+    DIAG_FAILED_READS,
+    DIAG_READ_AVG,
+    DIAG_READ_WORST,
+    // Two blocks of FRAME_ROWS, finger down first (refresh_frames).
+    DIAG_FRAMES_DOWN,
+    DIAG_FRAMES_UP = DIAG_FRAMES_DOWN + 6,
+    DIAG_CPU = DIAG_FRAMES_UP + 6,
     DIAG_VOLTAGE,
     DIAG_UPTIME,
     DIAG_RESET,
@@ -1819,6 +1825,67 @@ static void refresh_touch(void)
     set_value(DIAG_RECOVERED, text, recorded(t.recovered != 0u ? AURIS_STATUS_OK : AURIS_COLOR_ON_SURFACE));
     lv_snprintf(text, sizeof(text), "%lu ms", (unsigned long)t.max_latency_ms);
     set_value(DIAG_WORST_LATENCY, text, recorded(AURIS_COLOR_ON_SURFACE));
+    // A failed read is the bus misbehaving, not a gesture going wrong, so any at all is red.
+    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)t.failed_reads);
+    set_value(DIAG_FAILED_READS, text, recorded(t.failed_reads != 0u ? AURIS_STATUS_ERROR : AURIS_COLOR_ON_SURFACE));
+    // Read time is what Core 1 waits on the bus per read, in ms to two decimals (10 µs units).
+    char num[16];
+    const uint32_t attempts = t.reads + t.failed_reads;
+    const uint32_t avg_us = attempts != 0u ? t.read_us_total / attempts : 0u;
+    lv_snprintf(text, sizeof(text), "%s ms", fixed(num, sizeof(num), (int32_t)(avg_us / 10u), 2));
+    set_value(DIAG_READ_AVG, text, recorded(AURIS_COLOR_ON_SURFACE));
+    lv_snprintf(text, sizeof(text), "%s ms", fixed(num, sizeof(num), (int32_t)(t.read_us_max / 10u), 2));
+    set_value(DIAG_READ_WORST, text, recorded(AURIS_COLOR_ON_SURFACE));
+}
+
+// One block of rows per frame class, in this order: frames, average, 95th, 99th, worst, touch.
+enum
+{
+    FRAME_ROW_COUNT = 0,
+    FRAME_ROW_AVG,
+    FRAME_ROW_P95,
+    FRAME_ROW_P99,
+    FRAME_ROW_WORST,
+    FRAME_ROW_TOUCH,
+    FRAME_ROWS
+};
+
+_Static_assert(DIAG_FRAMES_UP - DIAG_FRAMES_DOWN == FRAME_ROWS, "a frame block is FRAME_ROWS rows");
+_Static_assert(DIAG_CPU - DIAG_FRAMES_UP == FRAME_ROWS, "a frame block is FRAME_ROWS rows");
+
+static void set_frame_ms(unsigned which, uint32_t ms_x10)
+{
+    char num[16];
+    char text[24];
+    lv_snprintf(text, sizeof(text), "%s ms", fixed(num, sizeof(num), (int32_t)ms_x10, 1));
+    set_value(which, text, recorded(frame_color(ms_x10 * 100u)));
+}
+
+static void refresh_frame_block(unsigned base, const lv_port_frame_stats_t *f)
+{
+    char num[16];
+    char text[32];
+    set_count(base + FRAME_ROW_COUNT, f->frames);
+    set_frame_ms(base + FRAME_ROW_AVG, f->avg_ms_x10);
+    set_frame_ms(base + FRAME_ROW_P95, f->p95_ms * 10u);
+    set_frame_ms(base + FRAME_ROW_P99, f->p99_ms * 10u);
+    set_frame_ms(base + FRAME_ROW_WORST, f->max_ms * 10u);
+    // Touch per frame, and its share of all the refresh time: what an asynchronous read gives back.
+    const uint32_t per_frame_us = f->frames != 0u ? f->touch_us / f->frames : 0u;
+    const uint32_t share_x10 = f->total_ms != 0u ? (uint32_t)((uint64_t)f->touch_us / f->total_ms) : 0u;
+    lv_snprintf(text, sizeof(text), "%s ms, ", fixed(num, sizeof(num), (int32_t)(per_frame_us / 10u), 2));
+    const size_t len = strlen(text);
+    lv_snprintf(text + len, sizeof(text) - len, "%s%%", fixed(num, sizeof(num), (int32_t)share_x10, 1));
+    set_value(base + FRAME_ROW_TOUCH, text, recorded(AURIS_COLOR_ON_SURFACE));
+}
+
+// Frames are this core's too (ui/lv_port.h), counted in LVGL's monitor callback.
+static void refresh_frames(void)
+{
+    lv_port_frame_stats_t f[2];
+    lv_port_frame_stats(f);
+    refresh_frame_block(DIAG_FRAMES_DOWN, &f[LV_PORT_FRAMES_TOUCHED]);
+    refresh_frame_block(DIAG_FRAMES_UP, &f[LV_PORT_FRAMES_UNTOUCHED]);
 }
 
 // Frozen beats stopped: a frozen page shows nothing live at all, Core 0's figures included.
@@ -1842,6 +1909,7 @@ static void dev_refresh(lv_timer_t *timer)
     refresh_link(&state);
     refresh_core0(&diag);
     refresh_touch();
+    refresh_frames();
     if (s_diag_ticks == 0u)
     {
         chip_refresh();
@@ -1888,6 +1956,7 @@ static void dev_action(dev_action_t action)
         // from that one.
         pod_diag_request_reset();
         ft6146_reset_stats();
+        lv_port_frame_stats_reset();
         s_confirm_base = state.confirm_seq;
         s_confirm_stop_seq = state.confirm_seq;
         s_stopped_at_ms = to_ms_since_boot(get_absolute_time());
@@ -2039,6 +2108,21 @@ static void page_build_dev_tools(void)
     s_diag_value[DIAG_EMPTY_READS] = diag_row(touch, "Empty reads");
     s_diag_value[DIAG_RECOVERED] = diag_row(touch, "Recovered taps");
     s_diag_value[DIAG_WORST_LATENCY] = diag_row(touch, "Worst latency");
+    s_diag_value[DIAG_FAILED_READS] = diag_row(touch, "Failed reads");
+    s_diag_value[DIAG_READ_AVG] = diag_row(touch, "Read time");
+    s_diag_value[DIAG_READ_WORST] = diag_row(touch, "Slowest read");
+
+    static const char *const frame_captions[FRAME_ROWS] = {"Frames", "Average", "95th", "99th", "Worst", "Touch reads"};
+    lv_obj_t *down = diag_card(col, "Frames, finger down");
+    lv_obj_t *up = diag_card(col, "Frames, finger up");
+    for (unsigned i = 0; i < FRAME_ROWS; i++)
+    {
+        s_diag_value[DIAG_FRAMES_DOWN + i] = diag_row(down, frame_captions[i]);
+    }
+    for (unsigned i = 0; i < FRAME_ROWS; i++)
+    {
+        s_diag_value[DIAG_FRAMES_UP + i] = diag_row(up, frame_captions[i]);
+    }
 
     lv_obj_t *cpu = diag_card(col, "Processor");
     s_diag_value[DIAG_CPU] = diag_row(cpu, "CPU clock");
