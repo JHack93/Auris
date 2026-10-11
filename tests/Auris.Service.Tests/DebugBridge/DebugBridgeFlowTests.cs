@@ -223,7 +223,7 @@ public class DebugBridgeFlowTests
         await using var _ = device;
 
         await host.Events.WaitForPodStatusAsync("VPOD-EMU", PodStatus.Orphaned);
-        Assert.Equal("0.8.0", (await host.GetPodAsync("VPOD-EMU")).FirmwareVersion);
+        Assert.Equal("0.9.0", (await host.GetPodAsync("VPOD-EMU")).FirmwareVersion);
         await RunAsync(controller, "wait view=NoPairing");
 
         await host.RunOkAsync("pair --serial VPOD-EMU --endpoint mic");

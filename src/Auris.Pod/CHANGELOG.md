@@ -14,6 +14,13 @@ that appears.
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-10-11 · release `pod-v0.9.0-beta.1`
+
+### Added
+- Developer firmware only: a developer tools page in the settings panel (the DEV button) showing the Pod's
+  connection, message and touch counters, frame times, and chip readings such as clocks, memory, temperature and
+  USB events, with controls to pause, reset and freeze them.
+
 ### Changed
 - Dragging and scrolling are smoother: the Pod no longer pauses its drawing to read the touch panel, which took
   about a tenth of every frame while a finger was down.

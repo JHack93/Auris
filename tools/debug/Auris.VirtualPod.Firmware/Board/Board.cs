@@ -64,7 +64,7 @@ public sealed record PodIdentityInfo(string Serial, ushort ProtocolVersion, Firm
     public bool DevTools => BuildType != PodBuildType.Release;
 
     public static PodIdentityInfo Default(string serial) =>
-        new(serial, ProtocolInfo.Version, new FirmwareVersion(0, 8, 0), PodBuildType.DevRelease);
+        new(serial, ProtocolInfo.Version, new FirmwareVersion(0, 9, 0), PodBuildType.DevRelease);
 }
 
 /// <summary>The one thing the firmware asks of the chip besides its peripherals: <c>rom_reset_usb_boot</c>.</summary>
