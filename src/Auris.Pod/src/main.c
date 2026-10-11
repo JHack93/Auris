@@ -1,6 +1,6 @@
-﻿// Auris Pod firmware entry point — Core 0 = I/O (USB + protocol), Core 1 = render/interaction
-// (docs/pod/03-multicore.md §3.2). Core 1 runs LVGL, touch, the main screen and the settings
-// panel, and replays host injections (core1/core1_main.h).
+﻿// Auris Pod firmware entry point — Core 0 = I/O (USB, protocol, panel delivery), Core 1 = rendering
+// and interaction (docs/pod/03-multicore.md §3.2). Core 1 runs LVGL, touch, the main screen and the
+// settings panel, and replays host injections (core1/core1_main.h).
 
 #include "hardware/sync.h"
 #include "pico/multicore.h"
@@ -9,6 +9,7 @@
 #include "chip_info.h"
 #include "control_link.h"
 #include "core1/core1_main.h"
+#include "display/panel_delivery.h"
 #include "ipc/rings.h"
 #include "pod_settings.h"
 #include "pod_state.h"
@@ -70,12 +71,16 @@ int main(void)
 #endif
 
     // Genuinely interrupt-driven, not a copy-pasted tud_task()-in-a-tight-loop (Pod CLAUDE.md
-    // §2.5): sleep until the USB IRQ, the intent ring's doorbell IRQ, or the watchdog nudge
-    // alarm wakes this core, then service whatever's actually pending.
+    // §2.5): sleep until the USB IRQ, the intent ring's doorbell IRQ, the watchdog nudge alarm, or
+    // the panel delivery's events (Core 1 handing over a band, a transfer completing) wake this
+    // core, then service whatever's actually pending.
     while (true)
     {
         __wfe();
         tud_task();
+        // Bounded — one chunk's transpose at most — and never waits on the bus, so USB keeps its
+        // latency (display/panel_delivery.h, docs/pod/03-multicore.md §3.2).
+        panel_delivery_service();
         control_link_poll(&g_pod_state);
         // Here rather than on Core 1 because a commit parks Core 1, and a core cannot park itself
         // (pod_settings.h). Requested only when the settings panel closes.

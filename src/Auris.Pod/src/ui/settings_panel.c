@@ -185,6 +185,23 @@ static void slide_apply(slide_t *s, lv_coord_t pos)
     {
         main_screen_set_covered(pos != s->hidden);
     }
+
+    // The ring mask rounds the disc only while it is off its resting place (ring_mask_create). On
+    // top of whatever the disc holds by then, so it is raised as it appears.
+    lv_obj_t *ring = lv_obj_get_user_data(s->obj);
+    const bool moving = pos != 0;
+    if (moving == lv_obj_has_flag(ring, LV_OBJ_FLAG_HIDDEN))
+    {
+        if (moving)
+        {
+            lv_obj_move_foreground(ring);
+            lv_obj_clear_flag(ring, LV_OBJ_FLAG_HIDDEN);
+        }
+        else
+        {
+            lv_obj_add_flag(ring, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
 }
 
 static void slide_anim_exec(void *var, int32_t value)
@@ -311,27 +328,137 @@ static void slide_release(slide_t *s)
 // put while the content moves. Display only: not clickable, so every touch still reaches the disc.
 // ---------------------------------------------------------------------------------------------
 
-// A disc clips its children to its square box, not its circle: content that scrolls past the edge
-// is hidden only by the round glass, which stops working the moment the disc slides — the corners
-// between circle and square come into view (hardware, 2026-09-28). This ring in the screen's
-// background colour (AURIS_COLOR_BACKGROUND, so it follows a theme), laid over the
-// content and moving with the disc, covers them: from the disc's edge out to past the square's
-// corners (√2 × 233 − 233 ≈ 97 px). Only on discs whose content scrolls; the rest never overflow.
-// Cheaper than LVGL's clip_corner, which masks every child's drawing with the circle.
-#define RING_MASK_W 100
+// A disc is a square drawn as a circle only by the round glass, which hides its corners — until the
+// disc slides and they come into view, together with any content scrolled into them (hardware,
+// 2026-09-28). So every disc carries a ring mask: its square box minus the circle, in the screen's
+// background colour (AURIS_COLOR_BACKGROUND, so it follows a theme), laid over everything on the
+// disc and shown only while the disc is off its resting place (slide_apply). At rest the glass does
+// the job and the mask costs nothing.
+//
+// The disc itself has no radius for the same reason: at rest its corners are behind the glass, and
+// while it slides the mask draws its edge. A full-screen rounded background and a 666 px rounded
+// border were half of every scrolling frame's drawing time (draw profile, 2026-10-11:
+// docs/pod/06-execution-budget.md §6.6).
+//
+// The mask draws itself (ring_mask_draw) rather than through a styled border, which LVGL can only
+// make with a rounded outer edge too: two radius masks over every row for a shape that needs one
+// edge. Its edge is anti-aliased from each pixel's squared distance to the centre — linear in d²
+// across the one-pixel transition, close to true coverage at this radius.
+#define RING_R2 DISC_D // the radius, doubled: pixel centres are odd in doubled coordinates
+#define RING_HALF (DISC_D / 2)
+
+// Per row of the top-left quadrant (rows and columns 0..RING_HALF-1, mirrored for the other three):
+// columns below s_ring_aa[y] are fully mask, from there to s_ring_hole[y] the anti-aliased edge,
+// from s_ring_hole[y] on the hole.
+static uint8_t s_ring_aa[RING_HALF];
+static uint8_t s_ring_hole[RING_HALF];
+static bool s_ring_ready;
+
+// The mask's share of a pixel, 0..255, from its doubled offsets to the centre.
+static uint8_t ring_cover(int32_t dx2, int32_t dy2)
+{
+    const int32_t d = dx2 * dx2 + dy2 * dy2;
+    const int32_t in = (RING_R2 - 1) * (RING_R2 - 1);  // radius - 0.5
+    const int32_t out = (RING_R2 + 1) * (RING_R2 + 1); // radius + 0.5
+    if (d <= in)
+    {
+        return 0;
+    }
+    if (d >= out)
+    {
+        return 255;
+    }
+    return (uint8_t)((d - in) * 255 / (out - in));
+}
+
+static void ring_tables_init(void)
+{
+    for (int32_t y = 0; y < RING_HALF; y++)
+    {
+        const int32_t dy2 = 2 * y + 1 - RING_R2;
+        int32_t x = 0;
+        while (x < RING_HALF && ring_cover(2 * x + 1 - RING_R2, dy2) == 255u)
+        {
+            x++;
+        }
+        s_ring_aa[y] = (uint8_t)x;
+        while (x < RING_HALF && ring_cover(2 * x + 1 - RING_R2, dy2) != 0u)
+        {
+            x++;
+        }
+        s_ring_hole[y] = (uint8_t)x;
+    }
+    s_ring_ready = true;
+}
+
+// Writes the mask straight into the band being drawn: one fill per side per row, and the few edge
+// pixels blended. Its box is the disc's, so local coordinates are the disc's.
+static void ring_mask_draw(lv_event_t *e)
+{
+    lv_obj_t *m = lv_event_get_target(e);
+    lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
+    lv_area_t box;
+    lv_obj_get_coords(m, &box);
+    lv_area_t a;
+    if (!_lv_area_intersect(&a, ctx->clip_area, &box))
+    {
+        return;
+    }
+#ifdef POD_DEV_TOOLS
+    const uint32_t t0 = lv_port_draw_custom_begin(); // the draw profile's "Ring" row
+#endif
+    const lv_color_t color = AURIS_COLOR_BACKGROUND;
+    const lv_coord_t stride = lv_area_get_width(ctx->buf_area);
+    lv_color_t *buf = ctx->buf;
+
+    for (lv_coord_t y = a.y1; y <= a.y2; y++)
+    {
+        const int32_t ly = y - box.y1;
+        const int32_t qy = ly < RING_HALF ? ly : DISC_D - 1 - ly;
+        const int32_t dy2 = 2 * ly + 1 - RING_R2;
+        lv_color_t *row = buf + (int32_t)(y - ctx->buf_area->y1) * stride - ctx->buf_area->x1;
+
+        // Left half: columns 0..aa-1 full, aa..hole-1 edge. Right half mirrors them.
+        for (int side = 0; side < 2; side++)
+        {
+            for (int32_t q = 0; q < s_ring_hole[qy]; q++)
+            {
+                const int32_t lx = side == 0 ? q : DISC_D - 1 - q;
+                const lv_coord_t x = (lv_coord_t)(box.x1 + lx);
+                if (x < a.x1 || x > a.x2)
+                {
+                    continue;
+                }
+                if (q < s_ring_aa[qy])
+                {
+                    row[x] = color;
+                }
+                else
+                {
+                    row[x] = lv_color_mix(color, row[x], ring_cover(2 * lx + 1 - RING_R2, dy2));
+                }
+            }
+        }
+    }
+#ifdef POD_DEV_TOOLS
+    lv_port_draw_custom_end(t0);
+#endif
+}
 
 static lv_obj_t *bare_obj(lv_obj_t *parent); // with the shared pieces, below
 
 static lv_obj_t *ring_mask_create(lv_obj_t *disc)
 {
+    if (!s_ring_ready)
+    {
+        ring_tables_init();
+    }
     lv_obj_t *m = bare_obj(disc);
-    lv_obj_set_size(m, DISC_D + 2 * RING_MASK_W, DISC_D + 2 * RING_MASK_W);
-    lv_obj_center(m);
-    lv_obj_set_style_radius(m, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-    lv_obj_set_style_border_width(m, RING_MASK_W, LV_PART_MAIN);
-    lv_obj_set_style_border_color(m, AURIS_COLOR_BACKGROUND, LV_PART_MAIN);
-    lv_obj_set_style_border_opa(m, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_size(m, DISC_D, DISC_D);
+    lv_obj_set_pos(m, 0, 0);
     lv_obj_clear_flag(m, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(m, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(m, ring_mask_draw, LV_EVENT_DRAW_MAIN, NULL);
     return m;
 }
 
@@ -472,7 +599,7 @@ static lv_obj_t *disc_create(void)
     lv_obj_t *d = bare_obj(lv_layer_top());
     lv_obj_set_size(d, DISC_D, DISC_D);
     lv_obj_set_pos(d, 0, 0);
-    lv_obj_set_style_radius(d, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    // Square: the glass, or while sliding the ring mask, rounds it (ring_mask_create).
     lv_obj_set_style_bg_color(d, AURIS_COLOR_PANEL, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(d, LV_OPA_COVER, LV_PART_MAIN);
     // Takes every touch that lands on it, so nothing underneath reacts while it is up.
@@ -481,6 +608,8 @@ static lv_obj_t *disc_create(void)
     // edge made the top layer scrollable, LVGL scrolled it — panel and page together — and left it
     // wherever the finger stopped.
     lv_obj_clear_flag(d, LV_OBJ_FLAG_SCROLL_CHAIN);
+    // The disc's user data is its ring mask; nothing taps the disc itself (page_event_cb skips it).
+    lv_obj_set_user_data(d, ring_mask_create(d));
     return d;
 }
 
@@ -546,6 +675,7 @@ typedef enum
     PAGE_DEV_TOOLS,
     PAGE_BENCH_CONFIRM,
     PAGE_BENCH_RESULT,
+    PAGE_DRAW_PROFILE,
 #endif
 } page_t;
 
@@ -560,7 +690,10 @@ typedef enum
     DEV_ACTION_RECORD,
     DEV_ACTION_FREEZE,
     DEV_ACTION_RESET,
+    DEV_ACTION_DRAW_VIEW, // the draw-profile page's cards
 } dev_action_t;
+
+static void draw_action(dev_action_t action); // with the draw-profile page, below
 
 static void dev_action(dev_action_t action); // with the dev-tools page, below
 #endif
@@ -601,7 +734,6 @@ static void page_scroll_apply(void)
 // Called by a page once it has decided it scrolls and set its offset and range.
 static void page_scroll_enable(void)
 {
-    ring_mask_create(s_page);
     s_page_scrollbar = scrollbar_create(s_page);
     page_scroll_apply();
 }
@@ -670,6 +802,7 @@ static void page_rebuild_async(void *unused)
     // Keeps the disc and its position; only the content is recreated.
     kinetic_stop(&s_page_kinetic);
     lv_obj_clean(s_page);
+    lv_obj_set_user_data(s_page, ring_mask_create(s_page)); // the clean took the old one
     s_page_scroll_obj = NULL;
     s_page_scrollbar = NULL;
     page_build(s_page_kind);
@@ -788,6 +921,10 @@ static void page_event_cb(lv_event_t *e)
             else if (s_page_kind == PAGE_DEV_TOOLS)
             {
                 dev_action((dev_action_t)(uintptr_t)lv_obj_get_user_data(s_page_touch.target));
+            }
+            else if (s_page_kind == PAGE_DRAW_PROFILE)
+            {
+                draw_action((dev_action_t)(uintptr_t)lv_obj_get_user_data(s_page_touch.target));
             }
             else if (s_page_kind == PAGE_BENCH_CONFIRM)
             {
@@ -1888,6 +2025,194 @@ static void refresh_frames(void)
     refresh_frame_block(DIAG_FRAMES_UP, &f[LV_PORT_FRAMES_UNTOUCHED]);
 }
 
+// The draw profile (ui/lv_port.h's lv_port_draw_stats): one card per finger class, a column per
+// frame-rate range — slow, mid, fast — and a row per kind of drawing, the costliest in the slowest
+// range first, so the top row is the first thing to fix. A tap on either card cycles both through
+// three views: ms per frame, share of the range's frame time, and the single worst frame.
+enum
+{
+    DRAW_ROW_FRAMES = 0,
+    DRAW_ROW_TIME,
+    DRAW_ROW_KIND0,
+    DRAW_ROW_MASKED = DRAW_ROW_KIND0 + LV_PORT_DRAW_KINDS,
+    DRAW_ROW_CORE0,
+    DRAW_ROW_OBJ_DRAWS,
+    DRAW_ROW_STYLE_READS,
+    DRAW_ROWS
+};
+
+enum
+{
+    DRAW_VIEW_MS = 0,
+    DRAW_VIEW_SHARE,
+    DRAW_VIEW_WORST,
+    DRAW_VIEWS
+};
+
+#define DRAW_CELL_W 54
+
+static lv_obj_t *s_draw_view_label[2];
+static lv_obj_t *s_draw_caption[2][DRAW_ROWS];
+static lv_obj_t *s_draw_cell[2][DRAW_ROWS][LV_PORT_RANGES];
+static uint8_t s_draw_view;
+
+static const char *const s_draw_kind_name[LV_PORT_DRAW_KINDS] = {
+    "Rect", "Rounded", "Glyphs", "Labels", "Image", "Shapes", "Layers", "Ring", "Layout", "Style",
+    "Wait", "Other",
+};
+_Static_assert(LV_PORT_DRAW_KINDS == 12, "one name per draw kind");
+
+// A count per frame: as is up to 9999, then in thousands with one decimal.
+static const char *draw_count(char *out, size_t size, uint64_t n)
+{
+    if (n < 10000u)
+    {
+        lv_snprintf(out, size, "%lu", (unsigned long)n);
+    }
+    else
+    {
+        char num[12];
+        lv_snprintf(out, size, "%sk", fixed(num, sizeof(num), (int32_t)((n + 50u) / 100u), 1));
+    }
+    return out;
+}
+
+// µs as ms with one decimal.
+static const char *draw_ms(char *out, size_t size, uint64_t us)
+{
+    return fixed(out, size, (int32_t)((us + 50u) / 100u), 1);
+}
+
+// part of whole, as a percentage with no decimals.
+static const char *draw_pct(char *out, size_t size, uint64_t part, uint64_t whole)
+{
+    lv_snprintf(out, size, "%lu%%", (unsigned long)(whole != 0u ? (part * 100u + whole / 2u) / whole : 0u));
+    return out;
+}
+
+static void refresh_draw_card(unsigned card, const lv_port_draw_stats_t *st)
+{
+    char v[16];
+    const lv_color_t normal = recorded(AURIS_COLOR_ON_SURFACE);
+    const bool worst = s_draw_view == DRAW_VIEW_WORST;
+    // In the worst-frame view the one frame fills its own range's column; the others show a dash.
+    unsigned worst_range = LV_PORT_RANGES;
+    if (worst && st->worst.frame_us != 0u)
+    {
+        worst_range = st->worst.frame_us > LV_PORT_RANGE_SLOW_US   ? LV_PORT_RANGE_SLOW
+                      : st->worst.frame_us < LV_PORT_RANGE_FAST_US ? LV_PORT_RANGE_FAST
+                                                                   : LV_PORT_RANGE_MID;
+    }
+
+    static const char *const view_name[DRAW_VIEWS] = {"ms per frame", "share of frame time", "worst frame, ms"};
+    set_label(s_draw_view_label[card], view_name[s_draw_view], AURIS_COLOR_CAPTION);
+
+    // The kinds, costliest first by the slowest range that has frames (or by the worst frame).
+    unsigned order[LV_PORT_DRAW_KINDS];
+    uint64_t key[LV_PORT_DRAW_KINDS];
+    unsigned by = LV_PORT_RANGE_SLOW;
+    while (by + 1u < LV_PORT_RANGES && st->range[by].frames == 0u)
+    {
+        by++;
+    }
+    for (unsigned k = 0; k < LV_PORT_DRAW_KINDS; k++)
+    {
+        order[k] = k;
+        key[k] = worst ? st->worst.kind_us[k] : st->range[by].kind_us[k];
+    }
+    for (unsigned i = 1; i < LV_PORT_DRAW_KINDS; i++) // insertion sort, descending
+    {
+        const unsigned o = order[i];
+        unsigned j = i;
+        while (j > 0u && key[order[j - 1u]] < key[o])
+        {
+            order[j] = order[j - 1u];
+            j--;
+        }
+        order[j] = o;
+    }
+    for (unsigned i = 0; i < LV_PORT_DRAW_KINDS; i++)
+    {
+        set_label(s_draw_caption[card][DRAW_ROW_KIND0 + i], s_draw_kind_name[order[i]], AURIS_COLOR_CAPTION);
+    }
+
+    uint32_t all_frames = 0;
+    for (unsigned r = 0; r < LV_PORT_RANGES; r++)
+    {
+        all_frames += st->range[r].frames;
+    }
+
+    for (unsigned r = 0; r < LV_PORT_RANGES; r++)
+    {
+        const lv_port_draw_range_t *rg = &st->range[r];
+        if (worst ? r != worst_range : rg->frames == 0u)
+        {
+            for (unsigned row = 0; row < DRAW_ROWS; row++)
+            {
+                set_label(s_draw_cell[card][row][r], "-", normal);
+            }
+            continue;
+        }
+
+        if (worst)
+        {
+            set_label(s_draw_cell[card][DRAW_ROW_FRAMES][r], "1", normal);
+            set_label(s_draw_cell[card][DRAW_ROW_TIME][r], draw_ms(v, sizeof(v), st->worst.frame_us),
+                      recorded(frame_color(st->worst.frame_us)));
+            for (unsigned i = 0; i < LV_PORT_DRAW_KINDS; i++)
+            {
+                set_label(s_draw_cell[card][DRAW_ROW_KIND0 + i][r],
+                          draw_ms(v, sizeof(v), st->worst.kind_us[order[i]]), normal);
+            }
+            set_label(s_draw_cell[card][DRAW_ROW_MASKED][r], draw_ms(v, sizeof(v), st->worst.masked_us), normal);
+            set_label(s_draw_cell[card][DRAW_ROW_CORE0][r], draw_ms(v, sizeof(v), st->worst.core0_us), normal);
+            set_label(s_draw_cell[card][DRAW_ROW_OBJ_DRAWS][r], draw_count(v, sizeof(v), st->worst.obj_draws), normal);
+            set_label(s_draw_cell[card][DRAW_ROW_STYLE_READS][r], draw_count(v, sizeof(v), st->worst.style_reads),
+                      normal);
+            continue;
+        }
+
+        const uint64_t avg_us = rg->frame_us / rg->frames;
+        if (s_draw_view == DRAW_VIEW_SHARE)
+        {
+            set_label(s_draw_cell[card][DRAW_ROW_FRAMES][r], draw_pct(v, sizeof(v), rg->frames, all_frames), normal);
+        }
+        else
+        {
+            lv_snprintf(v, sizeof(v), "%lu", (unsigned long)rg->frames);
+            set_label(s_draw_cell[card][DRAW_ROW_FRAMES][r], v, normal);
+        }
+        set_label(s_draw_cell[card][DRAW_ROW_TIME][r], draw_ms(v, sizeof(v), avg_us),
+                  recorded(frame_color((uint32_t)avg_us)));
+        for (unsigned i = 0; i < LV_PORT_DRAW_KINDS; i++)
+        {
+            const uint64_t us = rg->kind_us[order[i]];
+            set_label(s_draw_cell[card][DRAW_ROW_KIND0 + i][r],
+                      s_draw_view == DRAW_VIEW_SHARE ? draw_pct(v, sizeof(v), us, rg->frame_us)
+                                                     : draw_ms(v, sizeof(v), us / rg->frames),
+                      normal);
+        }
+        set_label(s_draw_cell[card][DRAW_ROW_MASKED][r],
+                  s_draw_view == DRAW_VIEW_SHARE ? draw_pct(v, sizeof(v), rg->masked_us, rg->frame_us)
+                                                 : draw_ms(v, sizeof(v), rg->masked_us / rg->frames),
+                  normal);
+        // Core 0 runs alongside, so its share of this core's frame time means nothing either: ms.
+        set_label(s_draw_cell[card][DRAW_ROW_CORE0][r], draw_ms(v, sizeof(v), rg->core0_us / rg->frames), normal);
+        // Counts stay per frame in every view: a share of them means nothing.
+        set_label(s_draw_cell[card][DRAW_ROW_OBJ_DRAWS][r], draw_count(v, sizeof(v), rg->obj_draws / rg->frames),
+                  normal);
+        set_label(s_draw_cell[card][DRAW_ROW_STYLE_READS][r],
+                  draw_count(v, sizeof(v), rg->style_reads / rg->frames), normal);
+    }
+}
+
+static void refresh_draw(void)
+{
+    const lv_port_draw_stats_t *st = lv_port_draw_stats();
+    refresh_draw_card(0, &st[LV_PORT_FRAMES_TOUCHED]);
+    refresh_draw_card(1, &st[LV_PORT_FRAMES_UNTOUCHED]);
+}
+
 // Frozen beats stopped: a frozen page shows nothing live at all, Core 0's figures included.
 static void refresh_mode(void)
 {
@@ -1961,6 +2286,7 @@ static void dev_action(dev_action_t action)
         s_confirm_stop_seq = state.confirm_seq;
         s_stopped_at_ms = to_ms_since_boot(get_absolute_time());
         break;
+    case DEV_ACTION_DRAW_VIEW:
     case DEV_ACTION_NONE:
     default:
         return;
@@ -2032,6 +2358,56 @@ static void ring_bar(lv_obj_t *card, ring_bar_t *bar)
 
     bar->fill_w = 0;
     bar->peak_x = 0;
+}
+
+// One draw-profile line: a caption, then a right-aligned cell per range. Returns the caption.
+static lv_obj_t *draw_row(lv_obj_t *card, const char *caption, lv_color_t color, lv_obj_t *cells[LV_PORT_RANGES],
+                          const char *const values[LV_PORT_RANGES])
+{
+    lv_obj_t *row = bare_obj(card);
+    lv_obj_set_size(row, DIAG_INNER_W, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *cap = bench_text(row, &auris_text_18, AURIS_COLOR_CAPTION, caption);
+    lv_obj_set_flex_grow(cap, 1);
+    for (unsigned r = 0; r < LV_PORT_RANGES; r++)
+    {
+        lv_obj_t *cell = bench_text(row, &auris_text_18, color, values != NULL ? values[r] : "-");
+        lv_obj_set_width(cell, DRAW_CELL_W);
+        lv_obj_set_style_text_align(cell, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
+        if (cells != NULL)
+        {
+            cells[r] = cell;
+        }
+    }
+    return cap;
+}
+
+// The card itself is the tap target: its rows do not take touches, so a tap anywhere on it lands here.
+static void draw_card_build(lv_obj_t *card, unsigned c)
+{
+    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_user_data(card, (void *)(uintptr_t)DEV_ACTION_DRAW_VIEW);
+    s_draw_view_label[c] = bench_text(card, &auris_text_18, AURIS_COLOR_CAPTION, "");
+
+    static const char *const ranges[LV_PORT_RANGES] = {"Slow", "Mid", "Fast"};
+    draw_row(card, "", BENCH_SECTION_COLOR, NULL, ranges);
+    s_draw_caption[c][DRAW_ROW_FRAMES] = draw_row(card, "Frames", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_FRAMES], NULL);
+    s_draw_caption[c][DRAW_ROW_TIME] = draw_row(card, "Frame", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_TIME], NULL);
+    for (unsigned k = 0; k < LV_PORT_DRAW_KINDS; k++)
+    {
+        s_draw_caption[c][DRAW_ROW_KIND0 + k] = draw_row(card, s_draw_kind_name[k], AURIS_COLOR_ON_SURFACE,
+                                                         s_draw_cell[c][DRAW_ROW_KIND0 + k], NULL);
+    }
+    s_draw_caption[c][DRAW_ROW_MASKED] = draw_row(card, "Masked", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_MASKED], NULL);
+    s_draw_caption[c][DRAW_ROW_CORE0] =
+        draw_row(card, "Core 0", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_CORE0], NULL);
+    s_draw_caption[c][DRAW_ROW_OBJ_DRAWS] =
+        draw_row(card, "Objects", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_OBJ_DRAWS], NULL);
+    s_draw_caption[c][DRAW_ROW_STYLE_READS] =
+        draw_row(card, "Lookups", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_STYLE_READS], NULL);
 }
 
 // A pill-shaped control. Bubbling, like a language entry: the tap is recognised in page_event_cb,
@@ -2170,6 +2546,71 @@ static void page_build_dev_tools(void)
     page_scroll_if_tall(col);
 }
 
+// The draw profile has its own page: its two cards are some 130 objects, and on the dev-tools page
+// they ran LVGL's heap out (hardware, 2026-10-11). It follows the dev-tools page's recording — a
+// stopped recording shows grey here too — and has its own Reset, which clears the frame cards with
+// it, since both count the same refreshes.
+static lv_timer_t *s_draw_timer;
+
+static void draw_refresh_cb(lv_timer_t *timer)
+{
+    (void)timer;
+    refresh_draw();
+}
+
+static void draw_section_deleted(lv_event_t *e)
+{
+    (void)e;
+    if (s_draw_timer != NULL)
+    {
+        lv_timer_del(s_draw_timer);
+        s_draw_timer = NULL;
+    }
+}
+
+static void draw_action(dev_action_t action)
+{
+    switch (action)
+    {
+    case DEV_ACTION_RESET:
+        lv_port_frame_stats_reset();
+        break;
+    case DEV_ACTION_DRAW_VIEW:
+        s_draw_view = (uint8_t)((s_draw_view + 1u) % DRAW_VIEWS);
+        break;
+    default:
+        return;
+    }
+    refresh_draw();
+}
+
+static void page_build_draw_profile(void)
+{
+    lv_obj_t *col = page_column(10);
+    lv_obj_t *title = text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+    lv_label_set_text(title, "Draw time");
+    lv_obj_set_style_pad_bottom(title, 8, LV_PART_MAIN); // as page_title
+
+    lv_obj_t *controls = bare_obj(col);
+    lv_obj_set_size(controls, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+    lv_obj_set_style_pad_bottom(controls, 4, LV_PART_MAIN);
+    lv_obj_add_flag(controls, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(controls, LV_OBJ_FLAG_CLICKABLE);
+    lv_label_set_text(dev_button(controls, DEV_ACTION_RESET), "Reset");
+
+    static const char *const titles[2] = {"Finger down", "Finger up"};
+    for (unsigned c = 0; c < 2u; c++)
+    {
+        draw_card_build(diag_card(col, titles[c]), c);
+    }
+
+    lv_obj_add_event_cb(col, draw_section_deleted, LV_EVENT_DELETE, NULL);
+    refresh_draw();
+    s_draw_timer = lv_timer_create(draw_refresh_cb, DEV_REFRESH_MS, NULL);
+
+    page_scroll_if_tall(col);
+}
+
 // A page_column page taller than the screen scrolls, through page_event_cb's vertical drag. Its
 // window is the middle 380 px of the disc, where the circle is still wide enough for the column.
 #define PAGE_VIEW_H 380
@@ -2251,6 +2692,9 @@ static void page_build(page_t kind)
     case PAGE_BENCH_RESULT:
         page_build_bench_result();
         break;
+    case PAGE_DRAW_PROFILE:
+        page_build_draw_profile();
+        break;
 #endif
     }
 }
@@ -2266,7 +2710,6 @@ static lv_obj_t *s_status_icon;
 static lv_obj_t *s_status_label;
 static uint8_t s_status_lines = 1;
 static lv_obj_t *s_scrollbar;
-static lv_obj_t *s_ring_mask; // shown only while the list scrolls, see ring_mask_create
 
 static touch_track_t s_panel_touch;
 
@@ -2302,6 +2745,7 @@ typedef enum
 #ifdef POD_DEV_TOOLS
     BUTTON_DEV,
     BUTTON_BENCH,
+    BUTTON_DRAW,
 #endif
 } button_t;
 
@@ -2322,6 +2766,7 @@ static const button_def_t s_buttons[] = {
 #ifdef POD_DEV_TOOLS
     {AURIS_ICON_DEV_TOOLS, NULL, BUTTON_DEV},
     {NULL, "BENCH", BUTTON_BENCH},
+    {NULL, "DRAW", BUTTON_DRAW},
 #endif
 };
 #define BUTTON_COUNT (sizeof(s_buttons) / sizeof(s_buttons[0]))
@@ -2426,14 +2871,6 @@ static void panel_layout(void)
         s_scroll = s_scroll_max;
     }
     s_content_base_y = (lv_coord_t)(DISC_D / 2 + content_top);
-    if (s_scroll_max > 0)
-    {
-        lv_obj_clear_flag(s_ring_mask, LV_OBJ_FLAG_HIDDEN);
-    }
-    else
-    {
-        lv_obj_add_flag(s_ring_mask, LV_OBJ_FLAG_HIDDEN);
-    }
     scroll_apply();
 }
 
@@ -2501,6 +2938,9 @@ static void button_activate(button_t which)
         break;
     case BUTTON_BENCH:
         page_open(PAGE_BENCH_CONFIRM);
+        break;
+    case BUTTON_DRAW:
+        page_open(PAGE_DRAW_PROFILE);
         break;
 #endif
     }
@@ -2682,7 +3122,6 @@ void settings_panel_init(void)
     s_status_icon = text_label(s_content, &auris_icons_48, AURIS_STATUS_NEUTRAL);
     lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
 
-    s_ring_mask = ring_mask_create(s_panel);
     s_scrollbar = scrollbar_create(s_panel);
 
     s_scroll = 0;

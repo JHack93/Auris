@@ -6,28 +6,95 @@ Belongs to: pod §6 (execution budget, §6.6 results), pod §4 (rendering, §4.9
 
 Raise the frame rate in the heaviest scenarios — dragging or scrolling a settings page — without hurting touch fidelity (every report read, real timestamps, kinetic flings, no lost or phantom taps). Measure first, one variable at a time, keep only what the numbers support (pod `CLAUDE.md`, §6).
 
-## Where things stand
+## Where things stand (2026-10-11, end of session 2)
 
-- **Touch is done.** The read is asynchronous since 0.9.0 (pod §5.1): touch now costs Core 1 under 0.01 ms per frame. Dragging the dev-tools list: 61.4 → 53.9 ms average, 95th 73 → 66, 99th 75 → 67 (pod §6.6 table). Moving touch to Core 0 was rejected (pod §3.2). The I2C clock stays at 100 kHz (pod §5.1: out of spec at 400 with the board's pull-ups, and no frame-time gain left).
-- **Rendering is now ~100% of a heavy frame**, and pages are expensive on their own: the Info page takes ~39 ms to render opening, at rest; a dev-tools list drag ~54 ms per frame. The benchmark's 22 ms "full redraw" is the *main screen*, which is cheap — not a baseline for pages.
-- **Nothing yet says where a page frame's drawing time goes.** That is the first job.
+- **Same dev-tools list drag: 65.6 → 30.5 ms per scrolling frame** (no slow frames left). Done, in this order, results in the log below:
+  1. **Draw profiler** (DRAW page) — found rounded rects at 51% of a frame.
+  2. **Square disc + hand-drawn ring mask** shown only while a disc slides — rounded 33.3 → ~1 ms.
+  3. **Splitting `other`** — not layout (0.4 ms): per-band style lookups (~0.9 µs each, ~27 per object draw) and the per-band tree walk/draw events.
+  4. **Panel delivery on Core 0** — rotation, windows, DMA, brightness off Core 1; 90° now costs Core 1 what 0° did. Pod §3.2/§3.3 rewritten (user, 2026-10-11: Core 1 is a whole core *for rendering*; everything else is I/O on Core 0).
+  5. **44-line bands, 22-line rotation buffers** — object draws −28%, frame −15%. RAM free after: 98.0 KB Release, 88.7 KB Dev-Release.
+- **Profiler overhead** ~3 ms/frame in Dev-Release (wrappers on ~8k style lookups); Release frames are lower than the cards show.
+
+## Open before anything else
+
+- **Visual check not yet confirmed by the user** for steps 4–5: at 90° (each band is now two transfers — seams, misplaced lines, late strips while scrolling/sliding), at 0° with 44-line bands, brightness changes and idle dimming (now queued through Core 0).
+- **Nothing is committed.** Proposed split (ask first): `feat(pod)` draw profiler + DRAW page (dev-only, no changelog); `perf(pod)` square disc + ring mask (changelog: faster scrolling); `perf(pod)` panel delivery on Core 0 + pod §3.2/§3.3; `perf(pod)` 44-line bands + §6.6 results. Pod §4.9 (DRAW page), §4.10 (bands, delivery), §6.6 (results, benchmark split now = Core 1 wait / Core 0 rotate) still need writing.
+
+## What is left in a scrolling frame (90°, mid range)
+
+Style ~7.9 ms, other ~9.2, glyphs ~5.8, shapes 2.7, rect 2.1, labels 1.6, rounded 0.9, layout 0.4; Core 0 3.3 in parallel, Core 1 never waits.
+
+## Options to discuss next
+
+1. **Font glyph data in SRAM** — glyphs ~6 ms, font data still in flash. Measure the fonts' size first.
+2. **Clock 220 → 240–250 MHz** — near-linear on everything; needs a temperature/stability soak (pod §7.2).
+3. **52-line bands** — 9 bands instead of 11 (last 96% used); +23 KB more RAM, maybe ~10% more off style/other.
+4. **Fewer objects per user-facing page** (Info first) — design, the user's call; measure Info scrolling, not only the dev-tools page.
+5. **Cheaper lookups** — set inherited text props on labels themselves to stop the parent walk; small per-lookup gain.
+6. **LVGL 9 parallel draw units on Core 0** — the big lever, deferred port (pod §4.4); now in line with the §3.2 principle, still a large change for the user to decide.
 
 ## Instruments available
 
-- **Dev-tools page** (Dev-Release, pod §4.9): *Frames, finger down / finger up* cards — every refresh in normal use, average, 95th, 99th, worst (1 ms bins), touch share; Reset/Stop/Freeze. *Finger up* mixes idle repaints with momentum scrolling, so compare finger-down to finger-down.
-- **Render benchmark** (Settings → BENCH, pod §6.6): six forced scenarios with draw/bus/rotate split. **Frozen** — scenarios change only on the user's explicit request. Its page scenarios measure the Info page *sliding*; no scenario measures a page drawing in place or scrolling its list.
-- **Perf overlay** (`-DPOD_PERF_MONITOR=ON`, any build folder other than the release one): F/R/A twice a second. Never in a published image — the release script never passes it.
-- Flashing without hands: the Pod test bench (`tests/Auris.PodTestBench`, pod §11): stop `AurisService`, `run --name bench`, `ctl bench loader enter`, `loader info`, `loader load <uf2> partition=<the one that did not boot last>`, wait for the handshake (it confirms the TBYB image), `shutdown`, start the Service again.
+- **DRAW page** (Dev-Release, settings panel → DRAW): per finger class, frames filed slow (>40 ms) / mid / fast (<22.2 ms); rows per kind (rect, rounded, glyphs, labels, image, shapes, layers, ring, layout, style, wait, other), masked, Core 0 delivery µs, object draws, style lookups; tap a card to cycle ms / share / worst frame; Reset clears it and the frame cards. Labels/layout/lookups/object draws come from ld `--wrap` (dev builds only, CMakeLists.txt); style time from the DWT cycle counter.
+- **Dev-tools page** frame cards (pod §4.9).
+- **Render benchmark** (Settings → BENCH, pod §6.6), **frozen**; its split now means bus = Core 1's wait for delivery, rotate = Core 0's transpose (in parallel), draw = frame − bus.
+- Flashing without hands: the Pod test bench (`tests/Auris.PodTestBench`, pod §11): stop `AurisService`, `run --name bench`, `ctl bench loader enter`, `loader info`, `loader load <uf2> partition=<the one that did not boot last>`, wait for the handshake, `shutdown`, start the Service again.
 
-## Plan, in order
+## Draw profile results
 
-1. **Profile a page frame** (dev builds only). Split drawing time by kind: rectangles (with and without radius), masks (the pages' ring mask, rounded corners), text (glyph lookup and blending), images/icons, and LVGL's per-band overhead (object-tree walk, style resolution). LVGL 8.4's draw layer (`lv_draw_ctx_t` callbacks: `draw_rect`, `draw_letter`, `draw_img_decoded`, `draw_arc`, …, and `lv_draw_mask_*`) is where wrappers can time each kind. Show it like the frame cards, on the dev-tools page or the benchmark summary — ask before adding a benchmark scenario (frozen). Measure on Info (at rest and opening) and on a dev-tools list drag.
-2. **Then the cheap candidates, one at a time**, judged with the frame cards on the same gesture:
-   - **Font glyph data in SRAM.** LVGL code is already in SRAM, font data is not (pod §6.1); text-heavy scenarios gained least from clock increases (§6.6), pointing at flash reads. Costs RAM equal to the fonts' size (~117 KB free).
-   - **Taller draw bands** (28 → 56 lines, pod §4.10): LVGL walks the object tree once per band, 17 bands a full frame. +51 KB RAM. Keep the height even (2-pixel addressing, §4.3) and both buffers (flush waits at entry, §4.10).
-   - **Clock 220 → 240–250 MHz at 1.20 V** (pod §7.2 names it as the next step). Frames scaled near-linearly with clock before. Needs a temperature and stability soak.
-3. **Depending on the profile**: masks/radius dominating → a design change (square cards inside a page, one round clip instead of layered masks), discussed with the user since pages' look is theirs; invalidation → keep static parts (status band, scrollbar track) out of the scrolling container.
-4. **The big lever, last**: LVGL 9's parallel draw units would let the idle Core 0 rasterise half of each frame (up to ~2× on heavy frames). Needs the LVGL 9 port pod §4.4 defers; it touches `lv_port.c` and every widget, and would put LVGL work on Core 0, against pod §3.2's split — a decision for the user, with pros and cons.
+Instrument: the DRAW page (Dev-Release, settings panel → DRAW): per-kind draw time, frames filed slow (>40 ms) / mid / fast (<22.2 ms), by finger. Its cards cost ~130 objects; on the dev-tools page they ran LVGL's 72 KB heap out (crash on open), hence their own page.
+
+2026-10-11, baseline (0.9.0 + profiler), ms per frame:
+
+| Gesture | Range | Frames | Frame | Rounded | Other | Text | Shapes | Rect | Bus | Masked |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Dev-tools list drag, finger down | slow | 197 | 65.6 | 33.3 | 21.8 | 6.4 | 2.9 | 1.1 | 0.1 | 0.0 |
+| | mid | 22 | 24.6 | 13.9 | 7.9 | 1.3 | 0.2 | 1.0 | 0.3 | 0.3 |
+| | fast | 152 | 6.6 | 2.9 | 1.8 | 0.3 | 1.1 | 0.2 | 0.3 | 0.0 |
+| Same session, finger up | slow | 135 | 63.3 | 33.5 | 19.9 | 5.8 | 3.0 | 1.1 | 0.1 | 0.0 |
+| | mid | 15 | 30.5 | 13.0 | 9.3 | 1.7 | 4.0 | 0.9 | 1.6 | 0.1 |
+| | fast | 157 | 8.8 | 4.4 | 2.3 | 0.4 | 1.2 | 0.3 | 0.2 | 0.0 |
+
+Reading: frames are bimodal (full repaints while scrolling vs. small value updates). In a slow frame **rounded rectangles are ~51%** and **`other` ~33%**; text ~10%; images, layers and rotation nothing. Masks from other objects are ~0, so the handoff's "layered masks" theory is out — a rounded rect's cost is its own radius handling. Every scrolling frame redraws, per band, the disc (a full-screen circle background) and the ring mask (a 666 px circle with a 100 px border, there only to hide the square's corners while the disc slides), plus the cards (radius 18).
+
+### Step 1+2: square disc, ring mask only while sliding, ring drawn as a square with a circular hole
+
+The disc lost its radius (the glass rounds it at rest); every disc carries a ring mask shown only while the disc is off its resting place; the mask is drawn straight into the band (one fill per side per row, anti-aliased edge from d²) instead of a 666 px styled border with two rounded edges. Its drawing is not a draw callback, so during slides it lands in `other`.
+
+2026-10-11, same dev-tools list drag (finger down) and a session with page swipes (finger up), ms per frame:
+
+| Card | Range | Frames | Frame | Other | Text | Shapes | Rect | Rounded | Bus |
+|---|---|---|---|---|---|---|---|---|---|
+| Finger down | slow | 0 | – | | | | | | |
+| | mid | 284 | 32.4 | 20.3 | 5.3 | 2.9 | 2.1 | 1.4 | 0.3 |
+| | fast | 222 | 14.3 | 7.4 | 1.3 | 1.6 | 1.0 | 2.3 | 0.7 |
+| Finger up | slow | 0 | – | | | | | | |
+| | mid | 359 | 32.3 | 20.1 | 5.1 | 3.1 | 2.1 | 1.6 | 0.3 |
+| | fast | 110 | 7.1 | 4.3 | 0.4 | 0.6 | 0.5 | 0.6 | 0.6 |
+
+Result: **no slow frames left**; a scrolling frame 65.6 → 32.4 ms (about 2×), rounded 33.3 → 1.4 ms. `other` is now ~62% of a scrolling frame and is the next target.
+
+### Splitting `other` (1): labels, ring, counts
+
+Added: `label` (lv_draw_label wrapped with ld `--wrap`, minus the glyphs inside), `ring` (the custom mask, timed), and per-frame counts of object draws (lv_obj_init_draw_rect_dsc) and style lookups (lv_obj_get_style_prop). Dev-tools list drag, finger down, mid range (575 frames): frame 34.1 ms (+1.7 vs. the previous build: the instrumentation itself), other 20.2, glyphs 5.9, shapes 2.7, rect 2.1, **labels 1.7**, rounded 1.1, **ring 0.3**, bus 0.1; **358 object draws, ~10k style lookups per frame**. Labels and ring are not what `other` is. Suspect: the page scrolls by setting the column's `y` style every frame, which in LVGL 8 marks layout dirty — a full flex relayout and style resolution per step. Next build times `layout` (lv_obj_update_layout, wrapped) and `style` (lookups, DWT cycle counter) apart.
+
+### Splitting `other` (2): layout and style
+
+Same drag, finger down, mid range (239 frames; 38 now slow — the added instrumentation pushes ~1 ms more): frame 35.1, **other 11.4, style 8.7**, glyphs 6.4, shapes 2.4, rect 2.1, labels 1.7, rounded 1.2, ring 0.7, **layout 0.4**, bus 0.1; 345 object draws, 9365 lookups.
+
+- **The relayout suspicion was wrong**: layout is 0.4 ms. Scrolling by the column's `y` style is not the cost.
+- **Style is ~0.9 µs (~200 cycles) per lookup, ~27 lookups per object draw**: the lookups are the draw events' own (each object re-reads its style for every band it crosses; LVGL 8.4 has no style cache, and inherited text props walk up the parent chain), not layout's.
+- **What is left in `other` scales with the same count**: the per-band tree walk and the ~6 draw events sent per object per band.
+- So ~20 ms ≈ 345 object draws × ~58 µs. The levers are fewer object draws (taller bands, fewer objects per page) or cheaper ones.
+
+### Step 2: panel delivery on Core 0 (28-line bands unchanged)
+
+Core 1 hands each band to Core 0 (`display/panel_delivery.c`), which rotates, addresses and sends it; pod §3.2 rewritten (Core 1 = a whole core for rendering, the rest is I/O). Drag at **90°**, finger down, mid (400 frames): frame 36.1, other 12.1, style 10.0, glyphs 5.8, shapes 2.8, rect 2.1, labels 1.8, rounded 1.0, layout 0.4, **wait 0.0**, **Core 0 2.8 (in parallel)**; 371 object draws, 10.6k lookups. Every earlier row was at 0°: per object draw 90° now costs what 0° did (~97 vs ~102 µs), so the ~2 ms rotation used to add on Core 1 (§6.6) is gone from it.
+
+### Step 3: 44-line bands, 22-line rotation buffers (two transfers per rotated band, on Core 0)
+
+RAM after: 98.0 KB free (Release), 88.7 KB (Dev-Release). Same drag at 90°, finger down, mid (359 frames): **frame 30.5** (36.1), other 9.2 (12.1), style 7.9 (10.0), glyphs 5.8, shapes 2.7, rect 2.1, labels 1.6, rounded 0.9, layout 0.4, wait 0.0, Core 0 3.3 (in parallel); **266 object draws (371, −28%), 8283 lookups (10.6k, −22%)**. Frame −15%, all of it from the per-band work; drawing kinds unchanged.
 
 ## Rules to keep
 

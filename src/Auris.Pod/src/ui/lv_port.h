@@ -65,13 +65,15 @@ static inline int32_t lv_port_idle_level_bp(uint8_t brightness, uint8_t dim_perc
 #ifdef POD_DEV_TOOLS
 // What one frame cost, for the render benchmark (ui/render_bench.h). Dev builds only.
 //
-//   total_us  the whole frame: rasterization, every band's flush, and the wait for the last one
-//   bus_us    time spent waiting for the panel bus to finish the previous transfer — time the
-//             rasterizer was NOT hidden behind the DMA
-//   rotate_us time spent transposing or reversing bands for a non-zero orientation (docs/pod/04-display-rendering.md §4.12)
+//   total_us  the whole frame: rasterization, and the wait until its last band is on the panel
+//   bus_us    this core's wait for the panel delivery (display/panel_delivery.h): a buffer not
+//             yet handed back, and the frame's tail going out — time the rasterizer was NOT
+//             hidden behind the delivery
+//   rotate_us Core 0's time transposing or reversing the frame's bands for a non-zero orientation
+//             (docs/pod/04-display-rendering.md §4.12), which runs alongside the rasterizing
 //   px        pixels handed to flush_cb, after rounding
 //
-// Rasterization is what is left: total - bus - rotate.
+// Rasterization is what is left: total - bus.
 typedef struct
 {
     uint32_t total_us;
@@ -117,6 +119,114 @@ enum
 // `out` is indexed by the enum above.
 void lv_port_frame_stats(lv_port_frame_stats_t out[2]);
 
-// Zeroes both: the dev-tools page's Reset.
+// Zeroes both, and the draw profile below: the dev-tools page's Reset.
 void lv_port_frame_stats_reset(void);
+
+// Where a refresh's time goes, by kind of drawing, for the dev-tools page (docs/pod/06-execution-budget.md
+// §6.6). Dev builds only, counted for the same refreshes as lv_port_frame_stats and split the same
+// way by finger, then filed by how long the refresh took, so slow frames are read apart from the
+// cheap ones that would otherwise dilute them.
+//
+// Each of LVGL's draw callbacks is timed from its own entry to its exit; a call made from inside
+// another (a rectangle's background image, a layer blended as an image) counts towards the outer
+// one. The kinds:
+//
+//   rect     rectangles with no radius: backgrounds, borders, outlines, shadows, and the screen's own
+//            background
+//   rounded  rectangles with a radius, a circle included
+//   text     glyphs: lookup, decompression and blending
+//   label    a label's own work around its glyphs: line breaking, measuring, alignment — repeated
+//            for every band the label crosses (lv_draw_label, wrapped at link time, minus every
+//            kind drawn inside it)
+//   image    decoded images (an image's decode, before LVGL hands it over, is in `other`)
+//   shape    arcs, lines and polygons
+//   layer    layers: their buffer set-up and the blend back, for objects with opacity or a transform
+//   custom   drawing done by our own code straight into the band (lv_port_draw_custom_begin): the
+//            settings discs' ring mask
+//   layout   LVGL's layout pass at the start of a refresh (lv_obj_update_layout, wrapped): sizes,
+//            positions, flex — less the style lookups made inside it, which are `style`
+//   style    resolving style properties (lv_obj_get_style_prop, wrapped) outside any timed draw:
+//            in layout, in objects' draw events, anywhere in the refresh. Timed with the core's
+//            cycle counter, since it runs ~10k times a frame and the µs timer would distort it.
+//   wait     waiting for the panel delivery (display/panel_delivery.h) to hand a buffer back
+//   other    the rest of the refresh: the object-tree walk, invalidation, the per-band set-up and
+//            draw events, and the timing itself
+//
+// Two counts sit beside the times, to say what `other` is made of: `obj_draws`, how many times an
+// object's background was prepared for drawing (once per object, part and band — the tree walk's
+// volume), and `style_reads`, how many style properties were resolved (lv_obj_get_style_prop, also
+// wrapped). Both cover the whole refresh, layout included.
+//
+// `core0_us` is Core 0's delivery work — rotating, addressing and sending bands — since the previous
+// filed refresh. It runs alongside this core's time rather than inside it, so it is not a kind.
+//
+// `masked_us` is the share of the drawing kinds that ran with a mask active over the drawn area — a
+// parent's rounded clip, a page's ring — and is already counted in its kind; a glyph counts as
+// masked when any mask is active, since LVGL gives a glyph no area to test.
+//
+// Frames are filed by their refresh time: slow under 25 fps (over 40 ms), mid 25-45 fps, fast over
+// 45 fps (under 22.2 ms). Times are in µs, from the refresh timer's entry to LVGL's report of it.
+enum
+{
+    LV_PORT_DRAW_RECT = 0,
+    LV_PORT_DRAW_ROUNDED,
+    LV_PORT_DRAW_TEXT,
+    LV_PORT_DRAW_LABEL,
+    LV_PORT_DRAW_IMAGE,
+    LV_PORT_DRAW_SHAPE,
+    LV_PORT_DRAW_LAYER,
+    LV_PORT_DRAW_CUSTOM,
+    LV_PORT_DRAW_LAYOUT,
+    LV_PORT_DRAW_STYLE,
+    LV_PORT_DRAW_WAIT,
+    LV_PORT_DRAW_OTHER,
+    LV_PORT_DRAW_KINDS
+};
+
+enum
+{
+    LV_PORT_RANGE_SLOW = 0,
+    LV_PORT_RANGE_MID,
+    LV_PORT_RANGE_FAST,
+    LV_PORT_RANGES
+};
+
+#define LV_PORT_RANGE_SLOW_US 40000u // slower than this is under 25 fps
+#define LV_PORT_RANGE_FAST_US 22222u // faster than this is over 45 fps
+
+typedef struct
+{
+    uint32_t frames;
+    uint64_t frame_us;
+    uint64_t kind_us[LV_PORT_DRAW_KINDS];
+    uint64_t masked_us;
+    uint64_t obj_draws;
+    uint64_t style_reads;
+    uint64_t core0_us;
+} lv_port_draw_range_t;
+
+// One frame's breakdown: the slowest one of its class.
+typedef struct
+{
+    uint32_t frame_us; // 0: none yet
+    uint32_t kind_us[LV_PORT_DRAW_KINDS];
+    uint32_t masked_us;
+    uint32_t obj_draws;
+    uint32_t style_reads;
+    uint32_t core0_us;
+} lv_port_draw_frame_t;
+
+typedef struct
+{
+    lv_port_draw_range_t range[LV_PORT_RANGES];
+    lv_port_draw_frame_t worst;
+} lv_port_draw_stats_t;
+
+// Indexed by LV_PORT_FRAMES_*. Live: read it on this core, between refreshes.
+const lv_port_draw_stats_t *lv_port_draw_stats(void);
+
+// Times drawing our own code does inside a draw event, as LV_PORT_DRAW_CUSTOM: begin returns the
+// start, end files it. Nested inside another timed draw, it counts towards that one instead.
+uint32_t lv_port_draw_custom_begin(void);
+void lv_port_draw_custom_end(uint32_t t0);
 #endif

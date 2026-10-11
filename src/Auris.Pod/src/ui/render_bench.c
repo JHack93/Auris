@@ -271,8 +271,9 @@ static void finish_scenario(void)
     r->px = (uint32_t)(s_sum_px / s_frames);
     r->temp_avg_dc = (int16_t)(s_sum_temp_dc / (int32_t)s_frames);
     r->temp_peak_dc = s_peak_temp_dc;
-    const uint32_t other = r->bus_us + r->rotate_us;
-    r->draw_us = r->avg_us > other ? r->avg_us - other : 0u;
+    // Rotation runs on Core 0 alongside the drawing (display/panel_delivery.h), so only this core's
+    // wait for the delivery comes off the frame; rotate is reported beside it, not subtracted.
+    r->draw_us = r->avg_us > r->bus_us ? r->avg_us - r->bus_us : 0u;
 }
 
 void render_bench_start(void)

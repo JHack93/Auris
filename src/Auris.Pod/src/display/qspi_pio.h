@@ -3,10 +3,10 @@
 // Moves bytes and nothing else — it knows no panel registers, no geometry, no colours. co5300.c
 // sits on top and owns all of that.
 //
-// Owned by Core 1 (the render core, docs/pod/03-multicore.md §3.2): every function here must be called from Core 1 only.
-// The claim calls in auris_qspi_init are multicore-safe, but the state machine, the DMA channel
-// and the busy flag have exactly one user by design, and a second caller would corrupt a
-// transfer in flight rather than merely race for it.
+// One owner at a time (docs/pod/03-multicore.md §3.2): Core 1 during panel bring-up, then Core 0's
+// panel delivery (display/panel_delivery.h) for good. The claim calls in auris_qspi_init are
+// multicore-safe, but the state machine, the DMA channel and the busy flag have exactly one user by
+// design, and a second caller would corrupt a transfer in flight rather than merely race for it.
 #pragma once
 
 #include <stdbool.h>
@@ -43,6 +43,13 @@ void auris_qspi_zero_begin(size_t len);
 
 // True while a DMA transfer started above is still running or still draining out of the PIO.
 bool auris_qspi_busy(void);
+
+// True while the DMA itself is still running; the PIO may still be draining its last bytes after.
+bool auris_qspi_dma_busy(void);
+
+// Raises an interrupt on the CALLING core when a DMA transfer completes, which wakes that core's
+// __wfe(). For the panel delivery on Core 0; NVIC enables are per core.
+void auris_qspi_irq_arm(void);
 
 // Blocks until the last transfer has left the pins for real: DMA complete, TX FIFO drained, and
 // the state machine's final nibbles shifted out. CS must not be raised before this returns —

@@ -2,7 +2,9 @@
 
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
+#include "hardware/irq.h"
 #include "hardware/pio.h"
+#include "hardware/sync.h"
 #include "pico/time.h"
 
 #include "qspi_pio.pio.h"
@@ -134,6 +136,29 @@ void auris_qspi_fill_begin(const uint8_t *buf, size_t len)
 void auris_qspi_zero_begin(size_t len)
 {
     dma_channel_configure((uint)s_dma_chan, &s_cfg_parked, &s_pio->txf[s_sm], &s_zero_byte, len, true);
+}
+
+// Acknowledges the channel's completion and returns: its whole job is the wake. The interrupt ends
+// Core 0's __wfe(); the __sev() also latches the event, so a completion that lands between the
+// delivery's last check and its sleep still wakes it (display/panel_delivery.h).
+static void dma_done_isr(void)
+{
+    dma_channel_acknowledge_irq1((uint)s_dma_chan);
+    __sev();
+}
+
+void auris_qspi_irq_arm(void)
+{
+    irq_set_exclusive_handler(DMA_IRQ_1, dma_done_isr);
+    // Below USB: the wake can wait the few µs a USB interrupt takes, a "does mute respond" cannot.
+    irq_set_priority(DMA_IRQ_1, PICO_LOWEST_IRQ_PRIORITY);
+    dma_channel_set_irq1_enabled((uint)s_dma_chan, true);
+    irq_set_enabled(DMA_IRQ_1, true);
+}
+
+bool auris_qspi_dma_busy(void)
+{
+    return dma_channel_is_busy((uint)s_dma_chan);
 }
 
 bool auris_qspi_busy(void)

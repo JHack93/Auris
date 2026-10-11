@@ -10,7 +10,8 @@
  * walk, style lookup, refresh) cost about as much from flash as the draw loops did, and with any of it
  * left in flash the benchmark moved by up to 14% between builds of identical code (measured 2026-09-28).
  * Only .text moves: fonts and other .rodata stay in flash. The panel driver (co5300.c, qspi_pio.c,
- * ~2 KB) came along with item 3, since every band's flush calls into it.
+ * ~2 KB) came along with item 3, since every band's flush calls into it; the panel delivery
+ * (panel_delivery.c) with it when the transpose moved to Core 0 (2026-10-11), the same hot loop.
  *
  * Keep in step with the SDK's version of this file on a pico-sdk upgrade (2.3.1 when written).
  */
@@ -18,4 +19,5 @@
                *liblvgl.a:
                *lv_port.c.obj
                *co5300.c.obj
-               *qspi_pio.c.obj) .text*)
+               *qspi_pio.c.obj
+               *panel_delivery.c.obj) .text*)

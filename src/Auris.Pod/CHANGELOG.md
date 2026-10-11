@@ -14,6 +14,15 @@ that appears.
 
 ## [Unreleased]
 
+### Added
+- Developer firmware only: a draw-time page in the settings panel (the DRAW button) showing where each frame's
+  drawing time goes, split into slow, medium and fast frames.
+
+### Changed
+- Scrolling and sliding the settings pages are about twice as fast: page backgrounds and their round edges are
+  cheaper to draw, the Pod draws in fewer, taller strips, and the work of sending each frame to the screen —
+  including turning it when the Pod is rotated — now runs on the Pod's second processor core.
+
 ## [0.9.0] — 2026-10-11 · release `pod-v0.9.0-beta.1`
 
 ### Added

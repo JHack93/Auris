@@ -14,6 +14,9 @@
 #include <stdint.h>
 
 // One scenario's figures. Times are microseconds; draw/bus/rotate and px are per-frame averages.
+// Since the panel delivery moved to Core 0 (2026-10-11), `bus` is Core 1's wait for it (a band
+// handed back late, the frame's tail going out) and `rotate` is Core 0's transposing, which runs
+// alongside the drawing; `draw` is the frame less `bus` alone.
 typedef struct
 {
     const char *name;

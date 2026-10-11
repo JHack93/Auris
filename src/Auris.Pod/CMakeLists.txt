@@ -81,6 +81,7 @@ add_executable(auris_pod
     src/core1/core1_main.c
     src/display/qspi_pio.c
     src/display/co5300.c
+    src/display/panel_delivery.c
     src/touch/ft6146.c
     src/ui/input_tunables.c
     src/ui/lv_port.c
@@ -123,6 +124,10 @@ if (POD_DEV_TOOLS)
         src/ipc/diag_mailbox.c)
     # The chip's temperature sensor, sampled on Core 0 (temp_monitor.c). Nothing else uses the ADC.
     target_link_libraries(auris_pod PRIVATE hardware_adc)
+    # The draw profile's view into LVGL functions that are not draw callbacks (lv_port.c, __wrap_*):
+    # the linker redirects every call to them from another file, so LVGL itself stays unmodified.
+    target_link_options(auris_pod PRIVATE
+        "LINKER:--wrap=lv_draw_label,--wrap=lv_obj_init_draw_rect_dsc,--wrap=lv_obj_get_style_prop,--wrap=lv_obj_update_layout")
     # The build's name, printed on the benchmark summary so every result says what produced it.
     if (CMAKE_BUILD_TYPE STREQUAL "Debug")
         set(POD_BUILD_NAME "Debug")

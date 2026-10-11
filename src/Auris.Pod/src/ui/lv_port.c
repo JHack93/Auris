@@ -1,29 +1,43 @@
 #include "ui/lv_port.h"
 
+#include <string.h>
+
 #include "lvgl.h"
 #include "pico/time.h"
 
+#include "hardware/sync.h" // __wfe while waiting on the delivery
+
 #include "display/co5300.h"
+#include "display/panel_delivery.h"
 #include "pod_settings.h"
 #include "touch/ft6146.h"
 #include "ui/input_tunables.h"
+#ifdef POD_DEV_TOOLS
+#include "hardware/clocks.h"      // the draw profile's cycles-to-µs
+#include "hardware/structs/m33.h" // and its cycle counter
+#endif
 
-// Band height, in lines. 28 rather than the vendor LVGL port's 1/8 screen (58 lines), for the
-// reason docs/pod/04-display-rendering.md §4.2 gives: the bus is not the bottleneck here, so buffer size should be chosen
-// against the SRAM budget rather than against throughput. Two buffers of 28 lines cost 51 KB
-// against the ~60-80 KB docs/pod/04-display-rendering.md §4.2 asks the pair to stay inside; 1/8 would have cost 106 KB.
+// Band height, in lines. LVGL walks the object tree and sends every object's draw events once per
+// band an object crosses, and on a scrolling page that per-band work — style lookups and the walk —
+// was ~60% of a frame (draw profile, 2026-10-11: docs/pod/06-execution-budget.md §6.6). Taller
+// bands mean fewer crossings.
+//
+// 44 rather than another even height: a full screen is 466 / 44 = 10.6 bands, so 11 with the last
+// 59% used, where 42 would need a 12th band for 9% of one. 233 is prime, so no even height divides
+// 466. Two buffers of 44 lines cost 80 KB; the delivery's rotation buffers are half a band each
+// (display/panel_delivery.h), which is what keeps the pair's net cost to +18 KB over 28 lines.
 //
 // Even on purpose. The panel addresses in 2-pixel units, so round_cb below snaps every area
 // outward to even/odd; an odd band height would make LVGL shrink its own chunking to compensate
 // (get_max_row in lv_refr.c does handle it, correctly, but there is no reason to make it work).
-#define BAND_LINES 28
+#define BAND_LINES 44
 
 #define BAND_PIXELS ((uint32_t)CO5300_WIDTH * BAND_LINES)
 
-// Two buffers so a band rasterizes while the previous one is still being DMA'd out (docs/pod/04-display-rendering.md §4.2). The
-// overlap is what flush_cb's wait-at-entry below exists to produce; with one buffer both would
-// serialize and the second buffer's 26 KB would be the only thing bought.
-// Word-aligned: the rotation reads them 32 bits at a time (transpose_band).
+// Two buffers so a band rasterizes while the previous one is being delivered (docs/pod/04-display-rendering.md
+// §4.2): flush_cb hands a band to Core 0's panel delivery (display/panel_delivery.h) and returns,
+// and LVGL draws the next one into the other buffer meanwhile. With one buffer both would
+// serialize. Word-aligned: the delivery's transpose reads them 32 bits at a time.
 static lv_color_t s_buf_a[BAND_PIXELS] __attribute__((aligned(4)));
 static lv_color_t s_buf_b[BAND_PIXELS] __attribute__((aligned(4)));
 
@@ -34,23 +48,14 @@ static lv_indev_drv_t s_indev_drv;
 // Software rotation (lv_port_set_orientation). LVGL v8's own sw_rotate is not usable here, for two
 // reasons read from lv_refr.c rather than assumed:
 //
-//   - its 90/270 path flushes out of one temporary buffer chunk after chunk, relying on each flush
-//     having finished with it; this flush_cb reports ready while its DMA is still reading, so the
-//     next chunk would overwrite pixels in flight;
+//   - its 90/270 path flushes out of one temporary buffer chunk after chunk, waiting for each
+//     flush in turn — rendering and delivery fully serialized ("legacy behavior", its own FIXME);
 //   - its chunk heights come from LV_DISP_ROT_MAX_BUF / width, which is odd for most widths and so
 //     breaks the panel's 2-pixel addressing (docs/pod/04-display-rendering.md §4.3) on every chunk after the first.
 //
-// So LVGL renders the logical, unrotated frame and flush_cb transposes each band itself, into two
-// band-sized buffers of its own used alternately — one being filled while the other is on the bus.
-//
-// Band-sized, not small chunks (2026-09-28, render benchmark item 3): a rotated band is still one
-// rectangle on the panel, so it goes out as one transfer that runs while LVGL draws the next band,
-// exactly as at 0°. The earlier 4 KB chunks could only hide each transfer behind the next chunk's
-// transpose, and at 200 MHz with a 50 MHz bus the transpose became the shorter of the two: ~4 ms of
-// every 90° frame was spent waiting on the bus. 2 x 26 KB of RAM buys that back.
+// So LVGL renders the logical, unrotated frame, and the panel delivery turns each band on Core 0
+// while Core 1 renders the next.
 static uint8_t s_orientation;
-
-static lv_color_t s_rot_buf[2][BAND_PIXELS] __attribute__((aligned(4)));
 
 // The accepted panel range, in percent of the panel's register (0..255): what 0% and 100% on the
 // user scale actually mean (pod_settings.h). The one place this is decided.
@@ -131,31 +136,19 @@ static void round_cb(lv_disp_drv_t *drv, lv_area_t *area)
     }
 }
 
-// Wait for the PREVIOUS transfer, start this one, and tell LVGL the buffer is free immediately.
-//
-// The ordering is the whole design. Waiting at entry rather than at exit means the DMA of band N
-// runs while LVGL rasterizes band N+1 into the other buffer, which is what docs/pod/04-display-rendering.md §4.2's double-buffering
-// is for. Reporting ready straight after the DMA is kicked is safe *because* there are two buffers:
-// LVGL draws into the other one next, and by the time it comes back to this one its transfer has
-// been waited on at the top of the following flush.
-//
-// With a single buffer this would be a use-after-free of the pixels being transmitted. If the
-// buffer count ever drops to one, this function must wait at exit instead.
-// The rotated paths below keep docs/pod/04-display-rendering.md §4.3's 2-pixel alignment by construction rather than by rounding:
-// the panel is 466 wide (even), so mirroring an even coordinate gives an odd one and vice versa,
-// and a rounded band is an even number of pixels each way. They also keep the overlap flush_cb
-// exists for — a band is transposed into one buffer while the previous one is still on the bus
-// from the other, and LVGL draws the next band while this one goes out.
 #define N ((lv_coord_t)CO5300_WIDTH)
 
-// The render benchmark's counters (lv_port_bench_frame). They exist in dev builds only; elsewhere
-// the macros vanish, so the normal flush path carries no trace of them.
+// The render benchmark's counters (lv_port_bench_frame) and the draw profile's (lv_port_draw_stats).
+// They exist in dev builds only.
 #ifdef POD_DEV_TOOLS
-static uint32_t s_bench_bus_us;
-static uint32_t s_bench_rotate_us;
+static uint32_t s_bench_wait_us;
 static uint32_t s_bench_px;
-#define BENCH_T0() const uint32_t bench_t0 = time_us_32()
-#define BENCH_ADD(acc) ((acc) += time_us_32() - bench_t0)
+
+// The draw profile (lv_port_draw_stats): the refresh in progress, filed by frame_monitor.
+static uint32_t s_draw_cur[LV_PORT_DRAW_KINDS];
+static uint32_t s_draw_cur_masked;
+static uint32_t s_draw_refr_t0;
+static uint32_t s_draw_core0_mark; // Core 0's delivery total when the previous refresh was filed
 
 // Frame statistics in normal use (lv_port_frame_stats). Filled from monitor_cb, one histogram per
 // class: 128 bins of 1 ms, the last one collecting everything slower. 1 KB of RAM, dev builds only.
@@ -173,129 +166,27 @@ typedef struct
 } frame_class_t;
 
 static frame_class_t s_frame_class[2];
+static lv_port_draw_stats_t s_draw_stats[2];
 static uint32_t s_frame_touch_cpu_us; // the driver's CPU total at the previous refresh
 static bool s_benching;               // the benchmark's frames are its own to measure
-#else
-#define BENCH_T0() ((void)0)
-#define BENCH_ADD(acc) ((void)0)
 #endif
 
-static void flush_window(lv_coord_t x1, lv_coord_t y1, lv_coord_t x2, lv_coord_t y2, const lv_color_t *pixels)
-{
-    const co5300_area_t window = {.x1 = (uint16_t)x1, .y1 = (uint16_t)y1, .x2 = (uint16_t)x2, .y2 = (uint16_t)y2};
-
-    BENCH_T0();
-    co5300_wait();
-    BENCH_ADD(s_bench_bus_us);
-    // Byte order is LVGL's job, not ours: LV_COLOR_16_SWAP=1 in lv_conf.h means lv_color_t already
-    // holds RGB565 with the bytes in the order the panel reads them (docs/pod/04-display-rendering.md §4.9). Nothing is reordered
-    // here, and nothing below here reorders either — co5300_flush_begin says so explicitly.
-    co5300_flush_begin(&window, (const uint16_t *)pixels);
-}
-
-// The transpose, 2 x 2 pixels at a time: two 32-bit reads (a pixel pair from each of two source
-// rows) become two 32-bit writes (a pixel pair in each of two destination rows), four pixels for
-// four memory accesses where the per-pixel loop needed eight (render benchmark item 3, step B).
+// Hands the band to Core 0's panel delivery and returns at once: LVGL goes on to draw the next band
+// into its other buffer while this one is turned, addressed and sent (display/panel_delivery.h).
 //
-// It needs w and h even and both buffers word-aligned. The rounder guarantees the first — every
-// flushed area is snapped to the panel's even/odd addressing (round_cb, docs/pod/04-display-rendering.md §4.3) — and the buffer
-// declarations the second; anything else takes the per-pixel path, which is kept for exactly that.
+// The buffer is reported ready only when the delivery has released it — at 0° and 180° when its
+// transfer has left the pins, at 90° and 270° once it has been transposed. LVGL asks for that
+// before it reuses the buffer (wait_cb), so a band that renders faster than the previous one is
+// delivered waits there, and never draws over pixels still being read.
 //
-// Checked on the host against the per-pixel loop, 2026-09-28: every even w 2..466 and h 2..28, both
-// quarter turns, random pixels, identical output and nothing written past the band.
-//
-// dst row r (a physical row) is source column r read bottom to top when clockwise, and source
-// column w-1-r read top to bottom when not. Little-endian: the low half of a word is the pixel at
-// the lower address.
-static void transpose_band(lv_color_t *dst, const lv_color_t *src, lv_coord_t w, lv_coord_t h, bool clockwise)
-{
-    if (((w | h) & 1) != 0 || (((uintptr_t)dst | (uintptr_t)src) & 3u) != 0u)
-    {
-        for (lv_coord_t r = 0; r < w; r++)
-        {
-            const lv_coord_t col = clockwise ? r : (lv_coord_t)(w - 1 - r);
-            lv_color_t *out = &dst[r * h];
-            for (lv_coord_t j = 0; j < h; j++)
-            {
-                const lv_coord_t row = clockwise ? (lv_coord_t)(h - 1 - j) : j;
-                out[j] = src[row * w + col];
-            }
-        }
-        return;
-    }
-
-    const uint32_t *s = (const uint32_t *)src;
-    uint32_t *d = (uint32_t *)dst;
-    const int32_t w2 = w / 2; // source row stride, in words
-    const int32_t h2 = h / 2; // destination row stride, in words
-
-    for (int32_t r = 0; r < w; r += 2)
-    {
-        uint32_t *out0 = &d[(r * h) / 2];
-        uint32_t *out1 = out0 + h2;
-        if (clockwise)
-        {
-            // Source rows h-1-j and h-2-j, columns r and r+1.
-            const uint32_t *a = &s[((h - 1) * w + r) / 2];
-            for (int32_t j = 0; j < h; j += 2)
-            {
-                const uint32_t lo = *a;        // row h-1-j: column r low, r+1 high
-                const uint32_t hi = *(a - w2); // row h-2-j
-                *out0++ = (lo & 0xFFFFu) | (hi << 16);
-                *out1++ = (lo >> 16) | (hi & 0xFFFF0000u);
-                a -= 2 * w2;
-            }
-        }
-        else
-        {
-            // Source rows j and j+1, columns w-2-r and w-1-r.
-            const uint32_t *a = &s[(w - 2 - r) / 2];
-            for (int32_t j = 0; j < h; j += 2)
-            {
-                const uint32_t c = *a;        // row j: column w-2-r low, w-1-r high
-                const uint32_t e = *(a + w2); // row j+1
-                *out0++ = (c >> 16) | (e & 0xFFFF0000u);
-                *out1++ = (c & 0xFFFFu) | (e << 16);
-                a += 2 * w2;
-            }
-        }
-    }
-}
-
-// A quarter turn either way. The logical band is W x H; physically it is H wide and W tall — one
-// rectangle — so it is transposed whole and goes out as one transfer: each physical row is a
-// logical column, read top to bottom (q=1, content turned clockwise) or bottom to top (q=3).
-static void flush_quarter(const lv_area_t *area, const lv_color_t *src, bool clockwise)
-{
-    const lv_coord_t w = lv_area_get_width(area);
-    const lv_coord_t h = lv_area_get_height(area);
-
-    // Static, not reset per call: the previous band is still on the bus from the other buffer, so
-    // the alternation has to carry across flushes.
-    static unsigned which;
-    lv_color_t *dst = s_rot_buf[which];
-
-    // Safe to overwrite: the transfer that last read this buffer was two bands ago, and the one
-    // after it was only started once flush_window had waited for it.
-    BENCH_T0();
-    transpose_band(dst, src, w, h, clockwise);
-    BENCH_ADD(s_bench_rotate_us);
-
-    if (clockwise)
-    {
-        // (x, y) -> (N-1-y, x)
-        flush_window(N - 1 - area->y2, area->x1, N - 1 - area->y1, area->x2, dst);
-    }
-    else
-    {
-        // (x, y) -> (y, N-1-x)
-        flush_window(area->y1, N - 1 - area->x2, area->y2, N - 1 - area->x1, dst);
-    }
-    which ^= 1u;
-}
+// Byte order is LVGL's job, not ours: LV_COLOR_16_SWAP=1 in lv_conf.h means lv_color_t already
+// holds RGB565 with the bytes in the order the panel reads them (docs/pod/04-display-rendering.md
+// §4.9). Nothing below reorders them.
+static bool s_flush_pending; // a band handed over and not yet reported ready to LVGL
 
 static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *pixels)
 {
+    (void)drv;
     if (s_beat != NULL)
     {
         s_beat();
@@ -303,42 +194,56 @@ static void flush_cb(lv_disp_drv_t *drv, const lv_area_t *area, lv_color_t *pixe
 #ifdef POD_DEV_TOOLS
     s_bench_px += (uint32_t)lv_area_get_width(area) * (uint32_t)lv_area_get_height(area);
 #endif
+    const co5300_area_t a = {.x1 = (uint16_t)area->x1, .y1 = (uint16_t)area->y1, .x2 = (uint16_t)area->x2,
+                             .y2 = (uint16_t)area->y2};
+    s_flush_pending = true;
+    panel_delivery_submit_band(&a, (uint16_t *)pixels, s_orientation);
+}
 
-    switch (s_orientation)
+// Reports the handed-over band ready once the delivery has released it. Core 1, so lv_* stays here.
+static bool flush_poll(void)
+{
+    if (s_flush_pending && panel_delivery_band_released())
     {
-    case 1:
-        flush_quarter(area, pixels, true);
-        break;
+        s_flush_pending = false;
+        lv_disp_flush_ready(&s_disp_drv);
+    }
+    return !s_flush_pending;
+}
 
-    case 2:
+// LVGL calls this in a loop while it waits for a buffer to come back. Asleep between checks: the
+// delivery raises an event as it releases a band, and the touch interrupts wake it too.
+static void wait_cb(lv_disp_drv_t *drv)
+{
+    (void)drv;
+#ifdef POD_DEV_TOOLS
+    const uint32_t t0 = time_us_32();
+#endif
+    if (!flush_poll())
     {
-        // (x, y) -> (N-1-x, N-1-y): the band turned upside down is the same pixels in reverse
-        // order, so it is reversed in place. LVGL has finished drawing into it by now.
-        const uint32_t count = (uint32_t)lv_area_get_width(area) * (uint32_t)lv_area_get_height(area);
-        BENCH_T0();
-        for (uint32_t i = 0, j = count - 1u; i < j; i++, j--)
+        __wfe();
+        (void)flush_poll();
+    }
+#ifdef POD_DEV_TOOLS
+    const uint32_t dt = time_us_32() - t0;
+    s_bench_wait_us += dt;
+    s_draw_cur[LV_PORT_DRAW_WAIT] += dt;
+#endif
+}
+
+// Until every band handed over is on the panel, beating meanwhile: the delivery can be held up by a
+// flash write on Core 0 (docs/pod/03-multicore.md §3.4).
+static void delivery_drain(void)
+{
+    while (!panel_delivery_idle())
+    {
+        if (s_beat != NULL)
         {
-            const lv_color_t t = pixels[i];
-            pixels[i] = pixels[j];
-            pixels[j] = t;
+            s_beat();
         }
-        BENCH_ADD(s_bench_rotate_us);
-        flush_window(N - 1 - area->x2, N - 1 - area->y2, N - 1 - area->x1, N - 1 - area->y1, pixels);
-        break;
+        __wfe();
     }
-
-    case 3:
-        flush_quarter(area, pixels, false);
-        break;
-
-    default:
-        flush_window(area->x1, area->y1, area->x2, area->y2, pixels);
-        break;
-    }
-
-    // The rotated quarter turns leave only their own buffers on the bus, never LVGL's, so reporting
-    // ready immediately is safe on every path — see the note above flush_cb for the unrotated one.
-    lv_disp_flush_ready(drv);
+    (void)flush_poll();
 }
 
 // Touch input.
@@ -463,6 +368,312 @@ static void perf_tick(void)
 #endif
 
 #ifdef POD_DEV_TOOLS
+// The draw profile (lv_port_draw_stats). LVGL 8's software renderer reaches every primitive through
+// its draw context's callbacks, so each is wrapped once, after registration, with a call-through
+// that times it. Only the outermost call is timed: a nested one is already inside its parent's time.
+static lv_draw_ctx_t s_draw_orig; // the renderer's own callbacks
+static uint8_t s_draw_depth;
+
+typedef struct
+{
+    uint32_t t0;
+    bool outer;
+    bool masked;
+} draw_span_t;
+
+// The mask test runs before the clock starts, so its cost lands in `other`, not in the kind.
+static draw_span_t draw_begin(const lv_area_t *area)
+{
+    draw_span_t s = {.outer = s_draw_depth++ == 0u};
+    if (s.outer)
+    {
+        s.masked = lv_draw_mask_is_any(area);
+        s.t0 = time_us_32();
+    }
+    return s;
+}
+
+static void draw_end(const draw_span_t *s, unsigned kind)
+{
+    s_draw_depth--;
+    if (s->outer)
+    {
+        const uint32_t dt = time_us_32() - s->t0;
+        s_draw_cur[kind] += dt;
+        if (s->masked)
+        {
+            s_draw_cur_masked += dt;
+        }
+    }
+}
+
+static void wrap_draw_rect(lv_draw_ctx_t *ctx, const lv_draw_rect_dsc_t *dsc, const lv_area_t *coords)
+{
+    const draw_span_t s = draw_begin(coords);
+    s_draw_orig.draw_rect(ctx, dsc, coords);
+    draw_end(&s, dsc->radius != 0 ? LV_PORT_DRAW_ROUNDED : LV_PORT_DRAW_RECT);
+}
+
+static void wrap_draw_bg(lv_draw_ctx_t *ctx, const lv_draw_rect_dsc_t *dsc, const lv_area_t *coords)
+{
+    const draw_span_t s = draw_begin(coords);
+    s_draw_orig.draw_bg(ctx, dsc, coords);
+    draw_end(&s, dsc->radius != 0 ? LV_PORT_DRAW_ROUNDED : LV_PORT_DRAW_RECT);
+}
+
+static void wrap_draw_letter(lv_draw_ctx_t *ctx, const lv_draw_label_dsc_t *dsc, const lv_point_t *pos,
+                             uint32_t letter)
+{
+    const draw_span_t s = draw_begin(NULL);
+    s_draw_orig.draw_letter(ctx, dsc, pos, letter);
+    draw_end(&s, LV_PORT_DRAW_TEXT);
+}
+
+static void wrap_draw_img_decoded(lv_draw_ctx_t *ctx, const lv_draw_img_dsc_t *dsc, const lv_area_t *coords,
+                                  const uint8_t *map, lv_img_cf_t cf)
+{
+    const draw_span_t s = draw_begin(coords);
+    s_draw_orig.draw_img_decoded(ctx, dsc, coords, map, cf);
+    draw_end(&s, LV_PORT_DRAW_IMAGE);
+}
+
+static void wrap_draw_arc(lv_draw_ctx_t *ctx, const lv_draw_arc_dsc_t *dsc, const lv_point_t *center,
+                          uint16_t radius, uint16_t start_angle, uint16_t end_angle)
+{
+    const draw_span_t s = draw_begin(ctx->clip_area);
+    s_draw_orig.draw_arc(ctx, dsc, center, radius, start_angle, end_angle);
+    draw_end(&s, LV_PORT_DRAW_SHAPE);
+}
+
+static void wrap_draw_line(lv_draw_ctx_t *ctx, const lv_draw_line_dsc_t *dsc, const lv_point_t *p1,
+                           const lv_point_t *p2)
+{
+    const draw_span_t s = draw_begin(ctx->clip_area);
+    s_draw_orig.draw_line(ctx, dsc, p1, p2);
+    draw_end(&s, LV_PORT_DRAW_SHAPE);
+}
+
+static void wrap_draw_polygon(lv_draw_ctx_t *ctx, const lv_draw_rect_dsc_t *dsc, const lv_point_t *points,
+                              uint16_t count)
+{
+    const draw_span_t s = draw_begin(ctx->clip_area);
+    s_draw_orig.draw_polygon(ctx, dsc, points, count);
+    draw_end(&s, LV_PORT_DRAW_SHAPE);
+}
+
+static lv_draw_layer_ctx_t *wrap_layer_init(lv_draw_ctx_t *ctx, lv_draw_layer_ctx_t *layer,
+                                            lv_draw_layer_flags_t flags)
+{
+    const draw_span_t s = draw_begin(ctx->clip_area);
+    lv_draw_layer_ctx_t *r = s_draw_orig.layer_init(ctx, layer, flags);
+    draw_end(&s, LV_PORT_DRAW_LAYER);
+    return r;
+}
+
+static void wrap_layer_adjust(lv_draw_ctx_t *ctx, lv_draw_layer_ctx_t *layer, lv_draw_layer_flags_t flags)
+{
+    const draw_span_t s = draw_begin(ctx->clip_area);
+    s_draw_orig.layer_adjust(ctx, layer, flags);
+    draw_end(&s, LV_PORT_DRAW_LAYER);
+}
+
+static void wrap_layer_blend(lv_draw_ctx_t *ctx, lv_draw_layer_ctx_t *layer, const lv_draw_img_dsc_t *dsc)
+{
+    const draw_span_t s = draw_begin(ctx->clip_area);
+    s_draw_orig.layer_blend(ctx, layer, dsc);
+    draw_end(&s, LV_PORT_DRAW_LAYER);
+}
+
+uint32_t lv_port_draw_custom_begin(void)
+{
+    s_draw_depth++;
+    return time_us_32();
+}
+
+void lv_port_draw_custom_end(uint32_t t0)
+{
+    if (--s_draw_depth == 0u)
+    {
+        s_draw_cur[LV_PORT_DRAW_CUSTOM] += time_us_32() - t0;
+    }
+}
+
+// The kinds drawn so far in this refresh, for the label wrapper's subtraction.
+static uint32_t draw_cur_drawn(void)
+{
+    uint32_t sum = 0;
+    for (unsigned k = 0; k < LV_PORT_DRAW_OTHER; k++)
+    {
+        sum += s_draw_cur[k];
+    }
+    return sum;
+}
+
+// LVGL functions that are not draw callbacks, reached through the linker instead (CMakeLists.txt,
+// --wrap, dev builds only): every call from another file lands on __wrap_x, which calls __real_x.
+// A call from inside the function's own file is not redirected, which none of these needs.
+void __real_lv_draw_label(lv_draw_ctx_t *ctx, const lv_draw_label_dsc_t *dsc, const lv_area_t *coords,
+                          const char *txt, lv_draw_label_hint_t *hint);
+void __real_lv_obj_init_draw_rect_dsc(lv_obj_t *obj, uint32_t part, lv_draw_rect_dsc_t *dsc);
+lv_style_value_t __real_lv_obj_get_style_prop(const lv_obj_t *obj, lv_part_t part, lv_style_prop_t prop);
+void __real_lv_obj_update_layout(const lv_obj_t *obj);
+
+static uint32_t s_draw_cur_obj_draws;
+static uint32_t s_draw_cur_style_reads;
+static uint32_t s_draw_cur_style_cycles; // filed as LV_PORT_DRAW_STYLE, in µs, by draw_file
+static uint32_t s_cycles_per_us;
+
+// This core's own cycle counter (each core has its DWT in its private peripheral space).
+static inline uint32_t cycles_now(void)
+{
+    return m33_hw->dwt_cyccnt;
+}
+
+static void cycle_counter_init(void)
+{
+    m33_hw->demcr |= M33_DEMCR_TRCENA_BITS;
+    m33_hw->dwt_cyccnt = 0;
+    m33_hw->dwt_ctrl |= M33_DWT_CTRL_CYCCNTENA_BITS;
+    s_cycles_per_us = clock_get_hz(clk_sys) / 1000000u;
+}
+
+// Layout is timed whole, less the style lookups inside it (those are `style`).
+void __wrap_lv_obj_update_layout(const lv_obj_t *obj)
+{
+    if (s_draw_depth != 0u)
+    {
+        __real_lv_obj_update_layout(obj);
+        return;
+    }
+    const uint32_t style0 = s_draw_cur_style_cycles;
+    const uint32_t t0 = time_us_32();
+    __real_lv_obj_update_layout(obj);
+    const uint32_t total = time_us_32() - t0;
+    const uint32_t style_us = (s_draw_cur_style_cycles - style0) / s_cycles_per_us;
+    s_draw_cur[LV_PORT_DRAW_LAYOUT] += total > style_us ? total - style_us : 0u;
+}
+
+// Not counted as one draw (s_draw_depth is left alone): its glyphs are timed as text inside it, and
+// whatever they took is subtracted, leaving the label's own share.
+void __wrap_lv_draw_label(lv_draw_ctx_t *ctx, const lv_draw_label_dsc_t *dsc, const lv_area_t *coords,
+                          const char *txt, lv_draw_label_hint_t *hint)
+{
+    if (s_draw_depth != 0u)
+    {
+        __real_lv_draw_label(ctx, dsc, coords, txt, hint); // inside another draw: part of its time
+        return;
+    }
+    const uint32_t drawn = draw_cur_drawn();
+    const uint32_t t0 = time_us_32();
+    __real_lv_draw_label(ctx, dsc, coords, txt, hint);
+    const uint32_t total = time_us_32() - t0;
+    const uint32_t inner = draw_cur_drawn() - drawn;
+    s_draw_cur[LV_PORT_DRAW_LABEL] += total > inner ? total - inner : 0u;
+}
+
+void __wrap_lv_obj_init_draw_rect_dsc(lv_obj_t *obj, uint32_t part, lv_draw_rect_dsc_t *dsc)
+{
+    s_draw_cur_obj_draws++;
+    __real_lv_obj_init_draw_rect_dsc(obj, part, dsc);
+}
+
+lv_style_value_t __wrap_lv_obj_get_style_prop(const lv_obj_t *obj, lv_part_t part, lv_style_prop_t prop)
+{
+    s_draw_cur_style_reads++;
+    if (s_draw_depth != 0u)
+    {
+        return __real_lv_obj_get_style_prop(obj, part, prop); // inside a timed draw: its time
+    }
+    const uint32_t c0 = cycles_now();
+    const lv_style_value_t v = __real_lv_obj_get_style_prop(obj, part, prop);
+    s_draw_cur_style_cycles += cycles_now() - c0;
+    return v;
+}
+
+// Only callbacks the renderer actually has are wrapped: LVGL tests some for NULL before calling.
+static void draw_profile_install(lv_draw_ctx_t *ctx)
+{
+    s_draw_orig = *ctx;
+#define WRAP(field)                     \
+    if (ctx->field != NULL)             \
+    {                                   \
+        ctx->field = wrap_##field;      \
+    }
+    WRAP(draw_rect)
+    WRAP(draw_bg)
+    WRAP(draw_letter)
+    WRAP(draw_img_decoded)
+    WRAP(draw_arc)
+    WRAP(draw_line)
+    WRAP(draw_polygon)
+    WRAP(layer_init)
+    WRAP(layer_adjust)
+    WRAP(layer_blend)
+#undef WRAP
+}
+
+// A refresh starts: whatever the last one left unfiled (one not recorded, one that drew nothing) is
+// dropped.
+static void draw_frame_begin(void)
+{
+    memset(s_draw_cur, 0, sizeof(s_draw_cur));
+    s_draw_cur_masked = 0;
+    s_draw_cur_obj_draws = 0;
+    s_draw_cur_style_reads = 0;
+    s_draw_cur_style_cycles = 0;
+    s_draw_refr_t0 = time_us_32();
+}
+
+static void refr_timer_cb(lv_timer_t *timer)
+{
+    draw_frame_begin();
+    _lv_disp_refr_timer(timer);
+}
+
+// Files the refresh just finished under its range, and as the class's worst if it is.
+static void draw_file(lv_port_draw_stats_t *st)
+{
+    const uint32_t frame_us = time_us_32() - s_draw_refr_t0;
+    s_draw_cur[LV_PORT_DRAW_STYLE] = s_draw_cur_style_cycles / s_cycles_per_us;
+    const uint32_t drawn = draw_cur_drawn();
+    // Core 0's delivery work since the previous filed refresh: not part of this core's time, so
+    // beside the kinds rather than among them. A band's tail can land in the next frame's figure.
+    const uint32_t core0_total = panel_delivery_work_us();
+    const uint32_t core0_us = core0_total - s_draw_core0_mark;
+    s_draw_core0_mark = core0_total;
+    s_draw_cur[LV_PORT_DRAW_OTHER] = frame_us > drawn ? frame_us - drawn : 0u;
+
+    const unsigned range = frame_us > LV_PORT_RANGE_SLOW_US   ? LV_PORT_RANGE_SLOW
+                           : frame_us < LV_PORT_RANGE_FAST_US ? LV_PORT_RANGE_FAST
+                                                              : LV_PORT_RANGE_MID;
+    lv_port_draw_range_t *r = &st->range[range];
+    r->frames++;
+    r->frame_us += frame_us;
+    for (unsigned k = 0; k < LV_PORT_DRAW_KINDS; k++)
+    {
+        r->kind_us[k] += s_draw_cur[k];
+    }
+    r->masked_us += s_draw_cur_masked;
+    r->obj_draws += s_draw_cur_obj_draws;
+    r->style_reads += s_draw_cur_style_reads;
+    r->core0_us += core0_us;
+
+    if (frame_us > st->worst.frame_us)
+    {
+        st->worst.frame_us = frame_us;
+        memcpy(st->worst.kind_us, s_draw_cur, sizeof(s_draw_cur));
+        st->worst.masked_us = s_draw_cur_masked;
+        st->worst.obj_draws = s_draw_cur_obj_draws;
+        st->worst.style_reads = s_draw_cur_style_reads;
+        st->worst.core0_us = core0_us;
+    }
+}
+
+const lv_port_draw_stats_t *lv_port_draw_stats(void)
+{
+    return s_draw_stats;
+}
+
 // Files one completed refresh under its class (lv_port_frame_stats). The touch figures belong to the
 // refresh just finished whether or not it is recorded, so they are cleared either way.
 static void frame_monitor(uint32_t time_ms)
@@ -478,7 +689,9 @@ static void frame_monitor(uint32_t time_ms)
     {
         return;
     }
-    frame_class_t *c = &s_frame_class[touched ? LV_PORT_FRAMES_TOUCHED : LV_PORT_FRAMES_UNTOUCHED];
+    const unsigned cls = touched ? LV_PORT_FRAMES_TOUCHED : LV_PORT_FRAMES_UNTOUCHED;
+    draw_file(&s_draw_stats[cls]);
+    frame_class_t *c = &s_frame_class[cls];
     c->frames++;
     c->sum_ms += time_ms;
     c->touch_us += touch_us;
@@ -526,6 +739,8 @@ void lv_port_frame_stats_reset(void)
 {
     s_frame_class[0] = (frame_class_t){0};
     s_frame_class[1] = (frame_class_t){0};
+    s_draw_stats[0] = (lv_port_draw_stats_t){0};
+    s_draw_stats[1] = (lv_port_draw_stats_t){0};
 }
 #endif
 
@@ -562,6 +777,9 @@ void lv_port_init(void (*beat)(void))
     co5300_set_brightness_raw((uint8_t)s_applied_level);
     s_orientation = pod_settings()->orientation % 4u;
 
+    // The last direct use of the bus from this core: from the first band on it is Core 0's, through
+    // the panel delivery (display/panel_delivery.h).
+
     lv_init();
 
     lv_disp_draw_buf_init(&s_draw_buf, s_buf_a, s_buf_b, BAND_PIXELS);
@@ -571,11 +789,19 @@ void lv_port_init(void (*beat)(void))
     s_disp_drv.ver_res = CO5300_HEIGHT;
     s_disp_drv.draw_buf = &s_draw_buf;
     s_disp_drv.flush_cb = flush_cb;
+    s_disp_drv.wait_cb = wait_cb;
     s_disp_drv.rounder_cb = round_cb;
 #if defined(POD_DEV_TOOLS) || defined(POD_PERF_MONITOR)
     s_disp_drv.monitor_cb = monitor_cb;
 #endif
-    lv_disp_drv_register(&s_disp_drv);
+    lv_disp_t *disp = lv_disp_drv_register(&s_disp_drv);
+#ifdef POD_DEV_TOOLS
+    cycle_counter_init();
+    draw_profile_install(disp->driver->draw_ctx);
+    lv_timer_set_cb(disp->refr_timer, refr_timer_cb);
+#else
+    (void)disp;
+#endif
 
     // After the display: an input device is registered against a display, and there has to be one.
     ft6146_init(beat);
@@ -602,25 +828,27 @@ void lv_port_tick(void)
 #endif
     lv_timer_handler();
 
-    // Drains whatever the last flush left in flight, so chip select is released before this core
-    // goes back to sleep. flush_cb deliberately does not wait at exit — that is what produces the
-    // overlap — which leaves exactly one transfer outstanding when the handler returns.
-    co5300_wait();
+    // The refresh's last band is usually still with the delivery when the handler returns; it is
+    // reported ready here or at the next refresh, whichever sees it released first. Nothing waits:
+    // Core 0 finishes it while this core sleeps.
+    (void)flush_poll();
 
     apply_backlight();
 }
 
 void lv_port_render_now(void)
 {
+#ifdef POD_DEV_TOOLS
+    draw_frame_begin(); // lv_refr_now runs the refresh without its timer
+#endif
     lv_refr_now(NULL);
-    // The last band is still on the bus when LVGL returns (flush_cb does not wait at exit), and a
-    // frame is not on the panel until it has gone out.
-    co5300_wait();
+    // A frame is not on the panel until the delivery has sent its last band.
+    delivery_drain();
     apply_backlight();
 }
 
-// Must run with the bus idle: a brightness command sent during a band would land in the middle of
-// its pixel stream.
+// Queued behind the bands already handed over, so the command never lands inside a pixel stream:
+// the delivery sends it between transfers (display/panel_delivery.h).
 static void apply_backlight(void)
 {
     const pod_settings_values_t *s = pod_settings();
@@ -634,7 +862,7 @@ static void apply_backlight(void)
     const uint8_t level = panel_level(user_bp);
     if (level != s_applied_level)
     {
-        co5300_set_brightness_raw(level);
+        panel_delivery_submit_brightness(level);
         s_applied_level = level;
     }
 }
@@ -661,23 +889,24 @@ void lv_port_set_orientation(uint8_t quarter_turns)
 #ifdef POD_DEV_TOOLS
 void lv_port_bench_frame(lv_port_frame_cost_t *out)
 {
-    s_bench_bus_us = 0;
-    s_bench_rotate_us = 0;
+    s_bench_wait_us = 0;
     s_bench_px = 0;
+    const uint32_t rotate0 = panel_delivery_rotate_us();
 
     const uint32_t t0 = time_us_32();
+    draw_frame_begin();
     s_benching = true;
     lv_refr_now(NULL);
     s_benching = false;
-    // The last band is still on the bus when LVGL returns (flush_cb does not wait at exit), and a
-    // frame is not on the panel until it has gone out, so that wait belongs to this frame.
+    // A frame is not on the panel until the delivery has sent its last band, so that wait belongs
+    // to this frame.
     const uint32_t tail = time_us_32();
-    co5300_wait();
-    s_bench_bus_us += time_us_32() - tail;
+    delivery_drain();
+    s_bench_wait_us += time_us_32() - tail;
 
     out->total_us = time_us_32() - t0;
-    out->bus_us = s_bench_bus_us;
-    out->rotate_us = s_bench_rotate_us;
+    out->bus_us = s_bench_wait_us;
+    out->rotate_us = panel_delivery_rotate_us() - rotate0;
     out->px = s_bench_px;
 }
 #endif
