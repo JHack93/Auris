@@ -43,7 +43,7 @@ Font data in SRAM, 240–250 MHz and 52-line bands are held by the user (2026-10
 
 - **DRAW page** (Dev-Release, settings panel → DRAW): per finger class, frames filed slow (>40 ms) / mid / fast (<22.2 ms); rows per kind (rect, rounded, glyphs, labels, image, shapes, layers, ring, layout, style, wait, other), masked, Core 0 delivery µs, object draws, style lookups; tap a card to cycle ms / share / worst frame; Reset clears it and the frame cards. Labels/layout/lookups/object draws come from ld `--wrap` (dev builds only, CMakeLists.txt); style time from the DWT cycle counter.
 - **Dev-tools page** frame cards (pod §4.9).
-- **Render benchmark** (Settings → BENCH, pod §6.6), **frozen**; its split now means bus = Core 1's wait for delivery, rotate = Core 0's transpose (in parallel), draw = frame − bus.
+- **Render benchmark** (Dev Tools hub → BENCH, pod §6.6), **frozen**; second suite of scripted user scenarios since 2026-10-11, normal and dev bundles (first hardware run pending: `pod-render-bench.md`); its split means bus = Core 1's wait for delivery, rotate = Core 0's transpose (in parallel), draw = frame − bus.
 - Flashing without hands: the Pod test bench (`tests/Auris.PodTestBench`, pod §11): stop `AurisService`, `run --name bench`, `ctl bench loader enter`, `loader info`, `loader load <uf2> partition=<the one that did not boot last>`, wait for the handshake, `shutdown`, start the Service again.
 
 ## Draw profile results
