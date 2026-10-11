@@ -14,6 +14,13 @@ that appears.
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-10-11 · release `pod-v0.11.0-beta.1`
+
+### Changed
+- Developer firmware only: the render benchmark now plays what a user does — volume, mute, the settings panel, its
+  pages, rotation and the developer pages — through the real touch path, and shows its results on pages you swipe
+  through.
+
 ## [0.10.0] — 2026-10-11 · release `pod-v0.10.0-beta.1`
 
 ### Added
