@@ -80,7 +80,13 @@ public enum PanelPage
     Display,
     Language,
     Info,
+
+    /// <summary>The Dev Tools hub; the pages below open over it and close back to it.</summary>
     DevTools,
+    DevLink,
+    DevInput,
+    DevDraw,
+    DevSystem,
     BenchConfirm,
 }
 

@@ -11,7 +11,7 @@ Genuinely undecided items needing the user's call (protocol and design decisions
 
 ## Open technical points
 
-- **Whether the FT6146 populates the FT6206 event flag** ([§5.4](05-touch-interaction.md)) — the lost-tap recovery depends on it and is harmless if not; the dev-tools page's *Recovered taps* ([§4.9](04-display-rendering.md)) answers it. Read 0 on an idle page (§5.4), which does not decide it; the reading that would is taps landing while Core 1 is busy, e.g. during a panel slide.
+- **Whether the FT6146 populates the FT6206 event flag** ([§5.4](05-touch-interaction.md)) — the lost-tap recovery depends on it and is harmless if not; the developer tools' *Recovered taps* ([§4.9](04-display-rendering.md)) answers it. Read 0 on an idle page (§5.4), which does not decide it; the reading that would is taps landing while Core 1 is busy, e.g. during a panel slide.
 - **Moving touch handling to Core 0** to take its reads off the rendering core (user, 2026-10-11: to be discussed — whether it is worth it, and whether it is possible given that LVGL's input device reads on Core 1, [§3.2](03-multicore.md)).
 - **Ring overflow policy** ([§3.5](03-multicore.md)) for the intent and injection rings under load heavier than anything tested; measured margin 16× ([§2.9](02-usb-transport.md)), so close to theoretical.
 - **Core-0-hang backstop** beyond the dual-liveness watchdog ([§3.5](03-multicore.md)).

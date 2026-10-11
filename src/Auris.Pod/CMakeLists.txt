@@ -120,7 +120,7 @@ endif ()
 
 # The developer tools' sources (POD_DEV_TOOLS is decided above, before the targets).
 if (POD_DEV_TOOLS)
-    target_sources(auris_pod PRIVATE src/ui/render_bench.c src/temp_monitor.c src/chip_info.c src/usb_bus_probe.c
+    target_sources(auris_pod PRIVATE src/ui/dev_tools.c src/ui/render_bench.c src/temp_monitor.c src/chip_info.c src/usb_bus_probe.c
         src/ipc/diag_mailbox.c)
     # The chip's temperature sensor, sampled on Core 0 (temp_monitor.c). Nothing else uses the ADC.
     target_link_libraries(auris_pod PRIVATE hardware_adc)

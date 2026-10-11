@@ -9,7 +9,7 @@ This file is the index and the rulebook: rules that apply to every task are writ
 | Component | What it is | Index | Status |
 |---|---|---|---|
 | **Auris Service** | Windows Service, C#/.NET 10 — the brain; the only owner of real state | [`src/Auris.Service/CLAUDE.md`](src/Auris.Service/CLAUDE.md) | Built; verified against a real Pod, installed as `NT SERVICE\AurisService` |
-| **Auris Pod** | RP2350 firmware, C, Pico SDK + TinyUSB + LVGL 8 — on-device mute toggle and volume arc | [`src/Auris.Pod/CLAUDE.md`](src/Auris.Pod/CLAUDE.md) | Built and hardware-confirmed (USB, multicore, display, touch, settings panel, storage, A/B firmware update, dev-tools page) |
+| **Auris Pod** | RP2350 firmware, C, Pico SDK + TinyUSB + LVGL 8 — on-device mute toggle and volume arc | [`src/Auris.Pod/CLAUDE.md`](src/Auris.Pod/CLAUDE.md) | Built and hardware-confirmed (USB, multicore, display, touch, settings panel, storage, A/B firmware update, developer tools) |
 | **Auris Nexus** | Companion app, C#/.NET 10, Blazor Hybrid on WPF — configuration/monitoring GUI | [`src/Auris.Nexus/CLAUDE.md`](src/Auris.Nexus/CLAUDE.md) | Built; every screen running against a live Service; app/package/firmware updates built |
 | **Auris.Contracts** | Shared C# library — pipe DTOs, protocol types (generated), firmware-image parser | — (covered by [root §5](docs/root/05-interoperability.md) and [service §15.1](docs/service/15-implementation.md)) | Built |
 | **Auris Setup** | Inno Setup installer + release pipeline for the PC software | [`src/Auris.Setup/CLAUDE.md`](src/Auris.Setup/CLAUDE.md) | Built; full and light installers verified; major-migration flow open |

@@ -4,13 +4,7 @@
 
 #include "pico/unique_id.h"
 #ifdef POD_DEV_TOOLS
-#include "hardware/clocks.h" // the benchmark summary reports the system clock
-#include "pico/time.h"       // the dev-tools page's elapsed times
-
-#include "ipc/diag_mailbox.h"
-#include "ipc/state_mailbox.h"
-#include "pod_state.h" // pod_link_state_t, pod_sync_state_t — the snapshot carries them as plain bytes
-#include "touch/ft6146.h"
+#include "ui/dev_tools.h"
 #endif
 
 #include "auris_protocol.h" // AURIS_PROTOCOL_VERSION, AURIS_AUDIO_ALIAS_LENGTH
@@ -23,10 +17,8 @@
 #include "ui/lv_port.h"
 #include "ui/main_screen.h"
 #include "ui/palette.h"
-#include "chip_info.h"
-#include "temp_monitor.h"
-#include "usb_bus_probe.h"
 #include "ui/render_bench.h"
+#include "ui/settings_panel_parts.h"
 #include "ui/text_wrap.h"
 
 // ---------------------------------------------------------------------------------------------
@@ -64,9 +56,7 @@
 #define STATUS_Y 172
 #define STATUS_W 264
 
-// Page content is laid out inside this width. At the vertical extent a page uses (about ±130 px),
-// the chord is ~386 px, so 280 leaves a margin either side.
-#define PAGE_W 280
+// Page content is laid out inside SETTINGS_PAGE_W (ui/settings_panel_parts.h).
 #define SLIDER_W 240
 
 // ---------------------------------------------------------------------------------------------
@@ -445,15 +435,13 @@ static void ring_mask_draw(lv_event_t *e)
 #endif
 }
 
-static lv_obj_t *bare_obj(lv_obj_t *parent); // with the shared pieces, below
-
 static lv_obj_t *ring_mask_create(lv_obj_t *disc)
 {
     if (!s_ring_ready)
     {
         ring_tables_init();
     }
-    lv_obj_t *m = bare_obj(disc);
+    lv_obj_t *m = settings_bare_obj(disc);
     lv_obj_set_size(m, DISC_D, DISC_D);
     lv_obj_set_pos(m, 0, 0);
     lv_obj_clear_flag(m, LV_OBJ_FLAG_CLICKABLE);
@@ -586,7 +574,7 @@ static void kinetic_release(kinetic_t *k)
 
 // Every object here starts from no style at all, so the default theme's paddings, borders and
 // scrollbars never leak into a surface drawn for a round panel.
-static lv_obj_t *bare_obj(lv_obj_t *parent)
+lv_obj_t *settings_bare_obj(lv_obj_t *parent)
 {
     lv_obj_t *o = lv_obj_create(parent);
     lv_obj_remove_style_all(o);
@@ -596,7 +584,7 @@ static lv_obj_t *bare_obj(lv_obj_t *parent)
 
 static lv_obj_t *disc_create(void)
 {
-    lv_obj_t *d = bare_obj(lv_layer_top());
+    lv_obj_t *d = settings_bare_obj(lv_layer_top());
     lv_obj_set_size(d, DISC_D, DISC_D);
     lv_obj_set_pos(d, 0, 0);
     // Square: the glass, or while sliding the ring mask, rounds it (ring_mask_create).
@@ -613,7 +601,7 @@ static lv_obj_t *disc_create(void)
     return d;
 }
 
-static lv_obj_t *text_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color)
+lv_obj_t *settings_text_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t color)
 {
     lv_obj_t *l = lv_label_create(parent);
     lv_obj_set_style_text_font(l, font, LV_PART_MAIN);
@@ -672,30 +660,22 @@ typedef enum
     PAGE_LANGUAGE,
     PAGE_INFO,
 #ifdef POD_DEV_TOOLS
-    PAGE_DEV_TOOLS,
+    PAGE_DEV_HUB, // the Dev Tools hub; the pages below open over it
+    PAGE_DEV_LINK,
+    PAGE_DEV_INPUT,
+    PAGE_DEV_DRAW,
+    PAGE_DEV_SYSTEM,
     PAGE_BENCH_CONFIRM,
     PAGE_BENCH_RESULT,
-    PAGE_DRAW_PROFILE,
 #endif
 } page_t;
 
 #ifdef POD_DEV_TOOLS
 static void bench_start_async(void *unused); // with the panel, below
-
-// The dev-tools page's controls, carried in each button's user data. 0 is "not a control", which is
-// what a tap on anything else on the page — a card — carries.
-typedef enum
-{
-    DEV_ACTION_NONE = 0,
-    DEV_ACTION_RECORD,
-    DEV_ACTION_FREEZE,
-    DEV_ACTION_RESET,
-    DEV_ACTION_DRAW_VIEW, // the draw-profile page's cards
-} dev_action_t;
-
-static void draw_action(dev_action_t action); // with the draw-profile page, below
-
-static void dev_action(dev_action_t action); // with the dev-tools page, below
+static void hub_tap(uint8_t id);            // with the hub, below
+static void hub_build(void);
+static bool hub_restore(void);
+static void hub_drop(void);
 #endif
 
 static slide_t s_page_slide;
@@ -736,6 +716,20 @@ static void page_scroll_enable(void)
 {
     s_page_scrollbar = scrollbar_create(s_page);
     page_scroll_apply();
+}
+
+lv_obj_t *settings_page_disc(void)
+{
+    return s_page;
+}
+
+void settings_page_scroll_set(lv_obj_t *obj, lv_coord_t base_y, lv_coord_t max)
+{
+    s_page_scroll_obj = obj;
+    s_page_scroll = 0;
+    s_page_scroll_base_y = base_y;
+    s_page_scroll_max = max;
+    page_scroll_enable();
 }
 
 static kinetic_t s_page_kinetic = {
@@ -786,6 +780,13 @@ static void page_settled(bool shown)
     s_page_slide.obj = NULL;
     s_page_scroll_obj = NULL;
     s_page_scrollbar = NULL;
+#ifdef POD_DEV_TOOLS
+    // A page opened from the Dev Tools hub goes back to the hub, which kept the panel hidden.
+    if (hub_restore())
+    {
+        return;
+    }
+#endif
     page_uncover_main();
     panel_restore_after_page();
 }
@@ -911,20 +912,21 @@ static void page_event_cb(lv_event_t *e)
         else if (code == LV_EVENT_RELEASED && !s_page_touch.moved && s_page_touch.target != s_page)
         {
             // The only tappable targets on any page are the language entries, each carrying its
-            // stable id, the dev-tools controls, each carrying its action, and the benchmark's
-            // start button.
+            // stable id, the hub's buttons, each carrying its id, what the dev-tools pages make
+            // tappable, and the benchmark's start button.
+            const uintptr_t data = (uintptr_t)lv_obj_get_user_data(s_page_touch.target);
             if (s_page_kind == PAGE_LANGUAGE)
             {
-                language_select((uint8_t)(uintptr_t)lv_obj_get_user_data(s_page_touch.target));
+                language_select((uint8_t)data);
             }
 #ifdef POD_DEV_TOOLS
-            else if (s_page_kind == PAGE_DEV_TOOLS)
+            else if (s_page_kind == PAGE_DEV_HUB)
             {
-                dev_action((dev_action_t)(uintptr_t)lv_obj_get_user_data(s_page_touch.target));
+                hub_tap((uint8_t)data);
             }
-            else if (s_page_kind == PAGE_DRAW_PROFILE)
+            else if (s_page_kind >= PAGE_DEV_LINK && s_page_kind <= PAGE_DEV_SYSTEM)
             {
-                draw_action((dev_action_t)(uintptr_t)lv_obj_get_user_data(s_page_touch.target));
+                dev_tools_tap(data);
             }
             else if (s_page_kind == PAGE_BENCH_CONFIRM)
             {
@@ -977,10 +979,10 @@ static void page_open(page_t kind)
     page_open_ex(kind, true);
 }
 
-static lv_obj_t *page_column(lv_coord_t gap)
+lv_obj_t *settings_page_column(lv_coord_t gap)
 {
-    lv_obj_t *col = bare_obj(s_page);
-    lv_obj_set_size(col, PAGE_W, LV_SIZE_CONTENT);
+    lv_obj_t *col = settings_bare_obj(s_page);
+    lv_obj_set_size(col, SETTINGS_PAGE_W, LV_SIZE_CONTENT);
     lv_obj_center(col);
     lv_obj_set_flex_flow(col, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
@@ -998,7 +1000,7 @@ static lv_obj_t *page_column(lv_coord_t gap)
 
 static void page_title(lv_obj_t *col, str_id_t id)
 {
-    lv_obj_t *t = text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+    lv_obj_t *t = settings_text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
     lv_label_set_text(t, tr(id));
     lv_obj_set_style_pad_bottom(t, 8, LV_PART_MAIN);
 }
@@ -1126,7 +1128,7 @@ static lv_obj_t *page_slider(lv_obj_t *col, int32_t min, int32_t max, int32_t va
 
 static void page_caption(lv_obj_t *col, const char *text)
 {
-    lv_obj_t *c = text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
+    lv_obj_t *c = settings_text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
     lv_label_set_text(c, text);
     lv_obj_set_style_pad_top(c, 10, LV_PART_MAIN);
 }
@@ -1134,7 +1136,7 @@ static void page_caption(lv_obj_t *col, const char *text)
 static void page_build_display(void)
 {
     const pod_settings_values_t *s = pod_settings();
-    lv_obj_t *col = page_column(14);
+    lv_obj_t *col = settings_page_column(14);
 
     page_title(col, STR_DISPLAY);
 
@@ -1145,7 +1147,7 @@ static void page_build_display(void)
     page_caption(col, tr(STR_IDLE_BRIGHTNESS));
     page_slider(col, 0, POD_PERCENT_MAX, s->dim_brightness, SLIDER_DIM);
 
-    s_timeout_caption = text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
+    s_timeout_caption = settings_text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
     lv_obj_set_style_pad_top(s_timeout_caption, 10, LV_PART_MAIN);
     timeout_caption_update();
     page_slider(col, 0, (int32_t)TIMEOUT_STEPS - 1, timeout_step_of(s->idle_dim_timeout_s), SLIDER_TIMEOUT);
@@ -1155,7 +1157,7 @@ static void page_build_display(void)
 
 static void page_build_language(void)
 {
-    lv_obj_t *col = page_column(16);
+    lv_obj_t *col = settings_page_column(16);
     page_title(col, STR_LANGUAGE);
 
     for (uint8_t i = 0; i < i18n_language_count(); i++)
@@ -1163,7 +1165,7 @@ static void page_build_language(void)
         const i18n_language_t *lang = i18n_language_at(i);
         const bool current = (lang->id == i18n_language());
 
-        lv_obj_t *item = bare_obj(col);
+        lv_obj_t *item = settings_bare_obj(col);
         lv_obj_set_size(item, 240, 60);
         lv_obj_set_style_radius(item, LV_RADIUS_CIRCLE, LV_PART_MAIN);
         lv_obj_set_style_bg_color(item, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
@@ -1179,7 +1181,7 @@ static void page_build_language(void)
         lv_obj_add_flag(item, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
         lv_obj_set_user_data(item, (void *)(uintptr_t)lang->id);
 
-        lv_obj_t *name = text_label(item, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+        lv_obj_t *name = settings_text_label(item, &auris_text_24, AURIS_COLOR_ON_SURFACE);
         lv_label_set_text(name, lang->name);
         lv_obj_center(name);
     }
@@ -1189,16 +1191,16 @@ static void page_build_language(void)
 
 static void info_row(lv_obj_t *col, str_id_t caption, const char *value)
 {
-    lv_obj_t *c = text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
+    lv_obj_t *c = settings_text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
     lv_label_set_text(c, tr(caption));
-    lv_obj_t *v = text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+    lv_obj_t *v = settings_text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
     lv_label_set_text(v, value);
     lv_obj_set_style_pad_bottom(v, 6, LV_PART_MAIN);
 }
 
 static void page_build_info(void)
 {
-    lv_obj_t *col = page_column(2);
+    lv_obj_t *col = settings_page_column(2);
     page_title(col, STR_INFO);
 
     char text[40];
@@ -1217,1406 +1219,13 @@ static void page_build_info(void)
 }
 
 #ifdef POD_DEV_TOOLS
-static void page_scroll_if_tall(lv_obj_t *col); // with the dev-tools page, below
-// --- Render benchmark pages (dev builds only) --------------------------------------------------
-//
-// English only and in the monospace font: these are developer tools, and the summary is read off
-// the panel into notes, where aligned columns matter more than looks.
-
-static void page_build_bench_confirm(void)
-{
-    lv_obj_t *col = page_column(16);
-
-    lv_obj_t *t = text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
-    lv_label_set_text(t, "Render benchmark");
-
-    lv_obj_t *c = text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
-    lv_obj_set_width(c, 240);
-    lv_label_set_long_mode(c, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(c, "Runs from the main screen.\nTouch is ignored until it ends.");
-
-    lv_obj_t *start = bare_obj(col);
-    lv_obj_set_size(start, 200, 60);
-    lv_obj_set_style_radius(start, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(start, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(start, AURIS_COLOR_PANEL_BUTTON_PRESSED, LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(start, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_border_color(start, AURIS_COLOR_ACCENT, LV_PART_MAIN);
-    lv_obj_set_style_border_width(start, 3, LV_PART_MAIN);
-    // Bubbling, like a language entry: the tap is recognised in page_event_cb, by distance.
-    lv_obj_add_flag(start, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
-
-    lv_obj_t *label = text_label(start, &auris_text_24, AURIS_COLOR_ON_SURFACE);
-    lv_label_set_text(label, "Start");
-    lv_obj_center(label);
-}
-
-// Microseconds as milliseconds with one decimal, into `out`.
-static const char *ms(char *out, size_t size, uint32_t us)
-{
-    const uint32_t tenths = (us + 50u) / 100u;
-    lv_snprintf(out, size, "%lu.%lu", (unsigned long)(tenths / 10u), (unsigned long)(tenths % 10u));
-    return out;
-}
-
-// The summary: a vertical list of cards, one for the run and one per scenario, scrolled by a
-// vertical drag and closed by a sideways one.
-//
-// The same width as the Info page's cards, PAGE_W (user, 2026-09-28). Nothing clips the list but
-// the circle; RESULT_VIEW_H is the band its ends rest in, ±190 px from centre, and the content is
-// padded so a card at rest never sits in the narrow part beyond it.
-#define RESULT_VIEW_H 380
-#define RESULT_VIEW_W PAGE_W
-#define CARD_W PAGE_W
-#define CARD_PAD 12
-#define CARD_INNER_W (CARD_W - 2 * CARD_PAD)
-
-// Frame-time bands, in µs: one frame of the panel's 60 Hz is good, two (30 fps) is acceptable,
-// more is visibly slow. Frame times only — the split has no target of its own.
-#define FRAME_GOOD_US 16700u
-#define FRAME_OK_US 33300u
-
-// Titles and captions are neutral; each value on a card has its own colour, so the eye can follow
-// one quantity down the list. Frame times instead take the band colour.
-#define BENCH_TITLE_COLOR lv_color_hex(0xFFFFFF)
-#define BENCH_SECTION_COLOR lv_color_hex(0x7FA7D9)
-#define BENCH_DRAW_COLOR lv_color_hex(0x5A9CF0)
-#define BENCH_BUS_COLOR lv_color_hex(0xB080E0)
-#define BENCH_ROTATE_COLOR lv_color_hex(0x50D0C0)
-#define BENCH_CARD_COLOR lv_color_hex(0x262626)
-
-// Tenths as a signed decimal with one digit, into `out`.
-static const char *tenths(char *out, size_t size, int16_t v)
-{
-    const int32_t a = v < 0 ? -(int32_t)v : v;
-    lv_snprintf(out, size, "%s%ld.%ld", v < 0 ? "-" : "", (long)(a / 10), (long)(a % 10));
-    return out;
-}
-
-static lv_color_t frame_color(uint32_t us)
-{
-    return us <= FRAME_GOOD_US ? AURIS_STATUS_OK : (us <= FRAME_OK_US ? AURIS_STATUS_WARNING : AURIS_STATUS_ERROR);
-}
-
-static lv_obj_t *bench_card(lv_obj_t *parent)
-{
-    lv_obj_t *card = bare_obj(parent);
-    lv_obj_set_size(card, CARD_W, LV_SIZE_CONTENT);
-    lv_obj_set_style_radius(card, 18, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(card, BENCH_CARD_COLOR, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_pad_all(card, CARD_PAD, LV_PART_MAIN);
-    lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(card, 4, LV_PART_MAIN);
-    // The drag has to reach page_event_cb whatever it starts on.
-    lv_obj_add_flag(card, LV_OBJ_FLAG_EVENT_BUBBLE);
-    return card;
-}
-
-static lv_obj_t *bench_text(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, const char *text)
-{
-    lv_obj_t *l = lv_label_create(parent);
-    lv_obj_set_style_text_font(l, font, LV_PART_MAIN);
-    lv_obj_set_style_text_color(l, color, LV_PART_MAIN);
-    lv_label_set_text(l, text);
-    lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
-    return l;
-}
-
-// A row of equal cells, wrapping onto a second line when there are more than `per_row`.
-static lv_obj_t *bench_row(lv_obj_t *card)
-{
-    lv_obj_t *row = bare_obj(card);
-    lv_obj_set_size(row, CARD_INNER_W, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_row(row, 6, LV_PART_MAIN);
-    lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
-    return row;
-}
-
-// One value under its own caption: "p95" small and grey above "79.1" large and coloured.
-static void bench_cell(lv_obj_t *row, lv_coord_t w, const char *caption, const char *value, lv_color_t color)
-{
-    lv_obj_t *cell = bare_obj(row);
-    lv_obj_set_size(cell, w, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(cell, LV_FLEX_FLOW_COLUMN);
-    lv_obj_add_flag(cell, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(cell, LV_OBJ_FLAG_CLICKABLE);
-    bench_text(cell, &auris_text_18, AURIS_COLOR_CAPTION, caption);
-    bench_text(cell, &auris_text_24, color, value);
-}
-
-static void bench_section(lv_obj_t *card, const char *title)
-{
-    lv_obj_t *l = bench_text(card, &auris_text_18, BENCH_SECTION_COLOR, title);
-    lv_obj_set_style_pad_top(l, 6, LV_PART_MAIN);
-}
-
-static void bench_run_card(lv_obj_t *list)
-{
-    lv_obj_t *card = bench_card(list);
-    bench_text(card, &auris_text_24, BENCH_TITLE_COLOR, "Render benchmark");
-
-    char version[16];
-    char clock[16];
-    lv_snprintf(version, sizeof(version), "%u.%u.%u", (unsigned)AURIS_POD_FIRMWARE_MAJOR,
-                (unsigned)AURIS_POD_FIRMWARE_MINOR, (unsigned)AURIS_POD_FIRMWARE_PATCH);
-    lv_snprintf(clock, sizeof(clock), "%lu MHz", (unsigned long)(clock_get_hz(clk_sys) / 1000000u));
-
-    lv_obj_t *row = bench_row(card);
-    bench_cell(row, CARD_INNER_W / 2, "Build", POD_BUILD_TYPE, AURIS_COLOR_ON_SURFACE);
-    bench_cell(row, CARD_INNER_W / 2, "Firmware", version, AURIS_COLOR_ON_SURFACE);
-    bench_cell(row, CARD_INNER_W / 2, "CPU clock", clock, AURIS_COLOR_ON_SURFACE);
-    // Amber when it changed mid-run: that run's numbers mixed two conditions.
-    const render_bench_service_t service = render_bench_service();
-    bench_cell(row, CARD_INNER_W / 2, "Service",
-               service == RENDER_BENCH_SERVICE_YES ? "Connected"
-               : service == RENDER_BENCH_SERVICE_NO ? "Not connected"
-                                                    : "Changed",
-               service == RENDER_BENCH_SERVICE_CHANGED ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
-
-    bench_section(card, "Frame time colours");
-    bench_text(card, &auris_text_18, AURIS_STATUS_OK, "up to 16.7 ms (60 fps)");
-    bench_text(card, &auris_text_18, AURIS_STATUS_WARNING, "up to 33.3 ms (30 fps)");
-    bench_text(card, &auris_text_18, AURIS_STATUS_ERROR, "slower than 30 fps");
-}
-
-static void bench_scenario_card(lv_obj_t *list, const render_bench_result_t *r)
-{
-    lv_obj_t *card = bench_card(list);
-    bench_text(card, &auris_text_24, BENCH_TITLE_COLOR, r->name);
-
-    char text[32];
-    lv_snprintf(text, sizeof(text), "%u frames, %luk px each", (unsigned)r->frames,
-                (unsigned long)((r->px + 500u) / 1000u));
-    bench_text(card, &auris_text_18, AURIS_COLOR_CAPTION, text);
-
-    char v[12];
-    bench_section(card, "Frame time, ms");
-    lv_obj_t *frame = bench_row(card);
-    bench_cell(frame, CARD_INNER_W / 2, "Average", ms(v, sizeof(v), r->avg_us), frame_color(r->avg_us));
-    bench_cell(frame, CARD_INNER_W / 2, "95th pct", ms(v, sizeof(v), r->p95_us), frame_color(r->p95_us));
-    bench_cell(frame, CARD_INNER_W / 2, "Best", ms(v, sizeof(v), r->min_us), frame_color(r->min_us));
-    bench_cell(frame, CARD_INNER_W / 2, "Worst", ms(v, sizeof(v), r->max_us), frame_color(r->max_us));
-
-    bench_section(card, "Split, ms per frame");
-    lv_obj_t *split = bench_row(card);
-    bench_cell(split, CARD_INNER_W / 3, "Draw", ms(v, sizeof(v), r->draw_us), BENCH_DRAW_COLOR);
-    bench_cell(split, CARD_INNER_W / 3, "Bus", ms(v, sizeof(v), r->bus_us), BENCH_BUS_COLOR);
-    bench_cell(split, CARD_INNER_W / 3, "Rotate", ms(v, sizeof(v), r->rotate_us), BENCH_ROTATE_COLOR);
-
-    // Neutral: the sensor is uncalibrated, so no absolute band is honest. Compare runs instead.
-    bench_section(card, "Chip temperature, \xC2\xB0" "C");
-    lv_obj_t *temp = bench_row(card);
-    bench_cell(temp, CARD_INNER_W / 2, "Average", tenths(v, sizeof(v), r->temp_avg_dc), AURIS_COLOR_ON_SURFACE);
-    bench_cell(temp, CARD_INNER_W / 2, "Peak", tenths(v, sizeof(v), r->temp_peak_dc), AURIS_COLOR_ON_SURFACE);
-}
-
-// --- The dev-tools page (dev builds only) ---------------------------------------------------------
-//
-// Everything a developer reads off the Pod itself, in one scrolling page (docs/pod/04-display-rendering.md
-// §4.9): at the top a status band naming which of the "Pod went quiet" states this is, its controls,
-// then cards — link, sending, the cross-core rings, touch, and the chip's own processor, clocks,
-// memory, temperature and USB bus.
-//
-// Costs Core 1 nothing while closed: its objects, its refresh timer and every read below exist only
-// while the page does. Core 0 keeps recording meanwhile (ipc/diag_mailbox.h), so peaks reached in
-// normal use are there when it opens; Start/Stop pauses that, Freeze pauses only this page.
-//
-// The page refreshes every DEV_REFRESH_MS, and a label is rewritten only when its text or colour
-// changed, so a steady page redraws nothing and a moving one only the values that moved. The chip
-// reads are slower and costlier (chip_info_read times two clocks), so they run once a second.
-//
-// One row per value, caption left and value right, at 18 px: two to a row, or a 24 px value, does
-// not fit inside the circle. English only, whatever the Pod's language, like the benchmark pages: a
-// developer tool, read into notes (user, 2026-10-11). Protocol message names are the catalog's.
-
-#define DEV_REFRESH_MS 250u
-#define DEV_CHIP_EVERY 4u // refreshes per chip read: once a second
-#define DIAG_CARD_W 280   // the page column's full width (PAGE_W)
-#define DIAG_INNER_W (DIAG_CARD_W - 2 * CARD_PAD)
-#define RING_BAR_H 10
-#define DEV_BUTTON_W 84
-#define DEV_BUTTON_H 48
-
-// A measured clock further than this from what was configured shows amber: a sign the overclock
-// (docs/pod/07-toolchain-build.md §7.2) is not holding.
-#define DIAG_CLOCK_TOLERANCE_PCT 1u
-
-enum
-{
-    DIAG_SYNC = 0,
-    DIAG_FLAGS,
-    DIAG_VOLUME,
-    DIAG_MUTED,
-    DIAG_CONFIRMATIONS,
-    DIAG_LAST_MESSAGE,
-    DIAG_LAST_MESSAGE_AGE,
-    DIAG_RECEIVED,
-    DIAG_DROPPED_SESSION,
-    DIAG_DROPPED_BOOT,
-    DIAG_QUEUED,
-    DIAG_STALLED,
-    DIAG_BRACKET,
-    DIAG_RESYNC,
-    DIAG_TO_CORE0,
-    DIAG_TO_CORE1,
-    DIAG_RING_DROPPED,
-    DIAG_INTERRUPTS,
-    DIAG_READS,
-    DIAG_EMPTY_READS,
-    DIAG_RECOVERED,
-    DIAG_WORST_LATENCY,
-    DIAG_FAILED_READS,
-    DIAG_READ_AVG,
-    DIAG_READ_WORST,
-    // Two blocks of FRAME_ROWS, finger down first (refresh_frames).
-    DIAG_FRAMES_DOWN,
-    DIAG_FRAMES_UP = DIAG_FRAMES_DOWN + 6,
-    DIAG_CPU = DIAG_FRAMES_UP + 6,
-    DIAG_VOLTAGE,
-    DIAG_UPTIME,
-    DIAG_RESET,
-    DIAG_USB,
-    DIAG_FLASH,
-    DIAG_BUS,
-    DIAG_HEAP,
-    DIAG_FRAG,
-    DIAG_STACK1,
-    DIAG_TEMP_NOW,
-    DIAG_TEMP_AVG5,
-    DIAG_TEMP_PEAK5,
-    DIAG_TEMP_BOOT,
-    DIAG_USB_MOUNTS,
-    DIAG_USB_UNMOUNTS,
-    DIAG_USB_SUSPENDS,
-    DIAG_USB_RESUMES,
-    DIAG_USB_LAST,
-    DIAG_USB_SINCE,
-    DIAG_COUNT
-};
-
-static lv_obj_t *s_diag_value[DIAG_COUNT];
-static lv_timer_t *s_diag_timer;
-static uint8_t s_diag_ticks;
-
-// The status band and the controls.
-static lv_obj_t *s_dev_state;
-static lv_obj_t *s_dev_mode;
-static lv_obj_t *s_dev_record_label;
-static lv_obj_t *s_dev_freeze_label;
-static bool s_dev_frozen;
-
-// One bar per ring: the fill is live occupancy, the marker the high-water mark.
-typedef struct
-{
-    lv_obj_t *fill;
-    lv_obj_t *peak;
-    lv_coord_t fill_w;
-    lv_coord_t peak_x;
-} ring_bar_t;
-
-static ring_bar_t s_ring_bar[2];
-
-// Confirmations are the mirror's confirm_seq, protocol state other code compares, so Reset cannot
-// zero them: the page counts from a baseline instead, and moves it past whatever arrived while
-// recording was stopped. Static, not per page: they outlive the page, as recording does.
-static uint32_t s_confirm_base;
-static uint32_t s_confirm_stop_seq;
-
-// When recording stopped: elapsed times are measured to here while it stays stopped, so nothing
-// recorded moves on the page.
-static uint32_t s_stopped_at_ms;
-
-// What a recorded value is drawn in: its own colour while recording, caption grey while stopped.
-static lv_color_t recorded(lv_color_t color)
-{
-    return pod_diag_recording() ? color : AURIS_COLOR_CAPTION;
-}
-
-// "Now" for an elapsed time on a recorded event.
-static uint32_t recorded_now_ms(void)
-{
-    return pod_diag_recording() ? to_ms_since_boot(get_absolute_time()) : s_stopped_at_ms;
-}
-
-// `value` in units of 10^-decimals: fixed(.., 2201, 1) is "220.1".
-static const char *fixed(char *out, size_t size, int32_t value, unsigned decimals)
-{
-    int32_t scale = 1;
-    for (unsigned i = 0; i < decimals; i++)
-    {
-        scale *= 10;
-    }
-    const int32_t a = value < 0 ? -value : value;
-    if (decimals == 0u)
-    {
-        lv_snprintf(out, size, "%s%ld", value < 0 ? "-" : "", (long)a);
-    }
-    else
-    {
-        lv_snprintf(out, size, "%s%ld%s%0*ld", value < 0 ? "-" : "", (long)(a / scale), ".",
-                    (int)decimals, (long)(a % scale));
-    }
-    return out;
-}
-
-// Only what changed is touched: setting a label's text invalidates it even when the text is the same,
-// and at DEV_REFRESH_MS that would repaint every value on the page four times a second.
-static void set_label(lv_obj_t *label, const char *text, lv_color_t color)
-{
-    if (strcmp(lv_label_get_text(label), text) != 0)
-    {
-        lv_label_set_text(label, text);
-    }
-    if (lv_obj_get_style_text_color(label, LV_PART_MAIN).full != color.full)
-    {
-        lv_obj_set_style_text_color(label, color, LV_PART_MAIN);
-    }
-}
-
-static void set_value(unsigned which, const char *text, lv_color_t color)
-{
-    set_label(s_diag_value[which], text, color);
-}
-
-// A measured clock in kHz, as MHz with one decimal, amber if it strays from the configured one.
-static void set_clock(unsigned which, uint32_t measured_khz, uint32_t expected_hz)
-{
-    char num[16];
-    char text[24];
-    lv_snprintf(text, sizeof(text), "%s MHz", fixed(num, sizeof(num), (int32_t)(measured_khz / 100u), 1));
-    const uint32_t expected_khz = expected_hz / 1000u;
-    const uint32_t diff = measured_khz > expected_khz ? measured_khz - expected_khz : expected_khz - measured_khz;
-    const bool off = diff * 100u > expected_khz * DIAG_CLOCK_TOLERANCE_PCT;
-    set_value(which, text, off ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
-}
-
-static void set_mhz(unsigned which, uint32_t hz)
-{
-    char num[16];
-    char text[24];
-    lv_snprintf(text, sizeof(text), "%s MHz", fixed(num, sizeof(num), (int32_t)(hz / 100000u), 1));
-    set_value(which, text, AURIS_COLOR_ON_SURFACE);
-}
-
-// The temperature figures are recorded (temp_monitor.h): grey while stopped.
-static void set_celsius(unsigned which, bool valid, int16_t dc)
-{
-    char num[16];
-    char text[24];
-    if (!valid)
-    {
-        set_value(which, "-", recorded(AURIS_COLOR_ON_SURFACE));
-        return;
-    }
-    lv_snprintf(text, sizeof(text), "%s \xC2\xB0" "C", fixed(num, sizeof(num), dc, 1));
-    set_value(which, text, recorded(AURIS_COLOR_ON_SURFACE));
-}
-
-// hh:mm:ss, with days in front once it passes 24 hours.
-static const char *duration(char *out, size_t size, uint32_t s)
-{
-    const uint32_t days = s / 86400u;
-    if (days != 0u)
-    {
-        lv_snprintf(out, size, "%lu%s %02lu:%02lu:%02lu", (unsigned long)days, "d",
-                    (unsigned long)((s / 3600u) % 24u), (unsigned long)((s / 60u) % 60u), (unsigned long)(s % 60u));
-    }
-    else
-    {
-        lv_snprintf(out, size, "%02lu:%02lu:%02lu", (unsigned long)(s / 3600u), (unsigned long)((s / 60u) % 60u),
-                    (unsigned long)(s % 60u));
-    }
-    return out;
-}
-
-// A recorded count: grey while stopped.
-static void set_count(unsigned which, uint32_t n)
-{
-    char text[12];
-    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)n);
-    set_value(which, text, recorded(AURIS_COLOR_ON_SURFACE));
-}
-
-// The last bus event names itself with its counter's caption. Unmount and suspend show amber: they
-// are the ones that mean the host is no longer talking to us. All of it is recorded
-// (usb_bus_probe.h), so grey while stopped.
-static void refresh_usb_bus(void)
-{
-    char text[32];
-    usb_bus_probe_t p;
-    usb_bus_probe_read(&p);
-
-    set_count(DIAG_USB_MOUNTS, p.mounts);
-    set_count(DIAG_USB_UNMOUNTS, p.unmounts);
-    set_count(DIAG_USB_SUSPENDS, p.suspends);
-    set_count(DIAG_USB_RESUMES, p.resumes);
-
-    static const char *const names[] = {
-        [USB_BUS_EVENT_MOUNT] = "Mounted",
-        [USB_BUS_EVENT_UNMOUNT] = "Unmounted",
-        [USB_BUS_EVENT_SUSPEND] = "Suspended",
-        [USB_BUS_EVENT_RESUME] = "Resumed",
-    };
-    if (p.last == USB_BUS_EVENT_NONE)
-    {
-        set_value(DIAG_USB_LAST, "-", recorded(AURIS_COLOR_ON_SURFACE));
-        set_value(DIAG_USB_SINCE, "-", recorded(AURIS_COLOR_ON_SURFACE));
-        return;
-    }
-    const bool away = p.last == USB_BUS_EVENT_UNMOUNT || p.last == USB_BUS_EVENT_SUSPEND;
-    set_value(DIAG_USB_LAST, names[p.last], recorded(away ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE));
-    set_value(DIAG_USB_SINCE, duration(text, sizeof(text), (recorded_now_ms() - p.last_ms) / 1000u),
-              recorded(AURIS_COLOR_ON_SURFACE));
-}
-
-static const char *const s_reset_text[] = {
-    [CHIP_RESET_POWER_ON] = "Power-on", [CHIP_RESET_BROWN_OUT] = "Brown-out",
-    [CHIP_RESET_WATCHDOG] = "Watchdog", [CHIP_RESET_SOFTWARE] = "Software",
-    [CHIP_RESET_PIN] = "Reset pin",           [CHIP_RESET_DEBUG] = "Debugger",
-    [CHIP_RESET_GLITCH] = "Glitch",     [CHIP_RESET_OTHER] = "Other",
-};
-
-static void chip_refresh(void)
-{
-    char num[16];
-    char text[32];
-
-    chip_info_t chip;
-    chip_info_read(&chip);
-
-    set_clock(DIAG_CPU, chip.cpu_khz_measured, chip.cpu_hz_configured);
-    if (chip.core_mv != 0u)
-    {
-        lv_snprintf(text, sizeof(text), "%s V", fixed(num, sizeof(num), chip.core_mv / 10, 2));
-        set_value(DIAG_VOLTAGE, text, AURIS_COLOR_ON_SURFACE);
-    }
-    else
-    {
-        set_value(DIAG_VOLTAGE, "?", AURIS_STATUS_WARNING);
-    }
-
-    set_value(DIAG_UPTIME, duration(text, sizeof(text), (uint32_t)(chip.uptime_us / 1000000u)),
-              AURIS_COLOR_ON_SURFACE);
-
-    // A timeout means a core stopped beating (docs/pod/03-multicore.md §3.4), which is the one reason worth flagging.
-    set_value(DIAG_RESET, s_reset_text[chip.last_reset],
-              chip.last_reset == CHIP_RESET_WATCHDOG ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
-
-    set_clock(DIAG_USB, chip.usb_khz_measured, 48u * 1000u * 1000u);
-    set_mhz(DIAG_FLASH, chip.flash_hz);
-    set_mhz(DIAG_BUS, chip.display_bus_hz);
-
-    lv_mem_monitor_t mem;
-    lv_mem_monitor(&mem);
-    lv_snprintf(text, sizeof(text), "%u %%", (unsigned)mem.used_pct);
-    set_value(DIAG_HEAP, text, AURIS_COLOR_ON_SURFACE);
-    lv_snprintf(text, sizeof(text), "%u %%", (unsigned)mem.frag_pct);
-    set_value(DIAG_FRAG, text, AURIS_COLOR_ON_SURFACE);
-
-    // Peak against size; amber past three quarters, since running out is a fault (CMakeLists.txt).
-    lv_snprintf(text, sizeof(text), "%lu / %lu B", (unsigned long)chip.core1_stack_peak,
-                (unsigned long)chip.core1_stack_size);
-    set_value(DIAG_STACK1, text,
-              chip.core1_stack_peak * 4u > chip.core1_stack_size * 3u ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
-
-    temp_monitor_stats_t t;
-    temp_monitor_read(&t);
-    set_celsius(DIAG_TEMP_NOW, t.valid, t.now_dc);
-    set_celsius(DIAG_TEMP_AVG5, t.valid, t.avg5_dc);
-    set_celsius(DIAG_TEMP_PEAK5, t.valid, t.peak5_dc);
-    set_celsius(DIAG_TEMP_BOOT, t.valid, t.boot_peak_dc);
-
-    refresh_usb_bus();
-}
-
-// The catalog's own names for what Service sends, shortened only where the full name does not fit
-// the row (docs/service/16-pod-protocol.md §16.1).
-static const char *msg_name(uint8_t id)
-{
-    switch (id)
-    {
-    case AURIS_MSG_HANDSHAKE_REQUEST:
-        return "HandshakeReq";
-    case AURIS_MSG_STATE_SYNC:
-        return "StateSync";
-    case AURIS_MSG_SET_VOLUME:
-        return "SetVolume";
-    case AURIS_MSG_SET_MUTE:
-        return "SetMute";
-    case AURIS_MSG_HANDSHAKE_REJECTED:
-        return "HandshakeRej";
-    case AURIS_MSG_AUDIO_NAME:
-        return "AudioName";
-    case AURIS_MSG_SERVICE_STOPPING:
-        return "ServiceStopping";
-    case AURIS_MSG_POD_NAME:
-        return "PodName";
-    case AURIS_MSG_ENTER_LOADER:
-        return "EnterLoader";
-    default:
-        return "?";
-    }
-}
-
-// The headline: which of the states that all look like "the Pod went quiet" from the host this one
-// is (docs/pod/04-display-rendering.md §4.9's table). The link state decides first; on a healthy
-// link, an unanswered resync outranks the flags, because it is the case that looks healthy from the
-// host while every gesture is reverted. "No state yet" is flags_known, NOT flags == 0: told nothing
-// and told it is orphaned both carry zero flags (docs/service/06-entity-lifecycle.md §6.5).
-static void refresh_status(const pod_render_state_event_t *s)
-{
-    const char *word;
-    lv_color_t color;
-    switch ((pod_link_state_t)s->link_state)
-    {
-    case POD_LINK_WAITING_HANDSHAKE:
-        word = "Waiting";
-        color = AURIS_STATUS_WARNING;
-        break;
-    case POD_LINK_REJECTED:
-        word = "Rejected";
-        color = AURIS_STATUS_ERROR;
-        break;
-    case POD_LINK_SERVICE_UNAVAILABLE:
-        word = "No service";
-        color = AURIS_STATUS_ERROR;
-        break;
-    case POD_LINK_UPDATING:
-        word = "Updating";
-        color = AURIS_STATUS_NEUTRAL;
-        break;
-    case POD_LINK_ACTIVE:
-    default:
-        if ((pod_sync_state_t)s->sync_state == POD_SYNC_UNANSWERED)
-        {
-            word = "Not responding";
-            color = AURIS_STATUS_ERROR;
-        }
-        else if (!s->flags_known)
-        {
-            word = "No state yet";
-            color = AURIS_STATUS_WARNING;
-        }
-        else if ((s->flags & AURIS_STATE_SYNC_FLAGS_PAIRED) == 0u)
-        {
-            word = "Not paired";
-            color = AURIS_STATUS_NEUTRAL;
-        }
-        else if ((s->flags & AURIS_STATE_SYNC_FLAGS_AUDIO_AVAILABLE) == 0u)
-        {
-            word = "Card unavailable";
-            color = AURIS_STATUS_WARNING;
-        }
-        else
-        {
-            word = "Active";
-            color = AURIS_STATUS_OK;
-        }
-        break;
-    }
-    set_label(s_dev_state, word, color);
-}
-
-// The mirror Core 1 already keeps (ipc/state_mailbox.h): live even while recording is stopped.
-static void refresh_link(const pod_render_state_event_t *s)
-{
-    char num[16];
-    char text[32];
-
-    static const char *const sync_text[] = {
-        [POD_SYNC_CONFIRMED] = "Confirmed",
-        [POD_SYNC_PENDING] = "Pending",
-        [POD_SYNC_UNANSWERED] = "Unanswered",
-    };
-    const pod_sync_state_t sync = (pod_sync_state_t)s->sync_state;
-    set_value(DIAG_SYNC, sync <= POD_SYNC_UNANSWERED ? sync_text[sync] : "?",
-              sync == POD_SYNC_CONFIRMED ? AURIS_COLOR_ON_SURFACE
-              : sync == POD_SYNC_PENDING ? AURIS_STATUS_WARNING
-                                         : AURIS_STATUS_ERROR);
-
-    // P/A/C as digits for every combination rather than named, so "P0 A0" (orphaned) and "P1 A0"
-    // (paired, audio endpoint absent) stay visibly different — two separate rows of
-    // docs/service/06-entity-lifecycle.md §6.2 and two separate reasons the Pod goes quiet.
-    if (!s->flags_known)
-    {
-        set_value(DIAG_FLAGS, "-", AURIS_STATUS_WARNING);
-    }
-    else
-    {
-        lv_snprintf(text, sizeof(text), "P%u A%u C%u", (s->flags & AURIS_STATE_SYNC_FLAGS_PAIRED) ? 1u : 0u,
-                    (s->flags & AURIS_STATE_SYNC_FLAGS_AUDIO_AVAILABLE) ? 1u : 0u, s->controllable ? 1u : 0u);
-        set_value(DIAG_FLAGS, text, s->controllable ? AURIS_COLOR_ON_SURFACE : AURIS_STATUS_WARNING);
-    }
-
-    // The CONFIRMED values, never the provisional ones the arc shows mid-gesture: showing those
-    // here would re-merge the two numbers docs/pod/02-usb-transport.md §2.8 keeps apart.
-    lv_snprintf(text, sizeof(text), "%s %%", fixed(num, sizeof(num), (int32_t)(s->volume / 10u), 1));
-    set_value(DIAG_VOLUME, text, AURIS_COLOR_ON_SURFACE);
-    set_value(DIAG_MUTED, (s->muted ? "Yes" : "No"), AURIS_COLOR_ON_SURFACE);
-
-    // Counted from the page's baseline, and held where it was while recording is stopped.
-    const uint32_t seq = pod_diag_recording() ? s->confirm_seq : s_confirm_stop_seq;
-    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)(seq - s_confirm_base));
-    set_value(DIAG_CONFIRMATIONS, text, recorded(AURIS_COLOR_ON_SURFACE));
-}
-
-// Core 0's figures (ipc/diag_mailbox.h). While recording is stopped they are what Core 0 last
-// published, so they turn caption grey: still readable, plainly not live.
-static void refresh_core0(const pod_diag_event_t *d)
-{
-    char num[16];
-    char text[32];
-    const bool live = pod_diag_recording();
-    const lv_color_t normal = live ? AURIS_COLOR_ON_SURFACE : AURIS_COLOR_CAPTION;
-    const lv_color_t warning = live ? AURIS_STATUS_WARNING : AURIS_COLOR_CAPTION;
-    const lv_color_t error = live ? AURIS_STATUS_ERROR : AURIS_COLOR_CAPTION;
-
-    // Link: the last frame, and how long ago — the age is what shows a Service that stopped talking.
-    if (d->last_rx_id == 0u)
-    {
-        set_value(DIAG_LAST_MESSAGE, "-", normal);
-        set_value(DIAG_LAST_MESSAGE_AGE, "-", normal);
-    }
-    else
-    {
-        set_value(DIAG_LAST_MESSAGE, msg_name(d->last_rx_id), normal);
-        const uint32_t age_ms = recorded_now_ms() - d->last_rx_ms;
-        if (age_ms < 60000u)
-        {
-            lv_snprintf(text, sizeof(text), "%s s", fixed(num, sizeof(num), (int32_t)(age_ms / 100u), 1));
-        }
-        else
-        {
-            duration(text, sizeof(text), age_ms / 1000u);
-        }
-        set_value(DIAG_LAST_MESSAGE_AGE, text, normal);
-    }
-    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)d->rx_count);
-    set_value(DIAG_RECEIVED, text, normal);
-
-    // Sending. The session count is the alarm; a since-boot total inherited from an earlier session
-    // is history, so amber (auris_link.h says why both exist).
-    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)d->tx_dropped_session);
-    set_value(DIAG_DROPPED_SESSION, text, d->tx_dropped_session != 0u ? error : normal);
-    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)d->tx_dropped);
-    set_value(DIAG_DROPPED_BOOT, text, d->tx_dropped != 0u ? warning : normal);
-    lv_snprintf(text, sizeof(text), "%u", (unsigned)d->tx_pending);
-    set_value(DIAG_QUEUED, text, normal);
-    // The raw input to SERVICE_UNAVAILABLE (docs/service/16-pod-protocol.md §16.5).
-    lv_snprintf(text, sizeof(text), "%lu ms", (unsigned long)d->tx_stall_ms);
-    set_value(DIAG_STALLED, text, d->tx_stall_ms != 0u ? warning : normal);
-    set_value(DIAG_BRACKET, (d->bracket_open ? "Yes" : "No"), normal);
-    static const char *const resync_text[] = {"Idle", "Awaiting Service", "Awaiting answer"};
-    set_value(DIAG_RESYNC, d->resync_phase < 3u ? resync_text[d->resync_phase] : "?",
-              d->resync_phase != 0u ? warning : normal);
-
-    // Rings. A dropped push is an event that no longer exists, so it outranks depth: red for that,
-    // amber for a peak past half of what the ring can hold.
-    const uint16_t usable = d->ring_capacity > 1u ? (uint16_t)(d->ring_capacity - 1u) : 1u;
-    const uint16_t used[2] = {d->intent_used, d->inject_used};
-    const uint16_t peak[2] = {d->intent_peak, d->inject_peak};
-    for (unsigned i = 0; i < 2u; i++)
-    {
-        lv_snprintf(text, sizeof(text), "%u \xC2\xB7 %s %u", (unsigned)used[i], "peak", (unsigned)peak[i]);
-        const bool deep = peak[i] * 2u > usable;
-        set_value(DIAG_TO_CORE0 + i, text, deep ? warning : normal);
-
-        ring_bar_t *bar = &s_ring_bar[i];
-        const lv_coord_t fill_w = (lv_coord_t)((uint32_t)DIAG_INNER_W * (used[i] > usable ? usable : used[i]) / usable);
-        if (fill_w != bar->fill_w)
-        {
-            bar->fill_w = fill_w;
-            lv_obj_set_width(bar->fill, fill_w);
-        }
-        lv_coord_t peak_x = (lv_coord_t)((uint32_t)DIAG_INNER_W * (peak[i] > usable ? usable : peak[i]) / usable);
-        peak_x = peak_x > DIAG_INNER_W - 3 ? DIAG_INNER_W - 3 : peak_x;
-        if (peak_x != bar->peak_x)
-        {
-            bar->peak_x = peak_x;
-            lv_obj_set_x(bar->peak, peak_x);
-        }
-        if (lv_obj_get_style_bg_color(bar->peak, LV_PART_MAIN).full != (deep ? warning : normal).full)
-        {
-            lv_obj_set_style_bg_color(bar->peak, deep ? warning : normal, LV_PART_MAIN);
-        }
-    }
-    lv_snprintf(text, sizeof(text), "%u", (unsigned)d->ring_dropped);
-    set_value(DIAG_RING_DROPPED, text, d->ring_dropped != 0u ? error : normal);
-}
-
-// Touch is this core's own (touch/ft6146.h), counted here and paused by the same Stop.
-static void refresh_touch(void)
-{
-    char text[24];
-    ft6146_stats_t t;
-    ft6146_get_stats(&t);
-    set_count(DIAG_INTERRUPTS, t.irq_count);
-    set_count(DIAG_READS, t.reads);
-    set_count(DIAG_EMPTY_READS, t.empty_reads);
-    // Non-zero answers docs/pod/05-touch-interaction.md §5.4's open question: this part does
-    // populate the event flag, and taps that would have been lost were rebuilt.
-    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)t.recovered);
-    set_value(DIAG_RECOVERED, text, recorded(t.recovered != 0u ? AURIS_STATUS_OK : AURIS_COLOR_ON_SURFACE));
-    lv_snprintf(text, sizeof(text), "%lu ms", (unsigned long)t.max_latency_ms);
-    set_value(DIAG_WORST_LATENCY, text, recorded(AURIS_COLOR_ON_SURFACE));
-    // A failed read is the bus misbehaving, not a gesture going wrong, so any at all is red.
-    lv_snprintf(text, sizeof(text), "%lu", (unsigned long)t.failed_reads);
-    set_value(DIAG_FAILED_READS, text, recorded(t.failed_reads != 0u ? AURIS_STATUS_ERROR : AURIS_COLOR_ON_SURFACE));
-    // Read time is what Core 1 waits on the bus per read, in ms to two decimals (10 µs units).
-    char num[16];
-    const uint32_t attempts = t.reads + t.failed_reads;
-    const uint32_t avg_us = attempts != 0u ? t.read_us_total / attempts : 0u;
-    lv_snprintf(text, sizeof(text), "%s ms", fixed(num, sizeof(num), (int32_t)(avg_us / 10u), 2));
-    set_value(DIAG_READ_AVG, text, recorded(AURIS_COLOR_ON_SURFACE));
-    lv_snprintf(text, sizeof(text), "%s ms", fixed(num, sizeof(num), (int32_t)(t.read_us_max / 10u), 2));
-    set_value(DIAG_READ_WORST, text, recorded(AURIS_COLOR_ON_SURFACE));
-}
-
-// One block of rows per frame class, in this order: frames, average, 95th, 99th, worst, touch.
-enum
-{
-    FRAME_ROW_COUNT = 0,
-    FRAME_ROW_AVG,
-    FRAME_ROW_P95,
-    FRAME_ROW_P99,
-    FRAME_ROW_WORST,
-    FRAME_ROW_TOUCH,
-    FRAME_ROWS
-};
-
-_Static_assert(DIAG_FRAMES_UP - DIAG_FRAMES_DOWN == FRAME_ROWS, "a frame block is FRAME_ROWS rows");
-_Static_assert(DIAG_CPU - DIAG_FRAMES_UP == FRAME_ROWS, "a frame block is FRAME_ROWS rows");
-
-static void set_frame_ms(unsigned which, uint32_t ms_x10)
-{
-    char num[16];
-    char text[24];
-    lv_snprintf(text, sizeof(text), "%s ms", fixed(num, sizeof(num), (int32_t)ms_x10, 1));
-    set_value(which, text, recorded(frame_color(ms_x10 * 100u)));
-}
-
-static void refresh_frame_block(unsigned base, const lv_port_frame_stats_t *f)
-{
-    char num[16];
-    char text[32];
-    set_count(base + FRAME_ROW_COUNT, f->frames);
-    set_frame_ms(base + FRAME_ROW_AVG, f->avg_ms_x10);
-    set_frame_ms(base + FRAME_ROW_P95, f->p95_ms * 10u);
-    set_frame_ms(base + FRAME_ROW_P99, f->p99_ms * 10u);
-    set_frame_ms(base + FRAME_ROW_WORST, f->max_ms * 10u);
-    // Touch per frame, and its share of all the refresh time: what an asynchronous read gives back.
-    const uint32_t per_frame_us = f->frames != 0u ? f->touch_us / f->frames : 0u;
-    const uint32_t share_x10 = f->total_ms != 0u ? (uint32_t)((uint64_t)f->touch_us / f->total_ms) : 0u;
-    lv_snprintf(text, sizeof(text), "%s ms, ", fixed(num, sizeof(num), (int32_t)(per_frame_us / 10u), 2));
-    const size_t len = strlen(text);
-    lv_snprintf(text + len, sizeof(text) - len, "%s%%", fixed(num, sizeof(num), (int32_t)share_x10, 1));
-    set_value(base + FRAME_ROW_TOUCH, text, recorded(AURIS_COLOR_ON_SURFACE));
-}
-
-// Frames are this core's too (ui/lv_port.h), counted in LVGL's monitor callback.
-static void refresh_frames(void)
-{
-    lv_port_frame_stats_t f[2];
-    lv_port_frame_stats(f);
-    refresh_frame_block(DIAG_FRAMES_DOWN, &f[LV_PORT_FRAMES_TOUCHED]);
-    refresh_frame_block(DIAG_FRAMES_UP, &f[LV_PORT_FRAMES_UNTOUCHED]);
-}
-
-// The draw profile (ui/lv_port.h's lv_port_draw_stats): one card per finger class, a column per
-// frame-rate range — slow, mid, fast — and a row per kind of drawing, the costliest in the slowest
-// range first, so the top row is the first thing to fix. A tap on either card cycles both through
-// three views: ms per frame, share of the range's frame time, and the single worst frame.
-enum
-{
-    DRAW_ROW_FRAMES = 0,
-    DRAW_ROW_TIME,
-    DRAW_ROW_KIND0,
-    DRAW_ROW_MASKED = DRAW_ROW_KIND0 + LV_PORT_DRAW_KINDS,
-    DRAW_ROW_CORE0,
-    DRAW_ROW_OBJ_DRAWS,
-    DRAW_ROW_STYLE_READS,
-    DRAW_ROWS
-};
-
-enum
-{
-    DRAW_VIEW_MS = 0,
-    DRAW_VIEW_SHARE,
-    DRAW_VIEW_WORST,
-    DRAW_VIEWS
-};
-
-#define DRAW_CELL_W 54
-
-static lv_obj_t *s_draw_view_label[2];
-static lv_obj_t *s_draw_caption[2][DRAW_ROWS];
-static lv_obj_t *s_draw_cell[2][DRAW_ROWS][LV_PORT_RANGES];
-static uint8_t s_draw_view;
-
-static const char *const s_draw_kind_name[LV_PORT_DRAW_KINDS] = {
-    "Rect", "Rounded", "Glyphs", "Labels", "Image", "Shapes", "Layers", "Ring", "Layout", "Style",
-    "Wait", "Other",
-};
-_Static_assert(LV_PORT_DRAW_KINDS == 12, "one name per draw kind");
-
-// A count per frame: as is up to 9999, then in thousands with one decimal.
-static const char *draw_count(char *out, size_t size, uint64_t n)
-{
-    if (n < 10000u)
-    {
-        lv_snprintf(out, size, "%lu", (unsigned long)n);
-    }
-    else
-    {
-        char num[12];
-        lv_snprintf(out, size, "%sk", fixed(num, sizeof(num), (int32_t)((n + 50u) / 100u), 1));
-    }
-    return out;
-}
-
-// µs as ms with one decimal.
-static const char *draw_ms(char *out, size_t size, uint64_t us)
-{
-    return fixed(out, size, (int32_t)((us + 50u) / 100u), 1);
-}
-
-// part of whole, as a percentage with no decimals.
-static const char *draw_pct(char *out, size_t size, uint64_t part, uint64_t whole)
-{
-    lv_snprintf(out, size, "%lu%%", (unsigned long)(whole != 0u ? (part * 100u + whole / 2u) / whole : 0u));
-    return out;
-}
-
-static void refresh_draw_card(unsigned card, const lv_port_draw_stats_t *st)
-{
-    char v[16];
-    const lv_color_t normal = recorded(AURIS_COLOR_ON_SURFACE);
-    const bool worst = s_draw_view == DRAW_VIEW_WORST;
-    // In the worst-frame view the one frame fills its own range's column; the others show a dash.
-    unsigned worst_range = LV_PORT_RANGES;
-    if (worst && st->worst.frame_us != 0u)
-    {
-        worst_range = st->worst.frame_us > LV_PORT_RANGE_SLOW_US   ? LV_PORT_RANGE_SLOW
-                      : st->worst.frame_us < LV_PORT_RANGE_FAST_US ? LV_PORT_RANGE_FAST
-                                                                   : LV_PORT_RANGE_MID;
-    }
-
-    static const char *const view_name[DRAW_VIEWS] = {"ms per frame", "share of frame time", "worst frame, ms"};
-    set_label(s_draw_view_label[card], view_name[s_draw_view], AURIS_COLOR_CAPTION);
-
-    // The kinds, costliest first by the slowest range that has frames (or by the worst frame).
-    unsigned order[LV_PORT_DRAW_KINDS];
-    uint64_t key[LV_PORT_DRAW_KINDS];
-    unsigned by = LV_PORT_RANGE_SLOW;
-    while (by + 1u < LV_PORT_RANGES && st->range[by].frames == 0u)
-    {
-        by++;
-    }
-    for (unsigned k = 0; k < LV_PORT_DRAW_KINDS; k++)
-    {
-        order[k] = k;
-        key[k] = worst ? st->worst.kind_us[k] : st->range[by].kind_us[k];
-    }
-    for (unsigned i = 1; i < LV_PORT_DRAW_KINDS; i++) // insertion sort, descending
-    {
-        const unsigned o = order[i];
-        unsigned j = i;
-        while (j > 0u && key[order[j - 1u]] < key[o])
-        {
-            order[j] = order[j - 1u];
-            j--;
-        }
-        order[j] = o;
-    }
-    for (unsigned i = 0; i < LV_PORT_DRAW_KINDS; i++)
-    {
-        set_label(s_draw_caption[card][DRAW_ROW_KIND0 + i], s_draw_kind_name[order[i]], AURIS_COLOR_CAPTION);
-    }
-
-    uint32_t all_frames = 0;
-    for (unsigned r = 0; r < LV_PORT_RANGES; r++)
-    {
-        all_frames += st->range[r].frames;
-    }
-
-    for (unsigned r = 0; r < LV_PORT_RANGES; r++)
-    {
-        const lv_port_draw_range_t *rg = &st->range[r];
-        if (worst ? r != worst_range : rg->frames == 0u)
-        {
-            for (unsigned row = 0; row < DRAW_ROWS; row++)
-            {
-                set_label(s_draw_cell[card][row][r], "-", normal);
-            }
-            continue;
-        }
-
-        if (worst)
-        {
-            set_label(s_draw_cell[card][DRAW_ROW_FRAMES][r], "1", normal);
-            set_label(s_draw_cell[card][DRAW_ROW_TIME][r], draw_ms(v, sizeof(v), st->worst.frame_us),
-                      recorded(frame_color(st->worst.frame_us)));
-            for (unsigned i = 0; i < LV_PORT_DRAW_KINDS; i++)
-            {
-                set_label(s_draw_cell[card][DRAW_ROW_KIND0 + i][r],
-                          draw_ms(v, sizeof(v), st->worst.kind_us[order[i]]), normal);
-            }
-            set_label(s_draw_cell[card][DRAW_ROW_MASKED][r], draw_ms(v, sizeof(v), st->worst.masked_us), normal);
-            set_label(s_draw_cell[card][DRAW_ROW_CORE0][r], draw_ms(v, sizeof(v), st->worst.core0_us), normal);
-            set_label(s_draw_cell[card][DRAW_ROW_OBJ_DRAWS][r], draw_count(v, sizeof(v), st->worst.obj_draws), normal);
-            set_label(s_draw_cell[card][DRAW_ROW_STYLE_READS][r], draw_count(v, sizeof(v), st->worst.style_reads),
-                      normal);
-            continue;
-        }
-
-        const uint64_t avg_us = rg->frame_us / rg->frames;
-        if (s_draw_view == DRAW_VIEW_SHARE)
-        {
-            set_label(s_draw_cell[card][DRAW_ROW_FRAMES][r], draw_pct(v, sizeof(v), rg->frames, all_frames), normal);
-        }
-        else
-        {
-            lv_snprintf(v, sizeof(v), "%lu", (unsigned long)rg->frames);
-            set_label(s_draw_cell[card][DRAW_ROW_FRAMES][r], v, normal);
-        }
-        set_label(s_draw_cell[card][DRAW_ROW_TIME][r], draw_ms(v, sizeof(v), avg_us),
-                  recorded(frame_color((uint32_t)avg_us)));
-        for (unsigned i = 0; i < LV_PORT_DRAW_KINDS; i++)
-        {
-            const uint64_t us = rg->kind_us[order[i]];
-            set_label(s_draw_cell[card][DRAW_ROW_KIND0 + i][r],
-                      s_draw_view == DRAW_VIEW_SHARE ? draw_pct(v, sizeof(v), us, rg->frame_us)
-                                                     : draw_ms(v, sizeof(v), us / rg->frames),
-                      normal);
-        }
-        set_label(s_draw_cell[card][DRAW_ROW_MASKED][r],
-                  s_draw_view == DRAW_VIEW_SHARE ? draw_pct(v, sizeof(v), rg->masked_us, rg->frame_us)
-                                                 : draw_ms(v, sizeof(v), rg->masked_us / rg->frames),
-                  normal);
-        // Core 0 runs alongside, so its share of this core's frame time means nothing either: ms.
-        set_label(s_draw_cell[card][DRAW_ROW_CORE0][r], draw_ms(v, sizeof(v), rg->core0_us / rg->frames), normal);
-        // Counts stay per frame in every view: a share of them means nothing.
-        set_label(s_draw_cell[card][DRAW_ROW_OBJ_DRAWS][r], draw_count(v, sizeof(v), rg->obj_draws / rg->frames),
-                  normal);
-        set_label(s_draw_cell[card][DRAW_ROW_STYLE_READS][r],
-                  draw_count(v, sizeof(v), rg->style_reads / rg->frames), normal);
-    }
-}
-
-static void refresh_draw(void)
-{
-    const lv_port_draw_stats_t *st = lv_port_draw_stats();
-    refresh_draw_card(0, &st[LV_PORT_FRAMES_TOUCHED]);
-    refresh_draw_card(1, &st[LV_PORT_FRAMES_UNTOUCHED]);
-}
-
-// Frozen beats stopped: a frozen page shows nothing live at all, Core 0's figures included.
-static void refresh_mode(void)
-{
-    set_label(s_dev_mode, s_dev_frozen ? "Frozen" : (pod_diag_recording() ? "" : "Recording stopped"),
-              AURIS_STATUS_WARNING);
-    set_label(s_dev_record_label, pod_diag_recording() ? "Stop" : "Start", AURIS_COLOR_ON_SURFACE);
-    set_label(s_dev_freeze_label, (s_dev_frozen ? "Live" : "Freeze"), AURIS_COLOR_ON_SURFACE);
-}
-
-static void dev_refresh(lv_timer_t *timer)
-{
-    (void)timer;
-    pod_render_state_event_t state;
-    pod_state_mailbox_read(&state);
-    pod_diag_event_t diag;
-    pod_diag_mailbox_read(&diag);
-
-    refresh_status(&state);
-    refresh_link(&state);
-    refresh_core0(&diag);
-    refresh_touch();
-    refresh_frames();
-    if (s_diag_ticks == 0u)
-    {
-        chip_refresh();
-    }
-    s_diag_ticks = (uint8_t)((s_diag_ticks + 1u) % DEV_CHIP_EVERY);
-}
-
-static void dev_action(dev_action_t action)
-{
-    pod_render_state_event_t state;
-    pod_state_mailbox_read(&state);
-
-    switch (action)
-    {
-    case DEV_ACTION_RECORD:
-        if (pod_diag_recording())
-        {
-            s_stopped_at_ms = to_ms_since_boot(get_absolute_time());
-            s_confirm_stop_seq = state.confirm_seq;
-            pod_diag_set_recording(false);
-        }
-        else
-        {
-            // Whatever was confirmed while stopped is not counted.
-            s_confirm_base += state.confirm_seq - s_confirm_stop_seq;
-            pod_diag_set_recording(true);
-        }
-        break;
-    case DEV_ACTION_FREEZE:
-        s_dev_frozen = !s_dev_frozen;
-        if (s_dev_frozen)
-        {
-            lv_timer_pause(s_diag_timer);
-        }
-        else
-        {
-            lv_timer_resume(s_diag_timer);
-        }
-        break;
-    case DEV_ACTION_RESET:
-        // Everything recorded starts again from zero. Core 0's figures clear at its next wake, which
-        // the request itself causes; the touch counters and the confirmations baseline are this
-        // core's and clear now. The tap on Reset is itself a touch, so the touch card starts again
-        // from that one.
-        pod_diag_request_reset();
-        ft6146_reset_stats();
-        lv_port_frame_stats_reset();
-        s_confirm_base = state.confirm_seq;
-        s_confirm_stop_seq = state.confirm_seq;
-        s_stopped_at_ms = to_ms_since_boot(get_absolute_time());
-        break;
-    case DEV_ACTION_DRAW_VIEW:
-    case DEV_ACTION_NONE:
-    default:
-        return;
-    }
-    refresh_mode();
-    if (!s_dev_frozen)
-    {
-        dev_refresh(NULL);
-    }
-}
-
-// The timer lives exactly as long as the section: deleting the page, by whichever path, deletes it.
-static void diag_section_deleted(lv_event_t *e)
-{
-    (void)e;
-    if (s_diag_timer != NULL)
-    {
-        lv_timer_del(s_diag_timer);
-        s_diag_timer = NULL;
-    }
-}
-
-static lv_obj_t *diag_card(lv_obj_t *col, const char *title)
-{
-    lv_obj_t *card = bench_card(col);
-    lv_obj_set_width(card, DIAG_CARD_W);
-    lv_obj_t *t = bench_text(card, &auris_text_18, BENCH_SECTION_COLOR, title);
-    lv_obj_set_style_pad_bottom(t, 2, LV_PART_MAIN);
-    return card;
-}
-
-// One "caption ........ value" line; returns the value label.
-static lv_obj_t *diag_row(lv_obj_t *card, const char *caption)
-{
-    lv_obj_t *row = bare_obj(card);
-    lv_obj_set_size(row, DIAG_INNER_W, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
-    bench_text(row, &auris_text_18, AURIS_COLOR_CAPTION, caption);
-    return bench_text(row, &auris_text_18, AURIS_COLOR_ON_SURFACE, "-");
-}
-
-// A ring's occupancy as a bar under its row: a track the width of the row, the live fill, and a
-// thin marker at the high-water mark. Display only.
-static void ring_bar(lv_obj_t *card, ring_bar_t *bar)
-{
-    lv_obj_t *track = bare_obj(card);
-    lv_obj_set_size(track, DIAG_INNER_W, RING_BAR_H);
-    lv_obj_set_style_radius(track, RING_BAR_H / 2, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(track, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_clip_corner(track, true, LV_PART_MAIN);
-    lv_obj_add_flag(track, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(track, LV_OBJ_FLAG_CLICKABLE);
-
-    bar->fill = bare_obj(track);
-    lv_obj_set_size(bar->fill, 0, RING_BAR_H);
-    lv_obj_set_style_bg_color(bar->fill, AURIS_COLOR_ON_SURFACE, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(bar->fill, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_clear_flag(bar->fill, LV_OBJ_FLAG_CLICKABLE);
-
-    bar->peak = bare_obj(track);
-    lv_obj_set_size(bar->peak, 3, RING_BAR_H);
-    lv_obj_set_style_bg_color(bar->peak, AURIS_COLOR_ON_SURFACE, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(bar->peak, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_clear_flag(bar->peak, LV_OBJ_FLAG_CLICKABLE);
-
-    bar->fill_w = 0;
-    bar->peak_x = 0;
-}
-
-// One draw-profile line: a caption, then a right-aligned cell per range. Returns the caption.
-static lv_obj_t *draw_row(lv_obj_t *card, const char *caption, lv_color_t color, lv_obj_t *cells[LV_PORT_RANGES],
-                          const char *const values[LV_PORT_RANGES])
-{
-    lv_obj_t *row = bare_obj(card);
-    lv_obj_set_size(row, DIAG_INNER_W, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *cap = bench_text(row, &auris_text_18, AURIS_COLOR_CAPTION, caption);
-    lv_obj_set_flex_grow(cap, 1);
-    for (unsigned r = 0; r < LV_PORT_RANGES; r++)
-    {
-        lv_obj_t *cell = bench_text(row, &auris_text_18, color, values != NULL ? values[r] : "-");
-        lv_obj_set_width(cell, DRAW_CELL_W);
-        lv_obj_set_style_text_align(cell, LV_TEXT_ALIGN_RIGHT, LV_PART_MAIN);
-        if (cells != NULL)
-        {
-            cells[r] = cell;
-        }
-    }
-    return cap;
-}
-
-// The card itself is the tap target: its rows do not take touches, so a tap anywhere on it lands here.
-static void draw_card_build(lv_obj_t *card, unsigned c)
-{
-    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_user_data(card, (void *)(uintptr_t)DEV_ACTION_DRAW_VIEW);
-    s_draw_view_label[c] = bench_text(card, &auris_text_18, AURIS_COLOR_CAPTION, "");
-
-    static const char *const ranges[LV_PORT_RANGES] = {"Slow", "Mid", "Fast"};
-    draw_row(card, "", BENCH_SECTION_COLOR, NULL, ranges);
-    s_draw_caption[c][DRAW_ROW_FRAMES] = draw_row(card, "Frames", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_FRAMES], NULL);
-    s_draw_caption[c][DRAW_ROW_TIME] = draw_row(card, "Frame", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_TIME], NULL);
-    for (unsigned k = 0; k < LV_PORT_DRAW_KINDS; k++)
-    {
-        s_draw_caption[c][DRAW_ROW_KIND0 + k] = draw_row(card, s_draw_kind_name[k], AURIS_COLOR_ON_SURFACE,
-                                                         s_draw_cell[c][DRAW_ROW_KIND0 + k], NULL);
-    }
-    s_draw_caption[c][DRAW_ROW_MASKED] = draw_row(card, "Masked", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_MASKED], NULL);
-    s_draw_caption[c][DRAW_ROW_CORE0] =
-        draw_row(card, "Core 0", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_CORE0], NULL);
-    s_draw_caption[c][DRAW_ROW_OBJ_DRAWS] =
-        draw_row(card, "Objects", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_OBJ_DRAWS], NULL);
-    s_draw_caption[c][DRAW_ROW_STYLE_READS] =
-        draw_row(card, "Lookups", AURIS_COLOR_ON_SURFACE, s_draw_cell[c][DRAW_ROW_STYLE_READS], NULL);
-}
-
-// A pill-shaped control. Bubbling, like a language entry: the tap is recognised in page_event_cb,
-// by distance, and a drag that starts on it still scrolls or closes the page.
-static lv_obj_t *dev_button(lv_obj_t *row, dev_action_t action)
-{
-    lv_obj_t *b = bare_obj(row);
-    lv_obj_set_size(b, DEV_BUTTON_W, DEV_BUTTON_H);
-    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON_PRESSED, LV_STATE_PRESSED);
-    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_set_user_data(b, (void *)(uintptr_t)action);
-
-    lv_obj_t *label = text_label(b, &auris_text_18, AURIS_COLOR_ON_SURFACE);
-    lv_label_set_text(label, "");
-    lv_obj_center(label);
-    return label;
-}
-
-static void page_build_dev_tools(void)
-{
-    lv_obj_t *col = page_column(10);
-    lv_obj_t *title = text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
-    lv_label_set_text(title, "Dev tools");
-    lv_obj_set_style_pad_bottom(title, 8, LV_PART_MAIN); // as page_title
-
-    // The status band: one word in its status colour, and under it what the page itself is doing.
-    s_dev_state = text_label(col, &auris_text_24, AURIS_STATUS_NEUTRAL);
-    lv_label_set_text(s_dev_state, "");
-    s_dev_mode = text_label(col, &auris_text_18, AURIS_STATUS_WARNING);
-    lv_label_set_text(s_dev_mode, "");
-
-    lv_obj_t *controls = bare_obj(col);
-    lv_obj_set_size(controls, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(controls, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(controls, 8, LV_PART_MAIN);
-    lv_obj_set_style_pad_bottom(controls, 4, LV_PART_MAIN);
-    lv_obj_add_flag(controls, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(controls, LV_OBJ_FLAG_CLICKABLE);
-    s_dev_record_label = dev_button(controls, DEV_ACTION_RECORD);
-    s_dev_freeze_label = dev_button(controls, DEV_ACTION_FREEZE);
-    lv_label_set_text(dev_button(controls, DEV_ACTION_RESET), "Reset");
-
-    lv_obj_t *link = diag_card(col, "Link");
-    s_diag_value[DIAG_SYNC] = diag_row(link, "Sync");
-    s_diag_value[DIAG_FLAGS] = diag_row(link, "Flags");
-    s_diag_value[DIAG_VOLUME] = diag_row(link, "Volume");
-    s_diag_value[DIAG_MUTED] = diag_row(link, "Muted");
-    s_diag_value[DIAG_CONFIRMATIONS] = diag_row(link, "Confirmations");
-    s_diag_value[DIAG_LAST_MESSAGE] = diag_row(link, "Last message");
-    s_diag_value[DIAG_LAST_MESSAGE_AGE] = diag_row(link, "Elapsed");
-    s_diag_value[DIAG_RECEIVED] = diag_row(link, "Received");
-
-    lv_obj_t *sending = diag_card(col, "Sending");
-    s_diag_value[DIAG_DROPPED_SESSION] = diag_row(sending, "Lost, session");
-    s_diag_value[DIAG_DROPPED_BOOT] = diag_row(sending, "Lost, total");
-    s_diag_value[DIAG_QUEUED] = diag_row(sending, "Queued");
-    s_diag_value[DIAG_STALLED] = diag_row(sending, "In flight for");
-    s_diag_value[DIAG_BRACKET] = diag_row(sending, "Change open");
-    s_diag_value[DIAG_RESYNC] = diag_row(sending, "Resync");
-
-    lv_obj_t *rings = diag_card(col, "Core rings");
-    s_diag_value[DIAG_TO_CORE0] = diag_row(rings, "To core 0");
-    ring_bar(rings, &s_ring_bar[0]);
-    s_diag_value[DIAG_TO_CORE1] = diag_row(rings, "To core 1");
-    ring_bar(rings, &s_ring_bar[1]);
-    s_diag_value[DIAG_RING_DROPPED] = diag_row(rings, "Lost");
-
-    lv_obj_t *touch = diag_card(col, "Touch");
-    s_diag_value[DIAG_INTERRUPTS] = diag_row(touch, "Interrupts");
-    s_diag_value[DIAG_READS] = diag_row(touch, "Reads");
-    s_diag_value[DIAG_EMPTY_READS] = diag_row(touch, "Empty reads");
-    s_diag_value[DIAG_RECOVERED] = diag_row(touch, "Recovered taps");
-    s_diag_value[DIAG_WORST_LATENCY] = diag_row(touch, "Worst latency");
-    s_diag_value[DIAG_FAILED_READS] = diag_row(touch, "Failed reads");
-    s_diag_value[DIAG_READ_AVG] = diag_row(touch, "Read time");
-    s_diag_value[DIAG_READ_WORST] = diag_row(touch, "Slowest read");
-
-    static const char *const frame_captions[FRAME_ROWS] = {"Frames", "Average", "95th", "99th", "Worst", "Touch reads"};
-    lv_obj_t *down = diag_card(col, "Frames, finger down");
-    lv_obj_t *up = diag_card(col, "Frames, finger up");
-    for (unsigned i = 0; i < FRAME_ROWS; i++)
-    {
-        s_diag_value[DIAG_FRAMES_DOWN + i] = diag_row(down, frame_captions[i]);
-    }
-    for (unsigned i = 0; i < FRAME_ROWS; i++)
-    {
-        s_diag_value[DIAG_FRAMES_UP + i] = diag_row(up, frame_captions[i]);
-    }
-
-    lv_obj_t *cpu = diag_card(col, "Processor");
-    s_diag_value[DIAG_CPU] = diag_row(cpu, "CPU clock");
-    s_diag_value[DIAG_VOLTAGE] = diag_row(cpu, "Core voltage");
-    s_diag_value[DIAG_UPTIME] = diag_row(cpu, "Uptime");
-    s_diag_value[DIAG_RESET] = diag_row(cpu, "Last reset");
-
-    lv_obj_t *clocks = diag_card(col, "Clocks");
-    s_diag_value[DIAG_USB] = diag_row(clocks, "USB");
-    s_diag_value[DIAG_FLASH] = diag_row(clocks, "Flash");
-    s_diag_value[DIAG_BUS] = diag_row(clocks, "Display bus");
-
-    lv_obj_t *mem = diag_card(col, "Memory");
-    s_diag_value[DIAG_HEAP] = diag_row(mem, "UI heap");
-    s_diag_value[DIAG_FRAG] = diag_row(mem, "Fragmentation");
-    s_diag_value[DIAG_STACK1] = diag_row(mem, "Core 1 stack");
-
-    lv_obj_t *temp = diag_card(col, "Chip temperature");
-    s_diag_value[DIAG_TEMP_NOW] = diag_row(temp, "Now");
-    s_diag_value[DIAG_TEMP_BOOT] = diag_row(temp, "Overall peak");
-    s_diag_value[DIAG_TEMP_AVG5] = diag_row(temp, "5 min average");
-    s_diag_value[DIAG_TEMP_PEAK5] = diag_row(temp, "5 min peak");
-
-    lv_obj_t *usb = diag_card(col, "USB bus");
-    s_diag_value[DIAG_USB_LAST] = diag_row(usb, "Last event");
-    s_diag_value[DIAG_USB_SINCE] = diag_row(usb, "Elapsed");
-    s_diag_value[DIAG_USB_MOUNTS] = diag_row(usb, "Mounted");
-    s_diag_value[DIAG_USB_UNMOUNTS] = diag_row(usb, "Unmounted");
-    s_diag_value[DIAG_USB_SUSPENDS] = diag_row(usb, "Suspended");
-    s_diag_value[DIAG_USB_RESUMES] = diag_row(usb, "Resumed");
-
-    // On the page's column, not on one of its cards: a card can be added, moved or removed without
-    // the timer losing its owner, which is how it once outlived the page and wrote into freed labels.
-    // LVGL sends DELETE to the column before freeing its children, so no refresh can land between.
-    lv_obj_add_event_cb(col, diag_section_deleted, LV_EVENT_DELETE, NULL);
-
-    // A page rebuilt for a language change opens live again: Freeze belongs to the page, not to the
-    // Pod. Recording is the Pod's and is left as it is.
-    s_dev_frozen = false;
-    s_diag_ticks = 0;
-    refresh_mode();
-    dev_refresh(NULL);
-    s_diag_timer = lv_timer_create(dev_refresh, DEV_REFRESH_MS, NULL);
-
-    page_scroll_if_tall(col);
-}
-
-// The draw profile has its own page: its two cards are some 130 objects, and on the dev-tools page
-// they ran LVGL's heap out (hardware, 2026-10-11). It follows the dev-tools page's recording — a
-// stopped recording shows grey here too — and has its own Reset, which clears the frame cards with
-// it, since both count the same refreshes.
-static lv_timer_t *s_draw_timer;
-
-static void draw_refresh_cb(lv_timer_t *timer)
-{
-    (void)timer;
-    refresh_draw();
-}
-
-static void draw_section_deleted(lv_event_t *e)
-{
-    (void)e;
-    if (s_draw_timer != NULL)
-    {
-        lv_timer_del(s_draw_timer);
-        s_draw_timer = NULL;
-    }
-}
-
-static void draw_action(dev_action_t action)
-{
-    switch (action)
-    {
-    case DEV_ACTION_RESET:
-        lv_port_frame_stats_reset();
-        break;
-    case DEV_ACTION_DRAW_VIEW:
-        s_draw_view = (uint8_t)((s_draw_view + 1u) % DRAW_VIEWS);
-        break;
-    default:
-        return;
-    }
-    refresh_draw();
-}
-
-static void page_build_draw_profile(void)
-{
-    lv_obj_t *col = page_column(10);
-    lv_obj_t *title = text_label(col, &auris_text_24, AURIS_COLOR_ON_SURFACE);
-    lv_label_set_text(title, "Draw time");
-    lv_obj_set_style_pad_bottom(title, 8, LV_PART_MAIN); // as page_title
-
-    lv_obj_t *controls = bare_obj(col);
-    lv_obj_set_size(controls, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_style_pad_bottom(controls, 4, LV_PART_MAIN);
-    lv_obj_add_flag(controls, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(controls, LV_OBJ_FLAG_CLICKABLE);
-    lv_label_set_text(dev_button(controls, DEV_ACTION_RESET), "Reset");
-
-    static const char *const titles[2] = {"Finger down", "Finger up"};
-    for (unsigned c = 0; c < 2u; c++)
-    {
-        draw_card_build(diag_card(col, titles[c]), c);
-    }
-
-    lv_obj_add_event_cb(col, draw_section_deleted, LV_EVENT_DELETE, NULL);
-    refresh_draw();
-    s_draw_timer = lv_timer_create(draw_refresh_cb, DEV_REFRESH_MS, NULL);
-
-    page_scroll_if_tall(col);
-}
-
-// A page_column page taller than the screen scrolls, through page_event_cb's vertical drag. Its
-// window is the middle 380 px of the disc, where the circle is still wide enough for the column.
+// A settings_page_column page taller than the screen scrolls, through page_event_cb's vertical
+// drag. Its window is the middle 380 px of the disc, where the circle is still wide enough for the
+// column.
 #define PAGE_VIEW_H 380
 #define PAGE_SCROLL_EXTRA 60
 
-static void page_scroll_if_tall(lv_obj_t *col)
+void settings_page_scroll_if_tall(lv_obj_t *col)
 {
     lv_obj_update_layout(col);
     const lv_coord_t h = lv_obj_get_height(col);
@@ -2624,48 +1233,11 @@ static void page_scroll_if_tall(lv_obj_t *col)
     {
         return;
     }
-    // Centred, a column of height h reaches h/2 either side of the middle; this offset puts its
-    // top at the window's top instead, and scrolling moves it up from there.
-    s_page_scroll_obj = col;
-    s_page_scroll = 0;
-    s_page_scroll_base_y = (lv_coord_t)(h / 2 - PAGE_VIEW_H / 2);
-    // A little past the end, so the last card can be brought up towards the middle, where the circle
-    // is widest, rather than stopping at the window's bottom edge (user, 2026-09-28).
-    s_page_scroll_max = (lv_coord_t)(h - PAGE_VIEW_H + PAGE_SCROLL_EXTRA);
-    page_scroll_enable();
-}
-
-static void page_build_bench_result(void)
-{
-    // Straight on the disc, with no clipping window: the round glass cuts whatever scrolls past the
-    // edge (user, 2026-09-28).
-    lv_obj_t *list = bare_obj(s_page);
-    lv_obj_set_size(list, RESULT_VIEW_W, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(list, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_flex_align(list, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_row(list, 12, LV_PART_MAIN);
-    // Keeps the first card clear of the window's top edge, where the circle is narrowest, and lets
-    // the last one scroll just as far up.
-    lv_obj_set_style_pad_ver(list, 40, LV_PART_MAIN);
-    lv_obj_add_flag(list, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(list, LV_OBJ_FLAG_CLICKABLE);
-
-    bench_run_card(list);
-    for (uint8_t i = 0; i < render_bench_result_count(); i++)
-    {
-        bench_scenario_card(list, render_bench_result(i));
-    }
-
-    lv_obj_update_layout(list);
-    const lv_coord_t h = lv_obj_get_height(list);
-    // Centred, then moved so its top rests where the old window's top was; scrolling brings its
-    // bottom up to where the window's bottom was.
-    lv_obj_center(list);
-    s_page_scroll_obj = list;
-    s_page_scroll = 0;
-    s_page_scroll_base_y = (lv_coord_t)(h / 2 - RESULT_VIEW_H / 2);
-    s_page_scroll_max = h > RESULT_VIEW_H ? (lv_coord_t)(h - RESULT_VIEW_H) : 0;
-    page_scroll_enable();
+    // Centred, a column of height h reaches h/2 either side of the middle; this offset puts its top
+    // at the window's top instead, and scrolling moves it up from there. A little past the end, so
+    // the last card can be brought up towards the middle, where the circle is widest, rather than
+    // stopping at the window's bottom edge (user, 2026-09-28).
+    settings_page_scroll_set(col, (lv_coord_t)(h / 2 - PAGE_VIEW_H / 2), (lv_coord_t)(h - PAGE_VIEW_H + PAGE_SCROLL_EXTRA));
 }
 #endif
 
@@ -2683,17 +1255,26 @@ static void page_build(page_t kind)
         page_build_info();
         break;
 #ifdef POD_DEV_TOOLS
-    case PAGE_DEV_TOOLS:
-        page_build_dev_tools();
+    case PAGE_DEV_HUB:
+        hub_build();
+        break;
+    case PAGE_DEV_LINK:
+        dev_tools_build(DEV_PAGE_LINK);
+        break;
+    case PAGE_DEV_INPUT:
+        dev_tools_build(DEV_PAGE_INPUT);
+        break;
+    case PAGE_DEV_DRAW:
+        dev_tools_build(DEV_PAGE_DRAW);
+        break;
+    case PAGE_DEV_SYSTEM:
+        dev_tools_build(DEV_PAGE_SYSTEM);
         break;
     case PAGE_BENCH_CONFIRM:
-        page_build_bench_confirm();
+        dev_tools_build_bench_confirm();
         break;
     case PAGE_BENCH_RESULT:
-        page_build_bench_result();
-        break;
-    case PAGE_DRAW_PROFILE:
-        page_build_draw_profile();
+        dev_tools_build_bench_result();
         break;
 #endif
     }
@@ -2703,12 +1284,36 @@ static void page_build(page_t kind)
 // The panel
 // ---------------------------------------------------------------------------------------------
 
+// A button in a grid. `icon` NULL: a developer tool with no glyph of its own, labelled with `text`
+// in the monospace font instead. `id` is what a tap on it reports, in the button's user data.
+typedef struct
+{
+    const char *icon;
+    const char *text;
+    uint8_t id;
+} button_def_t;
+
+// The most buttons a grid holds today: the hub's eight (2 + 3 + 3, which scrolls a little).
+#define GRID_MAX_BUTTONS 8
+
+// Round buttons in rows of up to three, with a status line under them: the panel's layout, which
+// the Dev Tools hub shares. Everything that scrolls is in `content`, positioned by grid_layout.
+typedef struct
+{
+    lv_obj_t *content;
+    lv_obj_t *rows[GRID_MAX_BUTTONS]; // one flex row per line of buttons, top first
+    lv_obj_t *glyphs[GRID_MAX_BUTTONS]; // each button's label, in display order
+    uint8_t row_count;
+    uint8_t buttons_per_row;
+    uint8_t top_row_buttons;
+    lv_obj_t *status_label;
+    lv_obj_t *status_icon;
+    uint8_t status_lines;
+} grid_t;
+
 static slide_t s_panel_slide;
 static lv_obj_t *s_panel;
-static lv_obj_t *s_content;
-static lv_obj_t *s_status_icon;
-static lv_obj_t *s_status_label;
-static uint8_t s_status_lines = 1;
+static grid_t s_grid;
 static lv_obj_t *s_scrollbar;
 
 static touch_track_t s_panel_touch;
@@ -2744,20 +1349,11 @@ typedef enum
     BUTTON_INFO,
 #ifdef POD_DEV_TOOLS
     BUTTON_DEV,
-    BUTTON_BENCH,
-    BUTTON_DRAW,
 #endif
 } button_t;
 
-// The buttons in display order. `icon` NULL: a developer tool with no glyph of its own, labelled
-// with `text` in the monospace font instead.
-typedef struct
-{
-    const char *icon;
-    const char *text;
-    button_t which;
-} button_def_t;
-
+// The buttons in display order. The developer tools are one button, the hub, so a dev build's panel
+// is laid out as a release build's is.
 static const button_def_t s_buttons[] = {
     {AURIS_ICON_DISPLAY, NULL, BUTTON_DISPLAY},
     {AURIS_ICON_ROTATE, NULL, BUTTON_ROTATE},
@@ -2765,24 +1361,18 @@ static const button_def_t s_buttons[] = {
     {AURIS_ICON_INFO, NULL, BUTTON_INFO},
 #ifdef POD_DEV_TOOLS
     {AURIS_ICON_DEV_TOOLS, NULL, BUTTON_DEV},
-    {NULL, "BENCH", BUTTON_BENCH},
-    {NULL, "DRAW", BUTTON_DRAW},
 #endif
 };
 #define BUTTON_COUNT (sizeof(s_buttons) / sizeof(s_buttons[0]))
-
-// One flex row per line of buttons; at most one row per button.
-static lv_obj_t *s_rows[BUTTON_COUNT];
-static uint8_t s_row_count;
-static uint8_t s_buttons_per_row;
-static uint8_t s_top_row_buttons;
+_Static_assert(BUTTON_COUNT <= GRID_MAX_BUTTONS, "the panel's buttons fit a grid");
 
 static void scroll_apply(void)
 {
-    lv_obj_set_y(s_content, (lv_coord_t)(s_content_base_y + s_scroll));
+    lv_obj_set_y(s_grid.content, (lv_coord_t)(s_content_base_y + s_scroll));
 
     // s_scroll counts up from the list's bottom end; the scrollbar counts from its top.
-    scrollbar_update(s_scrollbar, (lv_coord_t)(s_scroll_max - s_scroll), s_scroll_max, lv_obj_get_height(s_content));
+    scrollbar_update(s_scrollbar, (lv_coord_t)(s_scroll_max - s_scroll), s_scroll_max,
+                     lv_obj_get_height(s_grid.content));
 }
 
 static int32_t isqrt(int32_t v)
@@ -2815,10 +1405,12 @@ static lv_coord_t row_reach(uint8_t columns)
 // whatever lies past the edge. A list scrolls only when its top row, at rest, would sit further up
 // than that row's reach (row_reach); scrolling to the other end brings it down exactly that far.
 //
-// Coordinates below are relative to the panel's centre, in the rest position.
-static void panel_layout(void)
+// Coordinates below are relative to the disc's centre, in the rest position. Returns where the
+// content sits at the bottom end of its scroll (`base_y`, from the disc's top) and how far it
+// scrolls (`scroll_max`, 0 when it fits).
+static void grid_layout(grid_t *g, lv_coord_t *base_y, lv_coord_t *scroll_max)
 {
-    const bool icon = !lv_obj_has_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
+    const bool icon = !lv_obj_has_flag(g->status_icon, LV_OBJ_FLAG_HIDDEN);
     lv_coord_t status_top;
     lv_coord_t status_bottom;
     if (icon)
@@ -2831,22 +1423,22 @@ static void panel_layout(void)
     {
         // settings_panel_set_status's alignment, expressed as edges.
         const lv_coord_t line_h = lv_font_get_line_height(&auris_text_24);
-        const lv_coord_t h = (lv_coord_t)(s_status_lines * line_h);
-        const lv_coord_t centre = (lv_coord_t)(STATUS_Y - ((s_status_lines - 1) * line_h) / 2);
+        const lv_coord_t h = (lv_coord_t)(g->status_lines * line_h);
+        const lv_coord_t centre = (lv_coord_t)(STATUS_Y - ((g->status_lines - 1) * line_h) / 2);
         status_top = (lv_coord_t)(centre - h / 2);
         status_bottom = (lv_coord_t)(status_top + h);
     }
 
     // The lowest the bottom row may sit: one gap above the status. A list that scrolls rests there.
     const lv_coord_t lowest_y = (lv_coord_t)(status_top - BUTTON_GAP - BUTTON_D / 2);
-    const lv_coord_t rise = (lv_coord_t)((s_row_count - 1) * BUTTON_PITCH);
-    const lv_coord_t reach = row_reach(s_top_row_buttons);
+    const lv_coord_t rise = (lv_coord_t)((g->row_count - 1) * BUTTON_PITCH);
+    const lv_coord_t reach = row_reach(g->top_row_buttons);
 
     // A list that fits is instead centred on its full rows — every row but a shorter top one — so
     // the widest part of the layout sits across the widest part of the circle (user, 2026-09-28):
     // 2 + 3 puts the three on the centre line, 2 + 2 straddles it. Never lower than the status
     // allows; if that leaves the top row past its reach, the list scrolls and rests at the bottom.
-    const uint8_t full_rows = (uint8_t)(s_top_row_buttons < s_buttons_per_row ? s_row_count - 1u : s_row_count);
+    const uint8_t full_rows = (uint8_t)(g->top_row_buttons < g->buttons_per_row ? g->row_count - 1u : g->row_count);
     lv_coord_t bottom_row_y = (lv_coord_t)((full_rows - 1) * BUTTON_PITCH / 2);
     if (bottom_row_y > lowest_y || bottom_row_y - rise < -reach)
     {
@@ -2855,22 +1447,26 @@ static void panel_layout(void)
     const lv_coord_t top_row_y = (lv_coord_t)(bottom_row_y - rise);
     const lv_coord_t content_top = (lv_coord_t)(top_row_y - BUTTON_D / 2);
 
-    lv_obj_set_height(s_content, (lv_coord_t)(status_bottom - content_top));
-    for (uint8_t i = 0; i < s_row_count; i++)
+    lv_obj_set_height(g->content, (lv_coord_t)(status_bottom - content_top));
+    for (uint8_t i = 0; i < g->row_count; i++)
     {
-        // s_rows is in display order, top first.
         const lv_coord_t y = (lv_coord_t)(top_row_y + i * BUTTON_PITCH - BUTTON_D / 2);
-        lv_obj_align(s_rows[i], LV_ALIGN_TOP_MID, 0, (lv_coord_t)(y - content_top));
+        lv_obj_align(g->rows[i], LV_ALIGN_TOP_MID, 0, (lv_coord_t)(y - content_top));
     }
-    lv_obj_align(s_status_label, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(status_top - content_top));
-    lv_obj_align(s_status_icon, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(status_top - content_top));
+    lv_obj_align(g->status_label, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(status_top - content_top));
+    lv_obj_align(g->status_icon, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(status_top - content_top));
 
-    s_scroll_max = top_row_y < -reach ? (lv_coord_t)(-reach - top_row_y) : 0;
+    *scroll_max = top_row_y < -reach ? (lv_coord_t)(-reach - top_row_y) : 0;
+    *base_y = (lv_coord_t)(DISC_D / 2 + content_top);
+}
+
+static void panel_layout(void)
+{
+    grid_layout(&s_grid, &s_content_base_y, &s_scroll_max);
     if (s_scroll > s_scroll_max)
     {
         s_scroll = s_scroll_max;
     }
-    s_content_base_y = (lv_coord_t)(DISC_D / 2 + content_top);
     scroll_apply();
 }
 
@@ -2934,13 +1530,7 @@ static void button_activate(button_t which)
         break;
 #ifdef POD_DEV_TOOLS
     case BUTTON_DEV:
-        page_open(PAGE_DEV_TOOLS);
-        break;
-    case BUTTON_BENCH:
-        page_open(PAGE_BENCH_CONFIRM);
-        break;
-    case BUTTON_DRAW:
-        page_open(PAGE_DRAW_PROFILE);
+        page_open(PAGE_DEV_HUB);
         break;
 #endif
     }
@@ -3052,23 +1642,70 @@ static void panel_event_cb(lv_event_t *e)
     }
 }
 
-static void panel_button(lv_obj_t *row, const button_def_t *def)
+static lv_obj_t *grid_button(lv_obj_t *row, const button_def_t *def)
 {
-    lv_obj_t *b = bare_obj(row);
+    lv_obj_t *b = settings_bare_obj(row);
     lv_obj_set_size(b, BUTTON_D, BUTTON_D);
     lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, LV_PART_MAIN);
     lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
     lv_obj_set_style_bg_color(b, AURIS_COLOR_PANEL_BUTTON_PRESSED, LV_STATE_PRESSED);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, LV_PART_MAIN);
-    // Bubbling hands every press to panel_event_cb, which is what lets a drag that starts on a
-    // button still scroll the list or close the panel.
+    // Bubbling hands every press to the disc's own handler, which is what lets a drag that starts on
+    // a button still scroll the list or close the disc.
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_set_user_data(b, (void *)(uintptr_t)def->which);
+    lv_obj_set_user_data(b, (void *)(uintptr_t)def->id);
 
     lv_obj_t *glyph =
-        text_label(b, def->icon != NULL ? &auris_icons_48 : &lv_font_unscii_16, AURIS_COLOR_ON_SURFACE);
+        settings_text_label(b, def->icon != NULL ? &auris_icons_48 : &lv_font_unscii_16, AURIS_COLOR_ON_SURFACE);
     lv_label_set_text(glyph, def->icon != NULL ? def->icon : def->text);
     lv_obj_center(glyph);
+    return glyph;
+}
+
+// Builds `count` buttons and an empty status line on `disc`; grid_layout places them.
+static void grid_create(grid_t *g, lv_obj_t *disc, const button_def_t *defs, uint8_t count)
+{
+    // Everything that scrolls: the button rows and, last, the status. Full disc width, so rows and
+    // status centre on the disc; its height and position are grid_layout's.
+    g->content = settings_bare_obj(disc);
+    lv_obj_set_width(g->content, DISC_D);
+    lv_obj_add_flag(g->content, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_clear_flag(g->content, LV_OBJ_FLAG_CLICKABLE);
+
+    // As few rows as three to a row allows, the buttons spread as evenly as they go: 4 is 2 + 2,
+    // 5 is 2 + 3, 7 is 1 + 3 + 3. What does not divide evenly makes the TOP row shorter, where the
+    // circle is narrowest (user, 2026-09-28).
+    g->row_count = (uint8_t)((count + MAX_COLUMNS - 1u) / MAX_COLUMNS);
+    const uint8_t columns = (uint8_t)((count + g->row_count - 1u) / g->row_count);
+    g->buttons_per_row = columns;
+    g->top_row_buttons = (uint8_t)(count - (g->row_count - 1u) * columns);
+
+    uint8_t next = 0;
+    for (uint8_t r = 0; r < g->row_count; r++)
+    {
+        lv_obj_t *row = settings_bare_obj(g->content);
+        lv_obj_set_size(row, LV_SIZE_CONTENT, BUTTON_D);
+        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+        lv_obj_set_style_pad_column(row, BUTTON_GAP, LV_PART_MAIN);
+        lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
+        g->rows[r] = row;
+
+        const uint8_t in_row = r == 0u ? g->top_row_buttons : columns;
+        for (uint8_t i = 0; i < in_row; i++, next++)
+        {
+            g->glyphs[next] = grid_button(row, &defs[next]);
+        }
+    }
+
+    g->status_label = settings_text_label(g->content, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+    lv_obj_set_width(g->status_label, STATUS_W);
+    lv_label_set_long_mode(g->status_label, LV_LABEL_LONG_WRAP);
+    lv_label_set_text(g->status_label, "");
+    g->status_lines = 1;
+
+    g->status_icon = settings_text_label(g->content, &auris_icons_48, AURIS_STATUS_NEUTRAL);
+    lv_obj_add_flag(g->status_icon, LV_OBJ_FLAG_HIDDEN);
 }
 
 void settings_panel_init(void)
@@ -3079,49 +1716,7 @@ void settings_panel_init(void)
 
     s_panel = disc_create();
     lv_obj_add_event_cb(s_panel, panel_event_cb, LV_EVENT_ALL, NULL);
-
-    // Everything that scrolls: the button rows and, last, the status. Full disc width, so rows and
-    // status centre on the panel; its height and position are panel_layout's.
-    s_content = bare_obj(s_panel);
-    lv_obj_set_width(s_content, DISC_D);
-    lv_obj_add_flag(s_content, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_clear_flag(s_content, LV_OBJ_FLAG_CLICKABLE);
-
-    // As few rows as three to a row allows, the buttons spread as evenly as they go: 4 is 2 + 2,
-    // 5 is 2 + 3, 7 is 1 + 3 + 3. What does not divide evenly makes the TOP row shorter, where the
-    // circle is narrowest (user, 2026-09-28).
-    const uint8_t n = (uint8_t)BUTTON_COUNT;
-    s_row_count = (uint8_t)((n + MAX_COLUMNS - 1u) / MAX_COLUMNS);
-    const uint8_t columns = (uint8_t)((n + s_row_count - 1u) / s_row_count);
-    s_buttons_per_row = columns;
-    s_top_row_buttons = (uint8_t)(n - (s_row_count - 1u) * columns);
-
-    uint8_t next = 0;
-    for (uint8_t r = 0; r < s_row_count; r++)
-    {
-        lv_obj_t *row = bare_obj(s_content);
-        lv_obj_set_size(row, LV_SIZE_CONTENT, BUTTON_D);
-        lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-        lv_obj_set_style_pad_column(row, BUTTON_GAP, LV_PART_MAIN);
-        lv_obj_add_flag(row, LV_OBJ_FLAG_EVENT_BUBBLE);
-        lv_obj_clear_flag(row, LV_OBJ_FLAG_CLICKABLE);
-        s_rows[r] = row;
-
-        const uint8_t in_row = r == 0u ? s_top_row_buttons : columns;
-        for (uint8_t i = 0; i < in_row; i++, next++)
-        {
-            panel_button(row, &s_buttons[next]);
-        }
-    }
-
-    s_status_label = text_label(s_content, &auris_text_24, AURIS_COLOR_ON_SURFACE);
-    lv_obj_set_width(s_status_label, STATUS_W);
-    lv_label_set_long_mode(s_status_label, LV_LABEL_LONG_WRAP);
-    lv_label_set_text(s_status_label, "");
-
-    s_status_icon = text_label(s_content, &auris_icons_48, AURIS_STATUS_NEUTRAL);
-    lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
-
+    grid_create(&s_grid, s_panel, s_buttons, (uint8_t)BUTTON_COUNT);
     s_scrollbar = scrollbar_create(s_panel);
 
     s_scroll = 0;
@@ -3172,7 +1767,7 @@ void settings_panel_set_status(const char *icon, lv_color_t color, const char *a
     {
         if (icon != NULL)
         {
-            lv_obj_set_style_text_color(s_status_icon, color, LV_PART_MAIN);
+            lv_obj_set_style_text_color(s_grid.status_icon, color, LV_PART_MAIN);
         }
         return;
     }
@@ -3181,10 +1776,10 @@ void settings_panel_set_status(const char *icon, lv_color_t color, const char *a
 
     if (icon != NULL)
     {
-        lv_label_set_text(s_status_icon, icon);
-        lv_obj_set_style_text_color(s_status_icon, color, LV_PART_MAIN);
-        lv_obj_clear_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_add_flag(s_status_label, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(s_grid.status_icon, icon);
+        lv_obj_set_style_text_color(s_grid.status_icon, color, LV_PART_MAIN);
+        lv_obj_clear_flag(s_grid.status_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(s_grid.status_label, LV_OBJ_FLAG_HIDDEN);
         panel_layout();
         return;
     }
@@ -3195,19 +1790,185 @@ void settings_panel_set_status(const char *icon, lv_color_t color, const char *a
     // Same layout rule as the main screen's name: one line where it always sits, two lines grow
     // upward (docs/pod/04-display-rendering.md §4.5) — and push the buttons up with them (panel_layout).
     char wrapped[TEXT_WRAP_MAX_OUT];
-    s_status_lines = text_wrap_two_lines(s_shown_alias, &auris_text_24, STATUS_W, wrapped);
-    lv_label_set_text(s_status_label, wrapped);
+    s_grid.status_lines = text_wrap_two_lines(s_shown_alias, &auris_text_24, STATUS_W, wrapped);
+    lv_label_set_text(s_grid.status_label, wrapped);
 
-    lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_clear_flag(s_status_label, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(s_grid.status_icon, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(s_grid.status_label, LV_OBJ_FLAG_HIDDEN);
     panel_layout();
 }
 
 #ifdef POD_DEV_TOOLS
 // ---------------------------------------------------------------------------------------------
+// The Dev Tools hub (docs/pod/04-display-rendering.md §4.9)
+//
+// A page laid out as the panel is — the same grid of round buttons, "Dev Tools" where the panel shows
+// its status — opening one developer page each, and carrying the recording controls for all of them.
+// English only and in the monospace font, like every developer tool.
+//
+// The pages it opens are ordinary pages one level down: opening one hides the hub, as a page hides
+// the panel, and swiping it away brings the hub back. One level is all there is, so the hub kept
+// underneath is a single disc and its slide, swapped back into the page's place when the page above
+// it has gone (hub_restore). Hidden, it costs nothing to draw.
+// ---------------------------------------------------------------------------------------------
+
+typedef enum
+{
+    HUB_NONE = 0, // what a tap on anything but a button carries
+    HUB_BENCH,
+    HUB_LINK,
+    HUB_INPUT,
+    HUB_DRAW,
+    HUB_SYSTEM,
+    HUB_RECORD,
+    HUB_FREEZE,
+    HUB_RESET,
+} hub_button_t;
+
+// 2 + 3 + 3: the pages above, the controls together on the bottom row, next to the title.
+static const button_def_t s_hub_buttons[] = {
+    {NULL, "BENCH", HUB_BENCH},   {NULL, "LINK", HUB_LINK}, {NULL, "INPUT", HUB_INPUT},
+    {NULL, "DRAW", HUB_DRAW},     {NULL, "SYSTEM", HUB_SYSTEM}, {NULL, "", HUB_RECORD},
+    {NULL, "", HUB_FREEZE},       {NULL, "RESET", HUB_RESET},
+};
+#define HUB_BUTTON_COUNT (sizeof(s_hub_buttons) / sizeof(s_hub_buttons[0]))
+_Static_assert(HUB_BUTTON_COUNT <= GRID_MAX_BUTTONS, "the hub's buttons fit a grid");
+#define HUB_RECORD_INDEX 5u // s_hub_buttons' Start/Stop
+#define HUB_FREEZE_INDEX 6u // and Freeze/Live
+
+// The hub while a page is open over it; NULL otherwise. Its scroll is kept with it, since the page
+// above uses the same scroll state.
+static lv_obj_t *s_hub;
+static slide_t s_hub_slide;
+static struct
+{
+    lv_obj_t *obj;
+    lv_obj_t *bar;
+    lv_coord_t offset;
+    lv_coord_t max;
+    lv_coord_t base_y;
+} s_hub_scroll;
+static lv_obj_t *s_hub_record_glyph;
+static lv_obj_t *s_hub_freeze_glyph;
+
+// Each control names what a tap would do.
+static void hub_refresh(void)
+{
+    lv_label_set_text(s_hub_record_glyph, dev_tools_recording() ? "STOP" : "START");
+    lv_label_set_text(s_hub_freeze_glyph, dev_tools_frozen() ? "LIVE" : "FREEZE");
+}
+
+static void hub_build(void)
+{
+    grid_t g;
+    grid_create(&g, s_page, s_hub_buttons, (uint8_t)HUB_BUTTON_COUNT);
+    lv_label_set_text(g.status_label, "Dev Tools");
+    lv_coord_t base_y;
+    lv_coord_t scroll_max;
+    grid_layout(&g, &base_y, &scroll_max);
+    s_hub_record_glyph = g.glyphs[HUB_RECORD_INDEX];
+    s_hub_freeze_glyph = g.glyphs[HUB_FREEZE_INDEX];
+    hub_refresh();
+
+    // Eight buttons reach a little past the top row's reach, so the hub scrolls, through the page's
+    // own vertical drag. It opens at the bottom end, title and controls in view, as the panel does;
+    // the page's offset counts down from the top end, which sits scroll_max lower.
+    lv_obj_set_y(g.content, base_y);
+    if (scroll_max > 0)
+    {
+        settings_page_scroll_set(g.content, (lv_coord_t)(base_y + scroll_max), scroll_max);
+        s_page_scroll = scroll_max;
+        page_scroll_apply();
+    }
+}
+
+static void hub_open(page_t kind)
+{
+    lv_anim_del(&s_page_slide, slide_anim_exec);
+    kinetic_stop(&s_page_kinetic);
+    s_hub = s_page;
+    s_hub_slide = s_page_slide;
+    s_hub_scroll.obj = s_page_scroll_obj;
+    s_hub_scroll.bar = s_page_scrollbar;
+    s_hub_scroll.offset = s_page_scroll;
+    s_hub_scroll.max = s_page_scroll_max;
+    s_hub_scroll.base_y = s_page_scroll_base_y;
+    lv_obj_add_flag(s_hub, LV_OBJ_FLAG_HIDDEN);
+    s_page = NULL;
+    page_open(kind); // the panel stays hidden: the hub hid it
+}
+
+static void hub_tap(uint8_t id)
+{
+    switch ((hub_button_t)id)
+    {
+    case HUB_BENCH:
+        hub_open(PAGE_BENCH_CONFIRM);
+        break;
+    case HUB_LINK:
+        hub_open(PAGE_DEV_LINK);
+        break;
+    case HUB_INPUT:
+        hub_open(PAGE_DEV_INPUT);
+        break;
+    case HUB_DRAW:
+        hub_open(PAGE_DEV_DRAW);
+        break;
+    case HUB_SYSTEM:
+        hub_open(PAGE_DEV_SYSTEM);
+        break;
+    case HUB_RECORD:
+        dev_tools_toggle_recording();
+        hub_refresh();
+        break;
+    case HUB_FREEZE:
+        dev_tools_toggle_freeze();
+        hub_refresh();
+        break;
+    case HUB_RESET:
+        dev_tools_reset();
+        break;
+    case HUB_NONE:
+    default:
+        break;
+    }
+}
+
+// The page over the hub has gone: the hub takes its place again. False if there was no hub under it.
+static bool hub_restore(void)
+{
+    if (s_hub == NULL)
+    {
+        return false;
+    }
+    s_page = s_hub;
+    s_page_slide = s_hub_slide;
+    s_page_kind = PAGE_DEV_HUB;
+    s_hub = NULL;
+    s_page_scroll_obj = s_hub_scroll.obj;
+    s_page_scrollbar = s_hub_scroll.bar;
+    s_page_scroll = s_hub_scroll.offset;
+    s_page_scroll_max = s_hub_scroll.max;
+    s_page_scroll_base_y = s_hub_scroll.base_y;
+    lv_obj_clear_flag(s_page, LV_OBJ_FLAG_HIDDEN);
+    hub_refresh();
+    return true;
+}
+
+static void hub_drop(void)
+{
+    if (s_hub != NULL)
+    {
+        lv_obj_del(s_hub);
+        s_hub = NULL;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Render benchmark hooks
 // ---------------------------------------------------------------------------------------------
 
+// The page, and the hub under it if there is one, go at once.
 static void page_drop(void)
 {
     if (s_page != NULL)
@@ -3219,6 +1980,7 @@ static void page_drop(void)
         s_page_slide.obj = NULL;
         s_page_scroll_obj = NULL;
         s_page_scrollbar = NULL;
+        hub_drop();
         page_uncover_main();
         panel_restore_after_page();
     }

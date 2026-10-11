@@ -140,14 +140,61 @@ public class DevToolsTests
     }
 
     [Fact]
-    public void TheControls_OnlyWorkOnTheDevToolsPage()
+    public void TheControls_OnlyWorkOnTheHub()
     {
         var pod = new FirmwareHarness();
         pod.BecomeLive();
         Assert.False(pod.Firmware.Core1.Panel.DevToolsAction("reset"));
 
         OpenDevTools(pod);
-        Assert.False(pod.Firmware.Core1.Panel.DevToolsAction("freeze")); // the page's own; nothing to emulate
+        Assert.True(pod.Firmware.Core1.Panel.DevToolsAction("link"));
+        Assert.False(pod.Firmware.Core1.Panel.DevToolsAction("reset")); // on a page, not the hub
+        Assert.False(pod.Firmware.Core1.Panel.DevToolsAction("freeze"));
+    }
+
+    [Fact]
+    public void Freeze_HoldsAcrossPages_AndLeavesRecordingAlone()
+    {
+        var pod = new FirmwareHarness();
+        pod.BecomeLive();
+        OpenDevTools(pod);
+        var panel = pod.Firmware.Core1.Panel;
+
+        Assert.True(panel.DevToolsAction("freeze"));
+        Assert.True(panel.Frozen);
+        Assert.True(pod.Firmware.DiagControl.Recording);
+
+        Assert.True(panel.DevToolsAction("system"));
+        Assert.True(panel.ClosePage());
+        Assert.True(panel.Frozen);
+
+        Assert.True(panel.DevToolsAction("freeze"));
+        Assert.False(panel.Frozen);
+    }
+
+    [Theory]
+    [InlineData("link", PanelPage.DevLink)]
+    [InlineData("input", PanelPage.DevInput)]
+    [InlineData("draw", PanelPage.DevDraw)]
+    [InlineData("system", PanelPage.DevSystem)]
+    [InlineData("bench", PanelPage.BenchConfirm)]
+    public void AHubPage_ClosesBackToTheHub_AndTheHubToThePanel(string button, PanelPage page)
+    {
+        var pod = new FirmwareHarness();
+        pod.BecomeLive();
+        OpenDevTools(pod);
+        var panel = pod.Firmware.Core1.Panel;
+
+        Assert.True(panel.DevToolsAction(button));
+        Assert.Equal(page, panel.Page);
+
+        Assert.True(panel.ClosePage());
+        Assert.Equal(PanelPage.DevTools, panel.Page);
+        Assert.Equal(PanelState.Page, panel.State);
+
+        Assert.True(panel.ClosePage());
+        Assert.Equal(PanelPage.None, panel.Page);
+        Assert.Equal(PanelState.Open, panel.State);
     }
 
     [Fact]

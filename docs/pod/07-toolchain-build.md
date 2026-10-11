@@ -62,7 +62,7 @@ Three builds, mirroring the PC side's ([service §18.3](../service/18-release-va
 - **`POD_DEV_TOOLS`** is the one switch: on by default in Debug, off otherwise; the release script always passes
   it explicitly, so a stale cache never decides it. With it off, no developer code is linked (checked with
   `nm`). Today it carries the render benchmark ([§6.6](06-execution-budget.md)) and the handling of injection (`SetVolume`/`SetMute`,
-  [service §16.1](../service/16-pod-protocol.md)), which a Release Pod drops; the dev-tools page ([§4.9](04-display-rendering.md)) and every counter it reads are behind it too.
+  [service §16.1](../service/16-pod-protocol.md)), which a Release Pod drops; the developer tools ([§4.9](04-display-rendering.md)) and every counter it reads are behind it too.
 - **The PC is told the build**: `POD_BUILD_TYPE_ID` (`CMakeLists.txt`) is 0 for Release, 1 for Dev-Release, 2 for Debug, and
   follows `POD_DEV_TOOLS`, not the optimisation — a build without the developer tools is Release to the PC, since that is what
   it gates on. The Pod sends it in its `Handshake` and declares it as binary info ([§10.8](10-firmware-update.md)); updates keep it and

@@ -7,8 +7,8 @@ namespace Auris.VirtualPod.Firmware.Core1;
 /// pull that opens it with the shared release rule, the buttons and pages, live-applied settings, and the one commit
 /// when it settles hidden. Inside the open panel the emulator takes semantic actions (a button, a slider value, a
 /// swipe) instead of hit-testing the button layout; the settle animations are instant. Core 1 only.
-/// The dev-tools page's controls are ported for what they ask of Core 0 (<see cref="DiagControl"/>); Freeze only pauses
-/// the real page's drawing and has nothing here to pause.
+/// The Dev Tools hub is ported as navigation (its pages open over it and close back to it) and for what its controls ask
+/// of Core 0 (<see cref="DiagControl"/>); the pages' contents are drawing only.
 /// </summary>
 public sealed class SettingsPanel(PodSettings settings, InputTunables input, bool devTools, DiagControl diag, IPodTrace trace)
 {
@@ -24,6 +24,9 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
 
     public PanelPage Page { get; private set; }
 
+    /// <summary><c>s_frozen</c>: the Dev Tools pages hold one moment. Kept across pages, as on the Pod.</summary>
+    public bool Frozen { get; private set; }
+
     public int OffsetPercent => State switch
     {
         PanelState.Following => Math.Clamp(_pullDy * 100 / PanelGeometry.Size, 0, 100),
@@ -31,8 +34,7 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
         _ => 0,
     };
 
-    public IReadOnlyList<string> Buttons => devTools ? ["display", "rotate", "language", "info", "dev", "bench"] : ["display", "rotate", "language", "info"];
-
+    public IReadOnlyList<string> Buttons => devTools ? ["display", "rotate", "language", "info", "dev"] : ["display", "rotate", "language", "info"];
     /// <summary>Whether the panel owns the touch: anywhere but hidden, it covers the main screen.</summary>
     public bool Covering => State != PanelState.Hidden;
 
@@ -123,9 +125,6 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
             case "dev":
                 OpenPage(PanelPage.DevTools);
                 break;
-            case "bench":
-                OpenPage(PanelPage.BenchConfirm);
-                break;
             case "rotate":
                 var turns = settings.SetOrientation(settings.Values.Orientation + 1);
                 trace.Write(TraceSource.Core1, "panel", $"rotate: orientation {turns}");
@@ -135,7 +134,10 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
         return true;
     }
 
-    /// <summary>A sideways swipe closes a page and returns to the panel.</summary>
+    /// <summary>
+    /// A sideways swipe closes a page: one opened from the Dev Tools hub returns to the hub (<c>hub_restore</c>), any
+    /// other to the panel.
+    /// </summary>
     public bool ClosePage()
     {
         if (State != PanelState.Page)
@@ -144,6 +146,12 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
         }
 
         trace.Write(TraceSource.Core1, "panel", $"page {Page} closed");
+        if (Page is PanelPage.DevLink or PanelPage.DevInput or PanelPage.DevDraw or PanelPage.DevSystem or PanelPage.BenchConfirm)
+        {
+            Page = PanelPage.DevTools;
+            return true;
+        }
+
         Page = PanelPage.None;
         State = PanelState.Open;
         return true;
@@ -183,16 +191,39 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
         return true;
     }
 
-    /// <summary><c>dev_action</c>: Start/Stop toggles Core 0's recording, Reset asks it to zero the peaks.</summary>
-    public bool DevToolsAction(string action)
+    /// <summary>
+    /// <c>hub_tap</c>: a button of the Dev Tools hub. A page button opens that page over the hub; Start/Stop toggles Core
+    /// 0's recording, Freeze holds the pages, Reset asks Core 0 to zero the peaks.
+    /// </summary>
+    public bool DevToolsAction(string button)
     {
         if (State != PanelState.Page || Page != PanelPage.DevTools)
         {
             return false;
         }
 
-        switch (action)
+        switch (button)
         {
+            case "bench":
+                OpenPage(PanelPage.BenchConfirm);
+                return true;
+            case "link":
+                OpenPage(PanelPage.DevLink);
+                return true;
+            case "input":
+                OpenPage(PanelPage.DevInput);
+                return true;
+            case "draw":
+                OpenPage(PanelPage.DevDraw);
+                return true;
+            case "system":
+                OpenPage(PanelPage.DevSystem);
+                return true;
+            case "freeze":
+                // Holds what the real pages draw; nothing reaches Core 0, so only the state is kept.
+                Frozen = !Frozen;
+                trace.Write(TraceSource.Core1, "panel", $"dev tools: {(Frozen ? "frozen" : "live")}");
+                return true;
             case "record":
                 diag.SetRecording(!diag.Recording);
                 trace.Write(TraceSource.Core1, "panel", $"dev tools: recording {(diag.Recording ? "on" : "off")}");
