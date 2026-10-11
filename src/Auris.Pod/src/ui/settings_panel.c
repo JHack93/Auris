@@ -672,7 +672,7 @@ typedef enum
 
 #ifdef POD_DEV_TOOLS
 static void bench_start_async(void *unused); // with the panel, below
-static void hub_tap(uint8_t id);            // with the hub, below
+static void hub_tap(lv_obj_t *target);     // with the hub, below
 static void hub_build(void);
 static bool hub_restore(void);
 static void hub_drop(void);
@@ -922,7 +922,7 @@ static void page_event_cb(lv_event_t *e)
 #ifdef POD_DEV_TOOLS
             else if (s_page_kind == PAGE_DEV_HUB)
             {
-                hub_tap((uint8_t)data);
+                hub_tap(s_page_touch.target);
             }
             else if (s_page_kind >= PAGE_DEV_LINK && s_page_kind <= PAGE_DEV_SYSTEM)
             {
@@ -1297,10 +1297,13 @@ typedef struct
 #define GRID_MAX_BUTTONS 8
 
 // Round buttons in rows of up to three, with a status line under them: the panel's layout, which
-// the Dev Tools hub shares. Everything that scrolls is in `content`, positioned by grid_layout.
+// the Dev Tools hub shares. The rows scroll, in `content`; the status stays where it is, and a fade
+// above it (grid_fade_draw) takes away whatever row scrolls down toward it (user, 2026-10-11).
 typedef struct
 {
     lv_obj_t *content;
+    lv_obj_t *fade;  // the strip above the status
+    lv_obj_t *cover; // from the status down, in the disc's colour
     lv_obj_t *rows[GRID_MAX_BUTTONS]; // one flex row per line of buttons, top first
     lv_obj_t *glyphs[GRID_MAX_BUTTONS]; // each button's label, in display order
     uint8_t row_count;
@@ -1310,6 +1313,8 @@ typedef struct
     lv_obj_t *status_icon;
     uint8_t status_lines;
 } grid_t;
+
+static bool grid_shows(const grid_t *g, lv_obj_t *button); // with the grid, below
 
 static slide_t s_panel_slide;
 static lv_obj_t *s_panel;
@@ -1395,11 +1400,12 @@ static lv_coord_t row_reach(uint8_t columns)
     return (lv_coord_t)isqrt(r * r - x * x);
 }
 
-// Places the rows and the status inside the scrolling content, and works out how far it scrolls.
-// Everything is anchored at the bottom (user, 2026-09-28): with the scroll at its bottom end — where
-// the panel opens, and where a list that fits always stays — the status sits exactly where the main
-// screen's name does, a second line of it pushing the first up as there. The rows sit above it:
-// centred on the circle when they fit, stacked up from the status when they scroll (below).
+// Places the rows inside the scrolling content and the fixed status under them, and works out how
+// far the rows scroll. Everything is anchored at the bottom (user, 2026-09-28): the status sits
+// exactly where the main screen's name does, a second line of it pushing the first up as there.
+// The rows sit above it: centred on the circle when they fit, stacked up from the status when they
+// scroll (below), the bottom row then resting one gap above it — clear of the fade, which fills that
+// gap — and leaving through the fade as the list scrolls toward its first rows.
 //
 // There is no clipping window: the content is a child of the disc, so the round glass itself cuts
 // whatever lies past the edge. A list scrolls only when its top row, at rest, would sit further up
@@ -1412,21 +1418,17 @@ static void grid_layout(grid_t *g, lv_coord_t *base_y, lv_coord_t *scroll_max)
 {
     const bool icon = !lv_obj_has_flag(g->status_icon, LV_OBJ_FLAG_HIDDEN);
     lv_coord_t status_top;
-    lv_coord_t status_bottom;
     if (icon)
     {
-        const lv_coord_t h = lv_font_get_line_height(&auris_icons_48);
-        status_top = (lv_coord_t)(STATUS_Y - h / 2);
-        status_bottom = (lv_coord_t)(status_top + h);
+        status_top = (lv_coord_t)(STATUS_Y - lv_font_get_line_height(&auris_icons_48) / 2);
     }
     else
     {
-        // settings_panel_set_status's alignment, expressed as edges.
+        // settings_panel_set_status's alignment, expressed as its top edge.
         const lv_coord_t line_h = lv_font_get_line_height(&auris_text_24);
         const lv_coord_t h = (lv_coord_t)(g->status_lines * line_h);
         const lv_coord_t centre = (lv_coord_t)(STATUS_Y - ((g->status_lines - 1) * line_h) / 2);
         status_top = (lv_coord_t)(centre - h / 2);
-        status_bottom = (lv_coord_t)(status_top + h);
     }
 
     // The lowest the bottom row may sit: one gap above the status. A list that scrolls rests there.
@@ -1447,17 +1449,28 @@ static void grid_layout(grid_t *g, lv_coord_t *base_y, lv_coord_t *scroll_max)
     const lv_coord_t top_row_y = (lv_coord_t)(bottom_row_y - rise);
     const lv_coord_t content_top = (lv_coord_t)(top_row_y - BUTTON_D / 2);
 
-    lv_obj_set_height(g->content, (lv_coord_t)(status_bottom - content_top));
+    lv_obj_set_height(g->content, (lv_coord_t)(bottom_row_y + BUTTON_D / 2 - content_top));
     for (uint8_t i = 0; i < g->row_count; i++)
     {
         const lv_coord_t y = (lv_coord_t)(top_row_y + i * BUTTON_PITCH - BUTTON_D / 2);
         lv_obj_align(g->rows[i], LV_ALIGN_TOP_MID, 0, (lv_coord_t)(y - content_top));
     }
-    lv_obj_align(g->status_label, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(status_top - content_top));
-    lv_obj_align(g->status_icon, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(status_top - content_top));
+    lv_obj_align(g->status_label, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(DISC_D / 2 + status_top));
+    lv_obj_align(g->status_icon, LV_ALIGN_TOP_MID, 0, (lv_coord_t)(DISC_D / 2 + status_top));
+
+    // The fade: from one gap above the status — the lowest a row ever rests — to the disc's bottom.
+    const lv_coord_t fade_top = (lv_coord_t)(DISC_D / 2 + status_top - BUTTON_GAP);
+    lv_obj_set_pos(g->fade, 0, fade_top);
+    lv_obj_set_size(g->fade, DISC_D, BUTTON_GAP);
+    lv_obj_set_pos(g->cover, 0, (lv_coord_t)(fade_top + BUTTON_GAP));
+    lv_obj_set_size(g->cover, DISC_D, (lv_coord_t)(DISC_D - fade_top - BUTTON_GAP));
 
     *scroll_max = top_row_y < -reach ? (lv_coord_t)(-reach - top_row_y) : 0;
     *base_y = (lv_coord_t)(DISC_D / 2 + content_top);
+
+    // The scrollbar sizes its thumb from the content's height, which LVGL only computes at its next
+    // layout pass: without this, a grid that opens scrolled showed no scrollbar until the first drag.
+    lv_obj_update_layout(g->content);
 }
 
 static void panel_layout(void)
@@ -1631,7 +1644,8 @@ static void panel_event_cb(lv_event_t *e)
             // never carrying on into closing the panel.
             kinetic_release(&s_panel_kinetic);
         }
-        else if (code == LV_EVENT_RELEASED && !s_panel_touch.moved && s_panel_touch.target != s_panel)
+        else if (code == LV_EVENT_RELEASED && !s_panel_touch.moved && s_panel_touch.target != s_panel &&
+                 grid_shows(&s_grid, s_panel_touch.target))
         {
             button_activate((button_t)(uintptr_t)lv_obj_get_user_data(s_panel_touch.target));
         }
@@ -1662,11 +1676,81 @@ static lv_obj_t *grid_button(lv_obj_t *row, const button_def_t *def)
     return glyph;
 }
 
+// A 4×4 ordered-dither matrix, as rounding offsets 0..255. lv_color_mix steps the mix in 32 levels
+// and RGB565 has only ~20 red and blue steps between a button and the disc, so a blended row came out
+// as visible bands, green stepping at other rows than red and blue (hardware, 2026-10-11). Mixing at
+// 8-bit precision and rounding each pixel by its place in the matrix spreads the in-between shades
+// over neighbouring pixels instead.
+static const uint8_t s_bayer4[4][4] = {
+    {8, 136, 40, 168},
+    {200, 72, 232, 104},
+    {56, 184, 24, 152},
+    {248, 120, 216, 88},
+};
+
+// `fg` over `bg` at `cover`/255, each channel rounded by `dither`.
+static lv_color_t fade_mix(lv_color_t fg, lv_color_t bg, uint32_t cover, uint32_t dither)
+{
+    const uint32_t keep = 255u - cover;
+    lv_color_t out;
+    LV_COLOR_SET_R(out, (LV_COLOR_GET_R(fg) * cover + LV_COLOR_GET_R(bg) * keep + dither) / 255u);
+    LV_COLOR_SET_G(out, (LV_COLOR_GET_G(fg) * cover + LV_COLOR_GET_G(bg) * keep + dither) / 255u);
+    LV_COLOR_SET_B(out, (LV_COLOR_GET_B(fg) * cover + LV_COLOR_GET_B(bg) * keep + dither) / 255u);
+    return out;
+}
+// The fade over the rows, above the status: transparent at its top, the disc's own colour by the
+// status's top edge, where the cover takes over, so a row scrolling toward the status thins out over the
+// gap and is gone before it reaches it. Drawn straight into the band, like the ring mask, rather
+// than by fading each button, which would blend every pixel of every button on its way down.
+static void grid_fade_draw(lv_event_t *e)
+{
+    lv_obj_t *f = lv_event_get_target(e);
+    lv_draw_ctx_t *ctx = lv_event_get_draw_ctx(e);
+    lv_area_t box;
+    lv_obj_get_coords(f, &box);
+    lv_area_t a;
+    if (!_lv_area_intersect(&a, ctx->clip_area, &box))
+    {
+        return;
+    }
+#ifdef POD_DEV_TOOLS
+    const uint32_t t0 = lv_port_draw_custom_begin(); // the draw profile's Minor row, with the ring
+#endif
+    const lv_color_t color = AURIS_COLOR_PANEL;
+    const lv_coord_t stride = lv_area_get_width(ctx->buf_area);
+    for (lv_coord_t y = a.y1; y <= a.y2; y++)
+    {
+        // Through lv_color_t: ctx->buf is void *, which GCC steps in bytes, not pixels.
+        lv_color_t *row = (lv_color_t *)ctx->buf + (int32_t)(y - ctx->buf_area->y1) * stride - ctx->buf_area->x1;
+        // 0 on the strip's first row, where the bottom row rests, nearly full on its last.
+        const uint32_t cover = (uint32_t)(y - box.y1) * 255u / BUTTON_GAP;
+        const uint8_t *bayer = s_bayer4[y & 3];
+        for (lv_coord_t x = a.x1; x <= a.x2; x++)
+        {
+            row[x] = fade_mix(color, row[x], cover, bayer[x & 3]);
+        }
+    }
+#ifdef POD_DEV_TOOLS
+    lv_port_draw_custom_end(t0);
+#endif
+}
+
+// Whether a tapped button is in view: one more than half under the fade cannot be seen well enough
+// to be meant, so a tap on it does nothing.
+static bool grid_shows(const grid_t *g, lv_obj_t *button)
+{
+    lv_area_t b;
+    lv_area_t f;
+    lv_obj_get_coords(button, &b);
+    lv_obj_get_coords(g->fade, &f);
+    return (b.y1 + b.y2) / 2 < f.y1;
+}
+
 // Builds `count` buttons and an empty status line on `disc`; grid_layout places them.
 static void grid_create(grid_t *g, lv_obj_t *disc, const button_def_t *defs, uint8_t count)
 {
-    // Everything that scrolls: the button rows and, last, the status. Full disc width, so rows and
-    // status centre on the disc; its height and position are grid_layout's.
+    // The button rows, which scroll. Full disc width, so rows centre on the disc; its height and
+    // position are grid_layout's.
     g->content = settings_bare_obj(disc);
     lv_obj_set_width(g->content, DISC_D);
     lv_obj_add_flag(g->content, LV_OBJ_FLAG_EVENT_BUBBLE);
@@ -1698,13 +1782,24 @@ static void grid_create(grid_t *g, lv_obj_t *disc, const button_def_t *defs, uin
         }
     }
 
-    g->status_label = settings_text_label(g->content, &auris_text_24, AURIS_COLOR_ON_SURFACE);
+    // Over the rows and under the status, which stays on the disc itself.
+    g->fade = settings_bare_obj(disc);
+    lv_obj_clear_flag(g->fade, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(g->fade, grid_fade_draw, LV_EVENT_DRAW_MAIN, NULL);
+
+    // Under the status: a plain background, so a row scrolled that far is simply covered.
+    g->cover = settings_bare_obj(disc);
+    lv_obj_clear_flag(g->cover, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_bg_color(g->cover, AURIS_COLOR_PANEL, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(g->cover, LV_OPA_COVER, LV_PART_MAIN);
+
+    g->status_label = settings_text_label(disc, &auris_text_24, AURIS_COLOR_ON_SURFACE);
     lv_obj_set_width(g->status_label, STATUS_W);
     lv_label_set_long_mode(g->status_label, LV_LABEL_LONG_WRAP);
     lv_label_set_text(g->status_label, "");
     g->status_lines = 1;
 
-    g->status_icon = settings_text_label(g->content, &auris_icons_48, AURIS_STATUS_NEUTRAL);
+    g->status_icon = settings_text_label(disc, &auris_icons_48, AURIS_STATUS_NEUTRAL);
     lv_obj_add_flag(g->status_icon, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -1851,6 +1946,9 @@ static struct
 static lv_obj_t *s_hub_record_glyph;
 static lv_obj_t *s_hub_freeze_glyph;
 
+// The hub's own grid, for its layout and to tell a tap on a faded button.
+static grid_t s_hub_grid;
+
 // Each control names what a tap would do.
 static void hub_refresh(void)
 {
@@ -1860,28 +1958,27 @@ static void hub_refresh(void)
 
 static void hub_build(void)
 {
-    grid_t g;
-    grid_create(&g, s_page, s_hub_buttons, (uint8_t)HUB_BUTTON_COUNT);
-    lv_label_set_text(g.status_label, "Dev Tools");
+    grid_t *g = &s_hub_grid;
+    grid_create(g, s_page, s_hub_buttons, (uint8_t)HUB_BUTTON_COUNT);
+    lv_label_set_text(g->status_label, "Dev Tools");
     lv_coord_t base_y;
     lv_coord_t scroll_max;
-    grid_layout(&g, &base_y, &scroll_max);
-    s_hub_record_glyph = g.glyphs[HUB_RECORD_INDEX];
-    s_hub_freeze_glyph = g.glyphs[HUB_FREEZE_INDEX];
+    grid_layout(g, &base_y, &scroll_max);
+    s_hub_record_glyph = g->glyphs[HUB_RECORD_INDEX];
+    s_hub_freeze_glyph = g->glyphs[HUB_FREEZE_INDEX];
     hub_refresh();
 
     // Eight buttons reach a little past the top row's reach, so the hub scrolls, through the page's
     // own vertical drag. It opens at the bottom end, title and controls in view, as the panel does;
     // the page's offset counts down from the top end, which sits scroll_max lower.
-    lv_obj_set_y(g.content, base_y);
+    lv_obj_set_y(g->content, base_y);
     if (scroll_max > 0)
     {
-        settings_page_scroll_set(g.content, (lv_coord_t)(base_y + scroll_max), scroll_max);
+        settings_page_scroll_set(g->content, (lv_coord_t)(base_y + scroll_max), scroll_max);
         s_page_scroll = scroll_max;
         page_scroll_apply();
     }
 }
-
 static void hub_open(page_t kind)
 {
     lv_anim_del(&s_page_slide, slide_anim_exec);
@@ -1898,9 +1995,13 @@ static void hub_open(page_t kind)
     page_open(kind); // the panel stays hidden: the hub hid it
 }
 
-static void hub_tap(uint8_t id)
+static void hub_tap(lv_obj_t *target)
 {
-    switch ((hub_button_t)id)
+    if (!grid_shows(&s_hub_grid, target))
+    {
+        return;
+    }
+    switch ((hub_button_t)(uintptr_t)lv_obj_get_user_data(target))
     {
     case HUB_BENCH:
         hub_open(PAGE_BENCH_CONFIRM);

@@ -19,12 +19,13 @@ Raise the frame rate in the heaviest scenarios — dragging or scrolling a setti
 ## Open before anything else
 
 - Steps 1–5 are committed (`acf0ad6`) and visually confirmed by the user (2026-10-11: every rotation, brightness, dimming; small tearing accepted).
-- Pod §4.10 (bands, delivery) and §6.6 (results, benchmark split now = Core 1 wait / Core 0 rotate) still need writing. §4.9 now covers the DRAW page.
+- Results 1–5 are written into pod §4.9 (DRAW page), §4.10 (bands, delivery), §4.12 (rotation buffers) and §6.6 (draw profile, open options); this file now only tracks the next steps.
 
 ## Session 3 (2026-10-11): virtualisation ruled out, dev tools split
 
 - **Rendering only visible objects was considered and set aside**: LVGL 8 already skips an object outside the band after one rectangle test (`lv_refr.c` `lv_obj_redraw`, `refr_obj`), with no style lookups or draw events. The 266 object draws are visible objects times the bands each crosses. A bigger tree costs memory and ~1 µs per skipped sibling per band, not frame time. Levers left: fewer visible objects, taller bands, clock, LVGL 9.
-- **Dev tools split into a hub and pages** (pod §4.9): `{ }` opens the Dev Tools hub (panel layout, 2 + 3 + 3: BENCH, LINK, INPUT, DRAW, SYSTEM, START/STOP, FREEZE/LIVE, RESET; Freeze now holds every page through one snapshot); DRAW's negligible kinds share a *Minor* row, *Masked* row dropped. Built Dev-Release and Release, Virtual Pod tests pass, flashed to the Pod (slot 1) through the bench. **Not yet looked at on the Pod; not committed.**
+- **Dev tools split into a hub and pages** (pod §4.9): `{ }` opens the Dev Tools hub (panel layout, 2 + 3 + 3: BENCH, LINK, INPUT, DRAW, SYSTEM, START/STOP, FREEZE/LIVE, RESET; Freeze now holds every page through one snapshot); DRAW's negligible kinds share a *Minor* row, *Masked* row dropped. Committed cc18a9, checked on the Pod.
+- **Settings layout**: the status stays fixed, rows fade into it through a 24 px dithered strip and a disc-coloured cover below (pod §4.11). Checked on the Pod.
 
 ## What is left in a scrolling frame (90°, mid range)
 

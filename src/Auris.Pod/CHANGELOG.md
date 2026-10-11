@@ -15,10 +15,15 @@ that appears.
 ## [Unreleased]
 
 ### Added
-- Developer firmware only: a draw-time page in the settings panel (the DRAW button) showing where each frame's
-  drawing time goes, split into slow, medium and fast frames.
+- Developer firmware only: a draw-time page showing where each frame's drawing time goes, split into slow,
+  medium and fast frames.
 
 ### Changed
+- In the settings panel, the name at the bottom now stays in place while the buttons scroll, and buttons scrolled
+  toward it fade out instead of passing behind it.
+- Developer firmware only: the developer tools are now a Dev Tools menu behind the DEV button, with separate
+  pages for the link, input, drawing and system figures, the render benchmark, and Start/Stop, Freeze and Reset
+  for all of them.
 - Scrolling and sliding the settings pages are about twice as fast: page backgrounds and their round edges are
   cheaper to draw, the Pod draws in fewer, taller strips, and the work of sending each frame to the screen —
   including turning it when the Pod is rotated — now runs on the Pod's second processor core.
