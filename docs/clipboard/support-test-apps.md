@@ -1,13 +1,14 @@
-Support test apps — handoff (PodTestBench phases 1–3 done, suite and docs next)
+Support test apps — handoff (PodTestBench phases 1–4 done, docs next)
 Belongs to: service §9 (debug bridge, Virtual Pod), pod §2.9 / §10 (bench, duplex campaign, firmware update); the shared principles should end up in a chapter of their own once the bench is done.
 
 ## Where things stand (2026-10-11)
 
 - **Virtual Pod — done**, commit `735c714` (service §9.1–§9.3).
-- **PodTestBench — restructured into an SDK, phases 1–3 of 5 done.** It is an SDK for testing and debugging the real Pod without Auris Service, not an emulator of Service. Three commits:
+- **PodTestBench — restructured into an SDK, phases 1–4 of 5 done.** It is an SDK for testing and debugging the real Pod without Auris Service, not an emulator of Service. Four commits:
   - `feat(tests): add the Pod test bench SDK core`
   - `feat(tests): rebuild the Pod test bench front end on the SDK`
   - `feat(tests): follow the Pod through every device state and its loader`
+  - `feat(tests): add the Pod test bench scenario suite` (phase 4)
 
   `tests/Auris.PodTestBench/README.md` is the quick start and the command overview; `help` lists every command.
 - Projects (all in `Auris.slnx`, `Auris.Contracts` the only dependency):
@@ -23,7 +24,8 @@ Belongs to: service §9 (debug bridge, Virtual Pod), pod §2.9 / §10 (bench, du
     - `Loader/`: `LoaderClient`, picotool by serial.
     - `PodBench`: the runtime; modules add sections to its one state document.
   - `tests/Auris.PodTestBench`: the front end: console, control pipe `\\.\pipe\Auris.PodTestBench.<name>`, `ctl <name> <command>`.
-  - `tests/Auris.PodTestBench.Tests`: 63 tests, on fakes and on an in-process Virtual Pod over a real pipe.
+  - `tests/Auris.PodTestBench.Suite`: 12 scenarios (`PodScenarios`), `ScenarioContext` (the step vocabulary, recorded), `SuiteRunner` (baseline per scenario, policies restored), and two optional seams: `IPodProbe` (the Pod's own state) and `IPodHand` (a simulated finger). Both are a Virtual Pod's only.
+  - `tests/Auris.PodTestBench.Tests`: 75 tests, on fakes and on an in-process Virtual Pod over a real pipe (`VirtualPodRig`), the suite's 10 `Any` scenarios included.
 - `ControlFrameFormatter` moved to `Auris.Contracts` (shared by both tools). The pod §8 stale-checker item is closed; its outcome is in pod §2.9.
 
 ## Decisions taken (user approved the plan 2026-10-10)
@@ -44,26 +46,15 @@ Belongs to: service §9 (debug bridge, Virtual Pod), pod §2.9 / §10 (bench, du
 - `src/Auris.Pod/build-devrel/auris_pod.uf2` is a **0.7.9** image, not current HEAD. Check a binary's version with `picotool info -a <file>` before using it.
 - The installed `AurisService` stops and starts without elevation (`Stop-Service`/`Start-Service`). Restart it after hardware work.
 
+## Suite facts (2026-10-11, for the chapters)
+
+- Hardware run on the real Pod (0.8.0 Dev-Release, slot B): all 10 `Any` scenarios and `loader-entry` passed, the probe steps skipped; `echo-filtering` with a person dragging. `trial-boot-fallback` has **not** run on hardware: it writes slot A and needs a current image (not `build-devrel/auris_pod.uf2`, which is 0.7.9) and the user's go-ahead.
+- An injection cannot test echo filtering: Core 1 emits ChangeStart, the delta and ChangeEnd in one instant, so nothing lands inside. Only a real gesture can; hence `IPodHand`.
+- Not covered by the suite: bus events (disable, sleep, replug). They need a person or Device Manager.
+
 ## Next session, in order
 
-1. **Phase 4 — the suite.** Build a `tests/Auris.PodTestBench.Suite` library of named scenarios on the SDK, each a script of steps (send, expect, wait, delay, assert) that is recorded as it runs.
-   - Scenarios:
-     - handshake and introduction (PodName → AudioName → StateSync);
-     - injection brackets;
-     - echo filtering (mid-bracket probe);
-     - resync and Unanswered;
-     - service-loss detection (`read stop`);
-     - `ServiceStopping` (the Pod goes to `WaitingHandshake`, not `ServiceUnavailable`);
-     - identity and name;
-     - a rejected handshake;
-     - malformed frames;
-     - loader entry, real Pod only;
-     - trial-boot fallback, real Pod only;
-     - duplex/load generators.
-   - xUnit runs the suite against an in-process Virtual Pod in the normal test run.
-   - `ctl suite list|run [names]` runs it against whatever is attached, the real Pod included.
-   - Hardware run: stop `AurisService`, run the bench on USB, drive it through `ctl`, then restart the Service. Ask the user only for physical touches.
-2. **Phase 5 — docs.**
+1. **Phase 5 — docs.**
    - A pod chapter for the bench (`docs/pod/11-test-bench.md` plus its row in `src/Auris.Pod/CLAUDE.md`), including what it does not cover.
    - The shared test-tool principles in a new root chapter (`docs/root/11-test-tools.md` plus its row in the root `CLAUDE.md`), from the principles below.
    - Rewrite the old-bench references in pod §2.9 (ServiceSimulator, TimestampedWriter, bench-hold.ps1) and pod §10.6 (`--reject-handshake`) to point at the new bench.

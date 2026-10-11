@@ -32,6 +32,19 @@ public enum ResyncPolicy
     Diverge,
 }
 
+/// <summary>The helper's policies, as <see cref="ServiceHelper.Policies"/> reads and writes them.</summary>
+public sealed record PolicySet(
+    bool ConnectOnAttach,
+    HandshakePolicy Handshake,
+    ushort RejectVersion,
+    int HandshakeDelayMs,
+    ResyncPolicy Resync,
+    int ResyncDelayMs,
+    int DivergeVolume,
+    bool DivergeMute,
+    bool AnswerResyncRequests,
+    int AnswerDelayMs);
+
 /// <summary>
 /// The Service-like conveniences, as explicit helpers over the bench and opt-in policies — never a Service running on
 /// its own. It holds the values an audio endpoint would report and sends them in Service's order and on Service's
@@ -116,6 +129,19 @@ public sealed class ServiceHelper : IDisposable
         AnswerResyncRequests = true;
         AnswerDelayMs = 0;
         Note("policy", "Service-like: handshakes accepted, brackets confirmed as asked, requests answered");
+    }
+
+    /// <summary>Every policy as one value, so a caller that needs its own (the scenario suite) can put the previous ones back.</summary>
+    public PolicySet Policies
+    {
+        get => new(ConnectOnAttach, Handshake, RejectVersion, HandshakeDelayMs, Resync, ResyncDelayMs, DivergeVolume, DivergeMute, AnswerResyncRequests, AnswerDelayMs);
+        set
+        {
+            (ConnectOnAttach, Handshake, RejectVersion, HandshakeDelayMs) = (value.ConnectOnAttach, value.Handshake, value.RejectVersion, value.HandshakeDelayMs);
+            (DivergeVolume, DivergeMute, ResyncDelayMs, Resync) = (value.DivergeVolume, value.DivergeMute, value.ResyncDelayMs, value.Resync);
+            (AnswerResyncRequests, AnswerDelayMs) = (value.AnswerResyncRequests, value.AnswerDelayMs);
+            Note("policy", "policies restored");
+        }
     }
 
     public void DisableAll()

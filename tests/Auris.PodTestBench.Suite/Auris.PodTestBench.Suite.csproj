@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The Pod test bench's scenario suite: named scripts of steps (send, expect, wait, delay, assert) on the bench SDK,
+    each recorded as it runs. xUnit runs it against an in-process Virtual Pod; the bench's front end runs it against
+    whatever is attached, a real Pod included ('suite run'). Depends on the SDK only.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Auris.PodTestBench.Suite</RootNamespace>
+    <AssemblyName>Auris.PodTestBench.Suite</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Auris.PodTestBench.Sdk\Auris.PodTestBench.Sdk.csproj" />
+  </ItemGroup>
+
+</Project>

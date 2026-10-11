@@ -13,6 +13,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Auris.Nexus.Tests/Auris.Nexus.Tests.csproj" />
     <Project Path="tests/Auris.PodTestBench.Sdk/Auris.PodTestBench.Sdk.csproj" />
+    <Project Path="tests/Auris.PodTestBench.Suite/Auris.PodTestBench.Suite.csproj" />
     <Project Path="tests/Auris.PodTestBench.Tests/Auris.PodTestBench.Tests.csproj" />
     <Project Path="tests/Auris.PodTestBench/Auris.PodTestBench.csproj" />
     <Project Path="tests/Auris.Repo.Tests/Auris.Repo.Tests.csproj" />

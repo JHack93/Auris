@@ -6,6 +6,7 @@ using Auris.PodTestBench.Loader;
 using Auris.PodTestBench.Observation;
 using Auris.PodTestBench.Service;
 using Auris.PodTestBench.Shaping;
+using Auris.PodTestBench.Suite;
 using Auris.PodTestBench.Tracing;
 using Auris.PodTestBench.Transport;
 using static Auris.PodTestBench.Host.CommandLine;
@@ -77,6 +78,12 @@ public sealed class BenchController(PodBench bench, ServiceHelper service, Devic
                                                 write and verify one slot, then trial-boot it (refuses the last booted slot)
           loader reboot [usb]                   back to the application (or to the loader)
           A trial image confirms itself on its first StateSync: 'policy handshake reject' withholds it.
+        Suite (tests/Auris.PodTestBench.Suite)
+          suite list                            every scenario, what it proves, and what it needs
+          suite run [name…] [firmware=<file.uf2>]
+                                                the named scenarios (default all) against the attached Pod, each from a
+                                                clean baseline; the policies are put back afterwards. trial-boot-fallback
+                                                writes the slot that did not boot last and runs only with firmware=
         shutdown | exit
         """;
 
@@ -271,6 +278,9 @@ public sealed class BenchController(PodBench bench, ServiceHelper service, Devic
 
             case "loader":
                 return await LoaderAsync(args, ct);
+
+            case "suite":
+                return await SuiteAsync(args, ct);
 
             default:
                 throw new BenchException($"unknown command '{command}'; 'help' lists them");
@@ -559,6 +569,26 @@ public sealed class BenchController(PodBench bench, ServiceHelper service, Devic
 
             default:
                 throw new BenchException("loader enter|info|partitions|load|reboot");
+        }
+    }
+
+    private async Task<JsonNode?> SuiteAsync(List<string> args, CancellationToken ct)
+    {
+        switch (args.Count == 0 ? "" : args[0].ToLowerInvariant())
+        {
+            case "list":
+                return new JsonArray(PodScenarios.All.Select(s => (JsonNode?)s.ToJson()).ToArray());
+
+            case "run":
+            {
+                var options = TakeOptions(args, "firmware");
+                var scenarios = PodScenarios.Select(args.Skip(1).ToList());
+                var environment = new SuiteEnvironment(Watcher: watcher, Follower: follower, Loader: loader, Arguments: options);
+                return (await new SuiteRunner(bench, service, environment).RunAsync(scenarios, ct)).ToJson();
+            }
+
+            default:
+                throw new BenchException("suite list | suite run [name…] [firmware=<file.uf2>]");
         }
     }
 

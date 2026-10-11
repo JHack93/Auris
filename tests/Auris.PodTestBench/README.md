@@ -5,7 +5,8 @@ An SDK and a front end for testing and debugging a real Auris Pod without Auris 
 Projects:
 - `tests/Auris.PodTestBench.Sdk`: the SDK. Transports (WinUSB to a real Pod, the debug pipe to a Virtual Pod), the message catalog, the session tracker, the invariant checker, the outbound shaper, waits, and the Service-like helper.
 - `tests/Auris.PodTestBench`: this front end. A console and a control pipe on the SDK, with no logic of its own.
-- `tests/Auris.PodTestBench.Tests`: the SDK's tests, against fakes and an in-process Virtual Pod.
+- `tests/Auris.PodTestBench.Suite`: the scenario suite on the SDK (below).
+- `tests/Auris.PodTestBench.Tests`: the SDK's tests, against fakes and an in-process Virtual Pod, and the suite against an in-process Virtual Pod.
 
 ## Running it
 
@@ -71,6 +72,16 @@ The control pipe is `\\.\pipe\Auris.PodTestBench.<name>`, current user only, the
   - `loader reboot [usb]` restarts into the application, or back into the loader.
   - A trial image confirms itself on its first `StateSync`. `policy handshake reject` withholds that `StateSync`, and the next normal boot falls back to the other slot.
 
-## Not covered yet
+## The suite
 
-The scripted suite is the next step of the restructure (`docs/clipboard/support-test-apps.md`). The loader layer cannot interrupt a write at a chosen sector; that would need a PICOBOOT client of the bench's own.
+`tests/Auris.PodTestBench.Suite` holds named scenarios written in C# on the SDK. Each one is a script of steps (send, expect, expect-none, wait, delay, assert), and every step is recorded with its time, the frames it covers and its outcome.
+- `suite list` lists them; `suite run [name…]` runs them against whatever is attached and returns one report.
+- Each scenario starts from the same baseline: every helper policy off, no shaping, Control IN being read, and the invariant checker on and cleared. A scenario passes only when every step held and the checker found nothing. The front end's policies are put back afterwards; an external feed that was running is stopped.
+- The assertions are on the wire and in `state`, so a scenario means the same on a real Pod as on a Virtual Pod. A `pod` step reads the Pod's own state (link, sync state, names) through a probe, which only a Virtual Pod has; on hardware it is recorded as skipped.
+- `echo-filtering` needs a real gesture, because the firmware replays an injection as a whole bracket in one instant. A Virtual Pod's touch input plays the gesture; on a real Pod the trace asks a person to drag the arc, with a 60 s wait.
+- `loader-entry` and `trial-boot-fallback` run on a real Pod only. `trial-boot-fallback` writes the slot that did not boot last, so it runs only with `firmware=<file.uf2>`.
+- `dotnet test tests/Auris.PodTestBench.Tests` runs every scenario that is not real-Pod-only against an in-process Virtual Pod.
+
+## Not covered
+
+The loader layer cannot interrupt a write at a chosen sector; that would need a PICOBOOT client of the bench's own. The suite does not cover bus events (disable, sleep, replug), which need a person or Device Manager; the device layer follows them, but no scenario drives them.

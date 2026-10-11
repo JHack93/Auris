@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Auris.PodTestBench.Sdk\Auris.PodTestBench.Sdk.csproj" />
+    <ProjectReference Include="..\Auris.PodTestBench.Suite\Auris.PodTestBench.Suite.csproj" />
   </ItemGroup>
 
   <ItemGroup>
