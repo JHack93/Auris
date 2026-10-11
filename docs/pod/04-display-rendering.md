@@ -121,7 +121,7 @@ RGB565 throughout for the panel (matches its packing, no conversion pass) — bu
 
 The second argument is consistency. Nine icons drawn from **one font family** are guaranteed to share stroke weight and optical size; nine separately exported images have to be kept in sync by hand.
 
-**The set is Material Symbols Rounded (Apache-2.0)**, instanced from the upstream variable font at `FILL=0 wght=400 GRAD=-25`. `GRAD=-25` is not arbitrary: the grade axis exists to compensate the stroke bloom of light-on-dark rendering, which is pronounced on a true-black AMOLED. It is a **starting point to tune on the panel**, along with weight — which is precisely why the generator below exists rather than a one-off manual export.
+**The set is Material Symbols Rounded (Apache-2.0)**, instanced from the upstream variable font at `FILL=0 wght=400 GRAD=-25`. `GRAD=-25` is not arbitrary: the grade axis exists to compensate the stroke bloom of light-on-dark rendering, which is pronounced on a true-black AMOLED. Weight and grade were judged on the panel and accepted (user, 2026-10-11); the generator below exists so they can still be retuned without a manual export.
 
 **Codepoints are Auris-owned, not the icon set's.** Every glyph is remapped on extraction (`lv_font_conv --range 0xE050=>0xE900`) into a private block of ours: `0xE90x` control, `0xE91x` fault, `0xE92x` ambient status. Firmware references `AURIS_ICON_*`, never a Material value, so swapping icon sets later changes one manifest and no UI code. The 0xE900 block also avoids FontAwesome's 0xF000+ region, so nothing collides if LVGL's built-in `LV_SYMBOL_*` is ever mixed in.
 
@@ -160,9 +160,6 @@ One constraint that falls out and is not adjustable later: **the icon cannot shr
 
 - Buffer band height — **28 lines as of 2026-09-20** (§4.10), chosen against the SRAM budget rather than the vendor's 1/8 precedent. The remaining tuning knob; the render benchmark ([§6.6](06-execution-budget.md)) has not varied it yet.
 - `LV_MEM_SIZE`: 72 KB provisionally, measured at 14–29% use (§4.11, [§6.4](06-execution-budget.md)); could drop by ~40 KB if RAM ever gets short.
-- Judging the two-line wrapped Pod name (§4.5) on the panel.
-- Font weight and grade (`wght=400`, `GRAD=-25`, §4.6) — starting values, to be judged on the panel and regenerated. The only open item here that needs *hardware* rather than a decision.
-- **`volume_off`'s optical centring** (§4.6's `nudge_x`). `mic_off` needed +2 px because its box has to contain the slash and the two glyphs alternate in place; `volume_off` has the same construction and has never been on a panel. No value is invented for it — the manifest's own note says it is judged by eye against the glyph it alternates with.
 
 ## 4.9 The on-Pod debug screen — the display's first real consumer
 
@@ -253,7 +250,7 @@ Built and hardware-confirmed 2026-09-20. `src/ui/lv_port.c` is the whole of it, 
 - Otherwise, any clear movement decides by its direction: reversing before release means "put it back". "Clear" means faster than an eighth of the fling speed.
 - A finger held still decides by position against `slide_commit_pct`.
 
-The panel then travels the rest of the way at `slide_settle_px_s`, a constant speed rather than a constant duration. All three values are calibration in `input_tunables.h`, as starting values nobody has judged on hardware.
+The panel then travels the rest of the way at `slide_settle_px_s`, a constant speed rather than a constant duration. All three values are calibration in `input_tunables.h`; judged on the panel and accepted (user, 2026-10-11).
 
 **Opening.** A downward-dominant drag opens the panel. It can start from the mute area, or from anywhere in a fault view, because the panel works whatever the pairing state. The arc's annulus is excluded, because a drag there adjusts the volume. The choice is made once, when the press crosses `move_cancel_px`. The panel starts under the finger, with no jump by that threshold.
 
@@ -306,6 +303,6 @@ was generated for it.
   - **User scale:** both settings are plain 0–100%. Brightness is the level; idle is a percentage *of* brightness, and 100% means dimming changes nothing, so the feature is off.
   - **Accepted panel range:** `PANEL_BRIGHTNESS_FLOOR_PCT`/`CEILING_PCT` in `lv_port.c`, the one place that decides what user 0% and 100% mean on the panel register. The floor keeps 0% visibly lit, so no setting can black out the control that would undo it. The ceiling can sit below the peak to spare the OLED.
   - The user scale maps linearly onto that range, computed in basis points so nothing is rounded away. With a 15–90% range, brightness 70% and idle 50% give 67.5% and 41.25% of the panel.
-  - **15–90% is a placeholder** until it is judged on the panel.
+  - **15–90%** was judged on the panel and accepted (user, 2026-10-11).
   - `co5300_set_brightness_raw` now takes the bare register. The vendor's 0x25-floor mapping is gone; the floor is the accepted range's job now.
   - The stored `dim_brightness` byte was reinterpreted without a layout bump. Every old value is still valid 0–100, and `pod_settings_init` re-clamps whatever it loads.
