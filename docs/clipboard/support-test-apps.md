@@ -48,7 +48,7 @@ Belongs to: service §9 (debug bridge, Virtual Pod), pod §2.9 / §10 (bench, du
 
 ## Suite facts (2026-10-11, for the chapters)
 
-- Hardware run on the real Pod (0.8.0 Dev-Release, slot B): all 10 `Any` scenarios and `loader-entry` passed, the probe steps skipped; `echo-filtering` with a person dragging. `trial-boot-fallback` has **not** run on hardware: it writes slot A and needs a current image (not `build-devrel/auris_pod.uf2`, which is 0.7.9) and the user's go-ahead.
+- Hardware run on the real Pod (0.8.0 Dev-Release, slot B): all 10 `Any` scenarios and `loader-entry` passed, the probe steps skipped; `echo-filtering` with a person dragging. `trial-boot-fallback` passed too (user's go-ahead), with `artifacts/pod-release/0.8.0-local/Auris.Pod-0.8.0-dev-local.uf2`: trial in slot A (partition 0) booted, was never sent a StateSync, and the next normal boot fell back to slot B. Slot A now holds that unconfirmed 0.8.0 image; the Pod still runs from B.
 - An injection cannot test echo filtering: Core 1 emits ChangeStart, the delta and ChangeEnd in one instant, so nothing lands inside. Only a real gesture can; hence `IPodHand`.
 - Not covered by the suite: bus events (disable, sleep, replug). They need a person or Device Manager.
 
