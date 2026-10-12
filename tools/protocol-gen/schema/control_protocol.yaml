@@ -12,7 +12,9 @@
 # 2 (2026-09-25): PodName added.
 # 3 (2026-10-03): EnterLoader / EnterLoaderAck added (firmware update, docs/root/05-interoperability.md §5.7).
 # 4 (2026-10-09): Handshake.BuildType appended (docs/root/05-interoperability.md §5.7).
-protocol_version: 4
+# 5 (2026-10-12): the Bulk channel's transfer header and kinds, and the Pod tunables catalog
+#   (sections `bulk:` and `tunables:` below; docs/root/05-interoperability.md §5.3).
+protocol_version: 5
 
 # Declared max USB transfer size (docs/service/16-pod-protocol.md §16.1). Frames are never
 # padded to it — always exactly header_size + payload size.
@@ -208,3 +210,139 @@ messages:
 #
 #   - { id: 0x09, name: OldMessage, retired: 2026-10-01, note: "superseded by NewMessage" }
 retired: []
+
+# ==================================================================================================
+# Bulk (Data) channel — transfers (docs/root/05-interoperability.md §5.3).
+#
+# Every transfer, in either direction, starts with this header in its first packet; `Length` payload
+# bytes follow, in 64-byte packets, the header sharing the first one. While a transfer is in progress
+# the Pod holds off normal operation and Service ignores the control channel for that Pod.
+# Generated into src/Auris.Contracts/Protocol/BulkProtocol.g.cs and the same C header as above.
+bulk:
+  packet_size: 64
+
+  # 12 bytes, little-endian, no padding.
+  header:
+    - { name: Kind, type: BulkKind }
+    - { name: Status, type: BulkStatus }  # always Ok (0) in a request
+    - { name: Seq, type: u16 }     # chosen by Service, repeated by the reply
+    - { name: Length, type: u32 }  # payload bytes after the header
+    - { name: Crc32, type: u32 }   # CRC-32 (IEEE 802.3, reflected, as zlib) over the payload
+
+  # The BulkKind enum. Service -> Pod 0x01-0x7F, Pod -> Service 0x81-0xFF; a reply's kind is its
+  # request's | 0x80. Append-only like message IDs: a retired kind is never handed out again.
+  #
+  # TunablesSet: the overrides a Pod should run on — `key u16 · type u8 · value` entries, the value
+  #   1, 2 or 4 bytes as its type says. Every tunable absent from it returns to its default; an empty
+  #   payload means all defaults. No key twice.
+  # TunablesEcho: the Pod's whole adopted table — `count u16`, `count` entries as above (every
+  #   tunable, defaults included), then `rejected u16` and that many `key u16 · type u8 · reason u8`.
+  kinds:
+    - { id: 0x01, name: TunablesSet, direction: S2P }
+    - { id: 0x81, name: TunablesEcho, direction: P2S }
+  retired_kinds: []
+
+  enums:
+    BulkStatus:
+      underlying: u8
+      doc: "A reply's verdict on the request it answers. Anything but Ok leaves the Pod's values as they were, and the reply still carries them."
+      values:
+        - { name: Ok, value: 0 }
+        - { name: Unsupported, value: 1 }  # unknown kind; refused at the header, nothing received
+        - { name: BadLength, value: 2 }    # over the kind's maximum, or not the length that arrived
+        - { name: BadCrc, value: 3 }
+        - { name: DuplicateKey, value: 4 }
+        - { name: Malformed, value: 5 }    # an entry cut short, or a type with no known size
+
+    TunableType:
+      underlying: u8
+      doc: "A tunable's wire type. Integers only; f32 is not defined until a tunable needs it."
+      values:
+        - { name: U8, value: 1 }
+        - { name: I8, value: 2 }
+        - { name: U16, value: 3 }
+        - { name: I16, value: 4 }
+        - { name: U32, value: 5 }
+        - { name: I32, value: 6 }
+
+    TunableRejectReason:
+      underlying: u8
+      doc: "Why the Pod skipped one TunablesSet entry. The rest of the set is still adopted."
+      values:
+        - { name: UnknownKey, value: 1 }
+        - { name: WrongType, value: 2 }
+
+# ==================================================================================================
+# Pod tunables (docs/pod/09-runtime-tunables.md §9) — the catalog both sides are built from. The firmware
+# clamps to these ranges and starts on these defaults; Service and Auris Nexus validate and show from them.
+# A Pod holds none of this in flash: an override lives in RAM for the session (docs/pod/09-runtime-tunables.md §9.1).
+#
+# `key` is the wire identity: stable, append-only, never reused (0x0000 is never a key). Changing the
+# catalog — a tunable, a range, a default — bumps protocol_version, so both sides always agree on it.
+# `group` says which firmware file owns the value: `link` (tunables.c, protocol timing paired with
+# the PC) or `input` (ui/input_tunables.c, calibration of this panel and hardware).
+tunables:
+  # ---------------------------------------------------------------- link (tunables.c)
+  # A notch above Service's default change-timeout-ms (1500): the origin of the default, not a value
+  # the Pod tracks (tunables.h says why it must not hold a copy).
+  - { key: 0x0001, name: resync_timeout_ms, group: link, type: u16, default: 2000, min: 200, max: 10000,
+      doc: "How long the Pod waits for Service's resync when its own ChangeEnd never reached the host." }
+  # Long enough that no plausible host-side hiccup trips it, short enough that the next interaction
+  # after Service dies is visibly answered.
+  - { key: 0x0002, name: service_stall_timeout_ms, group: link, type: u16, default: 1000, min: 200, max: 10000,
+      doc: "How long a frame may sit in flight before the Pod concludes nobody is reading it." }
+  # 250 until 2026-09-25, when one sound card proved slower than the rest to report a change and the
+  # Pod flashed "unanswered" on it; 400 clears that card (docs/pod/02-usb-transport.md §2.8).
+  - { key: 0x0003, name: resync_grace_ms, group: link, type: u16, default: 400, min: 200, max: 10000,
+      doc: "How long the Pod waits for something it has reason to expect immediately, after the prompting frame was delivered." }
+  # Bulk transfer idle timeouts (2026-10-12): a packet arrives or is read within ~1 ms on a live link,
+  # so these are patience against host scheduling, reset on every packet and independent of length.
+  - { key: 0x0004, name: bulk_receive_timeout_ms, group: link, type: u16, default: 500, min: 100, max: 10000,
+      doc: "How long the Pod waits for the next packet of a transfer before dropping it." }
+  - { key: 0x0005, name: bulk_send_timeout_ms, group: link, type: u16, default: 500, min: 100, max: 10000,
+      doc: "How long a reply packet may wait for the host to read it before the Pod drops the reply." }
+
+  # ---------------------------------------------------------------- input (ui/input_tunables.c)
+  # Values arrived at on hardware 2026-09-20 unless noted.
+  # Floor 1: a 0 would turn Core 1's loop into a busy spin. Ceiling keeps the loop faster than any
+  # sane read period.
+  - { key: 0x0101, name: tick_ms, group: input, type: u16, default: 2, min: 1, max: 20,
+      doc: "Core 1's loop period; keep it well under read_period_ms." }
+  # 30 -> 5: at 30 ms roughly half of quick taps never reached LVGL — both of a tap's interrupts
+  # collapsed into one flag and the read that followed came after the finger had gone.
+  - { key: 0x0102, name: read_period_ms, group: input, type: u16, default: 5, min: 1, max: 50,
+      doc: "How often LVGL takes what the touch driver has queued." }
+  # 24 -> 40: 1.8 mm is tighter than a real finger holds still. The floor is generous on purpose: near
+  # zero every tap would cancel, since a contact patch's centre always drifts.
+  - { key: 0x0103, name: move_cancel_px, group: input, type: u16, default: 40, min: 8, max: 200,
+      doc: "How far a finger may travel before a press on the mute area stops being a tap." }
+  # Capped below half the dead gap's 90 degrees, or the two ends would overlap mid-gap. 0 is valid:
+  # no tolerance at all.
+  - { key: 0x0104, name: arc_gap_tolerance_deg, group: input, type: u16, default: 12, min: 0, max: 44,
+      doc: "How far past either end of the arc's sweep a press still counts as aiming at that end." }
+  # LVGL's own 720 deg/s smooths a fast drag into visible lag across a 270 degree sweep.
+  - { key: 0x0105, name: arc_change_rate, group: input, type: u16, default: 3600, min: 90, max: 20000,
+      doc: "The arc's slew rate, in degrees per second." }
+  - { key: 0x0106, name: contact_confirm_ms, group: input, type: u16, default: 100, min: 20, max: 2000,
+      doc: "How long a contact may go without a fresh interrupt before the controller is asked directly." }
+  # The settings panel's slide, judged on hardware 2026-09-25 (35% / 600 px/s needed too much drag).
+  # Kept off both ends: at 0 any touch-and-release would finish, at 100 only a flick could.
+  - { key: 0x0107, name: slide_commit_pct, group: input, type: u16, default: 25, min: 5, max: 95,
+      doc: "How far along its travel a panel must be dragged, in percent, for a release to finish the movement." }
+  - { key: 0x0108, name: slide_fling_px_s, group: input, type: u16, default: 300, min: 100, max: 5000,
+      doc: "A release faster than this, in px/s, finishes or undoes the movement however far it was dragged." }
+  # The floor keeps a released panel from crawling for seconds. Accepted on the panel 2026-10-11.
+  - { key: 0x0109, name: slide_settle_px_s, group: input, type: u16, default: 2000, min: 300, max: 10000,
+      doc: "How fast a released panel travels the rest of the way, in px/s." }
+  # Momentum scrolling, 2026-09-28. The floor keeps a drifting finger from launching the list.
+  - { key: 0x010A, name: scroll_fling_min_px_s, group: input, type: u16, default: 300, min: 50, max: 5000,
+      doc: "A list released faster than this, in px/s, carries on scrolling." }
+  # 2500 -> 1500 on hardware, the first stopped too soon; at 1500 a 1500 px/s flick carries on for 1 s
+  # and 750 px. The floor keeps a flick from coasting for many seconds.
+  - { key: 0x010B, name: scroll_decel_px_s2, group: input, type: u16, default: 1500, min: 500, max: 20000,
+      doc: "How fast a scrolling list slows down, in px/s²." }
+
+# Every tunable key ever taken out of the catalog, kept forever so it is never handed out again —
+# same rule and same checks as `retired` above.
+#   - { key: 0x0006, name: old_tunable, retired: 2026-11-01, note: "why" }
+retired_tunables: []

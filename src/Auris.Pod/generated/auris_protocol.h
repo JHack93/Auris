@@ -12,7 +12,7 @@
 extern "C" {
 #endif
 
-#define AURIS_PROTOCOL_VERSION 4u
+#define AURIS_PROTOCOL_VERSION 5u
 #define AURIS_FRAME_HEADER_SIZE 1u
 #define AURIS_FRAME_MAX_SIZE 64u
 #define AURIS_VOLUME_FULL_SCALE 10000u
@@ -162,6 +162,191 @@ _Static_assert(sizeof(auris_mute_toggled_t) == 1, "auris_mute_toggled_t size mis
 #define AURIS_MSG_CHANGE_END_PAYLOAD_SIZE 0u
 #define AURIS_MSG_RESYNC_REQUEST_PAYLOAD_SIZE 0u
 #define AURIS_MSG_ENTER_LOADER_ACK_PAYLOAD_SIZE 0u
+
+// ------------------------------------------------------------------------------------------------
+// Bulk (Data) channel transfers (docs/root/05-interoperability.md §5.3)
+// ------------------------------------------------------------------------------------------------
+
+#define AURIS_BULK_PACKET_SIZE 64u
+#define AURIS_BULK_HEADER_SIZE 12u
+#define AURIS_TUNABLES_SET_MAX_LENGTH 80u
+#define AURIS_TUNABLES_ECHO_MAX_LENGTH 164u
+
+// What a Bulk transfer carries. Service→Pod 0x01–0x7F, Pod→Service 0x81–0xFF; a reply is its request | 0x80.
+#define AURIS_BULK_KIND_TUNABLES_SET 0x01u
+#define AURIS_BULK_KIND_TUNABLES_ECHO 0x81u
+
+// A reply's verdict on the request it answers. Anything but Ok leaves the Pod's values as they were, and the reply still carries them.
+#define AURIS_BULK_STATUS_OK 0x00u
+#define AURIS_BULK_STATUS_UNSUPPORTED 0x01u
+#define AURIS_BULK_STATUS_BAD_LENGTH 0x02u
+#define AURIS_BULK_STATUS_BAD_CRC 0x03u
+#define AURIS_BULK_STATUS_DUPLICATE_KEY 0x04u
+#define AURIS_BULK_STATUS_MALFORMED 0x05u
+
+// A tunable's wire type. Integers only; f32 is not defined until a tunable needs it.
+#define AURIS_TUNABLE_TYPE_U8 0x01u
+#define AURIS_TUNABLE_TYPE_I8 0x02u
+#define AURIS_TUNABLE_TYPE_U16 0x03u
+#define AURIS_TUNABLE_TYPE_I16 0x04u
+#define AURIS_TUNABLE_TYPE_U32 0x05u
+#define AURIS_TUNABLE_TYPE_I32 0x06u
+
+// Why the Pod skipped one TunablesSet entry. The rest of the set is still adopted.
+#define AURIS_TUNABLE_REJECT_REASON_UNKNOWN_KEY 0x01u
+#define AURIS_TUNABLE_REJECT_REASON_WRONG_TYPE 0x02u
+
+// The value's size on the wire, or 0 for a type this contract does not define.
+#define AURIS_TUNABLE_TYPE_SIZE(t) (((t) == AURIS_TUNABLE_TYPE_U8) ? 1u : ((t) == AURIS_TUNABLE_TYPE_I8) ? 1u : ((t) == AURIS_TUNABLE_TYPE_U16) ? 2u : ((t) == AURIS_TUNABLE_TYPE_I16) ? 2u : ((t) == AURIS_TUNABLE_TYPE_U32) ? 4u : ((t) == AURIS_TUNABLE_TYPE_I32) ? 4u : 0u)
+
+#pragma pack(push, 1)
+typedef struct {
+    uint8_t kind; // see AURIS_BULK_KIND_*
+    uint8_t status; // see AURIS_BULK_STATUS_*
+    uint16_t seq;
+    uint32_t length;
+    uint32_t crc32;
+} auris_bulk_header_t;
+#pragma pack(pop)
+_Static_assert(sizeof(auris_bulk_header_t) == 12, "auris_bulk_header_t size mismatch");
+
+// ------------------------------------------------------------------------------------------------
+// Pod tunables (docs/pod/09-runtime-tunables.md §9): the firmware clamps to these ranges and starts on these
+// defaults. Each tunable's reasoning is beside it in the schema.
+// ------------------------------------------------------------------------------------------------
+
+#define AURIS_TUNABLE_COUNT 16u
+
+// How long the Pod waits for Service's resync when its own ChangeEnd never reached the host.
+#define AURIS_TUNABLE_RESYNC_TIMEOUT_MS_KEY 0x0001u
+#define AURIS_TUNABLE_RESYNC_TIMEOUT_MS_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_RESYNC_TIMEOUT_MS_DEFAULT 2000u
+#define AURIS_TUNABLE_RESYNC_TIMEOUT_MS_MIN 200u
+#define AURIS_TUNABLE_RESYNC_TIMEOUT_MS_MAX 10000u
+
+// How long a frame may sit in flight before the Pod concludes nobody is reading it.
+#define AURIS_TUNABLE_SERVICE_STALL_TIMEOUT_MS_KEY 0x0002u
+#define AURIS_TUNABLE_SERVICE_STALL_TIMEOUT_MS_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_SERVICE_STALL_TIMEOUT_MS_DEFAULT 1000u
+#define AURIS_TUNABLE_SERVICE_STALL_TIMEOUT_MS_MIN 200u
+#define AURIS_TUNABLE_SERVICE_STALL_TIMEOUT_MS_MAX 10000u
+
+// How long the Pod waits for something it has reason to expect immediately, after the prompting frame was delivered.
+#define AURIS_TUNABLE_RESYNC_GRACE_MS_KEY 0x0003u
+#define AURIS_TUNABLE_RESYNC_GRACE_MS_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_RESYNC_GRACE_MS_DEFAULT 400u
+#define AURIS_TUNABLE_RESYNC_GRACE_MS_MIN 200u
+#define AURIS_TUNABLE_RESYNC_GRACE_MS_MAX 10000u
+
+// How long the Pod waits for the next packet of a transfer before dropping it.
+#define AURIS_TUNABLE_BULK_RECEIVE_TIMEOUT_MS_KEY 0x0004u
+#define AURIS_TUNABLE_BULK_RECEIVE_TIMEOUT_MS_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_BULK_RECEIVE_TIMEOUT_MS_DEFAULT 500u
+#define AURIS_TUNABLE_BULK_RECEIVE_TIMEOUT_MS_MIN 100u
+#define AURIS_TUNABLE_BULK_RECEIVE_TIMEOUT_MS_MAX 10000u
+
+// How long a reply packet may wait for the host to read it before the Pod drops the reply.
+#define AURIS_TUNABLE_BULK_SEND_TIMEOUT_MS_KEY 0x0005u
+#define AURIS_TUNABLE_BULK_SEND_TIMEOUT_MS_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_BULK_SEND_TIMEOUT_MS_DEFAULT 500u
+#define AURIS_TUNABLE_BULK_SEND_TIMEOUT_MS_MIN 100u
+#define AURIS_TUNABLE_BULK_SEND_TIMEOUT_MS_MAX 10000u
+
+// Core 1's loop period; keep it well under read_period_ms.
+#define AURIS_TUNABLE_TICK_MS_KEY 0x0101u
+#define AURIS_TUNABLE_TICK_MS_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_TICK_MS_DEFAULT 2u
+#define AURIS_TUNABLE_TICK_MS_MIN 1u
+#define AURIS_TUNABLE_TICK_MS_MAX 20u
+
+// How often LVGL takes what the touch driver has queued.
+#define AURIS_TUNABLE_READ_PERIOD_MS_KEY 0x0102u
+#define AURIS_TUNABLE_READ_PERIOD_MS_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_READ_PERIOD_MS_DEFAULT 5u
+#define AURIS_TUNABLE_READ_PERIOD_MS_MIN 1u
+#define AURIS_TUNABLE_READ_PERIOD_MS_MAX 50u
+
+// How far a finger may travel before a press on the mute area stops being a tap.
+#define AURIS_TUNABLE_MOVE_CANCEL_PX_KEY 0x0103u
+#define AURIS_TUNABLE_MOVE_CANCEL_PX_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_MOVE_CANCEL_PX_DEFAULT 40u
+#define AURIS_TUNABLE_MOVE_CANCEL_PX_MIN 8u
+#define AURIS_TUNABLE_MOVE_CANCEL_PX_MAX 200u
+
+// How far past either end of the arc's sweep a press still counts as aiming at that end.
+#define AURIS_TUNABLE_ARC_GAP_TOLERANCE_DEG_KEY 0x0104u
+#define AURIS_TUNABLE_ARC_GAP_TOLERANCE_DEG_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_ARC_GAP_TOLERANCE_DEG_DEFAULT 12u
+#define AURIS_TUNABLE_ARC_GAP_TOLERANCE_DEG_MIN 0u
+#define AURIS_TUNABLE_ARC_GAP_TOLERANCE_DEG_MAX 44u
+
+// The arc's slew rate, in degrees per second.
+#define AURIS_TUNABLE_ARC_CHANGE_RATE_KEY 0x0105u
+#define AURIS_TUNABLE_ARC_CHANGE_RATE_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_ARC_CHANGE_RATE_DEFAULT 3600u
+#define AURIS_TUNABLE_ARC_CHANGE_RATE_MIN 90u
+#define AURIS_TUNABLE_ARC_CHANGE_RATE_MAX 20000u
+
+// How long a contact may go without a fresh interrupt before the controller is asked directly.
+#define AURIS_TUNABLE_CONTACT_CONFIRM_MS_KEY 0x0106u
+#define AURIS_TUNABLE_CONTACT_CONFIRM_MS_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_CONTACT_CONFIRM_MS_DEFAULT 100u
+#define AURIS_TUNABLE_CONTACT_CONFIRM_MS_MIN 20u
+#define AURIS_TUNABLE_CONTACT_CONFIRM_MS_MAX 2000u
+
+// How far along its travel a panel must be dragged, in percent, for a release to finish the movement.
+#define AURIS_TUNABLE_SLIDE_COMMIT_PCT_KEY 0x0107u
+#define AURIS_TUNABLE_SLIDE_COMMIT_PCT_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_SLIDE_COMMIT_PCT_DEFAULT 25u
+#define AURIS_TUNABLE_SLIDE_COMMIT_PCT_MIN 5u
+#define AURIS_TUNABLE_SLIDE_COMMIT_PCT_MAX 95u
+
+// A release faster than this, in px/s, finishes or undoes the movement however far it was dragged.
+#define AURIS_TUNABLE_SLIDE_FLING_PX_S_KEY 0x0108u
+#define AURIS_TUNABLE_SLIDE_FLING_PX_S_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_SLIDE_FLING_PX_S_DEFAULT 300u
+#define AURIS_TUNABLE_SLIDE_FLING_PX_S_MIN 100u
+#define AURIS_TUNABLE_SLIDE_FLING_PX_S_MAX 5000u
+
+// How fast a released panel travels the rest of the way, in px/s.
+#define AURIS_TUNABLE_SLIDE_SETTLE_PX_S_KEY 0x0109u
+#define AURIS_TUNABLE_SLIDE_SETTLE_PX_S_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_SLIDE_SETTLE_PX_S_DEFAULT 2000u
+#define AURIS_TUNABLE_SLIDE_SETTLE_PX_S_MIN 300u
+#define AURIS_TUNABLE_SLIDE_SETTLE_PX_S_MAX 10000u
+
+// A list released faster than this, in px/s, carries on scrolling.
+#define AURIS_TUNABLE_SCROLL_FLING_MIN_PX_S_KEY 0x010Au
+#define AURIS_TUNABLE_SCROLL_FLING_MIN_PX_S_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_SCROLL_FLING_MIN_PX_S_DEFAULT 300u
+#define AURIS_TUNABLE_SCROLL_FLING_MIN_PX_S_MIN 50u
+#define AURIS_TUNABLE_SCROLL_FLING_MIN_PX_S_MAX 5000u
+
+// How fast a scrolling list slows down, in px/s².
+#define AURIS_TUNABLE_SCROLL_DECEL_PX_S2_KEY 0x010Bu
+#define AURIS_TUNABLE_SCROLL_DECEL_PX_S2_TYPE AURIS_TUNABLE_TYPE_U16
+#define AURIS_TUNABLE_SCROLL_DECEL_PX_S2_DEFAULT 1500u
+#define AURIS_TUNABLE_SCROLL_DECEL_PX_S2_MIN 500u
+#define AURIS_TUNABLE_SCROLL_DECEL_PX_S2_MAX 20000u
+
+// Every tunable, for building tables: X(field, group, key, type)
+#define AURIS_TUNABLES(X) \
+    X(resync_timeout_ms, link, AURIS_TUNABLE_RESYNC_TIMEOUT_MS_KEY, AURIS_TUNABLE_RESYNC_TIMEOUT_MS_TYPE) \
+    X(service_stall_timeout_ms, link, AURIS_TUNABLE_SERVICE_STALL_TIMEOUT_MS_KEY, AURIS_TUNABLE_SERVICE_STALL_TIMEOUT_MS_TYPE) \
+    X(resync_grace_ms, link, AURIS_TUNABLE_RESYNC_GRACE_MS_KEY, AURIS_TUNABLE_RESYNC_GRACE_MS_TYPE) \
+    X(bulk_receive_timeout_ms, link, AURIS_TUNABLE_BULK_RECEIVE_TIMEOUT_MS_KEY, AURIS_TUNABLE_BULK_RECEIVE_TIMEOUT_MS_TYPE) \
+    X(bulk_send_timeout_ms, link, AURIS_TUNABLE_BULK_SEND_TIMEOUT_MS_KEY, AURIS_TUNABLE_BULK_SEND_TIMEOUT_MS_TYPE) \
+    X(tick_ms, input, AURIS_TUNABLE_TICK_MS_KEY, AURIS_TUNABLE_TICK_MS_TYPE) \
+    X(read_period_ms, input, AURIS_TUNABLE_READ_PERIOD_MS_KEY, AURIS_TUNABLE_READ_PERIOD_MS_TYPE) \
+    X(move_cancel_px, input, AURIS_TUNABLE_MOVE_CANCEL_PX_KEY, AURIS_TUNABLE_MOVE_CANCEL_PX_TYPE) \
+    X(arc_gap_tolerance_deg, input, AURIS_TUNABLE_ARC_GAP_TOLERANCE_DEG_KEY, AURIS_TUNABLE_ARC_GAP_TOLERANCE_DEG_TYPE) \
+    X(arc_change_rate, input, AURIS_TUNABLE_ARC_CHANGE_RATE_KEY, AURIS_TUNABLE_ARC_CHANGE_RATE_TYPE) \
+    X(contact_confirm_ms, input, AURIS_TUNABLE_CONTACT_CONFIRM_MS_KEY, AURIS_TUNABLE_CONTACT_CONFIRM_MS_TYPE) \
+    X(slide_commit_pct, input, AURIS_TUNABLE_SLIDE_COMMIT_PCT_KEY, AURIS_TUNABLE_SLIDE_COMMIT_PCT_TYPE) \
+    X(slide_fling_px_s, input, AURIS_TUNABLE_SLIDE_FLING_PX_S_KEY, AURIS_TUNABLE_SLIDE_FLING_PX_S_TYPE) \
+    X(slide_settle_px_s, input, AURIS_TUNABLE_SLIDE_SETTLE_PX_S_KEY, AURIS_TUNABLE_SLIDE_SETTLE_PX_S_TYPE) \
+    X(scroll_fling_min_px_s, input, AURIS_TUNABLE_SCROLL_FLING_MIN_PX_S_KEY, AURIS_TUNABLE_SCROLL_FLING_MIN_PX_S_TYPE) \
+    X(scroll_decel_px_s2, input, AURIS_TUNABLE_SCROLL_DECEL_PX_S2_KEY, AURIS_TUNABLE_SCROLL_DECEL_PX_S2_TYPE)
 
 #ifdef __cplusplus
 }

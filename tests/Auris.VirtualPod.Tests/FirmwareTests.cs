@@ -22,7 +22,7 @@ public class FirmwareTests
 
         pod.Receive(new HandshakeRequest());
 
-        Assert.Equal(["Handshake ProtocolVersion=4 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent());
+        Assert.Equal(["Handshake ProtocolVersion=5 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent());
         Assert.Equal(PodLinkState.Active, pod.Mirror.LinkState);
         Assert.Equal(ScreenView.NoPairing, pod.Screen.View); // not told yet is shown as not paired
     }
@@ -134,7 +134,7 @@ public class FirmwareTests
         pod.TakeSent();
 
         pod.Receive(new HandshakeRequest());
-        Assert.Equal(["Handshake ProtocolVersion=4 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent()); // no ChangeEnd
+        Assert.Equal(["Handshake ProtocolVersion=5 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent()); // no ChangeEnd
         Assert.False(pod.Mirror.FlagsKnown);
 
         var (x, y) = PanelGeometry.ArcPoint(30);

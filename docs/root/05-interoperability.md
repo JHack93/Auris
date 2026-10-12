@@ -33,6 +33,7 @@ This is the core of this document: the contracts between components. Byte-level 
 Auris Pod is C/C++; Auris Service and Auris Nexus are C#. The control-channel message shapes (§5.3) must be identical on both sides without being hand-authored twice:
 
 - A single neutral schema (YAML) at `tools/protocol-gen/` is the source of truth for every control-channel message: name, numeric ID, fields, and the overall `protocol_version` (§5.6).
+- **The same schema holds the Bulk channel's transfer header and kinds, and the Pod tunables catalog** (added 2026-10-12, protocol 5): every tunable's stable key, wire type, default and range. The firmware clamps to those ranges and starts on those defaults; Service and Nexus validate and display from them, so neither side keeps a copy of the other's numbers. A change to the catalog bumps `protocol_version` like any wire change, so a Pod and a PC never disagree on it.
 - A lightweight, bespoke code generator (Python — already part of the toolchain, no new dependency) reads that schema and emits both a packed C header for Auris Pod and matching C# types for `Auris.Contracts`. Neither is written by hand.
 - The schema fixes explicit struct packing and asserts little-endian on both sides (true for both Cortex-M33 and x64 today) — these are contract properties, not left to compiler defaults.
 - Deliberately not using a third-party serialization framework (Protobuf, FlatBuffers, etc.): it would add a runtime dependency on a resource-constrained MCU for no benefit at this message volume.

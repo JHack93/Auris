@@ -11,7 +11,7 @@ public class ToolingTests
     [InlineData(new byte[] { 0x05, 0x01, 0x00 }, "HandshakeRejected ExpectedProtocolVersion=1")]
     [InlineData(new byte[] { 0x01 }, "HandshakeRequest")]
     [InlineData(new byte[] { 0x87 }, "EnterLoaderAck")]
-    [InlineData(new byte[] { 0x81, 0x04, 0x00, 0x00, 0x08, 0x00, 0x01 }, "Handshake ProtocolVersion=4 FirmwareVersion=0.8.0 BuildType=DevRelease")]
+    [InlineData(new byte[] { 0x81, 0x05, 0x00, 0x00, 0x08, 0x00, 0x01 }, "Handshake ProtocolVersion=5 FirmwareVersion=0.8.0 BuildType=DevRelease")]
     [InlineData(new byte[] { 0x02, 0x10 }, "StateSync <wrong length 2: 02 10>")]
     [InlineData(new byte[] { 0x7E, 0x01 }, "<malformed 2 bytes: 7E 01>")]
     public void Formatter_DescribesValidAndInvalidFrames(byte[] frame, string expected) =>
