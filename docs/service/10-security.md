@@ -54,6 +54,6 @@ What each feature needs under that account:
 - **`%ProgramData%\Auris`**: the installer creates it and grants write access to the service SID (§10.5).
 - **Windows Event Log** ([§11](11-logging.md)): the event source is registered once at install time; writing afterwards needs no elevation.
 - **WinUSB device access**: **verified 2026-09-22** under `NT SERVICE\AurisService`, installed by Auris Setup: discovery, session open, hot unplug/replug, and an operational pair after a restart ([setup §11](../setup/11-implementation.md)).
-- **Core Audio endpoint volume/mute from a service**: **verified** under `NT SERVICE\AurisService` — enumeration and pairing 2026-09-22, Pod-driven mute/volume reported working the same day, and unplug/disable/rename/port-move plus volume/mute on the installed Service 2026-10-01.
+- **Core Audio endpoint volume/mute from a service**: **verified** under `NT SERVICE\AurisService` — enumeration and pairing 2026-09-22, Pod-driven mute/volume reported working the same day, and unplug/disable/rename/port-move plus volume/mute on the installed Service 2026-10-01, and a driver reinstall with a paired endpoint 2026-10-12 ([§17.2](17-audio-endpoint-identity.md)).
 
 Installing/registering the service requires administrator rights once; running it does not.

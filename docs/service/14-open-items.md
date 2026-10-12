@@ -5,8 +5,6 @@ Only what is still open. A decided item is removed and its decision written into
 ## Unverified on hardware
 
 - **`ShutdownPhaseHints` with more than one Pod** ([§8](08-shutdown.md)): one Pod measured 2026-10-10, far inside every hint; a multi-Pod stop is still owed before tightening them.
-- **A driver reinstall with a paired endpoint**, the one live Core Audio check not run (unplug, disable, rename, port move and service-account volume/mute passed 2026-10-01). Expected: the slot-free `…ByFormFactor` tiers recognise it ([§17.2](17-audio-endpoint-identity.md)).
-
 ## Undecided
 
 - **Debug bridge and the Bulk data channel**: whether/how the debug pipe mirrors the reserved Bulk channel ([root §5.3](../root/05-interoperability.md)). Deprioritised 2026-09-14: it must be a fully parallel channel mirroring the real Bulk pipe — a separate pipe/interface pair, not threaded through the Interrupt-channel logic — and is decided when Bulk work actually starts. Nothing in the current bridge blocks it.
