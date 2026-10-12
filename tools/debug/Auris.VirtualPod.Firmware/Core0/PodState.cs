@@ -26,9 +26,12 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
     public string PodName { get; private set; } = "";
     public bool BusSuspended { get; private set; }
 
+    /// <summary>A Bulk transfer holds normal operation off (bulk_transfer.h).</summary>
+    public bool TransferBusy { get; private set; }
+
     /// <summary><c>pod_state_is_controllable</c>: link up, told where we stand, and the answer was "paired, audio present".</summary>
     public bool IsControllable =>
-        LinkState == PodLinkState.Active && FlagsKnown && !BusSuspended
+        LinkState == PodLinkState.Active && FlagsKnown && !BusSuspended && !TransferBusy
         && (Flags & (StateSyncFlags.Paired | StateSyncFlags.AudioAvailable)) == (StateSyncFlags.Paired | StateSyncFlags.AudioAvailable);
 
     public void Publish() => mailbox.Publish(new RenderState
@@ -40,6 +43,7 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
         FlagsKnown = FlagsKnown,
         Controllable = IsControllable,
         BusSuspended = BusSuspended,
+        TransferBusy = TransferBusy,
         SyncState = SyncState,
         ConfirmSeq = ConfirmSeq,
         AudioFlow = AudioFlow,
@@ -57,6 +61,7 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
         SyncState = PodSyncState.Confirmed;
         ClearAudioIdentity();
         PodName = "";
+        TransferBusy = false;
         Publish();
     }
 
@@ -103,6 +108,18 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
         }
 
         BusSuspended = suspended;
+        Publish();
+    }
+
+    /// <summary>Not a session boundary: the session, its pairing and its values carry on through a transfer.</summary>
+    public void SetTransferBusy(bool busy)
+    {
+        if (TransferBusy == busy)
+        {
+            return;
+        }
+
+        TransferBusy = busy;
         Publish();
     }
 

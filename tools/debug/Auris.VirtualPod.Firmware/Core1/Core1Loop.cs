@@ -100,6 +100,13 @@ public sealed class Core1Loop
             action();
         }
 
+        // A set Core 0 adopted from a Bulk transfer. The arc reads its rate live here, and the read period is not emulated,
+        // so there is nothing for main_screen_apply_tunables or lv_port to push.
+        if (Input.TakeUpdate())
+        {
+            _trace.Write(TraceSource.Core1, "tunables", "input tunables adopted");
+        }
+
         var snapshot = _state.Read();
         if (snapshot.LinkState == PodLinkState.Updating)
         {

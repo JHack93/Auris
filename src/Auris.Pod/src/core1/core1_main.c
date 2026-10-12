@@ -150,6 +150,14 @@ void core1_main_entry(void)
 #endif
         lv_port_tick();
 
+        // A tunables set Core 0 adopted from a Bulk transfer (ui/input_tunables.h). Taken here,
+        // between ticks, and pushed into the values LVGL holds itself.
+        if (input_tunables_take_update())
+        {
+            main_screen_apply_tunables();
+            lv_port_apply_input_tunables();
+        }
+
         // Latest-wins, read whole every tick: no queue to fall behind on, so no burst of StateSync
         // messages can leave this holding a stale value (ipc/state_mailbox.h).
         pod_render_state_event_t snapshot;

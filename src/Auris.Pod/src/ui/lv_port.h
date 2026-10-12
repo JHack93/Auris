@@ -42,6 +42,14 @@ void lv_port_power_on(void);
 
 #include "lvgl.h"
 
+// Pushes the input tunables LVGL holds itself (the read period) after a new set was adopted
+// (ui/input_tunables.h).
+void lv_port_apply_input_tunables(void);
+
+// Drops the press in progress, if any, as though the finger had never been down: its object gets no
+// release. For a Bulk transfer taking the screen away mid-gesture (ui/main_screen.c).
+void lv_port_cancel_press(void);
+
 // LVGL's clock, ms (lv_conf.h's LV_TICK_CUSTOM_SYS_TIME_EXPR): the SDK's, except during a render
 // benchmark run (lv_port_bench_begin below).
 uint32_t lv_port_tick_ms(void);

@@ -97,7 +97,33 @@ public sealed class Link(IUsbPort port, IPodClock clock, Ipc.DiagControl diag)
         _queue.Clear();
         _busy = false;
         _inflightSinceMs = 0;
+        DataTxBusy = false;
     }
+
+    // ---------------------------------------------------------------- the Data channel (Bulk), one packet at a time
+
+    /// <summary>Raised for every Bulk packet handed to the endpoint.</summary>
+    public event Action<byte[]>? DataTransmitting;
+
+    /// <summary><c>auris_link_data_tx_busy</c>: a packet is waiting for the host. There is no abort.</summary>
+    public bool DataTxBusy { get; private set; }
+
+    /// <summary><c>auris_link_data_send</c>.</summary>
+    public bool DataSend(byte[] packet)
+    {
+        if (packet.Length is 0 or > BulkProtocolInfo.PacketSize || DataTxBusy || !port.Ready)
+        {
+            return false;
+        }
+
+        DataTxBusy = true;
+        DataTransmitting?.Invoke(packet);
+        port.StartDataInTransfer(packet);
+        return true;
+    }
+
+    /// <summary><c>auris_xfer_cb</c> on the Data IN endpoint: the host read the packet.</summary>
+    public void OnDataInTransferComplete() => DataTxBusy = false;
 
     /// <summary>Called when the port becomes ready again (mount, resume): the firmware's next send or completion kicks.</summary>
     public void Kick()

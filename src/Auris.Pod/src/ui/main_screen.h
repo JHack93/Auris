@@ -19,6 +19,10 @@ void main_screen_apply_state(const pod_render_state_event_t *snapshot);
 // Redraws whatever words the screen shows, after the language changed (ui/i18n.h).
 void main_screen_refresh_texts(void);
 
+// Pushes the input tunables a widget holds itself (the arc's change rate) after a new set was
+// adopted (ui/input_tunables.h).
+void main_screen_apply_tunables(void);
+
 // While the settings panel is anywhere on screen, the main screen is not drawn at all (see the
 // slide note in ui/settings_panel.c). Cheap to call repeatedly; only a change does anything.
 void main_screen_set_covered(bool covered);

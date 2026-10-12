@@ -7,7 +7,7 @@ namespace Auris.VirtualPod.Firmware;
 
 /// <summary>
 /// One emulated Auris Pod, as src/Auris.Pod/src/main.c composes it: settings loaded before anything else, the rings and
-/// the mirror, Core 1's loop, the control link. Threadless — the members are grouped by the core that owns them, and a
+/// the mirror, Core 1's loop, the control link and the Bulk transfers. Threadless — the members are grouped by the core that owns them, and a
 /// runtime calls each group from that core's thread only (one thread per core, docs/service/09-debug-bridge.md §9.2).
 /// Tests call them from one thread, in any interleaving they want to pin.
 /// </summary>
@@ -28,10 +28,13 @@ public sealed class PodFirmware
         ScreenMailbox = new Mailbox<ScreenModel>(new ScreenModel { Settings = Settings.Values });
 
         Tunables = new Tunables();
+        var input = new InputTunables();
+        TunableSet = new TunableSet(Tunables, input);
         State = new PodState(RenderMailbox);
         Link = new Link(port, clock, DiagControl);
-        ControlLink = new ControlLink(State, Link, Tunables, identity, clock, chip, Intents, Injections, DiagMailbox, DiagControl, Trace);
-        Core1 = new Core1Loop(RenderMailbox, Intents, Injections, ScreenMailbox, Settings, new InputTunables(), identity.DevTools, DiagControl, Trace);
+        Bulk = new BulkTransfer(State, Link, Tunables, TunableSet, clock, Trace);
+        ControlLink = new ControlLink(State, Link, Tunables, identity, clock, chip, Intents, Injections, DiagMailbox, DiagControl, Trace, Bulk);
+        Core1 = new Core1Loop(RenderMailbox, Intents, Injections, ScreenMailbox, Settings, input, identity.DevTools, DiagControl, Trace);
 
         // main.c: so Core 1 has a first snapshot even before any Service traffic arrives.
         State.Publish();
@@ -52,8 +55,10 @@ public sealed class PodFirmware
 
     // Core 0.
     public Tunables Tunables { get; }
+    public TunableSet TunableSet { get; }
     public PodState State { get; }
     public Link Link { get; }
+    public BulkTransfer Bulk { get; }
     public ControlLink ControlLink { get; }
 
     // Core 1.
@@ -67,6 +72,16 @@ public sealed class PodFirmware
     {
         Link.OnInTransferComplete();
         ControlLink.OnTxDelivered();
+    }
+
+    /// <summary>Core 0: one completed Bulk OUT transfer (one packet), inside <c>tud_task</c>.</summary>
+    public void OnDataTransfer(ReadOnlySpan<byte> data) => Bulk.OnPacket(data);
+
+    /// <summary>Core 0: the host read the Bulk IN packet in flight.</summary>
+    public void OnDataInTransferComplete()
+    {
+        Link.OnDataInTransferComplete();
+        Bulk.OnPacketRead();
     }
 
     /// <summary>Core 0: the rest of main.c's loop body after <c>tud_task</c>.</summary>

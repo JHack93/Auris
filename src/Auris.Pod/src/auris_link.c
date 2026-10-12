@@ -12,7 +12,7 @@
 //
 // Reference implementation this is adapted from: single-interface-dual-channel/src/auris_link.c
 // in JHack93/rp2350-winusb-composite (hardware-confirmed 2026-09-18). That one loops packets
-// back; this one carries Auris' Control channel and parks the Data channel.
+// back; this one carries Auris' Control and Data channels.
 
 #include <string.h>
 
@@ -53,15 +53,21 @@ static uint32_t s_tx_inflight_since_ms;
 
 CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_control_rx[EP_SIZE];
 
-// Data channel (Bulk). Enumerated and WinUSB-bound, but no application logic in v1
-// (docs/pod/02-usb-transport.md §2.3). Its OUT endpoint is armed anyway, so a host write completes and is
-// discarded rather than stalling or timing out; nothing is ever sent on its IN endpoint.
+// Data channel (Bulk, docs/pod/02-usb-transport.md §2.3). Moved one packet at a time each way:
+// bulk_transfer.c above owns the transfers and their timeouts, and a per-packet handoff is what lets
+// its idle clocks restart on every packet. The OUT endpoint is always armed, so a host write never
+// stalls against it.
 CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_data_rx[EP_SIZE];
+CFG_TUSB_MEM_SECTION CFG_TUSB_MEM_ALIGN static uint8_t s_data_tx[EP_SIZE];
+static bool s_data_tx_busy;
 
 static uint8_t s_rhport;
 
 static auris_link_rx_fn s_rx_handler;
 static void *s_rx_ctx;
+static auris_link_rx_fn s_data_rx_handler;
+static auris_link_tx_done_fn s_data_tx_done;
+static void *s_data_ctx;
 
 //--------------------------------------------------------------------+
 // TX queue
@@ -86,6 +92,33 @@ void auris_link_set_rx_handler(auris_link_rx_fn handler, void *ctx)
 {
     s_rx_handler = handler;
     s_rx_ctx = ctx;
+}
+
+void auris_link_set_data_handlers(auris_link_rx_fn rx, auris_link_tx_done_fn tx_done, void *ctx)
+{
+    s_data_rx_handler = rx;
+    s_data_tx_done = tx_done;
+    s_data_ctx = ctx;
+}
+
+bool auris_link_data_send(const void *packet, uint16_t len)
+{
+    if (len == 0 || len > EP_SIZE || s_data_tx_busy || !tud_ready())
+    {
+        return false;
+    }
+    memcpy(s_data_tx, packet, len);
+    if (!usbd_edpt_xfer(s_rhport, EPNUM_DATA_IN, s_data_tx, len))
+    {
+        return false;
+    }
+    s_data_tx_busy = true;
+    return true;
+}
+
+bool auris_link_data_tx_busy(void)
+{
+    return s_data_tx_busy;
 }
 
 bool auris_link_send(const void *frame, uint16_t len)
@@ -186,6 +219,7 @@ static void link_reset_transport(void)
     s_tx_count = 0;
     s_tx_busy = false;
     s_tx_inflight_since_ms = 0;
+    s_data_tx_busy = false;
 }
 
 static void auris_init(void)
@@ -283,13 +317,21 @@ static bool auris_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result,
         break;
 
     case EPNUM_DATA_OUT:
-        // Nothing consumes the Data channel in v1 — accept and discard, so a host write completes
-        // predictably instead of hanging on an unarmed endpoint.
+        if (result == XFER_RESULT_SUCCESS && xferred_bytes > 0 && s_data_rx_handler != NULL)
+        {
+            s_data_rx_handler(s_data_rx, xferred_bytes, s_data_ctx);
+        }
+        // Re-armed after the handler, as on the Control channel.
         TU_ASSERT(usbd_edpt_xfer(rhport, EPNUM_DATA_OUT, s_data_rx, EP_SIZE));
         break;
 
     case EPNUM_DATA_IN:
-        break; // never transmitted on in v1
+        s_data_tx_busy = false;
+        if (s_data_tx_done != NULL)
+        {
+            s_data_tx_done(s_data_ctx);
+        }
+        break;
 
     default:
         return false;

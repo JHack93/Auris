@@ -29,6 +29,11 @@ void settings_panel_pull_end(void);
 // it only redraws on a change.
 void settings_panel_set_status(const char *icon, lv_color_t color, const char *alias);
 
+// Closes the panel and any page at once, with no slide, and commits what was changed in it as a
+// close does. For a Bulk transfer, which holds the settings off while it runs (ui/main_screen.c). A
+// no-op when the panel is already closed.
+void settings_panel_dismiss(void);
+
 #ifdef POD_DEV_TOOLS
 // Driven by the render benchmark (ui/render_bench.h), whose scripted finger uses the panel through
 // the same touch path a real one does; these only put it in a known place and say where things are.

@@ -57,6 +57,10 @@ typedef struct
     // handle, sending nothing — so folding this into SERVICE_UNAVAILABLE, which only a
     // HandshakeRequest leaves, would strand the Pod there after every wake.
     uint8_t bus_suspended;
+    // A Bulk transfer is in progress (bulk_transfer.c): from its header until its reply has been
+    // delivered or it fails. Normal operation is held off meanwhile — no intent, the controls replaced
+    // by a spinner — which is the channel exclusivity rule (docs/pod/02-usb-transport.md §2.3).
+    uint8_t transfer_busy;
 } pod_state_t;
 
 // True when user intent has a live counterpart to act on: the link is up, Service has told us
@@ -116,6 +120,10 @@ void pod_state_set_sync_state(pod_state_t *state, pod_sync_state_t sync_state);
 // Moves only the bus-suspended flag. Deliberately not a session boundary: flags, identity, name
 // and values all stay, because the session they belong to is still the current one.
 void pod_state_set_bus_suspended(pod_state_t *state, uint8_t suspended);
+
+// Moves only the transfer flag. Not a session boundary either: the session, its pairing and its
+// values all carry on through a transfer.
+void pod_state_set_transfer_busy(pod_state_t *state, uint8_t busy);
 
 // Re-publishes the current state to Core 1 without changing it (used right after the initial
 // Handshake reply, so Core 1 has a first snapshot to work from).

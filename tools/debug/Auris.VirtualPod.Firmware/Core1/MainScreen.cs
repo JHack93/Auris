@@ -118,6 +118,10 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
     {
         switch (_pressTarget)
         {
+            // The settings are held off while a transfer runs: no pull.
+            case Target.Status when _view == ScreenView.Configuring:
+                break;
+
             case Target.Mute or Target.Status:
                 if (_pressMoved)
                 {
@@ -343,6 +347,11 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
                 return ScreenView.Updating;
         }
 
+        if (s.TransferBusy)
+        {
+            return ScreenView.Configuring;
+        }
+
         if (s.SyncState == PodSyncState.Unanswered)
         {
             return ScreenView.Unanswered;
@@ -370,6 +379,16 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
             if (view != _view)
             {
                 trace.Write(TraceSource.Core1, "view", $"{_view} -> {view}");
+            }
+
+            if (view == ScreenView.Configuring)
+            {
+                // lv_port_cancel_press: the press in progress ends with no release, and the panel goes at once.
+                _pressTarget = Target.None;
+                _pressMoved = false;
+                _pulling = false;
+                _arcBracket = false;
+                panel.Close("transfer");
             }
 
             _view = view;

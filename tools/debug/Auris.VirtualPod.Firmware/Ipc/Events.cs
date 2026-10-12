@@ -33,6 +33,7 @@ public sealed record RenderState
     public bool FlagsKnown { get; init; }
     public bool Controllable { get; init; }
     public bool BusSuspended { get; init; }
+    public bool TransferBusy { get; init; }
     public PodSyncState SyncState { get; init; }
     public uint ConfirmSeq { get; init; }
     public AudioNameFlow AudioFlow { get; init; } = AudioNameFlow.Capture;

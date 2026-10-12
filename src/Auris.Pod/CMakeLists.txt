@@ -71,6 +71,8 @@ add_executable(auris_pod
     src/watchdog.c
     src/pod_power.c
     src/tunables.c
+    src/tunable_set.c
+    src/bulk_transfer.c
     src/pod_settings.c
     src/pod_image.c
     src/storage/flash_raw.c

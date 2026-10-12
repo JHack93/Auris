@@ -2100,6 +2100,61 @@ void settings_panel_set_status(const char *icon, lv_color_t color, const char *a
 }
 
 #ifdef POD_DEV_TOOLS
+static void hub_drop(void);
+#endif
+
+// The page, and the hub under it if there is one, go at once.
+static void page_drop(void)
+{
+    if (s_page != NULL)
+    {
+        lv_anim_del(&s_page_slide, slide_anim_exec);
+        kinetic_stop(&s_page_kinetic);
+        lv_obj_del(s_page);
+        s_page = NULL;
+        s_page_slide.obj = NULL;
+        s_page_scroll_obj = NULL;
+        s_page_scrollbar = NULL;
+#ifdef POD_DEV_TOOLS
+        pager_clear();
+        hub_drop();
+#endif
+        page_uncover_main();
+        panel_restore_after_page();
+    }
+}
+
+// Every page closed and the panel hidden, at once, with no slide.
+static void panel_drop(void)
+{
+    page_drop();
+    lv_anim_del(&s_panel_slide, slide_anim_exec);
+    kinetic_stop(&s_panel_kinetic);
+    s_scroll = 0;
+    scroll_apply();
+    slide_apply(&s_panel_slide, s_panel_slide.hidden);
+    lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+}
+
+void settings_panel_dismiss(void)
+{
+    if (s_page == NULL && lv_obj_has_flag(s_panel, LV_OBJ_FLAG_HIDDEN) && s_panel_slide.pos == s_panel_slide.hidden)
+    {
+        return;
+    }
+    panel_drop();
+#ifdef POD_DEV_TOOLS
+    // As in panel_settled: no flash write inside a measured benchmark scenario.
+    if (render_bench_running())
+    {
+        return;
+    }
+#endif
+    // The panel closed, so whatever was changed in it is final: the same moment panel_settled names.
+    pod_settings_request_commit();
+}
+
+#ifdef POD_DEV_TOOLS
 // ---------------------------------------------------------------------------------------------
 // The Dev Tools hub (docs/pod/04-display-rendering.md §4.9)
 //
@@ -2275,25 +2330,6 @@ static void hub_drop(void)
 // Render benchmark hooks
 // ---------------------------------------------------------------------------------------------
 
-// The page, and the hub under it if there is one, go at once.
-static void page_drop(void)
-{
-    if (s_page != NULL)
-    {
-        lv_anim_del(&s_page_slide, slide_anim_exec);
-        kinetic_stop(&s_page_kinetic);
-        lv_obj_del(s_page);
-        s_page = NULL;
-        s_page_slide.obj = NULL;
-        s_page_scroll_obj = NULL;
-        s_page_scrollbar = NULL;
-        pager_clear();
-        hub_drop();
-        page_uncover_main();
-        panel_restore_after_page();
-    }
-}
-
 // Confirming starts every run from the same place: the page and the panel go away at once, and
 // the benchmark takes over the bare main screen (user's spec).
 static void bench_start_async(void *unused)
@@ -2305,13 +2341,7 @@ static void bench_start_async(void *unused)
 
 void settings_panel_bench_reset(void)
 {
-    page_drop();
-    lv_anim_del(&s_panel_slide, slide_anim_exec);
-    kinetic_stop(&s_panel_kinetic);
-    s_scroll = 0;
-    scroll_apply();
-    slide_apply(&s_panel_slide, s_panel_slide.hidden);
-    lv_obj_add_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+    panel_drop();
 }
 
 bool settings_panel_bench_closed(void)

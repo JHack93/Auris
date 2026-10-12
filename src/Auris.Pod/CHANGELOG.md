@@ -14,6 +14,11 @@ that appears.
 
 ## [Unreleased]
 
+### Added
+- The Pod can receive timing and touch calibration from Auris (developer releases only send it). While it takes
+  it in, the screen shows "Configuring…" for a moment and the settings are closed; then the Pod goes back to
+  normal on its own. This firmware needs the matching Auris Service: an older one shows it as "Update firmware".
+
 ### Changed
 - While the PC sleeps, or the Pod is disabled in Device Manager, the Pod now switches its screen and touch off and
   slows itself down to draw as little power as it can, instead of showing "No service". Touching it does nothing

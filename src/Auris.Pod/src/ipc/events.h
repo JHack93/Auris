@@ -44,6 +44,8 @@ typedef struct
     // Manager. Not a link state, because the session survives it — after a sleep Service carries on
     // with the same handle and says nothing (docs/pod/02-usb-transport.md §2.7). Implies controllable == 0.
     uint8_t bus_suspended;
+    // 1 while a Bulk transfer holds off normal operation (pod_state.h). Implies controllable == 0.
+    uint8_t transfer_busy;
     uint8_t sync_state;    // pod_sync_state_t
     // Bumped on every applied StateSync, so the consumer can tell a *new confirmation* from a
     // re-publish caused by something else (a link change, a flags-only update). This is what lets

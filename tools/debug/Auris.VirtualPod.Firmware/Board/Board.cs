@@ -21,14 +21,19 @@ public sealed class SystemPodClock : IPodClock
 
 /// <summary>
 /// What TinyUSB's device stack gives <c>auris_link.c</c>: whether the device is mounted and awake (<c>tud_ready</c>), and
-/// one Interrupt IN transfer at a time. A started transfer completes only when the host reads it; the completion comes
-/// back to Core 0 as <see cref="Core0.Link.OnInTransferComplete"/>, in Core 0's context, like <c>auris_xfer_cb</c>.
+/// one transfer at a time on each IN endpoint. A started transfer completes only when the host reads it; the completion
+/// comes back to Core 0 as <see cref="PodFirmware.OnInTransferComplete"/> or <see cref="PodFirmware.OnDataInTransferComplete"/>,
+/// in Core 0's context, like <c>auris_xfer_cb</c>.
 /// </summary>
 public interface IUsbPort
 {
     bool Ready { get; }
 
+    /// <summary>The Control channel's Interrupt IN.</summary>
     void StartInTransfer(byte[] frame);
+
+    /// <summary>The Data channel's Bulk IN: one packet of at most 64 bytes.</summary>
+    void StartDataInTransfer(byte[] packet);
 }
 
 /// <summary>The settings sector at <c>0xFF0000</c> (docs/pod/09-runtime-tunables.md §9.3): one record, read at boot, written on commit.</summary>

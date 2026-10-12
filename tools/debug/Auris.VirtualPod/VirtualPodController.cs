@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Auris.Contracts.Protocol;
 using Auris.VirtualPod.Firmware;
 using Auris.VirtualPod.Firmware.Core1;
 
@@ -41,13 +42,13 @@ public sealed class VirtualPodController(VirtualPodDevice device, TraceHub trace
         ("unplug | plug | power-cycle", "Cable out (power off) / in (boot) / both"),
         ("disable | enable", "Device Manager: suspend and drop the handle / re-enumerate"),
         ("suspend | resume", "The PC sleeps / wakes: same session"),
-        ("hold-tx <on|off>", "The host stops / resumes reading the Pod: frames stay in flight"),
+        ("hold-tx <on|off>", "The host stops / resumes reading the Pod's Control IN: frames stay in flight"),
+        ("hold-data <on|off>", "The host stops / resumes reading the Pod's Bulk IN: a reply's packet stays in flight"),
         ("raw <hex>", "Bytes straight onto the pipe, bypassing the firmware"),
-        ("tunables | tunable <name> <value>", "Read or set a protocol or input tunable"),
+        ("tunables", "The adopted tunables table (docs/pod/09-runtime-tunables.md §9)"),
+        ("tunable <name> <value>", "Adopt one override on top of the current ones, as a TunablesSet would, without a transfer"),
         ("help", "This list"),
     ];
-
-    private static readonly string[] ServiceTunables = ["resync-timeout-ms", "service-stall-timeout-ms", "resync-grace-ms"];
 
     private (int X, int Y) _lastPoint;
 
@@ -94,10 +95,11 @@ public sealed class VirtualPodController(VirtualPodDevice device, TraceHub trace
                 "suspend" => await BusAsync(device.Suspend),
                 "resume" => await BusAsync(device.Resume),
                 "hold-tx" => await BusAsync(() => device.HoldTx(OnOff(args[0]))),
+                "hold-data" => await BusAsync(() => device.HoldData(OnOff(args[0]))),
                 "raw" => await RawAsync(args),
 
                 "tunables" => CommandResult.Success(Snapshot.Take(device, flashPath, tracePath)["tunables"]?.DeepClone()),
-                "tunable" => await SetTunableAsync(args[0].ToLowerInvariant(), Int(args[1]), cancellationToken),
+                "tunable" => await SetTunableAsync(args[0].ToLowerInvariant(), long.Parse(args[1], CultureInfo.InvariantCulture), cancellationToken),
 
                 _ => CommandResult.Failure($"unknown command '{parts[0]}' (try 'help')"),
             };
@@ -205,40 +207,39 @@ public sealed class VirtualPodController(VirtualPodDevice device, TraceHub trace
         return CommandResult.Success();
     }
 
-    private async Task<CommandResult> SetTunableAsync(string name, int value, CancellationToken cancellationToken)
+    /// <summary>
+    /// Builds the set a TunablesSet would carry — every override already adopted, plus this one — and adopts it through the
+    /// firmware's own <see cref="Firmware.Core0.TunableSet"/> on Core 0, so the clamp is the firmware's. No transfer runs.
+    /// </summary>
+    private async Task<CommandResult> SetTunableAsync(string name, long value, CancellationToken cancellationToken)
     {
         RequireRunning();
-        var adopted = new TaskCompletionSource<int?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (ServiceTunables.Contains(name))
+        if (TunableCatalog.All.FirstOrDefault(d => d.Name == name) is not { } definition)
         {
-            device.PostCore0(f => adopted.TrySetResult(name switch
-            {
-                "resync-timeout-ms" => f.Tunables.SetResyncTimeoutMs(value),
-                "service-stall-timeout-ms" => f.Tunables.SetServiceStallTimeoutMs(value),
-                _ => f.Tunables.SetResyncGraceMs(value),
-            }));
-        }
-        else
-        {
-            device.PostCore1(f => adopted.TrySetResult(name switch
-            {
-                "tick-ms" => f.Core1.Input.SetTickMs(value),
-                "read-period-ms" => f.Core1.Input.SetReadPeriodMs(value),
-                "move-cancel-px" => f.Core1.Input.SetMoveCancelPx(value),
-                "arc-gap-tolerance-deg" => f.Core1.Input.SetArcGapToleranceDeg(value),
-                "arc-change-rate" => f.Core1.Input.SetArcChangeRate(value),
-                "contact-confirm-ms" => f.Core1.Input.SetContactConfirmMs(value),
-                "slide-commit-pct" => f.Core1.Input.SetSlideCommitPct(value),
-                "slide-fling-px-s" => f.Core1.Input.SetSlideFlingPxS(value),
-                "slide-settle-px-s" => f.Core1.Input.SetSlideSettlePxS(value),
-                "scroll-fling-min-px-s" => f.Core1.Input.SetScrollFlingMinPxS(value),
-                "scroll-decel-px-s2" => f.Core1.Input.SetScrollDecelPxS2(value),
-                _ => null,
-            }));
+            return CommandResult.Failure($"unknown tunable '{name}' (see 'tunables')");
         }
 
+        var adopted = new TaskCompletionSource<long>(TaskCreationOptions.RunContinuationsAsynchronously);
+        device.PostCore0(f =>
+        {
+            var payload = new List<byte>();
+            var entry = new byte[BulkCodec.EntryOverhead + 4];
+            foreach (var d in TunableCatalog.All)
+            {
+                var v = d.Key == definition.Key ? value : f.TunableSet.Adopted[d.Key];
+                if (d.Key == definition.Key || v != d.Default)
+                {
+                    payload.AddRange(entry.AsSpan(0, BulkCodec.WriteEntry(entry, (ushort)d.Key, d.Type, v)).ToArray());
+                }
+            }
+
+            f.TunableSet.Apply(payload.ToArray());
+            adopted.TrySetResult(f.TunableSet.Adopted[definition.Key]);
+        });
+
         var result = await adopted.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken);
-        return result is { } v ? CommandResult.Success(new JsonObject { [name] = v }) : CommandResult.Failure($"unknown tunable '{name}'");
+        await SettleAsync(cancellationToken);
+        return CommandResult.Success(new JsonObject { [name] = result });
     }
 
     /// <summary>Event-driven: re-evaluated on every change the device reports, never on a timer.</summary>

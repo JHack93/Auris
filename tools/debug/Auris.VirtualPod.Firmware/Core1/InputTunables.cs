@@ -1,32 +1,75 @@
+using Auris.Contracts.Protocol;
+
 namespace Auris.VirtualPod.Firmware.Core1;
 
 /// <summary>
-/// src/Auris.Pod/src/ui/input_tunables.c: the POD-OWNED calibration — how the Pod feels rather than what it does
-/// (docs/pod/09-runtime-tunables.md §9). RAM only, clamped setters, defaults as measured on hardware 2026-09-20.
+/// src/Auris.Pod/src/ui/input_tunables.c: the input group — calibration of this panel and this hardware
+/// (docs/pod/09-runtime-tunables.md §9). Core 1 reads <see cref="Current"/> as it runs; Core 0 publishes a whole new set
+/// (<see cref="Publish"/>), which Core 1 takes between ticks (<see cref="TakeUpdate"/>), as the seqlock mailbox does.
 /// </summary>
 public sealed class InputTunables
 {
-    public int TickMs { get; private set; } = 2;
-    public int ReadPeriodMs { get; private set; } = 5;
-    public int MoveCancelPx { get; private set; } = 40;
-    public int ArcGapToleranceDeg { get; private set; } = 12;
-    public int ArcChangeRate { get; private set; } = 3600;
-    public int ContactConfirmMs { get; private set; } = 100;
-    public int SlideCommitPct { get; private set; } = 25;
-    public int SlideFlingPxS { get; private set; } = 300;
-    public int SlideSettlePxS { get; private set; } = 2000;
-    public int ScrollFlingMinPxS { get; private set; } = 300;
-    public int ScrollDecelPxS2 { get; private set; } = 1500;
+    private InputTunableValues? _published;
 
-    public int SetTickMs(int v) => TickMs = Math.Clamp(v, 1, 20);
-    public int SetReadPeriodMs(int v) => ReadPeriodMs = Math.Clamp(v, 1, 50);
-    public int SetMoveCancelPx(int v) => MoveCancelPx = Math.Clamp(v, 8, 200);
-    public int SetArcGapToleranceDeg(int v) => ArcGapToleranceDeg = Math.Clamp(v, 0, 44);
-    public int SetArcChangeRate(int v) => ArcChangeRate = Math.Clamp(v, 90, 20000);
-    public int SetContactConfirmMs(int v) => ContactConfirmMs = Math.Clamp(v, 20, 2000);
-    public int SetSlideCommitPct(int v) => SlideCommitPct = Math.Clamp(v, 5, 95);
-    public int SetSlideFlingPxS(int v) => SlideFlingPxS = Math.Clamp(v, 100, 5000);
-    public int SetSlideSettlePxS(int v) => SlideSettlePxS = Math.Clamp(v, 300, 10000);
-    public int SetScrollFlingMinPxS(int v) => ScrollFlingMinPxS = Math.Clamp(v, 50, 5000);
-    public int SetScrollDecelPxS2(int v) => ScrollDecelPxS2 = Math.Clamp(v, 500, 20000);
+    /// <summary>Core 1's live values, starting on the contract's defaults.</summary>
+    public InputTunableValues Current { get; private set; } = InputTunableValues.Defaults;
+
+    public int TickMs => Current.TickMs;
+    public int ReadPeriodMs => Current.ReadPeriodMs;
+    public int MoveCancelPx => Current.MoveCancelPx;
+    public int ArcGapToleranceDeg => Current.ArcGapToleranceDeg;
+    public int ArcChangeRate => Current.ArcChangeRate;
+    public int ContactConfirmMs => Current.ContactConfirmMs;
+    public int SlideCommitPct => Current.SlideCommitPct;
+    public int SlideFlingPxS => Current.SlideFlingPxS;
+    public int SlideSettlePxS => Current.SlideSettlePxS;
+    public int ScrollFlingMinPxS => Current.ScrollFlingMinPxS;
+    public int ScrollDecelPxS2 => Current.ScrollDecelPxS2;
+
+    /// <summary><c>input_tunables_publish</c>, Core 0: latest wins.</summary>
+    public void Publish(InputTunableValues values) => Volatile.Write(ref _published, values);
+
+    /// <summary><c>input_tunables_take_update</c>, Core 1: true when a new set was adopted.</summary>
+    public bool TakeUpdate()
+    {
+        var published = Interlocked.Exchange(ref _published, null);
+        if (published is null)
+        {
+            return false;
+        }
+
+        Current = published;
+        return true;
+    }
+}
+
+/// <summary><c>input_tunables_t</c>.</summary>
+public sealed record InputTunableValues(
+    int TickMs,
+    int ReadPeriodMs,
+    int MoveCancelPx,
+    int ArcGapToleranceDeg,
+    int ArcChangeRate,
+    int ContactConfirmMs,
+    int SlideCommitPct,
+    int SlideFlingPxS,
+    int SlideSettlePxS,
+    int ScrollFlingMinPxS,
+    int ScrollDecelPxS2)
+{
+    public static readonly InputTunableValues Defaults = From(TunableCatalog.All.ToDictionary(d => d.Key, d => d.Default));
+
+    /// <summary>The input group's values out of the adopted table.</summary>
+    public static InputTunableValues From(IReadOnlyDictionary<TunableKey, long> v) => new(
+        (int)v[TunableKey.TickMs],
+        (int)v[TunableKey.ReadPeriodMs],
+        (int)v[TunableKey.MoveCancelPx],
+        (int)v[TunableKey.ArcGapToleranceDeg],
+        (int)v[TunableKey.ArcChangeRate],
+        (int)v[TunableKey.ContactConfirmMs],
+        (int)v[TunableKey.SlideCommitPct],
+        (int)v[TunableKey.SlideFlingPxS],
+        (int)v[TunableKey.SlideSettlePxS],
+        (int)v[TunableKey.ScrollFlingMinPxS],
+        (int)v[TunableKey.ScrollDecelPxS2]);
 }

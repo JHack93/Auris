@@ -14,6 +14,7 @@ internal static class Strings
             ScreenView.NoPairing => italian ? "Non associato" : "Not paired",
             ScreenView.NoEndpoint => italian ? "Scheda non disponibile" : "Card unavailable",
             ScreenView.Updating => italian ? "Aggiornamento firmware…\nNon scollegare" : "Updating Firmware…\nDon't Unplug",
+            ScreenView.Configuring => italian ? "Configurazione…" : "Configuring…",
             _ => "",
         };
     }

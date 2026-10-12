@@ -214,6 +214,7 @@ typedef enum
     VIEW_NO_PAIRING,
     VIEW_NO_ENDPOINT,
     VIEW_UNANSWERED,
+    VIEW_TRANSFER, // a Bulk transfer holds normal operation off (bulk_transfer.h)
 } view_t;
 
 static view_t s_view = VIEW_CONTROLS;
@@ -869,6 +870,13 @@ static view_t decide_view(const pod_render_state_event_t *s)
         break;
     }
 
+    // Ahead of everything a session can say: while a transfer runs nothing is controllable, and the
+    // StateSync that follows it decides the rest.
+    if (s->transfer_busy)
+    {
+        return VIEW_TRANSFER;
+    }
+
     // Link healthy, values not trusted. Checked before the flags because docs/pod/02-usb-transport.md §2.8's whole point is
     // that this state looks perfectly healthy from every other angle.
     if ((pod_sync_state_t)s->sync_state == POD_SYNC_UNANSWERED)
@@ -924,6 +932,14 @@ static void status_content(view_t view, const char **icon, const char **small, c
         *text = tr(STR_NOT_RESPONDING);
         *color = STATUS_NEUTRAL;
         break;
+    case VIEW_TRANSFER:
+        // A spinner too. The panel is closed throughout (main_screen_apply_state), so its glyph is
+        // never shown; the unanswered one stands in.
+        *icon = NULL;
+        *small = AURIS_ICON_SMALL_UNANSWERED;
+        *text = tr(STR_CONFIGURING);
+        *color = STATUS_NEUTRAL;
+        break;
     case VIEW_NO_PAIRING:
     default:
         *icon = AURIS_ICON_NO_PAIRING;
@@ -953,7 +969,7 @@ static void update_panel_status(void)
 static void show_view(view_t view)
 {
     const bool controls = (view == VIEW_CONTROLS);
-    const bool spinner = (view == VIEW_UNANSWERED);
+    const bool spinner = (view == VIEW_UNANSWERED || view == VIEW_TRANSFER);
 
     lv_obj_t *const control_parts[] = {s_arc, s_disc, s_touch, s_link_ok, s_name_label};
     for (unsigned i = 0; i < sizeof(control_parts) / sizeof(control_parts[0]); i++)
@@ -983,7 +999,7 @@ static void show_view(view_t view)
         // and not a bug to re-investigate (docs/pod/04-display-rendering.md §4.5).
         lv_obj_clear_flag(s_spinner, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(s_status_text, tr(STR_NOT_RESPONDING));
+        lv_label_set_text(s_status_text, tr(view == VIEW_TRANSFER ? STR_CONFIGURING : STR_NOT_RESPONDING));
         lv_obj_set_style_text_color(s_status_text, STATUS_NEUTRAL, LV_PART_MAIN);
         return;
     }
@@ -1029,6 +1045,11 @@ static void status_event_cb(lv_event_t *e)
         break;
 
     case LV_EVENT_PRESSING:
+        // The settings are held off while a transfer runs: no pull.
+        if (s_view == VIEW_TRANSFER)
+        {
+            break;
+        }
         if (s_press_moved)
         {
             pull_track(&p, false);
@@ -1227,6 +1248,11 @@ void main_screen_set_covered(bool covered)
     }
 }
 
+void main_screen_apply_tunables(void)
+{
+    lv_arc_set_change_rate(s_arc, input_tunables()->arc_change_rate);
+}
+
 void main_screen_refresh_texts(void)
 {
     // Only the fault views carry words; the controls show a name that is not ours to translate.
@@ -1319,6 +1345,17 @@ void main_screen_apply_state(const pod_render_state_event_t *snapshot)
     }
     if (view != s_view || !s_view_valid)
     {
+        if (view == VIEW_TRANSFER)
+        {
+            // The transfer takes the screen at once: a finger on the controls or the panel loses its
+            // press without a release (Core 0 has closed the gesture's bracket already), and the
+            // panel goes, committing what was changed in it.
+            lv_port_cancel_press();
+            // The mute button's press, if it was the one, returns as an abandoned press would; the
+            // other gestures' state is reset by their next press.
+            press_anim_finish(false);
+            settings_panel_dismiss();
+        }
         s_view = view;
         s_view_valid = true;
         show_view(view);

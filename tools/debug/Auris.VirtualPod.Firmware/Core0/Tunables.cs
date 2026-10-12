@@ -1,26 +1,33 @@
+using Auris.Contracts.Protocol;
+
 namespace Auris.VirtualPod.Firmware.Core0;
 
 /// <summary>
-/// src/Auris.Pod/src/tunables.c: the SERVICE-OWNED protocol timing (docs/pod/09-runtime-tunables.md §9). Setters clamp
-/// rather than reject and return the value adopted.
+/// src/Auris.Pod/src/tunables.c: the link group — protocol timing relative to something on the PC
+/// (docs/pod/09-runtime-tunables.md §9). Starts on the contract's defaults; <see cref="TunableSet"/> adopts a pushed set
+/// into it, already clamped. Core 0 only.
 /// </summary>
 public sealed class Tunables
 {
-    private const int MinTimeoutMs = 200;
-    private const int MaxTimeoutMs = 10000;
+    public int ResyncTimeoutMs { get; private set; } = Default(TunableKey.ResyncTimeoutMs);
 
-    /// <summary>The long wait, used only when the Pod's own ChangeEnd never left its TX queue.</summary>
-    public int ResyncTimeoutMs { get; private set; } = 2000;
+    public int ServiceStallTimeoutMs { get; private set; } = Default(TunableKey.ServiceStallTimeoutMs);
 
-    /// <summary>How long a frame may sit in flight before the Pod concludes nobody is reading it.</summary>
-    public int ServiceStallTimeoutMs { get; private set; } = 1000;
+    public int ResyncGraceMs { get; private set; } = Default(TunableKey.ResyncGraceMs);
 
-    /// <summary>The short wait for something owed immediately, counted from delivery.</summary>
-    public int ResyncGraceMs { get; private set; } = 400;
+    public int BulkReceiveTimeoutMs { get; private set; } = Default(TunableKey.BulkReceiveTimeoutMs);
 
-    public int SetResyncTimeoutMs(int value) => ResyncTimeoutMs = Math.Clamp(value, MinTimeoutMs, MaxTimeoutMs);
+    public int BulkSendTimeoutMs { get; private set; } = Default(TunableKey.BulkSendTimeoutMs);
 
-    public int SetServiceStallTimeoutMs(int value) => ServiceStallTimeoutMs = Math.Clamp(value, MinTimeoutMs, MaxTimeoutMs);
+    /// <summary><c>pod_tunables_adopt</c>: every link value at once, from the adopted table.</summary>
+    public void Adopt(IReadOnlyDictionary<TunableKey, long> values)
+    {
+        ResyncTimeoutMs = (int)values[TunableKey.ResyncTimeoutMs];
+        ServiceStallTimeoutMs = (int)values[TunableKey.ServiceStallTimeoutMs];
+        ResyncGraceMs = (int)values[TunableKey.ResyncGraceMs];
+        BulkReceiveTimeoutMs = (int)values[TunableKey.BulkReceiveTimeoutMs];
+        BulkSendTimeoutMs = (int)values[TunableKey.BulkSendTimeoutMs];
+    }
 
-    public int SetResyncGraceMs(int value) => ResyncGraceMs = Math.Clamp(value, MinTimeoutMs, MaxTimeoutMs);
+    internal static int Default(TunableKey key) => (int)TunableCatalog.All.First(d => d.Key == key).Default;
 }

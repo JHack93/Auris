@@ -16,6 +16,19 @@ typedef void (*auris_link_rx_fn)(const uint8_t *data, uint32_t len, void *ctx);
 // resets — the class driver's own reset only clears transport state, never this.
 void auris_link_set_rx_handler(auris_link_rx_fn handler, void *ctx);
 
+// The Data channel (Bulk, docs/pod/02-usb-transport.md §2.3), one packet at a time each way, for
+// bulk_transfer.c. `rx` gets each received packet, exactly as one USB transfer delivered it;
+// `tx_done` runs when the packet handed to auris_link_data_send has been read by the host. Both run
+// inside tud_task() on Core 0. Set before tud_init(), like the Control-channel receiver.
+typedef void (*auris_link_tx_done_fn)(void *ctx);
+void auris_link_set_data_handlers(auris_link_rx_fn rx, auris_link_tx_done_fn tx_done, void *ctx);
+
+// Hands one packet (at most 64 bytes) to the Bulk IN endpoint. False, without sending, if the link
+// is down or a packet is still waiting for the host. There is no abort: a packet the host never
+// reads stays in flight until it does, or until a bus reset. Core 0 only.
+bool auris_link_data_send(const void *packet, uint16_t len);
+bool auris_link_data_tx_busy(void);
+
 // Queues one frame for the Control channel (Interrupt IN). Returns false, without queueing, if
 // the link is down or the queue is full; the caller decides whether that matters. Safe to call
 // only from Core 0's tud_task() context — the same context the transfer callbacks run in.

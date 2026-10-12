@@ -25,7 +25,16 @@ public static class DebugBridgeProtocol
     /// <summary>Upper bound of one preamble message.</summary>
     public const int MaxPreambleSize = FixedPreambleSize + byte.MaxValue;
 
+    /// <summary>
+    /// The Data channel (Bulk) travels on a second pipe of its own, a fully parallel channel as on the device: same
+    /// preamble, then one message per Bulk packet (at most 64 bytes), each direction. Paired with the control pipe by the
+    /// serial in its preamble. A Virtual Pod with no data pipe connected is a Pod whose Bulk IN is never read.
+    /// </summary>
+    public const string DataPipeNameSuffix = ".VirtualPod.Data";
+
     public static string PipeNameFor(string commandPipeName) => commandPipeName + PipeNameSuffix;
+
+    public static string DataPipeNameFor(string commandPipeName) => commandPipeName + DataPipeNameSuffix;
 
     public static byte[] EncodePreamble(in PodIdentity identity)
     {

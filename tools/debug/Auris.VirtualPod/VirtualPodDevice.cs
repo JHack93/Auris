@@ -26,7 +26,10 @@ public sealed record BusState(
     bool Suspended,
     bool HoldTx,
     bool ServiceConnected,
-    bool TransferInFlight);
+    bool TransferInFlight,
+    bool HoldData,
+    bool DataConnected,
+    bool DataInFlight);
 
 /// <summary>
 /// One emulated Auris Pod with its board around it (docs/service/09-debug-bridge.md §9.2): the firmware's two cores on two
@@ -61,6 +64,11 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
     private volatile byte[]? _inflight;
     private bool _writing;
 
+    // The Data channel: one Bulk IN packet in flight, written to the data pipe when it is connected and read.
+    private volatile bool _holdData;
+    private volatile byte[]? _dataInflight;
+    private bool _dataWriting;
+
     public VirtualPodDevice(PodIdentityInfo identity, PodIdentity usbIdentity, string commandPipe, IPodFlash flash, TraceHub trace)
     {
         Identity = identity;
@@ -80,7 +88,9 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
     /// <summary>Anything observable changed: a mirror publish, a screen publish, the bus. Fires on any thread.</summary>
     public event Action? Changed;
 
-    public BusState Bus => new(Power, _enabled, _mounted, _suspended, _holdTx, _connected, _inflight is not null);
+    public BusState Bus => new(
+        Power, _enabled, _mounted, _suspended, _holdTx, _connected, _inflight is not null,
+        _holdData, _session?.DataConnected ?? false, _dataInflight is not null);
 
     /// <summary>The time base touch samples are stamped with: the running firmware's clock.</summary>
     public long NowMs => _session?.Firmware.Clock.NowMs ?? 0;
@@ -101,6 +111,8 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
             _connected = false;
             _inflight = null;
             _writing = false;
+            _dataInflight = null;
+            _dataWriting = false;
             _mountPending = true;
             _enabled = true;
 
@@ -130,6 +142,7 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
             _mounted = false;
             _connected = false;
             _inflight = null;
+            _dataInflight = null;
         }
 
         if (session is not null)
@@ -206,6 +219,7 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
         _suspended = false;
         s.Firmware.ControlLink.OnResume();
         TryWriteInflight(s);
+        TryWriteDataInflight(s);
     });
 
     /// <summary>The host stops (or resumes) reading the Control IN endpoint: no IN tokens, so nothing completes.</summary>
@@ -213,6 +227,13 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
     {
         _holdTx = hold;
         TryWriteInflight(s);
+    });
+
+    /// <summary>The same for the Bulk IN endpoint: a reply's packet stays in flight and the send timeout runs.</summary>
+    public void HoldData(bool hold) => OnCore0(s =>
+    {
+        _holdData = hold;
+        TryWriteDataInflight(s);
     });
 
     private void OnCore0(Action<Session> action)
@@ -263,6 +284,43 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
             _inflight = null;
             _trace.Write(TraceSource.Bus, "tx", ControlFrameFormatter.Describe(frame));
             session.Firmware.OnInTransferComplete();
+        });
+    }
+
+    void IUsbPort.StartDataInTransfer(byte[] packet)
+    {
+        _dataInflight = packet;
+        if (_session is { } session)
+        {
+            TryWriteDataInflight(session);
+        }
+    }
+
+    private void TryWriteDataInflight(Session session)
+    {
+        if (_dataInflight is not { } packet || _dataWriting || !session.DataConnected || _holdData || _suspended)
+        {
+            return;
+        }
+
+        _dataWriting = true;
+        _ = WriteDataAsync(session, packet);
+    }
+
+    private async Task WriteDataAsync(Session session, byte[] packet)
+    {
+        var delivered = await session.TryWriteDataAsync(packet);
+        session.Post(() =>
+        {
+            _dataWriting = false;
+            if (!delivered || !ReferenceEquals(_dataInflight, packet))
+            {
+                return; // no host read: it stays in flight, and the send timeout runs
+            }
+
+            _dataInflight = null;
+            _trace.Write(TraceSource.Bus, "data-tx", $"{packet.Length} bytes {Convert.ToHexString(packet)}");
+            session.Firmware.OnDataInTransferComplete();
         });
     }
 
@@ -463,6 +521,8 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
                         device._suspended = false;
                         device._inflight = null;
                         device._writing = false;
+                        device._dataInflight = null;
+                        device._dataWriting = false;
                         Firmware.Link.ResetTransport();
                         device._trace.Write(TraceSource.Bus, "usb", "mounted");
                         Firmware.ControlLink.OnMount();
@@ -472,8 +532,14 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
                     device.Changed?.Invoke();
                 });
 
+                // The Data channel lives as long as this connection: the same Service, on its parallel pipe.
+                using var dataStop = CancellationTokenSource.CreateLinkedTokenSource(token);
+                var dataLink = DataLinkAsync(dataStop.Token);
+
                 await ReadLoopAsync(pipe, token);
 
+                await dataStop.CancelAsync();
+                await dataLink.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 _pipe = null;
                 await pipe.DisposeAsync();
                 Post(() =>
@@ -529,9 +595,117 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
             try
             {
                 _pipe?.Dispose();
+                _dataPipe?.Dispose();
             }
             catch (IOException)
             {
+            }
+        }
+
+        // ---------------------------------------------------------------- the Data channel's pipe
+
+        private NamedPipeClientStream? _dataPipe;
+
+        public bool DataConnected => _dataPipe is not null;
+
+        /// <summary>
+        /// Connects the data pipe and keeps it connected while the control connection lasts. A Service without one (an older
+        /// build) simply never reads the Bulk IN endpoint, as a host with no read pending would not.
+        /// </summary>
+        private async Task DataLinkAsync(CancellationToken token)
+        {
+            var preamble = DebugBridgeProtocol.EncodePreamble(device._usbIdentity);
+            var pipeName = DebugBridgeProtocol.DataPipeNameFor(device._commandPipe);
+            while (!token.IsCancellationRequested)
+            {
+                var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                try
+                {
+                    await pipe.ConnectAsync((int)ConnectAttempt.TotalMilliseconds, token);
+                    pipe.ReadMode = PipeTransmissionMode.Message;
+                    await pipe.WriteAsync(preamble, token);
+                }
+                catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException or OperationCanceledException)
+                {
+                    await pipe.DisposeAsync();
+                    continue;
+                }
+
+                _dataPipe = pipe;
+                Post(() =>
+                {
+                    device._trace.Write(TraceSource.Bus, "host", "data pipe connected");
+                    device.TryWriteDataInflight(this);
+                    device.Changed?.Invoke();
+                });
+
+                await DataReadLoopAsync(pipe, token);
+
+                _dataPipe = null;
+                await pipe.DisposeAsync();
+                Post(() =>
+                {
+                    device._trace.Write(TraceSource.Bus, "host", "data pipe gone");
+                    device.Changed?.Invoke();
+                });
+            }
+        }
+
+        private async Task DataReadLoopAsync(NamedPipeClientStream pipe, CancellationToken token)
+        {
+            var buffer = new byte[BulkProtocolInfo.PacketSize + 1];
+            try
+            {
+                while (!token.IsCancellationRequested)
+                {
+                    var read = await pipe.ReadAsync(buffer, token);
+                    if (read == 0)
+                    {
+                        if (!pipe.IsConnected)
+                        {
+                            return;
+                        }
+
+                        continue;
+                    }
+
+                    // One message is one Bulk packet: anything past 64 bytes would not have fitted one.
+                    var packet = buffer.AsSpan(0, Math.Min(read, BulkProtocolInfo.PacketSize)).ToArray();
+                    while (!pipe.IsMessageComplete && await pipe.ReadAsync(buffer, token) > 0)
+                    {
+                    }
+
+                    Post(() =>
+                    {
+                        device._trace.Write(TraceSource.Bus, "data-rx", $"{packet.Length} bytes {Convert.ToHexString(packet)}");
+                        if (!device._suspended)
+                        {
+                            Firmware.OnDataTransfer(packet);
+                        }
+                    });
+                }
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or OperationCanceledException or InvalidOperationException)
+            {
+            }
+        }
+
+        public async Task<bool> TryWriteDataAsync(byte[] packet)
+        {
+            var pipe = _dataPipe;
+            if (pipe is null)
+            {
+                return false;
+            }
+
+            try
+            {
+                await pipe.WriteAsync(packet);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException)
+            {
+                return false;
             }
         }
 

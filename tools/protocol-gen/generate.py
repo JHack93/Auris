@@ -873,11 +873,12 @@ def emit_c_bulk(w, schema: Schema) -> None:
         w(f"#define {name}_MIN {c_literal(t.min, t.type)}")
         w(f"#define {name}_MAX {c_literal(t.max, t.type)}")
         w("")
-    w("// Every tunable, for building tables: X(field, group, key, type)")
+    w("// Every tunable, in catalog order, for building tables: X(field, group, key, type, default, min, max)")
     w("#define AURIS_TUNABLES(X) \\")
     for i, t in enumerate(schema.tunables):
         end = " \\" if i < len(schema.tunables) - 1 else ""
-        w(f"    X({t.name}, {t.group}, AURIS_TUNABLE_{t.name.upper()}_KEY, AURIS_TUNABLE_{t.name.upper()}_TYPE){end}")
+        n = f"AURIS_TUNABLE_{t.name.upper()}"
+        w(f"    X({t.name}, {t.group}, {n}_KEY, {n}_TYPE, {n}_DEFAULT, {n}_MIN, {n}_MAX){end}")
     w("")
 
 

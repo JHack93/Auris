@@ -42,17 +42,29 @@ internal static class Snapshot
             ["diag"] = firmware is null ? null : Node(firmware.DiagMailbox.Read()),
             ["screen"] = firmware is null ? null : Node(firmware.ScreenMailbox.Read()),
             ["settings"] = firmware is null ? null : Node(firmware.Settings.Values),
-            ["tunables"] = firmware is null ? null : new JsonObject
-            {
-                ["service"] = Node(firmware.Tunables),
-                ["input"] = Node(firmware.Core1.Input),
-            },
+            ["tunables"] = firmware is null ? null : Tunables(firmware),
             ["files"] = new JsonObject { ["flash"] = flashPath, ["trace"] = tracePath },
         };
         return root;
     }
 
     public static JsonNode? Node<T>(T value) => JsonSerializer.SerializeToNode(value, Json.Options);
+
+    /// <summary>The adopted table by contract name (Core 0's), and the input set Core 1 runs on, which lags it by a tick.</summary>
+    private static JsonObject Tunables(Firmware.PodFirmware firmware)
+    {
+        var adopted = new JsonObject();
+        foreach (var d in Contracts.Protocol.TunableCatalog.All)
+        {
+            adopted[d.Name] = firmware.TunableSet.Adopted[d.Key];
+        }
+
+        return new JsonObject
+        {
+            ["adopted"] = adopted,
+            ["input"] = Node(firmware.Core1.Input.Current),
+        };
+    }
 
     /// <summary>Flattens to <c>a.b.c → text</c>, the shape <c>wait</c> conditions are written in.</summary>
     public static Dictionary<string, string> Flatten(JsonNode? node)

@@ -27,6 +27,7 @@ void pod_state_init(pod_state_t *state)
     state->flags_known = 0;
     state->sync_state = POD_SYNC_CONFIRMED;
     state->bus_suspended = 0;
+    state->transfer_busy = 0;
     // Starts at 1, not 0, so the very first publish already differs from the zeroed mailbox a
     // consumer reads before Core 0 has ever spoken — otherwise the first real snapshot would look
     // like "nothing new" and never be adopted.
@@ -35,7 +36,8 @@ void pod_state_init(pod_state_t *state)
 
 uint8_t pod_state_is_controllable(const pod_state_t *state)
 {
-    if (state->link_state != POD_LINK_ACTIVE || !state->flags_known || state->bus_suspended)
+    if (state->link_state != POD_LINK_ACTIVE || !state->flags_known || state->bus_suspended ||
+        state->transfer_busy)
     {
         return 0;
     }
@@ -54,6 +56,7 @@ void pod_state_publish(const pod_state_t *state)
         .flags_known = state->flags_known,
         .controllable = pod_state_is_controllable(state),
         .bus_suspended = state->bus_suspended,
+        .transfer_busy = state->transfer_busy,
         .sync_state = (uint8_t)state->sync_state,
         .confirm_seq = state->confirm_seq,
         .audio_flow = state->audio_flow,
@@ -91,6 +94,8 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
     // The name too: it is what the previous Service had saved, and this one sends its own before
     // anything else (docs/service/16-pod-protocol.md §16.7). Until it does, the screen shows the default rather than a stale name.
     state->pod_name[0] = '\0';
+    // A transfer belongs to the session it started in; bulk_transfer.c drops it on the same events.
+    state->transfer_busy = 0;
 
     pod_state_publish(state);
 }
@@ -140,6 +145,17 @@ void pod_state_set_bus_suspended(pod_state_t *state, uint8_t suspended)
         return;
     }
     state->bus_suspended = suspended;
+    pod_state_publish(state);
+}
+
+void pod_state_set_transfer_busy(pod_state_t *state, uint8_t busy)
+{
+    busy = busy ? 1u : 0u;
+    if (state->transfer_busy == busy)
+    {
+        return;
+    }
+    state->transfer_busy = busy;
     pod_state_publish(state);
 }
 

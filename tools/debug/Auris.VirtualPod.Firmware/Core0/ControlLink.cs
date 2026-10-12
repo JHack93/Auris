@@ -7,7 +7,8 @@ namespace Auris.VirtualPod.Firmware.Core0;
 /// <summary>
 /// src/Auris.Pod/src/control_link.c, line for line in behaviour: framing, the inbound handlers, the bracket and swallow
 /// rules, the two-phase resync (docs/pod/02-usb-transport.md §2.8), lazy Service-death detection (docs/service/16-pod-protocol.md
-/// §16.5), the bus callbacks (§2.7) and the loader entry (docs/pod/10-firmware-update.md §10.2). The comments that
+/// §16.5), the bus callbacks (§2.7), the loader entry (docs/pod/10-firmware-update.md §10.2) and the hooks a Bulk
+/// transfer opens and closes with (<see cref="BulkTransfer"/>). The comments that
 /// explain each rule live in the C file; this one cites them rather than restating them. Core 0 only.
 /// </summary>
 public sealed class ControlLink
@@ -23,6 +24,7 @@ public sealed class ControlLink
     private readonly Mailbox<DiagState> _diag;
     private readonly DiagControl _diagControl;
     private readonly IPodTrace _trace;
+    private readonly BulkTransfer _bulk;
 
     private bool _bracketOpen;
     private bool _swallowUntilChangeStart;
@@ -53,8 +55,11 @@ public sealed class ControlLink
         EventRing<InjectEvent> injections,
         Mailbox<DiagState> diag,
         DiagControl diagControl,
-        IPodTrace trace)
+        IPodTrace trace,
+        BulkTransfer bulk)
     {
+        _bulk = bulk;
+        bulk.Control = this;
         _state = state;
         _link = link;
         _tunables = tunables;
@@ -154,6 +159,7 @@ public sealed class ControlLink
                 _bracketOpen = false;
                 _swallowUntilChangeStart = true;
                 ResyncDisarm();
+                _bulk.Abort();
                 Send(new Handshake
                 {
                     ProtocolVersion = _identity.ProtocolVersion,
@@ -297,6 +303,7 @@ public sealed class ControlLink
     public void Poll()
     {
         CheckServiceAlive();
+        _bulk.Poll();
         CheckResyncDue();
         CheckLoaderDelivery();
 
@@ -333,6 +340,12 @@ public sealed class ControlLink
         if (_state.LinkState != PodLinkState.Active || _state.BusSuspended)
         {
             _trace.Write(TraceSource.Core0, "intent-drained", $"{intent.Kind} (link {_state.LinkState}{(_state.BusSuspended ? ", suspended" : "")})");
+            return;
+        }
+
+        if (_state.TransferBusy)
+        {
+            _trace.Write(TraceSource.Core0, "intent-drained", $"{intent.Kind} (transfer)");
             return;
         }
 
@@ -386,6 +399,37 @@ public sealed class ControlLink
                 _state.SetSyncState(PodSyncState.Pending);
                 break;
         }
+    }
+
+    /// <summary><c>control_link_on_transfer_begin</c>: the gesture is closed on the Pod's side only.</summary>
+    internal void OnTransferBegin()
+    {
+        _bracketOpen = false;
+        _swallowUntilChangeStart = true;
+        ResyncDisarm();
+    }
+
+    /// <summary><c>control_link_on_transfer_end</c>: a delivered reply waits the grace; a failure asks at once.</summary>
+    internal void OnTransferEnd(bool replied)
+    {
+        if (replied)
+        {
+            _resyncPhase = ResyncPhase.WaitResync;
+            _resyncAwaitDelivery = false;
+            _resyncDeadlineMs = _clock.NowMs + _tunables.ResyncGraceMs;
+            return;
+        }
+
+        if (Send(new ResyncRequest()))
+        {
+            _resyncPhase = ResyncPhase.WaitAnswer;
+            _resyncAwaitDelivery = true;
+            return;
+        }
+
+        _resyncPhase = ResyncPhase.WaitResync;
+        _resyncAwaitDelivery = false;
+        _resyncDeadlineMs = _clock.NowMs;
     }
 
     private void CheckServiceAlive()

@@ -15,6 +15,7 @@ static const char *const s_english[STR_COUNT] = {
     [STR_NOT_PAIRED] = "Not paired",
     [STR_NO_AUDIO_DEVICE] = "Card unavailable",
     [STR_UPDATING] = "Updating Firmware\xE2\x80\xA6\nDon't Unplug",
+    [STR_CONFIGURING] = "Configuring\xE2\x80\xA6",
 
     [STR_DISPLAY] = "Display",
     [STR_BRIGHTNESS] = "Brightness",
@@ -36,6 +37,7 @@ static const char *const s_italian[STR_COUNT] = {
     [STR_NOT_PAIRED] = "Non associato",
     [STR_NO_AUDIO_DEVICE] = "Scheda non disponibile",
     [STR_UPDATING] = "Aggiornamento firmware\xE2\x80\xA6\nNon scollegare",
+    [STR_CONFIGURING] = "Configurazione\xE2\x80\xA6",
 
     [STR_DISPLAY] = "Schermo",
     [STR_BRIGHTNESS] = "Luminosit\xC3\xA0",

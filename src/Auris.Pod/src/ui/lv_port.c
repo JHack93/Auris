@@ -68,6 +68,7 @@ static lv_color_t s_buf_b[BAND_PIXELS] __attribute__((aligned(4)));
 static lv_disp_draw_buf_t s_draw_buf;
 static lv_disp_drv_t s_disp_drv;
 static lv_indev_drv_t s_indev_drv;
+static lv_indev_t *s_indev;
 
 // Software rotation (lv_port_set_orientation). LVGL v8's own sw_rotate is not usable here, for two
 // reasons read from lv_refr.c rather than assumed:
@@ -865,15 +866,37 @@ void lv_port_init(void (*beat)(void))
     lv_indev_drv_init(&s_indev_drv);
     s_indev_drv.type = LV_INDEV_TYPE_POINTER;
     s_indev_drv.read_cb = touch_read_cb;
-    lv_indev_t *indev = lv_indev_drv_register(&s_indev_drv);
+    s_indev = lv_indev_drv_register(&s_indev_drv);
 
     // The read period is a tunable, so LV_INDEV_DEF_READ_PERIOD is only the value LVGL starts the
     // timer with. Setting it here is what makes the tunable the single source of that number
     // rather than one of two places it is spelled.
-    if (indev != NULL && indev->driver != NULL && indev->driver->read_timer != NULL)
+    lv_port_apply_input_tunables();
+}
+
+void lv_port_apply_input_tunables(void)
+{
+    if (s_indev != NULL && s_indev->driver != NULL && s_indev->driver->read_timer != NULL)
     {
-        lv_timer_set_period(indev->driver->read_timer, input_tunables()->read_period_ms);
+        lv_timer_set_period(s_indev->driver->read_timer, input_tunables()->read_period_ms);
     }
+}
+
+void lv_port_cancel_press(void)
+{
+    // LVGL forgets the pressed object at its next read, sending it nothing: no release, no click. It
+    // does not clear the object's PRESSED state, which the main screen reads to hold a confirmation
+    // back while a finger is down, so that goes here too.
+    if (s_indev == NULL)
+    {
+        return;
+    }
+    lv_obj_t *pressed = s_indev->proc.types.pointer.act_obj;
+    if (pressed != NULL)
+    {
+        lv_obj_clear_state(pressed, LV_STATE_PRESSED);
+    }
+    lv_indev_reset(s_indev, NULL);
 }
 
 static void apply_backlight(void);

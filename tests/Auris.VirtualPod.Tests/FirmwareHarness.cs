@@ -48,6 +48,36 @@ internal sealed class FirmwareHarness : IUsbPort, IPodClock, IPodChip
 
     public void StartInTransfer(byte[] frame) => _inflight.Enqueue(frame);
 
+    // ---------------------------------------------------------------- the Data channel
+
+    private readonly Queue<byte[]> _dataInflight = new();
+
+    /// <summary>Whether the host reads Bulk IN packets as soon as they start.</summary>
+    public bool HostReadingData { get; set; } = true;
+
+    /// <summary>Every Bulk IN packet the host has read, in order.</summary>
+    public List<byte[]> DataReceived { get; } = [];
+
+    public void StartDataInTransfer(byte[] packet) => _dataInflight.Enqueue(packet);
+
+    /// <summary>Service → Pod on the Data channel: <paramref name="transfer"/> cut into 64-byte packets, each followed by a run.</summary>
+    public void ReceiveData(byte[] transfer)
+    {
+        for (var o = 0; o < transfer.Length; o += BulkProtocolInfo.PacketSize)
+        {
+            Firmware.OnDataTransfer(transfer.AsSpan(o, Math.Min(BulkProtocolInfo.PacketSize, transfer.Length - o)));
+            Run();
+        }
+    }
+
+    /// <summary>The Bulk IN packets read since the last call, joined: one reply, if it has all arrived.</summary>
+    public byte[] TakeDataReceived()
+    {
+        var joined = DataReceived.SelectMany(p => p).ToArray();
+        DataReceived.Clear();
+        return joined;
+    }
+
     public void RebootToLoader() => RebootedToLoader = true;
 
     /// <summary>Service → Pod: one transfer, then both cores run.</summary>
@@ -128,6 +158,12 @@ internal sealed class FirmwareHarness : IUsbPort, IPodClock, IPodChip
         {
             _inflight.Dequeue();
             Firmware.OnInTransferComplete();
+        }
+
+        while (HostReadingData && _dataInflight.Count > 0)
+        {
+            DataReceived.Add(_dataInflight.Dequeue());
+            Firmware.OnDataInTransferComplete();
         }
     }
 }

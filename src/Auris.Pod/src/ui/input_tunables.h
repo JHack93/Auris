@@ -1,27 +1,20 @@
 // Input and interaction calibration — the numbers that decide how the Pod feels rather than what
 // it does.
 //
-// A THIRD group, deliberately not folded into either of the two in tunables.h (docs/pod/09-runtime-tunables.md §9):
+// A third group beside tunables.h's link timing and pod_settings.h's user preferences
+// (docs/pod/09-runtime-tunables.md §9): properties of this panel and this hardware. Nobody picks
+// them; they are measured once and then left alone. They stay calibration, never user settings
+// (user, 2026-10-12): a Dev-Release PC may push an override for the session, and nothing persists
+// it. Their defaults and ranges are the contract's (tools/protocol-gen/schema/control_protocol.yaml,
+// `tunables:`, group `input`), where the reasoning behind each number lives.
 //
-//   SERVICE-OWNED (tunables.h)      one half of a relationship whose other half lives on the PC.
-//   POD-OWNED, PERSISTED (pod_settings.h)  preferences a user picks, which must survive a reboot
-//                                   with no PC present at all.
-//   POD-OWNED, CALIBRATION (here)   properties of this panel and this hardware. Nobody picks
-//                                   them; they are measured once and then left alone.
-//
-// They are not persisted, and that is a decision rather than an omission. pod_settings' record
-// shape IS the on-flash layout — its size selects the slot size and therefore where every record
-// in the journal lives (docs/pod/09-runtime-tunables.md §9.5) — so growing it costs a POD_SETTINGS_LAYOUT_VERSION bump and a
-// migration, which is a lot to spend on values that change when a developer measures something,
-// not when a user prefers something. They stay calibration, never user settings (user, 2026-10-12,
-// docs/pod/09-runtime-tunables.md §9).
-//
-// Runtime state behind accessors rather than #defines, for tunables.h's stated reason: making one
-// settable later should be a message and a setter call, not a hunt for a constant baked into a
-// comparison. Setters clamp rather than reject, so a bad value degrades to something workable
-// instead of leaving the panel unusable — the same rule tunables.c follows.
+// Owned by Core 1, which reads them as it runs. A pushed set is clamped and adopted on Core 0
+// (tunable_set.c) and reaches here through a latest-wins mailbox: Core 1 takes it between ticks, so
+// no value changes in the middle of a gesture's handling — and while a transfer runs the controls are
+// hidden anyway (docs/root/05-interoperability.md §5.3).
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 typedef struct
@@ -36,9 +29,7 @@ typedef struct
     // how soon on an idle screen a reading reaches LVGL: up to one period late, plus the loop's.
     uint16_t read_period_ms;
 
-    // How far a finger may travel before a press on the mute area stops being a tap. A finger is
-    // a soft contact patch whose reported centroid drifts, so this cannot be tight: 24 px (~1.8 mm
-    // at 326 ppi) cancelled taps nobody meant as a drag.
+    // How far a finger may travel before a press on the mute area stops being a tap.
     uint16_t move_cancel_px;
 
     // How far past either end of the arc's sweep a press still counts as aiming at that end.
@@ -46,8 +37,7 @@ typedef struct
     // 0 or to maximum because a thumb landed at the bottom of the panel.
     uint16_t arc_gap_tolerance_deg;
 
-    // The arc's slew rate, in degrees per second. LVGL's own default of 720 smooths a fast drag
-    // into visible lag across a 270 degree sweep.
+    // The arc's slew rate, in degrees per second.
     uint16_t arc_change_rate;
 
     // How long a contact may go without a fresh interrupt before the controller is asked directly.
@@ -72,16 +62,12 @@ typedef struct
     uint16_t scroll_decel_px_s2;
 } input_tunables_t;
 
+// Core 1's live values.
 const input_tunables_t *input_tunables(void);
 
-uint16_t input_tunables_set_tick_ms(uint16_t value);
-uint16_t input_tunables_set_read_period_ms(uint16_t value);
-uint16_t input_tunables_set_move_cancel_px(uint16_t value);
-uint16_t input_tunables_set_arc_gap_tolerance_deg(uint16_t value);
-uint16_t input_tunables_set_arc_change_rate(uint16_t value);
-uint16_t input_tunables_set_contact_confirm_ms(uint16_t value);
-uint16_t input_tunables_set_slide_commit_pct(uint16_t value);
-uint16_t input_tunables_set_slide_fling_px_s(uint16_t value);
-uint16_t input_tunables_set_slide_settle_px_s(uint16_t value);
-uint16_t input_tunables_set_scroll_fling_min_px_s(uint16_t value);
-uint16_t input_tunables_set_scroll_decel_px_s2(uint16_t value);
+// Core 0: hands Core 1 a whole new set, already clamped. Latest wins.
+void input_tunables_publish(const input_tunables_t *values);
+
+// Core 1, once per tick: adopts a set published since the last call. True when one was adopted, so
+// the caller can push the values LVGL holds itself (the arc's change rate, the input read period).
+bool input_tunables_take_update(void);

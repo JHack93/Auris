@@ -64,6 +64,9 @@ public enum ScreenView
     NoEndpoint,
     Unanswered,
     Updating,
+
+    /// <summary><c>VIEW_TRANSFER</c>: a Bulk transfer holds normal operation off, under a spinner.</summary>
+    Configuring,
 }
 
 public enum PanelState

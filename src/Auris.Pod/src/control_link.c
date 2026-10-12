@@ -8,6 +8,7 @@
 
 #include "auris_link.h"
 #include "auris_protocol.h"
+#include "bulk_transfer.h"
 #ifdef POD_DEV_TOOLS
 #include "ipc/diag_mailbox.h"
 #endif
@@ -319,6 +320,8 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         s_bracket_open = false;
         s_swallow_until_change_start = true;
         resync_disarm();
+        // A transfer in progress belonged to that session too.
+        bulk_transfer_abort();
 
         // Service always initiates; Pod only ever answers (docs/service/16-pod-protocol.md §16.2).
         auris_handshake_t reply = {
@@ -476,6 +479,40 @@ void control_link_init(pod_state_t *state)
 {
     s_state = state;
     auris_link_set_rx_handler(on_control_transfer, state);
+    bulk_transfer_init(state);
+}
+
+void control_link_on_transfer_begin(void)
+{
+    // No ChangeEnd: Service closes its side of the bracket when it sends the header, and ignores the
+    // control channel until the transfer ends. Core 1's remaining frames of the gesture are swallowed.
+    s_bracket_open = false;
+    s_swallow_until_change_start = true;
+    resync_disarm();
+}
+
+void control_link_on_transfer_end(bool replied)
+{
+    if (replied)
+    {
+        // The reply is delivered — the same footing as a delivered ChangeEnd: the StateSync is owed
+        // now, so only the short grace, counted from here.
+        s_resync_phase = RESYNC_PHASE_WAIT_RESYNC;
+        s_resync_await_delivery = false;
+        s_resync_deadline = make_timeout_time_ms(pod_tunables()->resync_grace_ms);
+        return;
+    }
+    // The transfer failed: ask now. A request that could not be queued is retried by the first
+    // check_resync_due, which finds this phase already expired.
+    if (send_frame(AURIS_MSG_RESYNC_REQUEST, NULL, 0))
+    {
+        s_resync_phase = RESYNC_PHASE_WAIT_ANSWER;
+        s_resync_await_delivery = true;
+        return;
+    }
+    s_resync_phase = RESYNC_PHASE_WAIT_RESYNC;
+    s_resync_await_delivery = false;
+    s_resync_deadline = get_absolute_time();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -769,6 +806,8 @@ static void publish_diag(void)
 void control_link_poll(pod_state_t *state)
 {
     check_service_alive(state);
+    // Before the resync check, so a transfer that just timed out has armed its question.
+    bulk_transfer_poll(state);
     check_resync_due(state);
 
     if (s_confirm_due)
@@ -806,6 +845,14 @@ void control_link_poll(pod_state_t *state)
         // would mark a bracket open that never reached the wire. abandon_gesture already set the
         // swallow rule for a gesture open at the suspend; this covers one that started after it.
         if (state->bus_suspended)
+        {
+            continue;
+        }
+
+        // A Bulk transfer holds off everything (bulk_transfer.h). Core 1 stops producing once it sees
+        // the snapshot; this covers what was already in the ring, and the swallow rule set when the
+        // transfer began covers what is left of the gesture afterwards.
+        if (state->transfer_busy)
         {
             continue;
         }
