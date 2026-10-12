@@ -114,20 +114,23 @@ public class DevSurfaceTests
 
         var all = (IReadOnlyList<PodTunableInfo>)(await host.RunOkAsync("get-pod-tunable --serial POD-1")).Data!;
 
-        Assert.Equal(3, all.Count);
+        // The whole contract catalog (docs/root/05-interoperability.md §5.4), with its defaults and ranges.
+        Assert.Equal(TunableCatalog.All.Count, all.Count);
         foreach (var tunable in all)
         {
             Assert.Null(tunable.Value); // docs/service/18-release-variants.md §18.2: nothing saved is the normal state, not a missing configuration
+            Assert.Null(tunable.Adopted); // the simulated Pod has no Data channel, so no echo
             Assert.False(tunable.Delivered);
         }
 
-        Assert.Equal("2000", Assert.Single(all, t => t.Key == "resync-timeout-ms").PodDefault);
-        Assert.Equal("1000", Assert.Single(all, t => t.Key == "service-stall-timeout-ms").PodDefault);
-        Assert.Equal("400", Assert.Single(all, t => t.Key == "resync-grace-ms").PodDefault);
+        var resync = Assert.Single(all, t => t.Key == "resync-timeout-ms");
+        Assert.Equal(("2000", 200d, 10000d, "link"), (resync.PodDefault, resync.Min, resync.Max, resync.Group));
+        var arc = Assert.Single(all, t => t.Key == "arc-gap-tolerance-deg");
+        Assert.Equal(("12", 0d, 44d, "input"), (arc.PodDefault, arc.Min, arc.Max, arc.Group));
     }
 
     [Fact]
-    public async Task PodTunable_IsSavedPerPod_SurvivesRestart_AndIsNotSentAnywhere()
+    public async Task PodTunable_IsSavedPerPod_AndSurvivesRestart()
     {
         var dataDirectory = Path.Combine(Path.GetTempPath(), "auris-tests", Guid.NewGuid().ToString("N"));
         SimulatedPodDevice pod = null!;
@@ -139,9 +142,8 @@ public class DevSurfaceTests
 
         var saved = await host.RunOkAsync("set-pod-tunable --serial POD-1 --key resync-timeout-ms --value 3500");
         Assert.Equal("3500", ((PodTunableInfo)saved.Data!).Value);
-        Assert.Contains("not implemented yet", saved.Message);
-
-        // docs/service/19-per-pod-overrides.md §19.2: saving an override transmits nothing — the Pod is still running on its own defaults.
+        // The simulated Pod has no Data channel: nothing can carry the set, and the reply says when it would go.
+        Assert.Contains("next connects", saved.Message);
         Assert.DoesNotContain(ControlMessageId.SetVolume, pod.ReceivedIds);
 
         var other = (IReadOnlyList<PodTunableInfo>)(await host.RunOkAsync("get-pod-tunable --serial POD-2")).Data!;

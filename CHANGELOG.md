@@ -12,6 +12,12 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- Developer releases: a Pod's tunables now reach the Pod. Saved values are sent when it connects and as soon as
+  they are saved, every touch and timing tunable of the firmware can be set, and the Pod's own answer — clamped where
+  a value was out of its range — is shown beside what was saved. This needs Pod firmware with the same protocol: an
+  older Pod shows as needing an update.
+
 ### Fixed
 - Auris Nexus: the Pods page's list of devices that could not be used now updates by itself. A Pod freed by another
   program, or unplugged and plugged back in, no longer stays listed there after it connects.

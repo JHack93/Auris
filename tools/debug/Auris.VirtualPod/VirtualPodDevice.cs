@@ -43,6 +43,7 @@ public sealed record BusState(
 public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
 {
     private static readonly TimeSpan ConnectAttempt = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan DataConnectAttempt = TimeSpan.FromMilliseconds(250);
     private static readonly TimeSpan Nudge = TimeSpan.FromMilliseconds(500); // the watchdog nudge alarm (docs/pod/03-multicore.md §3.4)
 
     private readonly PodIdentity _usbIdentity;
@@ -489,15 +490,25 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
                 }
 
                 var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
+                NamedPipeClientStream? dataPipe = null;
                 try
                 {
                     await pipe.ConnectAsync((int)ConnectAttempt.TotalMilliseconds, token);
                     pipe.ReadMode = PipeTransmissionMode.Message;
+
+                    // The data pipe before the control preamble: the preamble is what makes Service see the Pod and send
+                    // its HandshakeRequest, and by then the Data channel must already be there to carry the transfer.
+                    dataPipe = await TryConnectDataAsync(token);
                     await pipe.WriteAsync(preamble, token);
                 }
                 catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException or OperationCanceledException)
                 {
                     await pipe.DisposeAsync();
+                    if (dataPipe is not null)
+                    {
+                        await dataPipe.DisposeAsync();
+                    }
+
                     if (!waitingLogged && !token.IsCancellationRequested)
                     {
                         device._trace.Write(TraceSource.Bus, "host", $"waiting for \\\\.\\pipe\\{pipeName}");
@@ -534,7 +545,7 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
 
                 // The Data channel lives as long as this connection: the same Service, on its parallel pipe.
                 using var dataStop = CancellationTokenSource.CreateLinkedTokenSource(token);
-                var dataLink = DataLinkAsync(dataStop.Token);
+                var dataLink = dataPipe is null ? Task.CompletedTask : DataLinkAsync(dataPipe, dataStop.Token);
 
                 await ReadLoopAsync(pipe, token);
 
@@ -609,46 +620,48 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
         public bool DataConnected => _dataPipe is not null;
 
         /// <summary>
-        /// Connects the data pipe and keeps it connected while the control connection lasts. A Service without one (an older
-        /// build) simply never reads the Bulk IN endpoint, as a host with no read pending would not.
+        /// The data pipe, with its preamble written, or null when the host has none (a test bench, an older Service): that
+        /// host simply never reads the Bulk IN endpoint, as a host with no read pending would not. A short attempt, since a
+        /// Service that has one has had it since it started.
         /// </summary>
-        private async Task DataLinkAsync(CancellationToken token)
+        private async Task<NamedPipeClientStream?> TryConnectDataAsync(CancellationToken token)
         {
-            var preamble = DebugBridgeProtocol.EncodePreamble(device._usbIdentity);
-            var pipeName = DebugBridgeProtocol.DataPipeNameFor(device._commandPipe);
-            while (!token.IsCancellationRequested)
+            var pipe = new NamedPipeClientStream(".", DebugBridgeProtocol.DataPipeNameFor(device._commandPipe), PipeDirection.InOut, PipeOptions.Asynchronous);
+            try
             {
-                var pipe = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.Asynchronous);
-                try
-                {
-                    await pipe.ConnectAsync((int)ConnectAttempt.TotalMilliseconds, token);
-                    pipe.ReadMode = PipeTransmissionMode.Message;
-                    await pipe.WriteAsync(preamble, token);
-                }
-                catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException or OperationCanceledException)
-                {
-                    await pipe.DisposeAsync();
-                    continue;
-                }
-
-                _dataPipe = pipe;
-                Post(() =>
-                {
-                    device._trace.Write(TraceSource.Bus, "host", "data pipe connected");
-                    device.TryWriteDataInflight(this);
-                    device.Changed?.Invoke();
-                });
-
-                await DataReadLoopAsync(pipe, token);
-
-                _dataPipe = null;
-                await pipe.DisposeAsync();
-                Post(() =>
-                {
-                    device._trace.Write(TraceSource.Bus, "host", "data pipe gone");
-                    device.Changed?.Invoke();
-                });
+                await pipe.ConnectAsync((int)DataConnectAttempt.TotalMilliseconds, token);
+                pipe.ReadMode = PipeTransmissionMode.Message;
+                await pipe.WriteAsync(DebugBridgeProtocol.EncodePreamble(device._usbIdentity), token);
+                return pipe;
             }
+            catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException)
+            {
+                await pipe.DisposeAsync();
+                device._trace.Write(TraceSource.Bus, "host", "no data pipe: the Bulk channel is not read");
+                return null;
+            }
+        }
+
+        /// <summary>Reads the data pipe for as long as the control connection lasts.</summary>
+        private async Task DataLinkAsync(NamedPipeClientStream pipe, CancellationToken token)
+        {
+            _dataPipe = pipe;
+            Post(() =>
+            {
+                device._trace.Write(TraceSource.Bus, "host", "data pipe connected");
+                device.TryWriteDataInflight(this);
+                device.Changed?.Invoke();
+            });
+
+            await DataReadLoopAsync(pipe, token);
+
+            _dataPipe = null;
+            await pipe.DisposeAsync();
+            Post(() =>
+            {
+                device._trace.Write(TraceSource.Bus, "host", "data pipe gone");
+                device.Changed?.Invoke();
+            });
         }
 
         private async Task DataReadLoopAsync(NamedPipeClientStream pipe, CancellationToken token)

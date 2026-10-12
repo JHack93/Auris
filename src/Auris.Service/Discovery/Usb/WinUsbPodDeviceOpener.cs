@@ -111,9 +111,14 @@ internal sealed class WinUsbPodDeviceOpener(ILogger<WinUsbPodDeviceOpener> logge
                 throw new InvalidDataException("The interface has no Interrupt IN/OUT endpoint pair.");
             }
 
+            // The Data channel is optional at this level: every Auris Pod declares it, and one that did not would simply
+            // receive no Bulk transfer (docs/root/05-interoperability.md §5.3).
+            var hasData = UsbDescriptorParser.TrySelectDataPipes(pipes, out var bulkIn, out var bulkOut);
             var transport = new WinUsbPodTransport(
-                file, new WinUsbPipes(file, usb, interruptIn, interruptOut), interruptIn.MaxPacketSize,
-                handshakeTimeout, logger, Identity.Serial, closeDrain);
+                file,
+                new WinUsbPipes(file, usb, interruptIn, interruptOut, hasData ? bulkIn : null, hasData ? bulkOut : null),
+                interruptIn.MaxPacketSize,
+                handshakeTimeout, logger, Identity.Serial, closeDrain, hasData);
 
             // docs/service/03-macro-architecture.md §3.2: registered only once the transport exists, because answering a query-remove means closing *its*
             // handles. Best-effort — a refused registration costs the reboot prompt, not the Pod.

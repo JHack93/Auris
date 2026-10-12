@@ -35,6 +35,13 @@ internal sealed class InMemoryPodTransport(ChannelReader<byte[]> fromDevice, Cha
     public ValueTask WriteFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken) =>
         toDevice.TryWrite(frame.ToArray()) ? ValueTask.CompletedTask : ValueTask.FromException(new IOException("Simulated Pod disconnected."));
 
+    // The simulated Pod is the control channel only: its tunables transfers are tested through the debug bridge.
+    public bool HasDataChannel => false;
+
+    public ValueTask<int> ReadDataAsync(Memory<byte> buffer, CancellationToken cancellationToken) => NoDataChannel.Read();
+
+    public ValueTask WriteDataAsync(ReadOnlyMemory<byte> packet, CancellationToken cancellationToken) => NoDataChannel.Write();
+
     public ValueTask DisposeAsync()
     {
         toDevice.TryComplete();

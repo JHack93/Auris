@@ -95,6 +95,77 @@ public static class BulkCodec
         };
     }
 
+    /// <summary>A <c>TunablesSet</c> payload: one entry per override, in the catalog's types, in the order given.</summary>
+    public static byte[] WriteTunablesSet(IEnumerable<KeyValuePair<TunableKey, long>> overrides)
+    {
+        var payload = new List<byte>();
+        Span<byte> entry = stackalloc byte[EntryOverhead + 4];
+        foreach (var (key, value) in overrides)
+        {
+            var definition = TunableCatalog.All.First(d => d.Key == key);
+            payload.AddRange(entry[..WriteEntry(entry, (ushort)key, definition.Type, value)]);
+        }
+
+        return [.. payload];
+    }
+
+    /// <summary>
+    /// A <c>TunablesEcho</c> payload: the Pod's whole table, and what it skipped. False when the payload is cut short or
+    /// carries a type with no known size — a reply that cannot be what the Pod meant.
+    /// </summary>
+    public static bool TryReadTunablesEcho(ReadOnlySpan<byte> payload, out TunablesEcho echo)
+    {
+        echo = new TunablesEcho([], []);
+        if (payload.Length < 2)
+        {
+            return false;
+        }
+
+        var values = new List<TunableEntry>();
+        var count = BinaryPrimitives.ReadUInt16LittleEndian(payload);
+        var o = 2;
+        for (var i = 0; i < count; i++)
+        {
+            if (payload.Length - o < EntryOverhead)
+            {
+                return false;
+            }
+
+            var key = BinaryPrimitives.ReadUInt16LittleEndian(payload[o..]);
+            var type = (TunableType)payload[o + 2];
+            var size = TunableCatalog.SizeOf(type);
+            if (size == 0 || payload.Length - o - EntryOverhead < size)
+            {
+                return false;
+            }
+
+            values.Add(new TunableEntry(key, type, ReadValue(payload[(o + EntryOverhead)..], type)));
+            o += EntryOverhead + size;
+        }
+
+        if (payload.Length - o < 2)
+        {
+            return false;
+        }
+
+        var rejectedCount = BinaryPrimitives.ReadUInt16LittleEndian(payload[o..]);
+        o += 2;
+        if (payload.Length - o < rejectedCount * RejectionSize)
+        {
+            return false;
+        }
+
+        var rejected = new List<TunableRejection>();
+        for (var i = 0; i < rejectedCount; i++, o += RejectionSize)
+        {
+            rejected.Add(new TunableRejection(
+                BinaryPrimitives.ReadUInt16LittleEndian(payload[o..]), (TunableType)payload[o + 2], (TunableRejectReason)payload[o + 3]));
+        }
+
+        echo = new TunablesEcho(values, rejected);
+        return true;
+    }
+
     /// <summary>CRC-32 as zlib computes it: reflected, polynomial 0xEDB88320 — the firmware's <c>crc32</c>.</summary>
     public static uint Crc32(ReadOnlySpan<byte> data)
     {
@@ -111,3 +182,12 @@ public static class BulkCodec
         return ~crc;
     }
 }
+
+/// <summary>One <c>key · type · value</c> entry as it travelled. The key is raw: a newer Pod's key may not be in this catalog.</summary>
+public readonly record struct TunableEntry(ushort Key, TunableType Type, long Value);
+
+/// <summary>An entry the Pod skipped, and why.</summary>
+public readonly record struct TunableRejection(ushort Key, TunableType Type, TunableRejectReason Reason);
+
+/// <summary>A decoded <c>TunablesEcho</c> payload: the Pod's whole adopted table, then the entries of the set it skipped.</summary>
+public sealed record TunablesEcho(IReadOnlyList<TunableEntry> Values, IReadOnlyList<TunableRejection> Rejected);

@@ -176,11 +176,11 @@ public class PipeAndSettingsTests
 #if AURIS_DEV_TOOLS
         // Plus the D3 developer tunables (2026-09-24), all under Developer; the debug-bridge one only where the bridge is;
         // the firmware update's three waits (docs/service/23-pod-firmware-update.md §23, 2026-10-03); and Pod setup's detection timeout and
-        // erase block (docs/root/05-interoperability.md §5.8, 2026-10-07).
+        // erase block (docs/root/05-interoperability.md §5.8, 2026-10-07); and the tunables transfer's two waits (docs/root/05-interoperability.md §5.3, 2026-10-13).
 #if AURIS_DEBUG_BRIDGE
-        Assert.Equal(24, all.Count);
+        Assert.Equal(26, all.Count);
 #else
-        Assert.Equal(23, all.Count);
+        Assert.Equal(25, all.Count);
 #endif
         Assert.All(all.Where(s => s.Category == SettingCategory.Developer), s => Assert.True(s.IsDeveloperTool));
         // Backlog D4: every Developer setting names its scope; nothing outside Developer does.

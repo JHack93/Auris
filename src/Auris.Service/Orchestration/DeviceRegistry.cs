@@ -50,6 +50,44 @@ public sealed class PodEntry(PodLink link)
     public PodTunables? Tunables { get; set; }
 
     /// <summary>
+    /// The Pod's whole tunables table as its last echo reported it this session (docs/root/05-interoperability.md §5.3), by contract key; null
+    /// until a transfer is answered, and after the session ends — the Pod holds overrides in RAM only.
+    /// </summary>
+    public IReadOnlyDictionary<TunableKey, long>? AdoptedTunables { get; private set; }
+
+    /// <summary>The last transfer was answered <see cref="BulkStatus.Ok"/> and nothing has been saved since.</summary>
+    public bool TunablesDelivered { get; set; }
+
+    /// <summary>Why the last transfer did not deliver, or what the Pod skipped; null when it went through cleanly.</summary>
+    public string? TunablesDetail { get; private set; }
+
+    public void ApplyTunablesTransfer(BulkStatus? status, TunablesEcho? echo, string? detail)
+    {
+        if (echo is not null)
+        {
+            AdoptedTunables = echo.Values
+                .Where(e => Enum.IsDefined((TunableKey)e.Key))
+                .ToDictionary(e => (TunableKey)e.Key, e => e.Value);
+        }
+
+        TunablesDelivered = status == BulkStatus.Ok;
+        TunablesDetail = status switch
+        {
+            null => detail,
+            BulkStatus.Ok when echo is { Rejected.Count: > 0 } => $"the Pod skipped {echo.Rejected.Count} entries",
+            BulkStatus.Ok => null,
+            _ => $"the Pod refused the set: {status}",
+        };
+    }
+
+    public void ClearTunablesTransfer()
+    {
+        AdoptedTunables = null;
+        TunablesDelivered = false;
+        TunablesDetail = null;
+    }
+
+    /// <summary>
     /// The phase of the firmware update running on this Pod (docs/service/23-pod-firmware-update.md §23.6), null when none is. While set, the Pod leaving USB
     /// and its loader arriving are the update going as planned, not a disconnect.
     /// </summary>

@@ -82,6 +82,18 @@ public sealed record ServiceSettings
     /// <summary>Bound on each of a WinUSB transport's two close-drain waits.</summary>
     public int UsbCloseDrainMs { get; init; } = 2000;
 
+    /// <summary>
+    /// How long one Bulk OUT packet of a tunables transfer may wait for the Pod to take it (docs/root/05-interoperability.md §5.3). A live
+    /// Pod takes one within a millisecond; this is patience against a stalled bus.
+    /// </summary>
+    public int PodBulkWriteTimeoutMs { get; init; } = 1000;
+
+    /// <summary>
+    /// How long a tunables transfer waits for each packet of the Pod's reply, from the last packet sent. Above the Pod's own
+    /// receive timeout (500 ms), so a Pod that gave up has said nothing by the time this side gives up too.
+    /// </summary>
+    public int PodBulkReplyTimeoutMs { get; init; } = 1000;
+
     /// <summary>How long a debug-bridge connection may take to send its preamble (docs/service/09-debug-bridge.md §9).</summary>
     public int DebugBridgePreambleTimeoutMs { get; init; } = 5000;
 
@@ -277,6 +289,11 @@ public sealed class SettingsManager : BackgroundService, ISettingsManager
             s => s.PodDetachDrainMs, (s, v) => s with { PodDetachDrainMs = v }, 100, 10_000),
         Tunable("usb-close-drain-ms", SettingScope.PodService, "Bound on each of a USB Pod connection's two close-drain waits.",
             s => s.UsbCloseDrainMs, (s, v) => s with { UsbCloseDrainMs = v }, 100, 10_000),
+        // docs/root/05-interoperability.md §5.3: the tunables transfer's two waits on this side.
+        Tunable("pod-bulk-write-timeout-ms", SettingScope.PodService, "How long the Pod may take to accept each packet of a tunables transfer.",
+            s => s.PodBulkWriteTimeoutMs, (s, v) => s with { PodBulkWriteTimeoutMs = v }, 100, 10_000),
+        Tunable("pod-bulk-reply-timeout-ms", SettingScope.PodService, "How long to wait for each packet of the Pod's answer to a tunables transfer.",
+            s => s.PodBulkReplyTimeoutMs, (s, v) => s with { PodBulkReplyTimeoutMs = v }, 100, 10_000),
         Tunable("rejected-devices-capacity", SettingScope.Service, "Refused USB devices remembered for list-rejected.",
             s => s.RejectedDevicesCapacity, (s, v) => s with { RejectedDevicesCapacity = v }, 8, 1024),
         Tunable("audio-lineage-depth", SettingScope.Service, "Device-tree levels climbed to find an audio endpoint's hardware.",

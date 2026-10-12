@@ -35,6 +35,12 @@ public enum PodSessionState
     Incompatible,
     Warning,
     Closed,
+
+    /// <summary>
+    /// A Bulk transfer is running (docs/root/05-interoperability.md §5.3): compatible, but not live — nothing is sent to the Pod and
+    /// its input is ignored until the transfer ends, when the session goes live again and is re-introduced.
+    /// </summary>
+    Configuring,
 }
 
 public static class VolumeScale

@@ -24,6 +24,34 @@ public interface IPodTransport : IAsyncDisposable
 
     /// <summary>Writes one frame as a single packet/message of exactly <paramref name="frame"/>'s length.</summary>
     ValueTask WriteFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken);
+
+    // ---------------------------------------------------------------- the Data channel (Bulk, docs/root/05-interoperability.md §5.3)
+
+    // Deliberately no default implementations: a wrapper that forgot to forward these would silently hide the channel
+    // (found 2026-10-13 on USB discovery's own wrapper). A transport without one says so with NoDataChannel.
+
+    /// <summary>
+    /// Whether this transport carries the Data channel right now. False for a transport that has none (the simulation, a
+    /// debug-bridge client without its data pipe): PodLink then runs no Bulk transfer, and the Pod keeps its defaults.
+    /// </summary>
+    bool HasDataChannel { get; }
+
+    /// <summary>
+    /// Reads one Bulk IN packet (at most <see cref="BulkProtocolInfo.PacketSize"/> bytes) into <paramref name="buffer"/>.
+    /// Returns 0 once the transport has closed. A cancelled read leaves nothing outstanding.
+    /// </summary>
+    ValueTask<int> ReadDataAsync(Memory<byte> buffer, CancellationToken cancellationToken);
+
+    /// <summary>Writes one Bulk OUT packet of at most <see cref="BulkProtocolInfo.PacketSize"/> bytes.</summary>
+    ValueTask WriteDataAsync(ReadOnlyMemory<byte> packet, CancellationToken cancellationToken);
+}
+
+/// <summary>What a transport with no Data channel answers to its members.</summary>
+public static class NoDataChannel
+{
+    public static ValueTask<int> Read() => throw new NotSupportedException("This transport has no Data channel.");
+
+    public static ValueTask Write() => throw new NotSupportedException("This transport has no Data channel.");
 }
 
 public static class PodTransport

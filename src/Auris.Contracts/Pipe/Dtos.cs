@@ -323,10 +323,12 @@ public sealed record SettingInfo(
 }
 
 /// <summary>
-/// One overridable Pod timing value, for one Pod (docs/service/19-per-pod-overrides.md §19). <c>Value</c> is null when nothing
-/// has been saved for this Pod, which is the normal case: the Pod then runs on <c>PodDefault</c>, its own compiled-in
-/// figure, and Service sends it nothing at all (docs/service/18-release-variants.md §18.2). <c>Delivered</c> says whether what is saved has actually
-/// reached the Pod — false wherever the Bulk data channel that would carry it is still unimplemented.
+/// One Pod tunable, for one Pod (docs/service/19-per-pod-overrides.md §19). <c>Value</c> is what is saved — null when nothing is, which is the
+/// normal case: the Pod then runs on <c>PodDefault</c>. <c>Min</c>/<c>Max</c>/<c>PodDefault</c> are the contract's
+/// (docs/root/05-interoperability.md §5.4). <c>Adopted</c> is what the Pod reported running on in its last echo this session — clamped where the
+/// saved value was out of its range — and null when no echo has come. <c>Delivered</c>: the last transfer was answered
+/// and nothing was saved since. <c>Group</c> is the firmware group (<c>link</c>, <c>input</c>); <c>Detail</c> says why
+/// the last transfer did not deliver.
 /// </summary>
 public sealed record PodTunableInfo(
     string Serial,
@@ -336,7 +338,10 @@ public sealed record PodTunableInfo(
     string Description,
     double Min,
     double Max,
-    bool Delivered);
+    bool Delivered,
+    string? Adopted = null,
+    string? Group = null,
+    string? Detail = null);
 
 /// <summary>One option a command declares (docs/service/05-command-surface.md §5), for a client to build validation/forms from.</summary>
 public sealed record CommandOptionInfo(string Name, bool Required, string Type, IReadOnlyList<string>? Choices, double? Min, double? Max);

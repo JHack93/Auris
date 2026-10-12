@@ -32,11 +32,16 @@ public sealed class DebugPipePodDiscovery(
     private readonly Lock _connectionsGate = new();
     private readonly HashSet<Task> _connections = [];
     private Task _acceptLoop = Task.CompletedTask;
+    private Task _dataAcceptLoop = Task.CompletedTask;
+    private readonly DebugDataPipes _data = new();
     private IPodDiscoverySink? _sink;
 
     public string Name => "debug-bridge";
 
     public string PipeName => DebugBridgeProtocol.PipeNameFor(options.Value.Pipe.Name);
+
+    /// <summary>The Data channel's pipe (docs/service/09-debug-bridge.md §9.2): a Virtual Pod connects it before its control pipe.</summary>
+    public string DataPipeName => DebugBridgeProtocol.DataPipeNameFor(options.Value.Pipe.Name);
 
     public Task StartAsync(IPodDiscoverySink sink, CancellationToken cancellationToken)
     {
@@ -49,8 +54,10 @@ public sealed class DebugPipePodDiscovery(
 
         // The first instance is created before returning: a squatted pipe name fails the source's start loudly, and a
         // Virtual Pod connecting from now on is accepted. There is nothing to enumerate — a waiting client simply connects.
-        var first = CreateServer(firstInstance: true);
-        _acceptLoop = Task.Run(() => AcceptLoopAsync(first, _stopping.Token), CancellationToken.None);
+        var first = CreateServer(PipeName, firstInstance: true);
+        _acceptLoop = Task.Run(() => AcceptLoopAsync(PipeName, first, HandleConnectionAsync, _stopping.Token), CancellationToken.None);
+        var firstData = CreateServer(DataPipeName, firstInstance: true);
+        _dataAcceptLoop = Task.Run(() => AcceptLoopAsync(DataPipeName, firstData, HandleDataConnectionAsync, _stopping.Token), CancellationToken.None);
         logger.LogWarning("Debug bridge enabled: Virtual Pods may connect on \\\\.\\pipe\\{PipeName}", PipeName);
         return Task.CompletedTask;
     }
@@ -59,6 +66,7 @@ public sealed class DebugPipePodDiscovery(
     {
         await _stopping.CancelAsync();
         await _acceptLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await _dataAcceptLoop.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
 
         Task[] connections;
         lock (_connectionsGate)
@@ -67,10 +75,12 @@ public sealed class DebugPipePodDiscovery(
         }
 
         await Task.WhenAll(connections).WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        _data.ReleaseAll();
         _sink = null;
     }
 
-    private async Task AcceptLoopAsync(NamedPipeServerStream server, CancellationToken ct)
+    private async Task AcceptLoopAsync(
+        string name, NamedPipeServerStream server, Func<NamedPipeServerStream, CancellationToken, Task> handle, CancellationToken ct)
     {
         while (true)
         {
@@ -87,15 +97,15 @@ public sealed class DebugPipePodDiscovery(
             {
                 logger.LogDebug(ex, "Debug bridge connection attempt failed");
                 await server.DisposeAsync();
-                server = CreateServer(firstInstance: false);
+                server = CreateServer(name, firstInstance: false);
                 continue;
             }
 
-            Track(HandleConnectionAsync(server, ct));
+            Track(handle(server, ct));
 
             try
             {
-                server = CreateServer(firstInstance: false);
+                server = CreateServer(name, firstInstance: false);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -137,7 +147,7 @@ public sealed class DebugPipePodDiscovery(
             return;
         }
 
-        var transport = new DebugPipePodTransport(pipe, options.Value.DebugBridge.HandshakeTimeout);
+        var transport = new DebugPipePodTransport(pipe, options.Value.DebugBridge.HandshakeTimeout, identity.Serial, _data);
         var sink = _sink;
         if (sink is null)
         {
@@ -152,6 +162,32 @@ public sealed class DebugPipePodDiscovery(
         await transport.Closed;
         logger.LogInformation("Virtual Pod {Serial} disconnected", identity.Serial);
         sink.OnPodDeparted(identity.Serial, transport);
+    }
+
+    /// <summary>
+    /// A data pipe (docs/service/09-debug-bridge.md §9.2): the same preamble and identity check as the control pipe, then held for its
+    /// serial until the control connection's transport uses or releases it. Nothing is read from it here.
+    /// </summary>
+    private async Task HandleDataConnectionAsync(NamedPipeServerStream pipe, CancellationToken ct)
+    {
+        await Task.Yield();
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(PreambleTimeout);
+            if (await ReadPreambleAsync(pipe, timeout.Token) is { } identity && PodIdentityPolicy.IsAurisPod(in identity, out _))
+            {
+                logger.LogDebug("Virtual Pod {Serial} data pipe connected", identity.Serial);
+                _data.Attach(identity.Serial, pipe);
+                return;
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+        {
+        }
+
+        logger.LogDebug("Debug bridge data connection closed: no valid preamble");
+        await pipe.DisposeAsync();
     }
 
     private static async Task<PodIdentity?> ReadPreambleAsync(NamedPipeServerStream pipe, CancellationToken ct)
@@ -186,9 +222,9 @@ public sealed class DebugPipePodDiscovery(
             TaskScheduler.Default);
     }
 
-    private NamedPipeServerStream CreateServer(bool firstInstance) =>
+    private static NamedPipeServerStream CreateServer(string name, bool firstInstance) =>
         NamedPipeServerStreamAcl.Create(
-            PipeName,
+            name,
             PipeDirection.InOut,
             NamedPipeServerStream.MaxAllowedServerInstances,
             PipeTransmissionMode.Message, // one write/read is exactly one frame, mirroring USB packet boundaries

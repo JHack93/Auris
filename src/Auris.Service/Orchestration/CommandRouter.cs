@@ -147,18 +147,20 @@ public sealed class CommandRouter
                 Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.OneOf("state", true, "on", "off")]),
             new("get-pod-tunable", "get-pod-tunable --serial <serial> [--key <key>]", GetPodTunable,
                 Options: [CommandOptionDefinition.Text("serial", required: true), CommandOptionDefinition.Text("key")]),
-            new("set-pod-tunable", "set-pod-tunable --serial <serial> --key <key> --value <ms>", SetPodTunableAsync,
+            // The range of --value depends on --key, so the declared bound is only the widest one any tunable allows; the
+            // handler checks the key's own (the contract's, docs/root/05-interoperability.md §5.4).
+            new("set-pod-tunable", "set-pod-tunable --serial <serial> --key <key> --value <n>", SetPodTunableAsync,
                 Options:
                 [
                     CommandOptionDefinition.Text("serial", required: true),
-                    CommandOptionDefinition.OneOf("key", true, [.. PodTunableCatalog.All.Select(t => t.Key)]),
-                    CommandOptionDefinition.Range("value", PodTunableCatalog.MinMs, PodTunableCatalog.MaxMs),
+                    CommandOptionDefinition.OneOf("key", true, PodTunableNames.All),
+                    CommandOptionDefinition.Range("value", TunableCatalog.All.Min(d => d.Min), TunableCatalog.All.Max(d => d.Max)),
                 ]),
             new("reset-pod-tunable", "reset-pod-tunable --serial <serial> [--key <key>]", ResetPodTunableAsync,
                 Options:
                 [
                     CommandOptionDefinition.Text("serial", required: true),
-                    CommandOptionDefinition.OneOf("key", false, [.. PodTunableCatalog.All.Select(t => t.Key)]),
+                    CommandOptionDefinition.OneOf("key", false, PodTunableNames.All),
                 ]),
             new("drop-pod", "drop-pod --serial <serial>", DropPod,
                 Options: [CommandOptionDefinition.Text("serial", required: true)]),
@@ -711,10 +713,10 @@ public sealed class CommandRouter
         var key = ctx.Command.Get("key");
         if (key is null)
         {
-            return Done(CommandResult.Ok(PodTunableCatalog.All.Select(d => ToInfo(pod, d)).ToArray()));
+            return Done(CommandResult.Ok(TunableCatalog.All.Select(d => ToInfo(pod, d)).ToArray()));
         }
 
-        return Done(PodTunableCatalog.TryGet(key, out var definition)
+        return Done(PodTunableNames.TryGet(key, out var definition)
             ? CommandResult.Ok(ToInfo(pod, definition))
             : CommandResult.Error(CommandStatus.NotFound, $"Unknown Pod tunable '{key}'."));
     }
@@ -727,21 +729,22 @@ public sealed class CommandRouter
         }
 
         var key = ctx.Command.Require("key");
-        if (!PodTunableCatalog.TryGet(key, out var definition))
+        if (!PodTunableNames.TryGet(key, out var definition))
         {
             return CommandResult.Error(CommandStatus.NotFound, $"Unknown Pod tunable '{key}'.");
         }
 
-        // The declared schema already bounded --value; parsing it again here only narrows double to the wire's u16.
-        if (!PodTunableCatalog.TryParseValue(ctx.Command.Require("value"), out var value))
+        // Rejected rather than clamped: Nexus clamps what the user types to the same range, so a value out of it here
+        // is a client's mistake to report, not one to correct quietly. The Pod clamps again and its echo is shown.
+        if (!long.TryParse(ctx.Command.Require("value"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)
+            || value < definition.Min || value > definition.Max)
         {
             return CommandResult.Error(CommandStatus.InvalidArguments,
-                $"'{key}' must be a whole number of milliseconds between {PodTunableCatalog.MinMs} and {PodTunableCatalog.MaxMs}.");
+                $"'{key}' must be a whole number between {definition.Min} and {definition.Max}.");
         }
 
-        pod.Tunables = definition.Write(pod.Tunables ?? new PodTunables(), value);
-        return await SaveTunablesAsync(ctx, pod, ToInfo(pod, definition),
-            $"Saved {key} = {value} for Pod {pod.Serial}.");
+        pod.Tunables = (pod.Tunables ?? PodTunables.None).With(definition.Key, value);
+        return await SaveTunablesAsync(ctx, pod, () => ToInfo(pod, definition), $"Saved {key} = {value} for Pod {pod.Serial}.");
     }
 
     private async ValueTask<CommandResult?> ResetPodTunableAsync(CommandContext ctx)
@@ -756,24 +759,33 @@ public sealed class CommandRouter
         {
             // No key: drop the whole override set, which is what returning a Pod to its firmware defaults means (docs/service/18-release-variants.md §18.2).
             pod.Tunables = null;
-            return await SaveTunablesAsync(ctx, pod, PodTunableCatalog.All.Select(d => ToInfo(pod, d)).ToArray(),
+            return await SaveTunablesAsync(ctx, pod, () => TunableCatalog.All.Select(d => ToInfo(pod, d)).ToArray(),
                 $"Cleared every saved tunable for Pod {pod.Serial}; it runs on its own defaults.");
         }
 
-        if (!PodTunableCatalog.TryGet(key, out var definition))
+        if (!PodTunableNames.TryGet(key, out var definition))
         {
             return CommandResult.Error(CommandStatus.NotFound, $"Unknown Pod tunable '{key}'.");
         }
 
-        var remaining = definition.Write(pod.Tunables ?? new PodTunables(), null);
+        var remaining = (pod.Tunables ?? PodTunables.None).With(definition.Key, null);
         pod.Tunables = remaining.IsEmpty ? null : remaining;
-        return await SaveTunablesAsync(ctx, pod, ToInfo(pod, definition),
-            $"Cleared {key} for Pod {pod.Serial}; it runs on the Pod's own default of {definition.PodDefault}.");
+        return await SaveTunablesAsync(ctx, pod, () => ToInfo(pod, definition),
+            $"Cleared {key} for Pod {pod.Serial}; it runs on the Pod's own default of {definition.Default}.");
     }
 
-    private async Task<CommandResult> SaveTunablesAsync(CommandContext ctx, PodEntry pod, object data, string message)
+    /// <summary>
+    /// Persists, then sends the whole set to the Pod at once when it is connected (docs/root/05-interoperability.md §5.3): every save is a full
+    /// transfer, its absent tunables back to their defaults. The reply says it was sent; whether the Pod took it arrives
+    /// with its echo, as a <c>pod-changed</c>, and shows in <c>get-pod-tunable</c>.
+    /// </summary>
+    private async Task<CommandResult> SaveTunablesAsync(CommandContext ctx, PodEntry pod, Func<object> data, string message)
     {
         _registry.IsDirty = true;
+        pod.TunablesDelivered = false;
+        pod.Link.SetTunables((pod.Tunables ?? PodTunables.None).ToSetPayload());
+        var sent = pod.Link.TransferTunables();
+
         await _publisher.FlushAsync(ctx.CancellationToken);
         if (pod.IsPresent)
         {
@@ -781,10 +793,9 @@ public sealed class CommandRouter
         }
 
         _publisher.PruneAndAnnounce();
-
-        // docs/service/19-per-pod-overrides.md §19.2: nothing carries an override to the Pod yet — the Bulk data channel that will is unimplemented, and
-        // saying so in the reply is the honest alternative to a command that looks like it took effect.
-        return CommandResult.Ok(data, $"{message} Not sent: the Pod receives overrides over the data channel, which is not implemented yet.");
+        return CommandResult.Ok(data(), sent
+            ? $"{message} Sent to the Pod."
+            : $"{message} The Pod receives it when it next connects.");
     }
 
     /// <summary>
@@ -867,16 +878,19 @@ public sealed class CommandRouter
         return Done(CommandResult.Ok(info, message));
     }
 
-    private static PodTunableInfo ToInfo(PodEntry pod, PodTunableDefinition definition) =>
+    private static PodTunableInfo ToInfo(PodEntry pod, TunableDefinition definition) =>
         new(
             pod.Serial,
-            definition.Key,
-            (pod.Tunables is { } t ? definition.Read(t) : null)?.ToString(CultureInfo.InvariantCulture),
-            definition.PodDefault.ToString(CultureInfo.InvariantCulture),
+            definition.Name,
+            pod.Tunables?.Get(definition.Key)?.ToString(CultureInfo.InvariantCulture),
+            definition.Default.ToString(CultureInfo.InvariantCulture),
             definition.Description,
-            PodTunableCatalog.MinMs,
-            PodTunableCatalog.MaxMs,
-            Delivered: false);
+            definition.Min,
+            definition.Max,
+            pod.TunablesDelivered,
+            pod.AdoptedTunables is { } adopted && adopted.TryGetValue(definition.Key, out var value) ? value.ToString(CultureInfo.InvariantCulture) : null,
+            definition.Group.ToString().ToLowerInvariant(),
+            pod.TunablesDetail);
 #endif
 
     private ValueTask<CommandResult?> GetSetting(CommandContext ctx) =>

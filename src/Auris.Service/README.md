@@ -70,4 +70,4 @@ Installed as `AurisService` under the virtual account `NT SERVICE\AurisService` 
 
 ## Status
 
-Implemented and verified against a real Pod, including installed under the service account. The remaining items (delivery of per-Pod overrides over the Bulk channel, the installer-owned `state.json` migration, measuring the shutdown hints, …) are listed in [service §14](../../docs/service/14-open-items.md) (open) and [§15.6](../../docs/service/15-implementation.md) (decided, not built).
+Implemented and verified against a real Pod, including installed under the service account. The remaining items (the installer-owned `state.json` migration, measuring the shutdown hints, …) are listed in [service §14](../../docs/service/14-open-items.md) (open) and [§15.6](../../docs/service/15-implementation.md) (decided, not built).

@@ -62,28 +62,34 @@ public static class UsbDescriptorParser
 
     /// <summary>
     /// The control channel is the interface's Interrupt IN/OUT pair (docs/root/05-interoperability.md §5.3). Endpoint numbers are the firmware's
-    /// choice (src/Auris.Pod/CLAUDE.md, pending), so they are discovered rather than hard-coded; the reserved Bulk data channel
-    /// is ignored in v1.
+    /// choice, so they are discovered rather than hard-coded — by type, never by "the last IN/OUT seen" (docs/service/22-first-real-pod-run.md §22).
     /// </summary>
-    public static bool TrySelectControlPipes(IEnumerable<UsbPipeInfo> pipes, out UsbPipeInfo interruptIn, out UsbPipeInfo interruptOut)
+    public static bool TrySelectControlPipes(IEnumerable<UsbPipeInfo> pipes, out UsbPipeInfo interruptIn, out UsbPipeInfo interruptOut) =>
+        TrySelectPair(pipes, UsbPipeType.Interrupt, out interruptIn, out interruptOut);
+
+    /// <summary>The Data channel: the interface's Bulk IN/OUT pair (docs/root/05-interoperability.md §5.3), found the same way.</summary>
+    public static bool TrySelectDataPipes(IEnumerable<UsbPipeInfo> pipes, out UsbPipeInfo bulkIn, out UsbPipeInfo bulkOut) =>
+        TrySelectPair(pipes, UsbPipeType.Bulk, out bulkIn, out bulkOut);
+
+    private static bool TrySelectPair(IEnumerable<UsbPipeInfo> pipes, UsbPipeType type, out UsbPipeInfo pipeIn, out UsbPipeInfo pipeOut)
     {
-        interruptIn = default;
-        interruptOut = default;
+        pipeIn = default;
+        pipeOut = default;
         bool haveIn = false, haveOut = false;
         foreach (var pipe in pipes)
         {
-            if (pipe.Type != UsbPipeType.Interrupt)
+            if (pipe.Type != type)
             {
                 continue;
             }
 
             if (pipe.IsIn && !haveIn)
             {
-                (interruptIn, haveIn) = (pipe, true);
+                (pipeIn, haveIn) = (pipe, true);
             }
             else if (!pipe.IsIn && !haveOut)
             {
-                (interruptOut, haveOut) = (pipe, true);
+                (pipeOut, haveOut) = (pipe, true);
             }
         }
 

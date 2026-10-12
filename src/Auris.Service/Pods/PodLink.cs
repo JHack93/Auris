@@ -16,27 +16,42 @@ public sealed class PodLink : IAsyncDisposable
 {
     public const int DefaultSendQueueCapacity = 64;
     public static readonly TimeSpan DefaultDetachDrain = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan DefaultBulkTimeout = TimeSpan.FromSeconds(1);
 
     private readonly IOrchestratorInbox _inbox;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger _logger;
     private readonly int _sendQueueCapacity;
     private readonly Func<TimeSpan> _detachDrain;
+    private readonly bool _configureOnConnect;
+    private readonly Func<TimeSpan> _bulkWriteTimeout;
+    private readonly Func<TimeSpan> _bulkReplyTimeout;
     private IPodInputSink? _sink;
     private Session? _session;
     private int _sessionId;
+    private byte[] _tunables = [];
+    private int _transferSeq;
 
     /// <param name="sendQueueCapacity">Frames queued per session before the oldest is dropped — fixed for this link's life.</param>
     /// <param name="detachDrain">
     /// Bound on flushing queued frames (e.g. <see cref="ServiceStopping"/>) when a session is detached; read each time.
     /// </param>
+    /// <param name="configureOnConnect">
+    /// Send the tunables set (<see cref="SetTunables"/>) on every compatible handshake, before the session goes live —
+    /// a Dev-Release Service does, a normal release never sends one (docs/root/05-interoperability.md §5.3).
+    /// </param>
+    /// <param name="bulkWriteTimeout">How long one Bulk OUT packet may take to be taken by the Pod; read each transfer.</param>
+    /// <param name="bulkReplyTimeout">How long to wait for each packet of the Pod's reply, from the last packet sent; read each transfer.</param>
     public PodLink(
         string serial,
         IOrchestratorInbox inbox,
         TimeProvider timeProvider,
         ILogger logger,
         int sendQueueCapacity = DefaultSendQueueCapacity,
-        Func<TimeSpan>? detachDrain = null)
+        Func<TimeSpan>? detachDrain = null,
+        bool configureOnConnect = false,
+        Func<TimeSpan>? bulkWriteTimeout = null,
+        Func<TimeSpan>? bulkReplyTimeout = null)
     {
         Serial = serial;
         _inbox = inbox;
@@ -44,7 +59,24 @@ public sealed class PodLink : IAsyncDisposable
         _logger = logger;
         _sendQueueCapacity = sendQueueCapacity;
         _detachDrain = detachDrain ?? (() => DefaultDetachDrain);
+        _configureOnConnect = configureOnConnect;
+        _bulkWriteTimeout = bulkWriteTimeout ?? (() => DefaultBulkTimeout);
+        _bulkReplyTimeout = bulkReplyTimeout ?? (() => DefaultBulkTimeout);
     }
+
+    /// <summary>
+    /// The <c>TunablesSet</c> payload this Pod is to run on: its saved overrides, empty for none (docs/service/19-per-pod-overrides.md §19).
+    /// An immutable handoff from the Orchestrator, read by the next transfer. Orchestrator thread.
+    /// </summary>
+    public void SetTunables(byte[] payload) => Volatile.Write(ref _tunables, payload);
+
+    /// <summary>
+    /// Sends the current tunables set now: the session stops being live for the transfer and is re-introduced after it,
+    /// so whatever the Pod was doing ends in a fresh <see cref="StateSync"/>. A transfer already running is followed by
+    /// one more with the newest set. False when no compatible session with a Data channel is attached. Orchestrator thread.
+    /// </summary>
+    public bool TransferTunables() =>
+        Volatile.Read(ref _session) is { IsCompatible: true } session && session.Transport.HasDataChannel && session.RequestTransfer();
 
     public string Serial { get; }
 
@@ -87,7 +119,7 @@ public sealed class PodLink : IAsyncDisposable
     /// </summary>
     public bool TrySend<T>(in T message)
         where T : unmanaged, IControlMessage =>
-        Volatile.Read(ref _session) is { IsCompatible: true } session && session.Enqueue(in message);
+        Volatile.Read(ref _session) is { IsCompatible: true, Transferring: false } session && session.Enqueue(in message);
 
     /// <summary>
     /// Re-sends <see cref="HandshakeRequest"/> on the transport already attached, as if the Pod had just arrived
@@ -130,6 +162,14 @@ public sealed class PodLink : IAsyncDisposable
 
         private volatile bool _disposing;
 
+        // The Bulk transfer (docs/root/05-interoperability.md §5.3). One at a time; a request while one runs asks for one more.
+        private readonly Lock _transferGate = new();
+        private bool _transferRunning;
+        private bool _transferAgain;
+        private CancellationTokenSource? _transferCts;
+        private Task _transfer = Task.CompletedTask;
+        private volatile bool _transferring;
+
         public Session(PodLink owner, IPodTransport transport, int id)
         {
             _owner = owner;
@@ -150,6 +190,9 @@ public sealed class PodLink : IAsyncDisposable
         public bool IsCompatible => _compatible;
 
         public bool HandshakeSeen => _handshakeSeen;
+
+        /// <summary>A transfer holds the session: nothing goes to the Pod on the control channel and its input is ignored.</summary>
+        public bool Transferring => _transferring;
 
         public void Start()
         {
@@ -179,6 +222,7 @@ public sealed class PodLink : IAsyncDisposable
             await _cts.CancelAsync();
             await _reader;
             await _writer.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await _transfer.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             await _handshakeTimer.DisposeAsync();
             await Transport.DisposeAsync();
             _cts.Dispose();
@@ -200,6 +244,12 @@ public sealed class PodLink : IAsyncDisposable
 
             _compatible = false;
             _handshakeSeen = false;
+
+            // A transfer belonged to the session the Pod is about to end; the Pod drops it on the HandshakeRequest too.
+            lock (_transferGate)
+            {
+                _transferCts?.Cancel();
+            }
 
             // Reported before the request is queued, never after. Unlike RunAsync, this runs beside a read loop that is
             // already going: a quick Pod can answer before the next line here, and a Handshaking reported after its
@@ -377,7 +427,187 @@ public sealed class PodLink : IAsyncDisposable
             // A Handshake after a timeout Warning still completes the session: a slow Pod recovers rather than lingering.
             _compatible = true;
             _handshakeTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-            Report(PodSessionState.Compatible, null, version, handshake.FirmwareVersion, PodBuildTypes.FromWire((byte)handshake.BuildType));
+            var build = PodBuildTypes.FromWire((byte)handshake.BuildType);
+
+            // docs/root/05-interoperability.md §5.3: a Dev-Release Service sends the tunables right after the handshake, before
+            // anything else — the session goes live, and is introduced, once the transfer has ended.
+            if (_owner._configureOnConnect && Transport.HasDataChannel)
+            {
+                Report(PodSessionState.Configuring, null, version, handshake.FirmwareVersion, build);
+                RequestTransfer();
+                return;
+            }
+
+            Report(PodSessionState.Compatible, null, version, handshake.FirmwareVersion, build);
+        }
+
+        public bool RequestTransfer()
+        {
+            if (_disposing)
+            {
+                return false;
+            }
+
+            lock (_transferGate)
+            {
+                if (_transferRunning)
+                {
+                    _transferAgain = true;
+                    return true;
+                }
+
+                // Set before the task starts, so TrySend refuses from this moment (Service holds back, §5.3).
+                _transferRunning = true;
+                _transferring = true;
+                _transferCts?.Dispose();
+                _transferCts = CancellationTokenSource.CreateLinkedTokenSource(_cts.Token);
+                var ct = _transferCts.Token;
+                _transfer = Task.Run(() => TransferLoopAsync(ct));
+            }
+
+            return true;
+        }
+
+        private async Task TransferLoopAsync(CancellationToken ct)
+        {
+            Report(PodSessionState.Configuring, null);
+            while (true)
+            {
+                PodTunablesTransferred outcome;
+                try
+                {
+                    outcome = await TransferOnceAsync(ct);
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    outcome = Failed("the session ended during the transfer");
+                }
+
+                _owner._inbox.Post(outcome);
+                var restart = false;
+                lock (_transferGate)
+                {
+                    if (!_transferAgain || ct.IsCancellationRequested)
+                    {
+                        // A request that arrived while this cancelled transfer was winding down (a restarted handshake's
+                        // own) is for the new handshake: it runs on a fresh token rather than being lost with this one.
+                        restart = _transferAgain && ct.IsCancellationRequested && !_cts.IsCancellationRequested;
+                        _transferAgain = false;
+                        _transferRunning = false;
+                        _transferring = false;
+                    }
+                    else
+                    {
+                        _transferAgain = false;
+                        continue;
+                    }
+                }
+
+                if (restart)
+                {
+                    RequestTransfer();
+                    return;
+                }
+
+                break;
+            }
+
+            // Every way out ends live again, which re-introduces the Pod: its StateSync closes the transfer (§5.3).
+            if (!ct.IsCancellationRequested && !_disposing && _compatible)
+            {
+                Report(PodSessionState.Compatible, null);
+            }
+        }
+
+        private PodTunablesTransferred Failed(string detail)
+        {
+            _owner._logger.LogWarning("Pod {Serial} session {SessionId}: tunables transfer failed — {Detail}", _owner.Serial, _id, detail);
+            return new PodTunablesTransferred(_owner.Serial, _id, null, null, detail);
+        }
+
+        /// <summary>
+        /// One TunablesSet out and its TunablesEcho back. Every wait is an idle timeout restarted on each packet, so none
+        /// depends on the transfer's length: a packet the Pod does not take, a reply packet that does not come.
+        /// </summary>
+        private async Task<PodTunablesTransferred> TransferOnceAsync(CancellationToken ct)
+        {
+            var seq = (ushort)Interlocked.Increment(ref _owner._transferSeq);
+            var payload = Volatile.Read(ref _owner._tunables);
+            var transfer = BulkCodec.Frame(BulkKind.TunablesSet, BulkStatus.Ok, seq, payload);
+            _owner._logger.LogDebug("Pod {Serial} session {SessionId}: sending tunables set {Seq} ({Length} bytes)", _owner.Serial, _id, seq, payload.Length);
+
+            try
+            {
+                for (var o = 0; o < transfer.Length; o += BulkProtocolInfo.PacketSize)
+                {
+                    var packet = transfer.AsMemory(o, Math.Min(BulkProtocolInfo.PacketSize, transfer.Length - o));
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    timeout.CancelAfter(_owner._bulkWriteTimeout());
+                    try
+                    {
+                        await Transport.WriteDataAsync(packet, timeout.Token);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        return Failed($"the Pod did not take packet {o / BulkProtocolInfo.PacketSize + 1} within {_owner._bulkWriteTimeout()}");
+                    }
+                }
+
+                var buffer = new byte[BulkProtocolInfo.PacketSize];
+                BulkHeader header = default;
+                List<byte>? reply = null;
+                while (reply is null || reply.Count < header.Length)
+                {
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    timeout.CancelAfter(_owner._bulkReplyTimeout());
+                    int read;
+                    try
+                    {
+                        read = await Transport.ReadDataAsync(buffer, timeout.Token);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        return Failed($"no reply within {_owner._bulkReplyTimeout()}");
+                    }
+
+                    if (read == 0)
+                    {
+                        return Failed("the transport closed");
+                    }
+
+                    if (reply is not null)
+                    {
+                        reply.AddRange(buffer.AsSpan(0, read));
+                        continue;
+                    }
+
+                    // A packet left over from an earlier transfer the Pod gave up on sending can arrive first: only this
+                    // set's echo opens the reply.
+                    if (!BulkCodec.TryReadHeader(buffer.AsSpan(0, read), out header)
+                        || header.Kind != BulkKind.TunablesEcho || header.Seq != seq || header.Length > BulkProtocolInfo.TunablesEchoMaxLength)
+                    {
+                        _owner._logger.LogDebug("Pod {Serial} session {SessionId}: stale Bulk packet ({Read} bytes) skipped", _owner.Serial, _id, read);
+                        continue;
+                    }
+
+                    reply = [.. buffer.AsSpan(BulkProtocolInfo.HeaderSize, read - BulkProtocolInfo.HeaderSize)];
+                }
+
+                var body = reply.ToArray();
+                if (body.Length != header.Length || BulkCodec.Crc32(body) != header.Crc32 || !BulkCodec.TryReadTunablesEcho(body, out var echo))
+                {
+                    return Failed($"an unreadable reply ({body.Length} bytes)");
+                }
+
+                var level = header.Status == BulkStatus.Ok ? LogLevel.Information : LogLevel.Warning;
+                _owner._logger.Log(level, "Pod {Serial} session {SessionId}: tunables set {Seq} answered {Status}, {Rejected} entries skipped",
+                    _owner.Serial, _id, seq, header.Status, echo.Rejected.Count);
+                return new PodTunablesTransferred(_owner.Serial, _id, header.Status, echo, null);
+            }
+            catch (IOException ex)
+            {
+                return Failed($"transport error: {ex.Message}");
+            }
         }
 
         private void OnHandshakeTimeout()
@@ -398,6 +628,14 @@ public sealed class PodLink : IAsyncDisposable
             if (!_compatible)
             {
                 _owner._logger.LogDebug("Pod {Serial} session {SessionId}: {Kind} before a compatible Handshake ignored", _owner.Serial, _id, input.Kind);
+                return;
+            }
+
+            // docs/root/05-interoperability.md §5.3: during a transfer the control channel is ignored; the gesture it belongs to
+            // was dropped by the Pod, and the pair closed its side when the session stopped being live.
+            if (_transferring)
+            {
+                _owner._logger.LogDebug("Pod {Serial} session {SessionId}: {Kind} during a transfer ignored", _owner.Serial, _id, input.Kind);
                 return;
             }
 
@@ -429,7 +667,7 @@ public sealed class PodLink : IAsyncDisposable
                     _owner._logger.Log(level, "Pod {Serial} session {SessionId}: {State} — {Detail}", _owner.Serial, _id, state, detail);
                 }
 
-                var isLive = _compatible && state is PodSessionState.Compatible or PodSessionState.Warning;
+                var isLive = _compatible && !_transferring && state is PodSessionState.Compatible or PodSessionState.Warning;
                 _owner._inbox.Post(new PodSessionChanged(_owner.Serial, _id, state, isLive, _protocolVersion, _firmwareVersion, _buildType, detail));
             }
         }

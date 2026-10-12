@@ -314,6 +314,14 @@ public sealed class UsbPodDiscovery(
         public ValueTask WriteFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken) =>
             inner.WriteFrameAsync(frame, cancellationToken);
 
+        public bool HasDataChannel => inner.HasDataChannel;
+
+        public ValueTask<int> ReadDataAsync(Memory<byte> buffer, CancellationToken cancellationToken) =>
+            inner.ReadDataAsync(buffer, cancellationToken);
+
+        public ValueTask WriteDataAsync(ReadOnlyMemory<byte> packet, CancellationToken cancellationToken) =>
+            inner.WriteDataAsync(packet, cancellationToken);
+
         public async ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0)

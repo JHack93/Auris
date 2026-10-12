@@ -168,7 +168,7 @@ public sealed class WinUsbTransportRaceTests : IDisposable
 
         public Task<nint> NextSubmissionAsync() => _submissions.Reader.ReadAsync().AsTask().WaitAsync(Wait);
 
-        public WIN32_ERROR Submit(bool read, byte* data, uint length, NativeOverlapped* overlapped)
+        public WIN32_ERROR Submit(PodPipe pipe, byte* data, uint length, NativeOverlapped* overlapped)
         {
             if (SubmitResult == WIN32_ERROR.ERROR_IO_PENDING)
             {

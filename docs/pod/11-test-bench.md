@@ -56,4 +56,5 @@ Named scenarios, each a script of steps — send, expect, expect-none, wait, del
 - **Bus events** — disable, sleep, replug. The device layer follows them, but they need a person or Device Manager, so no scenario drives them.
 - **A write cut at a chosen sector**, which picotool cannot do (§11.1).
 - **The Pod's screen.** On hardware, what only the panel shows is not asserted (§11.3).
+- **Bulk transfers as scenarios.** The bench has no typed Bulk layer yet; transfers are driven by hand: `read start 0x82` reads the Bulk IN pipe, `raw <hex> pipe=0x02` writes a whole transfer (header and payload), and the reply's bytes are in `trace.jsonl` (`rx`, `pipe 0x82`). That is how the firmware's transfer was checked on 2026-10-12 ([§2.3](02-usb-transport.md)).
 - **Service itself.** The bench checks the Pod against the protocol; Service's side is tested by its own suite with Virtual Pods ([service §9](../service/09-debug-bridge.md)).

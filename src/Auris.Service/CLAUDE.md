@@ -32,10 +32,10 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md), especi
 | 12 | [Naming notes](../../docs/service/12-naming-notes.md) | Naming a new type or block | Otherwise |
 | 14 | [Open items](../../docs/service/14-open-items.md) | Starting Service work; what is unverified or undecided | — |
 | 15 | [Implementation](../../docs/service/15-implementation.md) | Finding code (layout), runtime wiring details (Core Audio lineage, USB seams, compile gates), provisional choices, **the full command catalog**, build/run/test commands, backlog | Design rationale |
-| 16 | [Pod protocol](../../docs/service/16-pod-protocol.md) | Anything on the Pod control channel: message catalog, handshake/compatibility, orphan-frame rule, service-down detection, `ResyncRequest`, `AudioName`/`PodName` | PC-only features |
+| 16 | [Pod protocol](../../docs/service/16-pod-protocol.md) | Anything on the Pod channels: message catalog, handshake/compatibility, orphan-frame rule, service-down detection, `ResyncRequest`, `AudioName`/`PodName`, the Bulk tunables transfer (§16.8) | PC-only features |
 | 17 | [Audio endpoint identity](../../docs/service/17-audio-endpoint-identity.md) | Recognising endpoints across reconnects, renames, siblings, replacements; the match cascade | Pod work |
 | 18 | [Release variants](../../docs/service/18-release-variants.md) | Debug/Dev-Release/Release, compile gates, calibration model (defaults vs. per-Pod overrides) | — |
-| 19 | [Per-Pod overrides](../../docs/service/19-per-pod-overrides.md) | Pod tunable overrides: catalog, storage, why delivery is missing | — |
+| 19 | [Per-Pod overrides](../../docs/service/19-per-pod-overrides.md) | Pod tunable overrides: the contract's catalog, storage, delivery and what is reported back | — |
 | 20 | [Trace stream](../../docs/service/20-trace-stream.md) | The dev trace: levels, event shape, subscriptions, zero-cost-when-off, backpressure | Normal-release work |
 | 21 | [Pipe surface audit](../../docs/service/21-pipe-surface-audit.md) | Diagnostics/recovery commands (`health`, `describe-environment`, `list-rejected`, `re-enumerate`), source health detection | — |
 | 22 | [First real-Pod run](../../docs/service/22-first-real-pod-run.md) | Expected timings on hardware, WinUSB P/Invoke traps, closed-transport error codes | Design work |

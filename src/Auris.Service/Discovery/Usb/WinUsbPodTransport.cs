@@ -47,7 +47,10 @@ internal sealed class WinUsbPodTransport : IPodTransport
     /// The overlapped device handle, used here only to bind the thread pool's completion port; every call on it goes
     /// through <paramref name="pipes"/>, which owns it.
     /// </param>
-    public WinUsbPodTransport(SafeFileHandle file, IWinUsbPipes pipes, int maxPacketSizeIn, TimeSpan handshakeTimeout, ILogger logger, string serial, Func<TimeSpan>? closeDrain = null)
+    /// <param name="hasDataChannel">The interface declares the Bulk pair, so <see cref="ReadDataAsync"/>/<see cref="WriteDataAsync"/> work.</param>
+    public WinUsbPodTransport(
+        SafeFileHandle file, IWinUsbPipes pipes, int maxPacketSizeIn, TimeSpan handshakeTimeout, ILogger logger, string serial, Func<TimeSpan>? closeDrain = null,
+        bool hasDataChannel = false)
     {
         _logger = logger;
         _serial = serial;
@@ -55,10 +58,68 @@ internal sealed class WinUsbPodTransport : IPodTransport
         _pipes = pipes;
         _maxPacketSizeIn = maxPacketSizeIn;
         HandshakeTimeout = handshakeTimeout;
+        HasDataChannel = hasDataChannel;
         _bound = ThreadPoolBoundHandle.BindHandle(file);
     }
 
     public TimeSpan HandshakeTimeout { get; }
+
+    public bool HasDataChannel { get; }
+
+    /// <summary>
+    /// One Bulk IN packet. The buffer is never more than a packet, so a full-size packet ends the read as a short one does
+    /// and the transfer's own length is the reader's business (docs/root/05-interoperability.md §5.3).
+    /// </summary>
+    public async ValueTask<int> ReadDataAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        var packet = buffer[..Math.Min(buffer.Length, Contracts.Protocol.BulkProtocolInfo.PacketSize)];
+        while (true)
+        {
+            if (!TryStart(PodPipe.DataIn, packet, cancellationToken, out var transfer))
+            {
+                return 0;
+            }
+
+            var (error, bytes) = await transfer;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (error == WIN32_ERROR.ERROR_SUCCESS)
+            {
+                if (bytes == 0)
+                {
+                    continue;
+                }
+
+                return (int)bytes;
+            }
+
+            if (IsClosed(error))
+            {
+                return 0;
+            }
+
+            throw new IOException($"WinUSB Bulk read failed: {error}.", (int)error);
+        }
+    }
+
+    public async ValueTask WriteDataAsync(ReadOnlyMemory<byte> packet, CancellationToken cancellationToken)
+    {
+        if (!TryStart(PodPipe.DataOut, MemoryMarshal.AsMemory(packet), cancellationToken, out var transfer))
+        {
+            throw new IOException("The Pod transport is closed.");
+        }
+
+        var (error, bytes) = await transfer;
+        cancellationToken.ThrowIfCancellationRequested();
+        if (error != WIN32_ERROR.ERROR_SUCCESS)
+        {
+            throw new IOException($"WinUSB Bulk write failed: {error}.", (int)error);
+        }
+
+        if (bytes != packet.Length)
+        {
+            throw new IOException($"WinUSB wrote {bytes} of {packet.Length} bytes.");
+        }
+    }
 
     /// <summary>Whether disposal freed the bound handle, rather than leaking it to an outstanding completion. For tests.</summary>
     internal bool BoundReleased { get; private set; }
@@ -69,7 +130,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
         var packet = buffer[..Math.Min(buffer.Length, _maxPacketSizeIn)];
         while (true)
         {
-            if (!TryStart(read: true, packet, cancellationToken, out var transfer))
+            if (!TryStart(PodPipe.ControlIn, packet, cancellationToken, out var transfer))
             {
                 return 0;
             }
@@ -101,7 +162,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
 
     public async ValueTask WriteFrameAsync(ReadOnlyMemory<byte> frame, CancellationToken cancellationToken)
     {
-        if (!TryStart(read: false, MemoryMarshal.AsMemory(frame), cancellationToken, out var transfer))
+        if (!TryStart(PodPipe.ControlOut, MemoryMarshal.AsMemory(frame), cancellationToken, out var transfer))
         {
             throw new IOException("The Pod transport is closed.");
         }
@@ -206,7 +267,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
             or WIN32_ERROR.ERROR_FILE_NOT_FOUND
             or WIN32_ERROR.ERROR_INVALID_HANDLE;
 
-    private unsafe bool TryStart(bool read, Memory<byte> buffer, CancellationToken cancellationToken, out Task<(WIN32_ERROR Error, uint Bytes)> transfer)
+    private unsafe bool TryStart(PodPipe pipe, Memory<byte> buffer, CancellationToken cancellationToken, out Task<(WIN32_ERROR Error, uint Bytes)> transfer)
     {
         cancellationToken.ThrowIfCancellationRequested();
         Transfer op;
@@ -224,7 +285,7 @@ internal sealed class WinUsbPodTransport : IPodTransport
             op.WatchCancellation(cancellationToken); // before submitting, so a fast completion never races the registration
 
             // Success or pending: the completion is delivered through the completion port either way.
-            var error = _pipes.Submit(read, (byte*)op.Pin.Pointer, (uint)buffer.Length, op.Overlapped);
+            var error = _pipes.Submit(pipe, (byte*)op.Pin.Pointer, (uint)buffer.Length, op.Overlapped);
             if (error is WIN32_ERROR.ERROR_SUCCESS or WIN32_ERROR.ERROR_IO_PENDING)
             {
                 op.MarkSubmitted();

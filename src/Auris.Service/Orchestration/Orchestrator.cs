@@ -155,6 +155,9 @@ public sealed class Orchestrator(
             case PodLoaderAcknowledged acknowledged:
                 OnPodLoaderAcknowledged(acknowledged);
                 break;
+            case PodTunablesTransferred transferred:
+                OnPodTunablesTransferred(transferred);
+                break;
             case LoaderArrived arrived:
                 OnKnownLoaderArrived(firmware.OnLoaderArrived(arrived), arrived.Path);
                 if (!firmware.IsRunning(arrived.Serial))
@@ -291,6 +294,8 @@ public sealed class Orchestrator(
         pod.FirmwareVersion = null;
         pod.StatusDetail = null; // a fresh transport carries none of the previous session's verdict (docs/service/21-pipe-surface-audit.md §21)
         pod.AwaitsRegistration = true;
+        // docs/root/05-interoperability.md §5.3: what a Dev-Release Service sends right after the handshake — the saved overrides, or an empty set.
+        pod.Link.SetTunables((pod.Tunables ?? Pods.PodTunables.None).ToSetPayload());
         pod.Link.Attach(message.Transport); // sends HandshakeRequest on every fresh transport (docs/service/16-pod-protocol.md §16.2)
         publisher.PodChanged(pod);
     }
@@ -312,6 +317,7 @@ public sealed class Orchestrator(
         pod.SessionState = Pods.PodSessionState.Detached;
         pod.IsLive = false;
         pod.StatusDetail = null;
+        pod.ClearTunablesTransfer(); // what the Pod adopted lived in its RAM, for that session only (docs/pod/09-runtime-tunables.md §9.1)
 
         if (Phase == ServicePhase.Ready)
         {
@@ -402,6 +408,21 @@ public sealed class Orchestrator(
             registry.IsDirty = true;
             logger.LogInformation("Pod {Serial} registered on this PC", pod.Serial);
         }
+    }
+
+    /// <summary>
+    /// docs/root/05-interoperability.md §5.3: the Pod's echo is what it actually runs on — clamped values included — and is shown beside
+    /// what was saved. A transfer that got no echo leaves the table unknown.
+    /// </summary>
+    private void OnPodTunablesTransferred(PodTunablesTransferred message)
+    {
+        if (!registry.TryGetPod(message.Serial, out var pod) || !pod.IsPresent || pod.Link.SessionId != message.SessionId)
+        {
+            return;
+        }
+
+        pod.ApplyTunablesTransfer(message.Status, message.Echo, message.Detail);
+        publisher.PodChanged(pod);
     }
 
     private void OnPodLoaderAcknowledged(PodLoaderAcknowledged message)
@@ -569,6 +590,14 @@ public sealed class Orchestrator(
         {
             pairing.SendPodName(pod); // a Pod live before bootstrap could not be told a name that was not loaded yet
             pairing.RefreshAvailability(pod);
+
+            // Nor its saved tunables (docs/root/05-interoperability.md §5.3): a Pod still handshaking takes them with its own transfer; one that
+            // already had an empty set gets them now.
+            pod.Link.SetTunables((pod.Tunables ?? Pods.PodTunables.None).ToSetPayload());
+            if (pod.Tunables is not null)
+            {
+                pod.Link.TransferTunables();
+            }
             if (firmware.LoaderOf(pod.Serial) is { } loader && !firmware.IsRunning(pod.Serial))
             {
                 inspector.Request(pod.Serial, loader.Path, fresh: true); // a loader seen before its Pod was known from state.json

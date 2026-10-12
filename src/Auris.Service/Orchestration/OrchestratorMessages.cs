@@ -27,6 +27,14 @@ public sealed record PodSessionChanged(
     PodBuildType? BuildType,
     string? Detail) : OrchestratorMessage;
 
+/// <summary>
+/// A tunables transfer to a Pod ended (docs/root/05-interoperability.md §5.3). <paramref name="Echo"/> is the Pod's whole adopted
+/// table when it answered, with <paramref name="Status"/> its verdict on the set; null when it did not, and
+/// <paramref name="Detail"/> says why.
+/// </summary>
+public sealed record PodTunablesTransferred(string Serial, int SessionId, BulkStatus? Status, TunablesEcho? Echo, string? Detail)
+    : OrchestratorMessage;
+
 /// <summary>A Pod answered <c>EnterLoader</c> (docs/service/23-pod-firmware-update.md §23.1): its update state starts here.</summary>
 public sealed record PodLoaderAcknowledged(string Serial, int SessionId) : OrchestratorMessage;
 
