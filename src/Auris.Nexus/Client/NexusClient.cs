@@ -59,6 +59,7 @@ public sealed class NexusClient : IAsyncDisposable
     public event Action<SettingInfo>? SettingChanged;
     public event Action<PairStateInfo>? PairChanged;
     public event Action<DiscoverySourceInfo>? SourceHealthChanged;
+    public event Action<IReadOnlyList<RejectedDeviceInfo>>? RejectedChanged;
     public event Action<FirmwareUpdateInfo>? FirmwareUpdateChanged;
 
     /// <summary>
@@ -656,6 +657,9 @@ public sealed class NexusClient : IAsyncDisposable
                     break;
                 case PipeEventNames.SourceHealthChanged:
                     SourceHealthChanged?.Invoke(Deserialize<DiscoverySourceInfo>(@event.Data, @event.Event));
+                    break;
+                case PipeEventNames.RejectedChanged:
+                    RejectedChanged?.Invoke(Deserialize<List<RejectedDeviceInfo>>(@event.Data, @event.Event));
                     break;
                 case PipeEventNames.FirmwareUpdateChanged:
                     FirmwareUpdateChanged?.Invoke(Deserialize<FirmwareUpdateInfo>(@event.Data, @event.Event));

@@ -299,6 +299,30 @@ public class UsbPodDiscoveryTests
         Assert.Empty((IReadOnlyList<RejectedDeviceInfo>)(await host.RunOkAsync("list-rejected")).Data!);
     }
 
+    /// <summary>
+    /// docs/service/21-pipe-surface-audit.md §21: the refused list is pushed whole as <c>rejected-changed</c> when a device is
+    /// refused and again when it opens after all, so a client showing it never has to re-ask.
+    /// </summary>
+    [Fact]
+    public async Task ARefusal_AndItsClearing_ArePushedAsRejectedChanged()
+    {
+        var (host, usb) = await StartAsync();
+        await using var owned = host;
+        var mark = host.Events.Mark();
+        usb.Connect(@"\\?\usb#pod1", "USB-POD-1", present: true);
+        usb.HoldElsewhere(@"\\?\usb#pod1", 5);
+        usb.Connect(@"\\?\usb#other", "USB-POD-2");
+
+        var refused = await host.Events.WaitForDataAsync(PipeEventNames.RejectedChanged, d => d.GetArrayLength() == 1, mark);
+        Assert.Equal(@"\\?\usb#pod1", refused[0].GetProperty("path").GetString());
+
+        mark = host.Events.Mark();
+        usb.Heal(@"\\?\usb#pod1");
+        await host.RunOkAsync("re-enumerate --pods");
+
+        await host.Events.WaitForAsync(PipeEventNames.RejectedChanged, d => d.GetArrayLength() == 0, mark);
+    }
+
     [Fact]
     public async Task ADeviceThatFailsForAnyOtherReason_IsStillOpenFailed()
     {

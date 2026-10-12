@@ -29,9 +29,20 @@ public partial class PodsPage
     protected override async Task OnInitializedAsync()
     {
         Subscribe(h => State.Changed += h, h => State.Changed -= h);
+        Client.RejectedChanged += OnRejectedChanged;
         Refresh();
         await LoadRejectedAsync();
     }
+
+    // Service pushes the whole list whenever it changes, so a device freed or replugged while this page is open
+    // leaves the strip at once instead of when the page is next opened. Raised on the pipe's read loop.
+    private void OnRejectedChanged(IReadOnlyList<RejectedDeviceInfo> devices) => InvokeAsync(() =>
+    {
+        _rejected = devices;
+        StateHasChanged();
+    });
+
+    protected override void OnDisposing() => Client.RejectedChanged -= OnRejectedChanged;
 
     protected override void OnParametersSet() => Refresh();
 

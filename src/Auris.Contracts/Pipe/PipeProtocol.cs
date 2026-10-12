@@ -104,6 +104,12 @@ public static class PipeEventNames
     public const string SourceHealthChanged = "source-health-changed";
 
     /// <summary>
+    /// The refused USB devices changed — one was refused, refused again, or opened after all
+    /// (docs/service/21-pipe-surface-audit.md §21). Carries the whole list, the same shape <c>list-rejected</c> answers.
+    /// </summary>
+    public const string RejectedChanged = "rejected-changed";
+
+    /// <summary>
     /// A Pod firmware update moved (docs/service/23-pod-firmware-update.md §23): a phase change, or progress while writing and
     /// verifying. Carries a <see cref="FirmwareUpdateInfo"/>; the last one of an update is Done, Failed or Cancelled.
     /// </summary>

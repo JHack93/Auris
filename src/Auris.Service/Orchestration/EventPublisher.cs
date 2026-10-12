@@ -70,6 +70,8 @@ public sealed class EventPublisher(DeviceRegistry registry, IPersistenceManager 
 
     public void SourceHealthChanged(DiscoverySourceInfo source) => broadcaster.Broadcast(PipeEventNames.SourceHealthChanged, source);
 
+    public void RejectedDevicesChanged(IReadOnlyList<RejectedDeviceInfo> devices) => broadcaster.Broadcast(PipeEventNames.RejectedChanged, devices);
+
     public void FirmwareUpdateChanged(FirmwareUpdateInfo info) => broadcaster.Broadcast(PipeEventNames.FirmwareUpdateChanged, info);
 
     /// <summary>Only to the session's owner: a Nexus that was refused the lock has moved on and acts on none of it.</summary>

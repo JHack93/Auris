@@ -149,6 +149,9 @@ public sealed class Orchestrator(
             case SourceHealthChanged changed:
                 publisher.SourceHealthChanged(changed.Source);
                 break;
+            case RejectedDevicesChanged changed:
+                publisher.RejectedDevicesChanged(changed.Devices);
+                break;
             case PodLoaderAcknowledged acknowledged:
                 OnPodLoaderAcknowledged(acknowledged);
                 break;

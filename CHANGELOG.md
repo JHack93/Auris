@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+### Fixed
+- Auris Nexus: the Pods page's list of devices that could not be used now updates by itself. A Pod freed by another
+  program, or unplugged and plugged back in, no longer stays listed there after it connects.
+
 <a id="v0.11.0-beta.1"></a>
 
 ## [0.11.0-beta.1] — 2026-10-10

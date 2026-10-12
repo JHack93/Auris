@@ -61,6 +61,9 @@ public sealed record PairStateReported(string Serial, AudioState? Audio, PairSta
 /// <summary>A discovery source changed state (docs/service/21-pipe-surface-audit.md §21); becomes a <c>source-health-changed</c> event.</summary>
 public sealed record SourceHealthChanged(DiscoverySourceInfo Source) : OrchestratorMessage;
 
+/// <summary>The refused-devices list changed (docs/service/21-pipe-surface-audit.md §21); becomes a <c>rejected-changed</c> event carrying the whole list.</summary>
+public sealed record RejectedDevicesChanged(IReadOnlyList<RejectedDeviceInfo> Devices) : OrchestratorMessage;
+
 public sealed record CommandReceived(ParsedCommand Command, ICommandCaller Caller, TaskCompletionSource<CommandResult> Reply)
     : OrchestratorMessage;
 

@@ -55,7 +55,20 @@ public sealed class ServiceDiagnostics(TimeProvider timeProvider, ISettingsManag
     /// A USB device was seen and not surfaced as a Pod (docs/service/21-pipe-surface-audit.md §21). Repeats for the same interface path update the existing
     /// entry rather than adding another — a device that keeps re-arriving is one device, not a hundred.
     /// </summary>
+    /// <summary>
+    /// The refused-devices list changed (docs/service/21-pipe-surface-audit.md §21): an entry was added, updated or
+    /// removed. Raised outside the lock, on the thread that changed it; the Pod Watcher turns it into a
+    /// <c>rejected-changed</c> event so a client never has to re-ask <c>list-rejected</c> to stay current.
+    /// </summary>
+    public event Action? RejectedDevicesChanged;
+
     public void DeviceRejected(string path, RejectionCategory category, string reason)
+    {
+        RecordRejection(path, category, reason);
+        RejectedDevicesChanged?.Invoke();
+    }
+
+    private void RecordRejection(string path, RejectionCategory category, string reason)
     {
         var now = timeProvider.GetUtcNow();
         lock (_rejectedLock)
@@ -76,9 +89,15 @@ public sealed class ServiceDiagnostics(TimeProvider timeProvider, ISettingsManag
     /// <summary>A device we had rejected turned out to be openable after all (a driver arriving late, a replug).</summary>
     public void DeviceAccepted(string path)
     {
+        bool removed;
         lock (_rejectedLock)
         {
-            _rejected.Remove(path);
+            removed = _rejected.Remove(path);
+        }
+
+        if (removed)
+        {
+            RejectedDevicesChanged?.Invoke();
         }
     }
 

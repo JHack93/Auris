@@ -39,8 +39,12 @@ public sealed class PodWatcher(
         inbox.Post(new SourceHealthChanged(diagnostics.SourceDied(DiscoverySourceKind.Pod, source, error)));
     }
 
+    /// <summary>Refusals are recorded by the sources themselves; the Watcher only carries the change to the Orchestrator.</summary>
+    private void OnRejectedDevicesChanged() => inbox.Post(new RejectedDevicesChanged(diagnostics.RejectedDevices()));
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        diagnostics.RejectedDevicesChanged += OnRejectedDevicesChanged;
         try
         {
             await Task.WhenAll(sources.Select(source => StartSourceAsync(source, stoppingToken)));
@@ -55,6 +59,7 @@ public sealed class PodWatcher(
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
         checkpoint.Report(ShutdownPhaseHints.DiscoveryWatcherStop(settings.Current));
+        diagnostics.RejectedDevicesChanged -= OnRejectedDevicesChanged;
         await base.StopAsync(cancellationToken);
         foreach (var source in sources)
         {
