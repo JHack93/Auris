@@ -17,6 +17,10 @@ void pod_state_mailbox_publish(const pod_render_state_event_t *value)
     s_value = *value;
     __dmb(); // value complete before the sequence says so
     s_seq++;
+    // Wakes Core 1 when it is parked dark in __wfe() during a bus suspend, so the resume reaches it
+    // without its checking on a timer (core1/core1_main.c). Latched, so a publish between its check
+    // and its sleep is not lost; otherwise it costs one spurious wake inside a sleep that goes on.
+    __sev();
 }
 
 void pod_state_mailbox_read(pod_render_state_event_t *out)

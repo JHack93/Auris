@@ -2,11 +2,13 @@
 
 #include <stdbool.h>
 
+#include "hardware/sync.h"
 #include "pico/time.h"
 
 #include "ipc/events.h"
 #include "ipc/rings.h"
 #include "ipc/state_mailbox.h"
+#include "pod_power.h"
 #include "pod_settings.h"
 #include "pod_state.h" // pod_link_state_t — the snapshot carries it as a plain uint8_t
 #include "storage/flash_raw.h"
@@ -72,6 +74,32 @@ static void replay_injection(pod_intent_kind_t kind, uint16_t value)
     push_intent(POD_INTENT_CHANGE_END, 0);
 }
 
+// The host is asleep (a bus suspend, docs/pod/02-usb-transport.md §2.10): the Pod goes dark —
+// touch and panel off, LVGL not ticked — and this core sleeps until an event, owing the watchdog no
+// beats, while Core 0 lowers the clock. Each state publish wakes it (ipc/state_mailbox.c); it comes
+// back once one says the bus is up again, by which time Core 0 has restored the clock. Touching the
+// Pod does nothing meanwhile: it never asks the host for a remote wakeup (user, 2026-10-12).
+//
+// The loader's request is the other way out: it needs a live host, so it can only follow a resume,
+// but the check costs nothing.
+static void stay_dark(void)
+{
+    lv_port_power_off();
+    pod_power_set_core1_dark(true);
+    pod_watchdog_core1_parked(true);
+
+    pod_render_state_event_t snapshot;
+    do
+    {
+        __wfe();
+        pod_state_mailbox_read(&snapshot);
+    } while (snapshot.bus_suspended && (pod_link_state_t)snapshot.link_state != POD_LINK_UPDATING);
+
+    pod_watchdog_core1_parked(false);
+    pod_power_set_core1_dark(false);
+    lv_port_power_on();
+}
+
 // Never returns: Core 0 reboots the chip into the loader.
 static void wait_for_loader(void)
 {
@@ -133,6 +161,12 @@ void core1_main_entry(void)
         if ((pod_link_state_t)snapshot.link_state == POD_LINK_UPDATING)
         {
             wait_for_loader();
+        }
+
+        if (snapshot.bus_suspended)
+        {
+            stay_dark();
+            continue;
         }
 
         main_screen_apply_state(&snapshot);

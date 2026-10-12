@@ -42,6 +42,7 @@ static volatile uint32_t s_core0_beats = 0;
 static volatile uint32_t s_core1_beats = 0;
 static uint32_t s_core0_last_seen = 0;
 static uint32_t s_core1_last_seen = 0;
+static volatile bool s_core1_parked = false;
 static repeating_timer_t s_nudge_timer;
 
 // The callback body does nothing — the timer firing at all is what matters: it's an enabled
@@ -61,7 +62,7 @@ void pod_watchdog_start(void)
 void pod_watchdog_pet_core0(void)
 {
     s_core0_beats++;
-    if (s_core0_beats != s_core0_last_seen && s_core1_beats != s_core1_last_seen)
+    if (s_core0_beats != s_core0_last_seen && (s_core1_parked || s_core1_beats != s_core1_last_seen))
     {
         s_core0_last_seen = s_core0_beats;
         s_core1_last_seen = s_core1_beats;
@@ -72,4 +73,13 @@ void pod_watchdog_pet_core0(void)
 void pod_watchdog_pet_core1(void)
 {
     s_core1_beats++;
+}
+
+// A parked Core 1 is asleep in __wfe() with the panel and touch off; waking it every few hundred ms
+// only to beat would be polling (root CLAUDE.md §4.1). A hang there leaves the Pod dark until the
+// next wake, where the beats resume and the watchdog covers it again.
+void pod_watchdog_core1_parked(bool parked)
+{
+    s_core1_beats++;
+    s_core1_parked = parked;
 }

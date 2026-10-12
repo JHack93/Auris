@@ -70,12 +70,14 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
 
   | State | Icon | Colour | Caption |
   |---|---|---|---|
-  | bus suspended ([§2.7](02-usb-transport.md)), `WAITING_HANDSHAKE` / `SERVICE_UNAVAILABLE` | `extension_off` | red | No service |
+  | `WAITING_HANDSHAKE` / `SERVICE_UNAVAILABLE` | `extension_off` | red | No service |
   | `REJECTED` | `release_alert` | red | Update firmware |
   | sync `UNANSWERED` | `lv_spinner`, no asset | neutral | Not responding |
   | not told yet, or not paired | `link_off` | neutral | Not paired |
   | paired, endpoint absent | `media_output_off` | amber | Card unavailable (it: Scheda non disponibile) |
   | controllable | arc, mute toggle, `LINK_OK`, the Pod name label | themed | — |
+
+  A suspended bus has no view: the Pod is dark until the resume ([§2.10](02-usb-transport.md)).
 
   **`WAITING_HANDSHAKE` and `SERVICE_UNAVAILABLE` deliberately share one view.** They are genuinely different inside the firmware — never introduced versus introduced and then gone quiet — and §4.9's screen exists to tell them apart. To the person holding the Pod they are one situation with one remedy: go and look at the PC.
 

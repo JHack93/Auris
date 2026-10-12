@@ -332,11 +332,7 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
     /// <summary><c>decide_view</c>: order is priority.</summary>
     public static ScreenView DecideView(RenderState s)
     {
-        if (s.BusSuspended)
-        {
-            return ScreenView.NoService;
-        }
-
+        // A suspended bus never reaches here: the Pod is dark until the resume (Core1Loop.StayDark).
         switch (s.LinkState)
         {
             case PodLinkState.WaitingHandshake or PodLinkState.ServiceUnavailable:

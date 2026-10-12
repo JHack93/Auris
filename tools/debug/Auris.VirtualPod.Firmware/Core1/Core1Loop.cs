@@ -4,7 +4,8 @@ namespace Auris.VirtualPod.Firmware.Core1;
 
 /// <summary>
 /// src/Auris.Pod/src/core1/core1_main.c's loop body, one <see cref="Tick"/> per iteration: input, then the latest mirror,
-/// then the injection drain (only while controllable), then the screen. On <see cref="PodLinkState.Updating"/> it shows
+/// then the injection drain (only while controllable), then the screen. While the bus is suspended the Pod is dark: no
+/// input, no screen updates, until a resume is read (<see cref="StayDark"/>). On <see cref="PodLinkState.Updating"/> it shows
 /// the updating screen, reports <see cref="IntentKind.LoaderReady"/> (retried until the ring takes it) and from then on
 /// only beats. Core 1 only.
 /// </summary>
@@ -20,6 +21,8 @@ public sealed class Core1Loop
     private readonly Lock _touchGate = new();
     private bool _loaderReported;
     private long _lastTouchMs;
+    private bool _dark;
+    private TouchSample? _lastSample;
 
     public Core1Loop(
         Mailbox<RenderState> state,
@@ -79,10 +82,16 @@ public sealed class Core1Loop
             return;
         }
 
+        if (_dark && !StayDark(nowMs))
+        {
+            return;
+        }
+
         foreach (var sample in DrainTouches())
         {
             _lastTouchMs = sample.TimeMs;
-            Main.OnTouch(Rotate(sample, _settings.Values.Orientation));
+            _lastSample = Rotate(sample, _settings.Values.Orientation);
+            Main.OnTouch(_lastSample.Value);
         }
 
         foreach (var action in DrainPosted())
@@ -101,6 +110,15 @@ public sealed class Core1Loop
             return;
         }
 
+        if (snapshot.BusSuspended)
+        {
+            _dark = true;
+            DrainTouches();
+            _trace.Write(TraceSource.Core1, "power", "dark: panel and touch off");
+            Publish(nowMs, updating: false);
+            return;
+        }
+
         Main.ApplyState(snapshot);
 
         while (snapshot.Controllable && _injections.TryPop(out var inject))
@@ -112,6 +130,31 @@ public sealed class Core1Loop
         }
 
         Publish(nowMs, updating: false);
+    }
+
+    /// <summary>
+    /// <c>stay_dark</c>: while the bus is suspended touch is off, so samples are dropped. Returns true on the tick the resume
+    /// (or the loader's request) is read: a finger down at the suspend is released, and the wake counts as activity.
+    /// </summary>
+    private bool StayDark(long nowMs)
+    {
+        var snapshot = _state.Read();
+        DrainTouches();
+        if (snapshot.BusSuspended && snapshot.LinkState != PodLinkState.Updating)
+        {
+            return false;
+        }
+
+        _dark = false;
+        _lastTouchMs = nowMs;
+        _trace.Write(TraceSource.Core1, "power", "awake: panel and touch on");
+        if (_lastSample is { Pressed: true } held)
+        {
+            _lastSample = held with { Pressed = false, TimeMs = nowMs };
+            Main.OnTouch(_lastSample.Value);
+        }
+
+        return true;
     }
 
     private void ReportLoaderReady()
@@ -185,6 +228,7 @@ public sealed class Core1Loop
             PanelButtons = Panel.Buttons,
             Settings = settings,
             Dimmed = dimmed,
+            Dark = _dark,
             EffectiveBrightness = dimmed ? settings.Brightness * settings.DimBrightness / 100 : settings.Brightness,
             LastTouchMs = _lastTouchMs,
         };

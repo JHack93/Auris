@@ -904,6 +904,34 @@ void lv_port_render_now(void)
     apply_backlight();
 }
 
+void lv_port_power_off(void)
+{
+    // Touch first, so nothing starts while the panel goes.
+    ft6146_power_off();
+    // From here until lv_port_power_on the bus is this core's again (display/panel_delivery.h).
+    delivery_drain();
+    co5300_power_off(s_beat);
+}
+
+void lv_port_power_on(void)
+{
+    co5300_power_on(s_beat);
+    // Black before the first band: GRAM is undefined after the reset, as at boot (lv_port_init).
+    const co5300_area_t full = {.x1 = 0, .y1 = 0, .x2 = CO5300_WIDTH - 1, .y2 = CO5300_HEIGHT - 1};
+    co5300_clear_begin(&full);
+    co5300_wait();
+    // The level last applied, which the panel's reset forgot; the activity below takes it from there
+    // through apply_backlight on the next tick.
+    co5300_set_brightness_raw((uint8_t)s_applied_level);
+    // The last direct use of the bus: from the next band on it is Core 0's again.
+
+    ft6146_power_on(s_beat);
+
+    lv_disp_trig_activity(NULL);
+    lv_obj_invalidate(lv_scr_act());
+    lv_obj_invalidate(lv_layer_top());
+}
+
 // Queued behind the bands already handed over, so the command never lands inside a pixel stream:
 // the delivery sends it between transfers (display/panel_delivery.h).
 static void apply_backlight(void)

@@ -44,6 +44,13 @@ static inline int co5300_area_is_aligned(const co5300_area_t *a)
 // leaving the rule as a comment somebody has to remember.
 void co5300_init(void (*beat)(void));
 
+// The bus suspend's pair (docs/pod/02-usb-transport.md §2.10): off puts the panel into deep standby
+// (~120 ms, beaten through), on runs the reset and init sequence of co5300_init again (~440 ms),
+// leaving GRAM undefined and the brightness at its init value. Both drive the bus directly, so
+// they run only while the panel delivery is idle and nothing else is submitted.
+void co5300_power_off(void (*beat)(void));
+void co5300_power_on(void (*beat)(void));
+
 // The panel's own brightness register, 0..255, unmapped. What range of it the Pod actually uses is
 // decided above this layer (ui/lv_port.c) — this is only the hardware. Synchronous — the vendor
 // defers this behind a flag because it calls it during a flush; nothing here does, so there is no

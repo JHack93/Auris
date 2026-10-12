@@ -29,6 +29,14 @@ void lv_port_tick(void);
 // frame something else waits on — the updating screen (ui/updating_screen.h).
 void lv_port_render_now(void);
 
+// The Pod going dark for a bus suspend and coming back (docs/pod/02-usb-transport.md §2.10). Off
+// stops touch, lets the delivery finish what it holds, and puts the panel into deep standby (~120
+// ms); LVGL is simply not ticked meanwhile. On wakes the panel (~440 ms) and touch (~110 ms), restores
+// the brightness, and invalidates the whole screen so the next tick redraws it, counting the wake
+// as activity so the idle dim starts over. Both beat through their waits.
+void lv_port_power_off(void);
+void lv_port_power_on(void);
+
 #include <stdbool.h>
 #include <stdint.h>
 

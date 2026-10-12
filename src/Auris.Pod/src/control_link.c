@@ -14,6 +14,7 @@
 #include "ipc/events.h"
 #include "ipc/rings.h"
 #include "pod_image.h"
+#include "pod_power.h"
 #include "pod_version.h"
 #include "temp_monitor.h"
 #include "tunables.h"
@@ -522,6 +523,9 @@ void tud_resume_cb(void)
     // A frame in flight at the suspend could not complete while the host slept; that time must not
     // count towards the stall detector, or every wake would read as a dead Service.
     auris_link_restart_stall_clock();
+    // Before the publish below: Core 1 wakes the panel and touch as soon as it reads it, and that
+    // must run at the full clock (pod_power.h).
+    pod_power_full_speed();
     // Same session, same values: nothing changes on the PC while it sleeps, and what changes on
     // wake Service pushes as usual. Nothing to ask for.
     pod_state_set_bus_suspended(s_state, 0);
@@ -532,6 +536,8 @@ void tud_mount_cb(void)
 #ifdef POD_DEV_TOOLS
     usb_bus_probe_record(USB_BUS_EVENT_MOUNT);
 #endif
+    // A device re-enabled after a suspend mounts with no resume, so this ends a suspend too.
+    pod_power_full_speed();
     pod_state_set_bus_suspended(s_state, 0);
     // A mount after the first one means the host set the device up again (re-enabled, or a port
     // reset), so the previous session's Service handle is gone. Waiting for the new session's

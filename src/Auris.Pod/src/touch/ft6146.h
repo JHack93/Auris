@@ -34,6 +34,12 @@ typedef struct
 // core asleep in a long routine from a wedged one. May be NULL. Must run on Core 1.
 void ft6146_init(void (*beat)(void));
 
+// The bus suspend's pair (docs/pod/02-usb-transport.md §2.10). Off stops reading, queues a release
+// if a finger was down, and puts the controller into hibernate; on resets it out of hibernate
+// (~110 ms, `beat` pulsed through it) and re-arms the interrupts. Core 1.
+void ft6146_power_off(void);
+void ft6146_power_on(void (*beat)(void));
+
 // The next reading. Returns true with the oldest queued sample, and `more` says whether others
 // follow; returns false when nothing is queued, with the current state stamped now.
 //

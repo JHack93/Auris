@@ -21,8 +21,10 @@
 #define CO5300_BUS_HZ (75u * 1000u * 1000u)
 
 // Panel registers used below (MIPI DCS plus CO5300 specifics).
+#define CO5300_REG_SLEEP_IN 0x10
 #define CO5300_REG_SLEEP_OUT 0x11
 #define CO5300_REG_INV_OFF 0x20
+#define CO5300_REG_DISPLAY_OFF 0x28
 #define CO5300_REG_DISPLAY_ON 0x29
 #define CO5300_REG_CASET 0x2a
 #define CO5300_REG_RASET 0x2b
@@ -31,6 +33,7 @@
 #define CO5300_REG_MADCTL 0x36
 #define CO5300_REG_PIXEL_FORMAT 0x3a
 #define CO5300_REG_STESL 0x44
+#define CO5300_REG_DEEP_STANDBY 0x4f
 #define CO5300_REG_BRIGHTNESS 0x51
 #define CO5300_REG_CTRL_DISPLAY 0x53
 #define CO5300_REG_UNKNOWN_C4 0xc4 // vendor's, undocumented in the datasheet's register list
@@ -128,6 +131,12 @@ void co5300_init(void (*beat)(void))
 
     auris_qspi_init(CO5300_PIN_SCLK, CO5300_PIN_D0, CO5300_BUS_HZ);
 
+    co5300_power_on(beat);
+}
+
+void co5300_power_on(void (*beat)(void))
+{
+    // The reset pulse is also what ends deep standby (its exit needs RESX low for over 3 ms).
     gpio_put(CO5300_PIN_RST, 0);
     beating_sleep_ms(100, beat);
     gpio_put(CO5300_PIN_RST, 1);
@@ -156,6 +165,18 @@ void co5300_init(void (*beat)(void))
     write_cmd(CO5300_REG_INV_OFF, NULL, 0);
     write_cmd(CO5300_REG_MADCTL, (const uint8_t[]){0x00}, 1);
     write_cmd(CO5300_REG_PIXEL_FORMAT, (const uint8_t[]){0x05}, 1); // 16 bits per pixel
+}
+
+// Display off, sleep in (the panel's DC/DC and oscillator stop; the datasheet gives ~120 ms to reach
+// the booster-off state), then deep standby: ~3 µA typical against ~135 µA asleep, and the reset in
+// co5300_power_on is its exit anyway. OLED_PWR stays on: the schematic does not say what it switches,
+// and the vendor never turns it off, so cutting it could back-power the panel through the bus pins.
+void co5300_power_off(void (*beat)(void))
+{
+    write_cmd(CO5300_REG_DISPLAY_OFF, NULL, 0);
+    write_cmd(CO5300_REG_SLEEP_IN, NULL, 0);
+    beating_sleep_ms(120, beat);
+    write_cmd(CO5300_REG_DEEP_STANDBY, (const uint8_t[]){0x01}, 1);
 }
 
 void co5300_set_brightness_raw(uint8_t level)

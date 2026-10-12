@@ -139,5 +139,8 @@ public sealed record ScreenModel
 
     public bool Dimmed { get; init; }
 
+    /// <summary>The panel and touch are off: the bus is suspended (docs/pod/02-usb-transport.md §2.10).</summary>
+    public bool Dark { get; init; }
+
     public long LastTouchMs { get; init; }
 }

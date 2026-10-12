@@ -14,6 +14,11 @@ that appears.
 
 ## [Unreleased]
 
+### Changed
+- While the PC sleeps, or the Pod is disabled in Device Manager, the Pod now switches its screen and touch off and
+  slows itself down to draw as little power as it can, instead of showing "No service". Touching it does nothing
+  and does not wake the PC. When the PC wakes, the Pod lights up again on its own, ready to use.
+
 ## [0.11.0] — 2026-10-11 · release `pod-v0.11.0-beta.1`
 
 ### Changed

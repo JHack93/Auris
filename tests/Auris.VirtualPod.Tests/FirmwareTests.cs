@@ -296,20 +296,46 @@ public class FirmwareTests
     }
 
     [Fact]
-    public void BusSuspend_HidesTheControls_AndResumeKeepsTheSession()
+    public void BusSuspend_GoesDark_IgnoresTouch_AndResumeKeepsTheSession()
     {
         var pod = new FirmwareHarness();
         pod.BecomeLive();
+        pod.TakeSent();
         pod.Firmware.ControlLink.OnSuspend();
         pod.Run();
-        Assert.Equal(ScreenView.NoService, pod.Screen.View);
+        Assert.True(pod.Screen.Dark);
+
+        pod.TapMute();
+        Assert.True(pod.Screen.Dark);
+        Assert.Empty(pod.TakeSent());
 
         pod.Firmware.ControlLink.OnResume();
         pod.Run();
+        Assert.False(pod.Screen.Dark);
         Assert.Equal(ScreenView.Controls, pod.Screen.View);
+        Assert.False(pod.Screen.Muted);
 
         pod.Firmware.ControlLink.OnMount(); // a re-enumeration ends the session
         pod.Run();
         Assert.Equal(PodLinkState.WaitingHandshake, pod.Mirror.LinkState);
+    }
+
+    [Fact]
+    public void BusSuspend_WithAFingerDown_ReleasesItOnWake_AndSendsNothingOfIt()
+    {
+        var pod = new FirmwareHarness();
+        pod.BecomeLive();
+        pod.PressArc(50);
+        Assert.True(pod.Screen.ArcPressed);
+        pod.TakeSent();
+
+        pod.Firmware.ControlLink.OnSuspend();
+        pod.Run();
+        pod.Firmware.ControlLink.OnResume();
+        pod.Run();
+
+        Assert.False(pod.Screen.Dark);
+        Assert.False(pod.Screen.ArcPressed);
+        Assert.Empty(pod.TakeSent()); // the bracket was abandoned at the suspend; its ChangeEnd is swallowed
     }
 }

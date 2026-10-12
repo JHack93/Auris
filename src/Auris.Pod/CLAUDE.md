@@ -22,7 +22,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). The wi
 
 | § | File | Read when | Skip when |
 |---|---|---|---|
-| 2 | [USB transport & link](../../docs/pod/02-usb-transport.md) | Descriptors, MS OS 2.0 traps, endpoints, the class driver, TX queue; **link state, bus suspend/resume, availability gating, echo filtering, `ResyncRequest`, `Unanswered`**; the duplex test campaign and its lessons ([§2.9](../../docs/pod/02-usb-transport.md)) | Pure UI/rendering |
+| 2 | [USB transport & link](../../docs/pod/02-usb-transport.md) | Descriptors, MS OS 2.0 traps, endpoints, the class driver, TX queue; **link state, bus suspend/resume, availability gating, echo filtering, `ResyncRequest`, `Unanswered`**; the duplex test campaign and its lessons ([§2.9](../../docs/pod/02-usb-transport.md)); **the low-power suspend** (panel, touch, clock and voltage, [§2.10](../../docs/pod/02-usb-transport.md)) | Pure UI/rendering |
 | 3 | [Multicore](../../docs/pod/03-multicore.md) | Core split, cross-core rings/mailboxes, boot, stacks, watchdog, ring capacity results | Single-core logic |
 | 4 | [Display & UI](../../docs/pod/04-display-rendering.md) | Panel/bus facts, buffers, tearing, LVGL integration, main screen layout and views, colours, icons/fonts, settings panel, rotation, brightness, developer tools | USB/protocol work |
 | 5 | [Touch](../../docs/pod/05-touch-interaction.md) | FT6146, hit areas, tap vs drag, arc behaviour, delta quantisation, touch defects and fixes | — |

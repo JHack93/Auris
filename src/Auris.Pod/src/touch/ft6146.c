@@ -42,6 +42,10 @@
 #define FT6146_TIME_ENTER_MONITOR_MAX 0xFF
 #define FT6146_REG_PERIOD_MONITOR 0x89
 #define FT6146_PERIOD_MONITOR_AS_ACTIVE 0x08
+// G_PMODE, FT6x36 name: 0x03 is hibernate, left only through a reset. Used for the bus suspend
+// (docs/pod/02-usb-transport.md §2.10); what it draws on this part is not measured.
+#define FT6146_REG_POWER_MODE 0xA5
+#define FT6146_POWER_MODE_HIBERNATE 0x03
 
 // One report is 11 bytes from 0x02: a point count, then six bytes per contact of which we use four.
 // The whole read — the register byte and 11 read commands — is 12 FIFO entries, inside the I2C
@@ -319,17 +323,10 @@ static bool write_fast_monitor(void)
     return a && b;
 }
 
-void ft6146_init(void (*beat)(void))
+// Resets the controller and configures it, with blocking transfers: only while neither interrupt is
+// enabled, so nothing else is on the bus. Also what wakes it from hibernate.
+static void chip_start(void (*beat)(void))
 {
-    i2c_init(TOUCH_I2C, TOUCH_I2C_HZ);
-    gpio_set_function(TOUCH_SDA_PIN, GPIO_FUNC_I2C);
-    gpio_set_function(TOUCH_SCL_PIN, GPIO_FUNC_I2C);
-    gpio_pull_up(TOUCH_SDA_PIN);
-    gpio_pull_up(TOUCH_SCL_PIN);
-
-    gpio_init(TOUCH_RST_PIN);
-    gpio_set_dir(TOUCH_RST_PIN, GPIO_OUT);
-
     // ~110 ms of reset, beaten through in slices. Short compared with the panel's own 440 ms, but
     // the rule in docs/pod/03-multicore.md §3.4 is about the shape of the code, not about which durations happen to be safe
     // against today's watchdog window.
@@ -367,19 +364,38 @@ void ft6146_init(void (*beat)(void))
     const uint8_t ctrl[2] = {FT6146_REG_CTRL, FT6146_CTRL_KEEP_ACTIVE};
     (void)i2c_write_blocking(TOUCH_I2C, FT6146_ADDR, ctrl, 2, false);
     (void)write_fast_monitor();
+}
 
-    // From here the bus is the interrupts'. The target is fixed (the SDK sets it per call, and the
-    // calls above left it on this part); the RX threshold makes the 11th byte the one that raises
-    // RX_FULL; only RX_FULL and TX_ABRT are unmasked — the controller's reset mask enables several
-    // more, which would fire on every transfer.
+// From here the bus is the interrupts'. The target is fixed (the SDK sets it per call, and the
+// calls above left it on this part); the RX threshold makes the 11th byte the one that raises
+// RX_FULL; only RX_FULL and TX_ABRT are unmasked — the controller's reset mask enables several
+// more, which would fire on every transfer.
+static void bus_to_interrupts(void)
+{
     i2c_hw_t *hw = i2c_get_hw(TOUCH_I2C);
     hw->enable = 0;
     hw->tar = FT6146_ADDR;
     hw->rx_tl = REPORT_LEN - 1u;
     hw->intr_mask = I2C_IC_INTR_MASK_M_RX_FULL_BITS | I2C_IC_INTR_MASK_M_TX_ABRT_BITS;
     hw->enable = 1;
-    irq_set_exclusive_handler(TOUCH_I2C_IRQ, i2c_irq);
     irq_set_enabled(TOUCH_I2C_IRQ, true);
+}
+
+void ft6146_init(void (*beat)(void))
+{
+    i2c_init(TOUCH_I2C, TOUCH_I2C_HZ);
+    gpio_set_function(TOUCH_SDA_PIN, GPIO_FUNC_I2C);
+    gpio_set_function(TOUCH_SCL_PIN, GPIO_FUNC_I2C);
+    gpio_pull_up(TOUCH_SDA_PIN);
+    gpio_pull_up(TOUCH_SCL_PIN);
+
+    gpio_init(TOUCH_RST_PIN);
+    gpio_set_dir(TOUCH_RST_PIN, GPIO_OUT);
+
+    chip_start(beat);
+
+    irq_set_exclusive_handler(TOUCH_I2C_IRQ, i2c_irq);
+    bus_to_interrupts();
 
     gpio_init(TOUCH_INT_PIN);
     gpio_set_dir(TOUCH_INT_PIN, GPIO_IN);
@@ -387,6 +403,43 @@ void ft6146_init(void (*beat)(void))
     // Registers on the calling core, which is why ft6146_init must run on Core 1: the queue's
     // producer then shares the core of its consumer.
     gpio_set_irq_enabled_with_callback(TOUCH_INT_PIN, GPIO_IRQ_EDGE_FALL, true, gpio_irq);
+}
+
+void ft6146_power_off(void)
+{
+    gpio_set_irq_enabled(TOUCH_INT_PIN, GPIO_IRQ_EDGE_FALL, false);
+
+    // A report read in flight ends on its own in ~1.3 ms, its interrupt still running on this core;
+    // one stuck past the guard's limit is aborted, as ft6146_take would.
+    const uint32_t t0 = now_ms();
+    while (s_busy)
+    {
+        if (now_ms() - t0 >= TRANSFER_STUCK_MS)
+        {
+            i2c_get_hw(TOUCH_I2C)->enable |= I2C_IC_ENABLE_ABORT_BITS;
+        }
+        tight_loop_contents();
+    }
+    irq_set_enabled(TOUCH_I2C_IRQ, false);
+
+    // A finger down at the suspend is released, so LVGL ends its gesture on the first read after the
+    // wake instead of believing it still held (Core 0 has already closed the protocol's side).
+    const uint32_t irq = save_and_disable_interrupts();
+    s_pending = false;
+    emit(false, s_last.x, s_last.y, now_ms());
+    restore_interrupts(irq);
+
+    // Best effort: a NACK leaves it scanning, which costs current but nothing else.
+    const uint8_t hibernate[2] = {FT6146_REG_POWER_MODE, FT6146_POWER_MODE_HIBERNATE};
+    (void)i2c_write_blocking(TOUCH_I2C, FT6146_ADDR, hibernate, 2, false);
+}
+
+void ft6146_power_on(void (*beat)(void))
+{
+    chip_start(beat);
+    bus_to_interrupts();
+    // The SDK clears a stale edge before enabling, so a level left from the reset does not fire.
+    gpio_set_irq_enabled(TOUCH_INT_PIN, GPIO_IRQ_EDGE_FALL, true);
 }
 
 bool ft6146_take(ft6146_sample_t *out, bool *more)

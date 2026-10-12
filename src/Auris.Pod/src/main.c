@@ -11,6 +11,7 @@
 #include "core1/core1_main.h"
 #include "display/panel_delivery.h"
 #include "ipc/rings.h"
+#include "pod_power.h"
 #include "pod_settings.h"
 #include "pod_state.h"
 #include "storage/xip_map.h"
@@ -82,6 +83,9 @@ int main(void)
         // latency (display/panel_delivery.h, docs/pod/03-multicore.md §3.2).
         panel_delivery_service();
         control_link_poll(&g_pod_state);
+        // Once Core 1 reports the Pod dark during a bus suspend: the clock and voltage come down
+        // (pod_power.h). Core 1's report wakes this loop.
+        pod_power_service(&g_pod_state);
         // Here rather than on Core 1 because a commit parks Core 1, and a core cannot park itself
         // (pod_settings.h). Requested only when the settings panel closes.
         pod_settings_service_commit_request();

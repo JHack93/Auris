@@ -363,11 +363,12 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
             var last = _lastScreen;
             _lastScreen = m;
             if (last is null || last.View != m.View || last.VolumePercent != m.VolumePercent || last.Muted != m.Muted
-                || last.Panel != m.Panel || last.Page != m.Page || last.Settings != m.Settings || last.Dimmed != m.Dimmed)
+                || last.Panel != m.Panel || last.Page != m.Page || last.Settings != m.Settings || last.Dimmed != m.Dimmed
+                || last.Dark != m.Dark)
             {
                 device._trace.Write(TraceSource.Core1, "screen",
                     $"view={m.View} vol={m.VolumePercent}% muted={m.Muted} panel={m.Panel}" + (m.Page != PanelPage.None ? $"/{m.Page}" : "")
-                    + (m.Dimmed ? " dimmed" : ""));
+                    + (m.Dimmed ? " dimmed" : "") + (m.Dark ? " dark" : ""));
             }
 
             device.Changed?.Invoke();

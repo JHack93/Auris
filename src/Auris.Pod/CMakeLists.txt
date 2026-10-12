@@ -69,6 +69,7 @@ add_executable(auris_pod
     src/control_link.c
     src/pod_state.c
     src/watchdog.c
+    src/pod_power.c
     src/tunables.c
     src/pod_settings.c
     src/pod_image.c

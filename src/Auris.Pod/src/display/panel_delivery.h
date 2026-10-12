@@ -17,7 +17,9 @@
 // the rotation buffers — the bus then goes on sending from those while LVGL reuses its own.
 //
 // Before the hand-over (panel bring-up in lv_port_init) the bus is Core 1's and is driven directly
-// through display/co5300.h; after the first submit it is Core 0's alone.
+// through display/co5300.h; after the first submit it is Core 0's alone, except while the Pod goes
+// dark for a bus suspend and comes back: with the delivery idle, Core 1 drives the panel's power-off
+// and power-on sequences directly (docs/pod/02-usb-transport.md §2.10).
 #pragma once
 
 #include <stdbool.h>

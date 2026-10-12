@@ -854,13 +854,8 @@ static void arc_event_cb(lv_event_t *e)
 // situation with one remedy: go and look at the PC.
 static view_t decide_view(const pod_render_state_event_t *s)
 {
-    // The host has suspended the bus: the PC is asleep or the device is disabled. To the person
-    // holding the Pod that is the same situation as no Service, with the same remedy.
-    if (s->bus_suspended)
-    {
-        return VIEW_NO_SERVICE;
-    }
-
+    // A suspended bus never reaches here: the Pod is dark until the resume (core1/core1_main.c,
+    // docs/pod/02-usb-transport.md §2.10).
     switch ((pod_link_state_t)s->link_state)
     {
     case POD_LINK_WAITING_HANDSHAKE:
