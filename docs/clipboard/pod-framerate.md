@@ -31,7 +31,7 @@ Raise the frame rate in the heaviest scenarios — dragging or scrolling a setti
 
 - Second suite's first runs found three benchmark faults, fixed (pod §6.6): LVGL's own refresh drew scripted changes unmeasured, frames were paced with idle between them, and each frame waited for its tail on the bus.
 - Baseline: Normal 9.8 / 22.5 ms, Dev 18.0 / 30.0, nothing under 30 fps. **Draw-bound**: bus 1.0–1.2 ms a frame, so releasing bands with a copy on Core 0 is not worth it yet.
-- **Normal's tail is the panel sliding over the whole screen** (~22.8 / 23.5 ms in every scene that opens it); Info has the worst frame (28.9). **Dev pages are 17–21 ms on average**, DRAW the heaviest: dense label cards, drawing cost. Next targets, measured with the DRAW page.
+- **Normal's tail is the panel sliding over the whole screen** (~22.8 / 23.5 ms in every scene that opens it); **Dev pages are 17–21 ms on average**, DRAW the heaviest: dense label cards, drawing cost. Next targets, measured with the DRAW page.
 
 ## What is left in a scrolling frame (90°, mid range)
 
@@ -41,8 +41,8 @@ Style ~7.9 ms, other ~9.2, glyphs ~5.8, shapes 2.7, rect 2.1, labels 1.6, rounde
 
 Font data in SRAM, 240–250 MHz and 52-line bands are held by the user (2026-10-11, RAM kept for future work); pod §6.6 records why and what font data would cost.
 
-4. **Fewer objects per user-facing page** (Info first) — design, the user's call; measure Info scrolling, not only the dev-tools page.
-5. **Cheaper lookups** — set inherited text props on labels themselves to stop the parent walk; small per-lookup gain.
+4. **Fewer objects per page** — design, the user's call. Pick the target from the second suite's per-scene results (pod §6.6), not from the older dev-tools-list or Info readings: in Normal every scene is bounded by the panel slide's shared tail, and the dev pages (DRAW heaviest) carry the highest averages.
+5. **Cheaper lookups** — set inherited text props on labels themselves to stop the parent walk; small per-lookup gain. Parked by the user (2026-10-12) until firmware optimisation resumes.
 6. **LVGL 9 parallel draw units on Core 0** — the big lever, deferred port (pod §4.4); now in line with the §3.2 principle, still a large change for the user to decide.
 
 ## Instruments available
@@ -109,6 +109,7 @@ RAM after: 98.0 KB free (Release), 88.7 KB (Dev-Release). Same drag at 90°, fin
 
 ## Rules to keep
 
+- The average is the first figure; the worst frame alone never picks a target (pod §6.6).
 - Dev-Release for every measurement (`build-devrel/` or a separate `-DPOD_PERF_MONITOR=ON` folder), Service connected, one change per row in pod §6.6.
 - No `lv_*` outside Core 1; display-facing `lv_*` only in `src/ui/lv_port.c`.
 - Instrumentation is dev-build only (`POD_DEV_TOOLS`), recorded/paused/reset with the rest of the dev-tools page.

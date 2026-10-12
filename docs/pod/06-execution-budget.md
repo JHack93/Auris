@@ -39,7 +39,7 @@ The Cortex-M33 has a hardware single-precision FPU, so LVGL's `float` easing and
 - **The summary** is a carousel (§4.11): *Close · Run · Normal · Normal scenes · Dev · Dev scenes · Close*, opening on *Run* (build, firmware, clock, whether Service was connected, the frame-time colours). Each page scrolls if it is tall; the blank end pages hold the Close button, which returns to the Dev Tools hub.
 - **Dev builds carry the draw profile's wrappers** (~3 ms a scrolling frame, below), in both bundles alike: Release frames are lower than the benchmark shows.
 
-**The suite is frozen** — scenarios and the summary change only on the user's explicit request, appended rather than inserted, so every result stays comparable. Record each attempt as a new row, one change at a time, on a Dev-Release, Service connected.
+**The suite is frozen** — scenarios and the summary change only on the user's explicit request, appended rather than inserted, so every result stays comparable. Record each attempt as a new row, one change at a time, on a Dev-Release, Service connected. **The average is the first figure** for judging a step or a scene; the worst is a single frame and does not pick a target on its own (user, 2026-10-12).
 
 **Results, second suite** (average / 95th ms per frame, Dev-Release, Service connected):
 
