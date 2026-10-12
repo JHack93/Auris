@@ -13,8 +13,8 @@
 // shape IS the on-flash layout — its size selects the slot size and therefore where every record
 // in the journal lives (docs/pod/09-runtime-tunables.md §9.5) — so growing it costs a POD_SETTINGS_LAYOUT_VERSION bump and a
 // migration, which is a lot to spend on values that change when a developer measures something,
-// not when a user prefers something. If they ever do become user-facing, moving them into that
-// record is the right answer and this file's accessors are already the shape it needs.
+// not when a user prefers something. They stay calibration, never user settings (user, 2026-10-12,
+// docs/pod/09-runtime-tunables.md §9).
 //
 // Runtime state behind accessors rather than #defines, for tunables.h's stated reason: making one
 // settable later should be a message and a setter call, not a hunt for a constant baked into a
