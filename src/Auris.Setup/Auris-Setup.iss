@@ -190,20 +190,29 @@ var
   GitHubDownloadPage: TOutputMarqueeProgressWizardPage;
   PackListPage: TOutputMarqueeProgressWizardPage;
 
-function SetEnvironmentVariable(lpName, lpValue: String): BOOL;
-  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 function GetTickCount: DWORD;
   external 'GetTickCount@kernel32.dll stdcall';
 #endif
 
 function LCIDToLocaleName(Locale: DWORD; lpName: String; cchName: Integer; dwFlags: DWORD): Integer;
   external 'LCIDToLocaleName@kernel32.dll stdcall';
+function SetEnvironmentVariable(lpName, lpValue: String): BOOL;
+  external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
 { ---------- helpers ---------- }
 
 function PowerShellExe: String;
 begin
   Result := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+end;
+
+{ Setup started from a PowerShell 7 prompt inherits its PSModulePath, and the Windows PowerShell it runs then
+  autoloads PowerShell 7's copies of the built-in modules and fails ("Get-Acl ... could not be loaded"). Every
+  script here uses built-in modules only, so Windows PowerShell's own folders are all it needs. Called once, at
+  startup, by Setup and by the uninstaller; children inherit it. }
+procedure UseWindowsPowerShellModulePath;
+begin
+  SetEnvironmentVariable('PSModulePath', ExpandConstant('{commonpf64}\WindowsPowerShell\Modules;{sys}\WindowsPowerShell\v1.0\Modules'));
 end;
 
 { Runs a PowerShell script hidden, logging its output; True on exit code 0. ErrorText gets stderr, or stdout
@@ -1009,6 +1018,7 @@ function InitializeSetup: Boolean;
 var
   Source: String;
 begin
+  UseWindowsPowerShellModulePath;
   Source := ExpandConstant('{param:PACKAGES|}');
   if Source <> '' then
   begin
@@ -1318,6 +1328,12 @@ begin
 end;
 
 { ---------- uninstall (docs/setup/05-install-steps.md §5) ---------- }
+
+function InitializeUninstall: Boolean;
+begin
+  UseWindowsPowerShellModulePath;
+  Result := True;
+end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var

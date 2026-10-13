@@ -44,5 +44,6 @@ Modes run by Auris Nexus's updates ([nexus §11.2](../nexus/11-updates.md)):
 
 ## Lessons from verification
 
+- **Setup started from a PowerShell 7 prompt** passed on PowerShell 7's `PSModulePath`, and the Windows PowerShell running `provision.ps1` autoloaded PowerShell 7's `Microsoft.PowerShell.Security` and failed at `Get-Acl` ("Auris was copied, but setting up Auris Service failed", 2026-10-13, 0.12.0-beta.1 before release). Setup and the uninstaller now set `PSModulePath` to Windows PowerShell's own folders at startup (`UseWindowsPowerShellModulePath`); a double-click from Explorer never showed it.
 - `powershell -File` does not parse a list argument: `-Assets "a.zip","b.zip"` arrived as one string and matched no asset, breaking the first published light installer (fixed with `-Replace`). Scripts called by the installer split lists themselves; test a script the way the installer calls it.
 - Verified on the user's PC as the service account (2026-09-22): 6 audio endpoints enumerated, the Pod discovered over WinUSB, paired, unplugged/replugged, pair restored from `state.json` after a restart; Pod-driven mute/volume working. Nexus starting a stopped service unelevated verified 2026-09-30.

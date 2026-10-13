@@ -23,6 +23,8 @@ still to come.
   older Pod shows as needing an update.
 
 ### Fixed
+- Auris Setup: installing no longer fails with "setting up Auris Service failed" when Setup is started from a
+  PowerShell 7 window.
 - Auris Nexus: the Pods page's list of devices that could not be used now updates by itself. A Pod freed by another
   program, or unplugged and plugged back in, no longer stays listed there after it connects.
 
