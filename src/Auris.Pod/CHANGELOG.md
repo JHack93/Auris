@@ -15,11 +15,15 @@ that appears.
 ## [Unreleased]
 
 ### Added
-- The Pod can receive timing and touch calibration from Auris (developer releases only send it). While it takes
-  it in, the screen shows "Configuring…" for a moment and the settings are closed; then the Pod goes back to
-  normal on its own. This firmware needs the matching Auris Service: an older one shows it as "Update firmware".
+- The Pod can receive timing and touch calibration from Auris (developer releases only send it). It takes a
+  moment, during which touches are ignored; if it takes longer, the screen shows "Configuring…" and then goes
+  back to normal on its own. This firmware needs the matching Auris Service: an older one shows it as "Update firmware".
 
 ### Changed
+- The spinning circle shown while the Pod waits is thinner. "Not responding" now shows an icon instead of it: it
+  is not something that ends by waiting, and a tap asks again. Status icons sit a little lower, closer to the
+  centre of the screen.
+- While the Pod connects to Auris, it shows "Connecting…" with a spinner instead of briefly showing "Not paired".
 - While the PC sleeps, or the Pod is disabled in Device Manager, the Pod now switches its screen and touch off and
   slows itself down to draw as little power as it can, instead of showing "No service". Touching it does nothing
   and does not wake the PC. When the PC wakes, the Pod lights up again on its own, ready to use.

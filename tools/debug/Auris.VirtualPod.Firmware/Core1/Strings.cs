@@ -15,6 +15,7 @@ internal static class Strings
             ScreenView.NoEndpoint => italian ? "Scheda non disponibile" : "Card unavailable",
             ScreenView.Updating => italian ? "Aggiornamento firmware…\nNon scollegare" : "Updating Firmware…\nDon't Unplug",
             ScreenView.Configuring => italian ? "Configurazione…" : "Configuring…",
+            ScreenView.Connecting => italian ? "Connessione…" : "Connecting…",
             _ => "",
         };
     }

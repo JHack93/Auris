@@ -357,7 +357,12 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
             return ScreenView.Unanswered;
         }
 
-        if (!s.FlagsKnown || (s.Flags & StateSyncFlags.Paired) == 0)
+        if (!s.FlagsKnown)
+        {
+            return ScreenView.Connecting;
+        }
+
+        if ((s.Flags & StateSyncFlags.Paired) == 0)
         {
             return ScreenView.NoPairing;
         }

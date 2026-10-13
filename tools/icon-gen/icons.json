@@ -35,6 +35,7 @@
     { "macro": "NO_SERVICE",    "codepoint": "0xE912", "glyph": "extension_off",    "font": "auris_icons_128", "role": "fault", "severity": "error" },
     { "macro": "BAD_FIRMWARE",  "codepoint": "0xE913", "glyph": "release_alert",    "font": "auris_icons_128", "role": "fault", "severity": "error" },
     { "macro": "UPDATING",      "codepoint": "0xE914", "glyph": "downloading",      "font": "auris_icons_128", "role": "status", "severity": "neutral" },
+    { "macro": "UNANSWERED",    "codepoint": "0xE915", "glyph": "sync_problem",     "font": "auris_icons_128", "role": "fault", "severity": "neutral" },
 
     { "macro": "LINK_OK",       "codepoint": "0xE920", "glyph": "link",             "font": "auris_icons_32",  "role": "status", "severity": "ok" },
 

@@ -130,6 +130,7 @@
 #define STATUS_OK AURIS_STATUS_OK
 
 #define SPINNER_D 116 // ~1/4 of the panel diameter, per docs/pod/04-display-rendering.md §4.5
+#define SPINNER_W 15  // half the default theme's stroke (15 dp, ~31 px at LV_DPI_DEF 326), chosen on the panel
 
 // The two things that live in the arc's 90 deg dead gap at the bottom, stacked: the endpoint's
 // name where the link indicator used to be, and the link indicator itself pushed down to the rim.
@@ -214,7 +215,8 @@ typedef enum
     VIEW_NO_PAIRING,
     VIEW_NO_ENDPOINT,
     VIEW_UNANSWERED,
-    VIEW_TRANSFER, // a Bulk transfer holds normal operation off (bulk_transfer.h)
+    VIEW_TRANSFER,   // a Bulk transfer holds normal operation off (bulk_transfer.h)
+    VIEW_CONNECTING, // handshake accepted, first StateSync not yet in
 } view_t;
 
 static view_t s_view = VIEW_CONTROLS;
@@ -885,9 +887,14 @@ static view_t decide_view(const pod_render_state_event_t *s)
     }
 
     // "Not told yet" is not the same as "told you are orphaned" — both carry flags == 0, which is
-    // why flags_known is carried across from Core 0 at all (docs/pod/04-display-rendering.md §4.9). It resolves in about a
-    // millisecond, and showing the waiting view for that millisecond is honest.
-    if (!s->flags_known || (s->flags & AURIS_STATE_SYNC_FLAGS_PAIRED) == 0u)
+    // why flags_known is carried across from Core 0 at all (docs/pod/04-display-rendering.md §4.9).
+    // Not told yet is the rest of the handshake: a spinner until the first StateSync, through the
+    // transfer that a Dev-Release Service sends ahead of it (VIEW_TRANSFER above).
+    if (!s->flags_known)
+    {
+        return VIEW_CONNECTING;
+    }
+    if ((s->flags & AURIS_STATE_SYNC_FLAGS_PAIRED) == 0u)
     {
         return VIEW_NO_PAIRING;
     }
@@ -926,8 +933,9 @@ static void status_content(view_t view, const char **icon, const char **small, c
         *color = STATUS_WARNING;
         break;
     case VIEW_UNANSWERED:
-        // The main screen draws a spinner rather than an icon here; the panel needs a glyph.
-        *icon = NULL;
+        // An icon, not a spinner: unlike the two spinner views this one does not end by itself, and
+        // the remedy is a tap, not waiting (docs/pod/04-display-rendering.md §4.5).
+        *icon = AURIS_ICON_UNANSWERED;
         *small = AURIS_ICON_SMALL_UNANSWERED;
         *text = tr(STR_NOT_RESPONDING);
         *color = STATUS_NEUTRAL;
@@ -938,6 +946,13 @@ static void status_content(view_t view, const char **icon, const char **small, c
         *icon = NULL;
         *small = AURIS_ICON_SMALL_UNANSWERED;
         *text = tr(STR_CONFIGURING);
+        *color = STATUS_NEUTRAL;
+        break;
+    case VIEW_CONNECTING:
+        // A spinner too; the panel can be open over it, and the unanswered glyph stands in.
+        *icon = NULL;
+        *small = AURIS_ICON_SMALL_UNANSWERED;
+        *text = tr(STR_CONNECTING);
         *color = STATUS_NEUTRAL;
         break;
     case VIEW_NO_PAIRING:
@@ -969,7 +984,7 @@ static void update_panel_status(void)
 static void show_view(view_t view)
 {
     const bool controls = (view == VIEW_CONTROLS);
-    const bool spinner = (view == VIEW_UNANSWERED || view == VIEW_TRANSFER);
+    const bool spinner = (view == VIEW_TRANSFER || view == VIEW_CONNECTING);
 
     lv_obj_t *const control_parts[] = {s_arc, s_disc, s_touch, s_link_ok, s_name_label};
     for (unsigned i = 0; i < sizeof(control_parts) / sizeof(control_parts[0]); i++)
@@ -999,7 +1014,7 @@ static void show_view(view_t view)
         // and not a bug to re-investigate (docs/pod/04-display-rendering.md §4.5).
         lv_obj_clear_flag(s_spinner, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(s_status_icon, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(s_status_text, tr(view == VIEW_TRANSFER ? STR_CONFIGURING : STR_NOT_RESPONDING));
+        lv_label_set_text(s_status_text, tr(view == VIEW_TRANSFER ? STR_CONFIGURING : STR_CONNECTING));
         lv_obj_set_style_text_color(s_status_text, STATUS_NEUTRAL, LV_PART_MAIN);
         return;
     }
@@ -1204,6 +1219,8 @@ void main_screen_show(void)
 
     s_spinner = lv_spinner_create(s_status, 1000, 60);
     lv_obj_set_size(s_spinner, SPINNER_D, SPINNER_D);
+    lv_obj_set_style_arc_width(s_spinner, SPINNER_W, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(s_spinner, SPINNER_W, LV_PART_INDICATOR);
     lv_obj_align(s_spinner, LV_ALIGN_CENTER, 0, AURIS_STATUS_ICON_Y);
     lv_obj_set_style_arc_color(s_spinner, COLOR_ARC_TRACK, LV_PART_MAIN);
     lv_obj_set_style_arc_color(s_spinner, STATUS_NEUTRAL, LV_PART_INDICATOR);

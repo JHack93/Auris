@@ -19,6 +19,7 @@ typedef enum
     STR_NO_AUDIO_DEVICE,
     STR_UPDATING, // the updating screen (ui/updating_screen.h), two lines
     STR_CONFIGURING, // a Bulk transfer in progress (ui/main_screen.c)
+    STR_CONNECTING,  // handshake accepted, first StateSync not yet in (ui/main_screen.c)
 
     STR_DISPLAY,
     STR_BRIGHTNESS,

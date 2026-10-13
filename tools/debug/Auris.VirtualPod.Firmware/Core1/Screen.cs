@@ -67,6 +67,9 @@ public enum ScreenView
 
     /// <summary><c>VIEW_TRANSFER</c>: a Bulk transfer holds normal operation off, under a spinner.</summary>
     Configuring,
+
+    /// <summary><c>VIEW_CONNECTING</c>: the handshake is accepted and the first <c>StateSync</c> is not in yet, under a spinner.</summary>
+    Connecting,
 }
 
 public enum PanelState

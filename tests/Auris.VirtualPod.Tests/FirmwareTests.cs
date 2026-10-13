@@ -24,7 +24,7 @@ public class FirmwareTests
 
         Assert.Equal(["Handshake ProtocolVersion=5 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent());
         Assert.Equal(PodLinkState.Active, pod.Mirror.LinkState);
-        Assert.Equal(ScreenView.NoPairing, pod.Screen.View); // not told yet is shown as not paired
+        Assert.Equal(ScreenView.Connecting, pod.Screen.View); // not told yet is the rest of the handshake
     }
 
     [Theory]

@@ -44,9 +44,9 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
 - Text/labels placed away from vertical center get cut off fast on this round panel — usable chord width shrinks from the full 466 px at center to only ~130–150 px near the top/bottom edge. Any off-center label needs to budget for chord width, not panel diameter.
 - Mute toggle: central icon/button, worth a custom draw callback rather than a generic themed button (most frequently-interacted element).
 - Volume: `lv_arc` around the mute toggle — the natural LVGL match for a round display, and its built-in knob-dragging maps directly onto `ChangeStart` (press) → delta (value changed) → `ChangeEnd` (release), which is also exactly where the Core 1→Core 0 semantic event ring ([§3.3](03-multicore.md)) should hook in.
-- **Pending-state visualization — decided 2026-09-19, specified in [§2.8](02-usb-transport.md).** The shape: while a change is pending, the control simply stays where the user left it and shows no indicator at all (the healthy window is ~1 ms on hardware — an indicator keyed on "pending" would flash on every gesture and mean nothing). The arc's value during that window is the *provisional* value, and it is also where the next gesture starts. Only once a `ResyncRequest` has gone unanswered does the display change, and then it changes completely: controls hidden, spinner, `Unanswered`. Two hardware findings drove this rather than taste — a late resync silently discarding a completed drag, and an unanswered request leaving every gesture reverted while the Pod looked healthy from the host.
+- **Pending-state visualization — decided 2026-09-19, specified in [§2.8](02-usb-transport.md).** The shape: while a change is pending, the control simply stays where the user left it and shows no indicator at all (the healthy window is ~1 ms on hardware — an indicator keyed on "pending" would flash on every gesture and mean nothing). The arc's value during that window is the *provisional* value, and it is also where the next gesture starts. Only once a `ResyncRequest` has gone unanswered does the display change, and then it changes completely: controls hidden, `Unanswered`. Two hardware findings drove this rather than taste — a late resync silently discarding a completed drag, and an unanswered request leaving every gesture reverted while the Pod looked healthy from the host.
 - **Widget consequence of the spinner's size.** At ~¼ of the 466 px diameter it is ~116 px, so it straddles two of the eight partial-flush bands rather than sitting inside one (§4.3). That is close to the best case available for an animated element and nothing else is drawn in this state, but expect an occasional tear at the one band boundary it crosses — known in advance, cosmetically harmless in an error state, and not a bug to re-investigate. A full-diameter ring around the arc would not have been viable at all.
-- **No controllable state, no controls — decided 2026-09-19.** Whenever there is nothing to control, the audio controls are not shown disabled, greyed or stale: they are **replaced** by something that states the situation — the spinner for `Unanswered` ([§2.8](02-usb-transport.md)), and an icon for each of the others (no pairing, audio endpoint absent, no Service, incompatible firmware). This generalises what [§2.8](02-usb-transport.md) already decided for one state into the rule for all of them.
+- **No controllable state, no controls — decided 2026-09-19.** Whenever there is nothing to control, the audio controls are not shown disabled, greyed or stale: they are **replaced** by something that states the situation — a spinner for the two states that end by themselves (connecting, a transfer), and an icon for each of the others (`Unanswered` [§2.8](02-usb-transport.md), no pairing, audio endpoint absent, no Service, incompatible firmware). This generalises what [§2.8](02-usb-transport.md) already decided for one state into the rule for all of them.
 
   The reasoning is not cosmetic. Removing the control **opts the user out of producing intent that has no counterpart**, at the only place where a person can be stopped — before the gesture starts. Everything downstream is then a backstop rather than the mechanism: Core 1 stops producing, and Core 0's swallow rule ([§2.7](02-usb-transport.md)) only has to cover what was already in flight when the state changed. A disabled-looking control invites the tap that all of that machinery then has to absorb.
 
@@ -72,18 +72,22 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
   |---|---|---|---|
   | `WAITING_HANDSHAKE` / `SERVICE_UNAVAILABLE` | `extension_off` | red | No service |
   | `REJECTED` | `release_alert` | red | Update firmware |
-  | sync `UNANSWERED` | `lv_spinner`, no asset | neutral | Not responding |
-  | not told yet, or not paired | `link_off` | neutral | Not paired |
+  | a Bulk transfer seen by Core 1 ([§2.3](02-usb-transport.md)) | `lv_spinner` | neutral | Configuring… (it: Configurazione…) |
+  | sync `UNANSWERED` | `sync_problem` | neutral | Not responding |
+  | handshake accepted, first `StateSync` not in yet | `lv_spinner` | neutral | Connecting… (it: Connessione…) |
+  | not paired | `link_off` | neutral | Not paired |
   | paired, endpoint absent | `media_output_off` | amber | Card unavailable (it: Scheda non disponibile) |
   | controllable | arc, mute toggle, `LINK_OK`, the Pod name label | themed | — |
 
   A suspended bus has no view: the Pod is dark until the resume ([§2.10](02-usb-transport.md)).
 
+  **A spinner only for states that end by themselves** (2026-10-13): "Connecting…" and "Configuring…" share one 116 px `lv_spinner` with a 15 px stroke (half the default theme's ~31 px, chosen on the panel) and change only the caption. "Not responding" had the spinner until then; it became an icon because it can last indefinitely and its remedy is a tap, not waiting. "Connecting…" spans the handshake: until 2026-10-13 a Pod not told yet showed "Not paired", which was false for that moment; with a Dev-Release Service the caption turns to "Configuring…" if Core 1 catches the transfer, then the first `StateSync` decides the view.
+
   **`WAITING_HANDSHAKE` and `SERVICE_UNAVAILABLE` deliberately share one view.** They are genuinely different inside the firmware — never introduced versus introduced and then gone quiet — and §4.9's screen exists to tell them apart. To the person holding the Pod they are one situation with one remedy: go and look at the PC.
 
   **It boots into the fault view, not the controls.** A Pod on a phone charger must not show a working-looking slider. `UNANSWERED` is checked before the flags for [§2.8](02-usb-transport.md)'s reason — that state looks perfectly healthy from every other angle.
 
-  [§2.8](02-usb-transport.md)'s resync tap is implemented: while `Not responding`, a touch anywhere fires one `ResyncRequest` and never a bracket, since there is nothing to edit from. The target is the whole screen rather than the 116 px spinner.
+  [§2.8](02-usb-transport.md)'s resync tap is implemented: while `Not responding`, a touch anywhere fires one `ResyncRequest` and never a bracket, since there is nothing to edit from. The target is the whole screen rather than the icon.
 
   Captions are English placeholders compiled into the image, which [§9.3](09-runtime-tunables.md) accepts — a new language is a firmware release either way — but `pod_settings`' `language_id` has nothing to select between yet.
 
@@ -132,7 +136,7 @@ Two fonts, because the two render sizes are disjoint glyph sets — a status tha
 
 | Font | Size | Glyphs | Cost |
 |---|---|---|---|
-| `auris_icons_128` | 128 px, opsz 48, 4 bpp | `SPEAKER` (`volume_up`), `SPEAKER_OFF` (`volume_off`), `MIC` (`mic`), `MIC_OFF` (`mic_off`), `NO_PAIRING` (`link_off`), `NO_ENDPOINT` (`media_output_off`), `NO_SERVICE` (`extension_off`), `BAD_FIRMWARE` (`release_alert`) | ~43 KB flash |
+| `auris_icons_128` | 128 px, opsz 48, 4 bpp | `SPEAKER` (`volume_up`), `SPEAKER_OFF` (`volume_off`), `MIC` (`mic`), `MIC_OFF` (`mic_off`), `NO_PAIRING` (`link_off`), `NO_ENDPOINT` (`media_output_off`), `NO_SERVICE` (`extension_off`), `BAD_FIRMWARE` (`release_alert`), `UPDATING` (`downloading`), `UNANSWERED` (`sync_problem`, added 2026-10-13) | ~53 KB flash |
 | `auris_icons_32` | 32 px, opsz 24, 4 bpp | `LINK_OK` (`link`) | ~0.2 KB |
 
 128 px ≈ 10 mm at this panel's 326 ppi, which is the minimum comfortable finger target — the size is set by the touch target, not by taste. **A font glyph cannot be scaled at runtime in v8**, so both sizes are baked and any change means regenerating.
