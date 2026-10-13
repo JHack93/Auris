@@ -73,36 +73,53 @@
     }
     else
     {
-        <div>
-            @foreach (var tunable in _tunables)
+        @foreach (var group in TunableGroups)
+        {
+            <p class="scope-label">@GroupLabel(group.Key)</p>
+            @foreach (var tunable in group)
             {
+                var edited = Edited(tunable);
+                var valid = InRange(tunable, edited);
                 <div class="tune-row">
                     <div class="grow">
-                        <div class="item-title">@Humanize(tunable.Key)</div>
+                        <div class="item-title" title="@tunable.Description">@Humanize(tunable.Key)</div>
                         <div class="meta-faint">
                             @T["Dev_TunableDefault", tunable.PodDefault, tunable.Min, tunable.Max]
                         </div>
                     </div>
-                    @* Placeholder shows the Pod's own default; a blank field means "send nothing". *@
-                    <input class="field-num @NumberField.WidthClass(tunable.Min, tunable.Max)" type="number"
-                           min="@tunable.Min" max="@tunable.Max"
-                           placeholder="@tunable.PodDefault" value="@Edited(tunable)"
-                           aria-label="@Humanize(tunable.Key)"
+                    @* docs/service/19-per-pod-overrides.md §19.2: what the Pod's echo says it runs on, and why a save did not reach it. *@
+                    @* On its default and running it, a row has nothing to say; 16 identical chips would hide the one that matters. *@
+                    @if (tunable.Adopted is { } adopted && (tunable.Value is not null || AdoptedDiffers(tunable)))
+                    {
+                        <span class="chip @(AdoptedDiffers(tunable) ? "tone-warning" : "tone-success")">
+                            <span class="label">@T["Dev_TunableAdopted", adopted]</span>
+                        </span>
+                    }
+                    @if (tunable.Value is not null && !tunable.Delivered)
+                    {
+                        <span class="chip tone-warning" title="@tunable.Detail">
+                            <span class="label">@T["Dev_TunableNotDelivered"]</span>
+                        </span>
+                    }
+                    @* Placeholder shows the Pod's own default; a blank field means no override. *@
+                    <input class="field-num @NumberField.WidthClass(tunable.Min, tunable.Max) @(valid ? null : "invalid")"
+                           type="number" min="@tunable.Min" max="@tunable.Max"
+                           placeholder="@tunable.PodDefault" value="@edited"
+                           aria-label="@Humanize(tunable.Key)" aria-invalid="@(valid ? "false" : "true")"
+                           title="@(valid ? null : OutOfRangeHint(tunable))"
                            @onchange="e => OnTunableEdited(tunable.Key, e.Value?.ToString())" />
                     <button class="btn" @onclick="() => ResetTunableAsync(tunable)" disabled="@_busy">
                         <span class="label">@T["Common_Reset"]</span>
                     </button>
                 </div>
             }
-        </div>
+        }
 
         <div class="tunables-footer">
-            @* Truthful today: the Bulk data channel that would carry these to a Pod is enumerated but not
-               implemented (docs/root/05-interoperability.md §5.3), so Delivered is false everywhere. Said plainly rather than implied. *@
-            <span class="meta-faint">
-                @(_tunables.All(t => !t.Delivered) ? T["Dev_TunablesUndelivered"] : "")
-            </span>
-            <button class="btn primary" @onclick="SaveTunablesAsync" disabled="@(_busy || _edits.Count == 0)">
+            <button class="btn" @onclick="ResetAllTunablesAsync" disabled="@(_busy || _tunables.All(t => t.Value is null))">
+                <span class="label">@T["Dev_ResetAllOverrides"]</span>
+            </button>
+            <button class="btn primary" @onclick="SaveTunablesAsync" disabled="@(_busy || _edits.Count == 0 || HasInvalidEdit)">
                 <span class="label">@T["Dev_SaveOverrides"]</span>
             </button>
         </div>

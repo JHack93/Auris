@@ -213,9 +213,8 @@
   "Dev_Mute": "Muto",
   "Dev_Inject": "Inietta",
   "Dev_TunablesTitle": "Override dei parametri",
-  "Dev_TunablesHelp": "Vuoto significa che il Pod usa il proprio valore predefinito compilato — non viene inviato nulla finché non salvi un valore qui.",
+  "Dev_TunablesHelp": "Vuoto significa che il Pod usa il proprio valore predefinito. Ogni salvataggio invia al Pod l'elenco completo.",
   "Dev_TunableDefault": "Predefinito del Pod {0} · intervallo {1}–{2}",
-  "Dev_TunablesUndelivered": "Non ancora consegnati a un Pod — il canale Bulk che trasporta gli override non è ancora implementato.",
   "Dev_SaveOverrides": "Salva",
   "Dev_DebugWarning": "Solo Dev-Release. Gli override qui sotto sono salvati per Pod su questo PC e mai confrontati con le impostazioni di Service — la combinazione giusta è responsabilità tua.",
   "Dev_ForceResync": "Forza risincronizzazione",
@@ -440,5 +439,12 @@
   "Dev_PodBuild": "Build",
   "Dev_PodBuildDev": "Dev-Release",
   "Dev_PodBuildRelease": "Release",
-  "Dev_InjectionNeedsDevBuild": "Questa funzione è disponibile solo per Pod con firmware per sviluppatori."
+  "Dev_InjectionNeedsDevBuild": "Questa funzione è disponibile solo per Pod con firmware per sviluppatori.",
+  "Dev_TunablesGroupLink": "Tempi del collegamento",
+  "Dev_TunablesGroupInput": "Calibrazione dell'input",
+  "Dev_TunablesGroupOther": "Altro",
+  "Dev_TunableAdopted": "Il Pod usa {0}",
+  "Dev_TunableNotDelivered": "Non consegnato",
+  "Dev_TunableOutOfRange": "Intervallo ammesso {0}–{1}",
+  "Dev_ResetAllOverrides": "Ripristina tutto"
 }

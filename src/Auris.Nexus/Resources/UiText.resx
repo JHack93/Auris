@@ -674,13 +674,10 @@
     <value>Tunable overrides</value>
   </data>
   <data name="Dev_TunablesHelp" xml:space="preserve">
-    <value>Blank means the Pod runs on its own compiled-in default — nothing is sent unless you save a value here.</value>
+    <value>Blank means the Pod runs on its own default. Each save sends the Pod the whole list.</value>
   </data>
   <data name="Dev_TunableDefault" xml:space="preserve">
     <value>Pod default {0} · range {1}–{2}</value>
-  </data>
-  <data name="Dev_TunablesUndelivered" xml:space="preserve">
-    <value>Not yet delivered to a Pod — the Bulk channel that carries overrides isn&apos;t built yet.</value>
   </data>
   <data name="Dev_SaveOverrides" xml:space="preserve">
     <value>Save</value>
@@ -1353,5 +1350,26 @@
   </data>
   <data name="Dev_InjectionNeedsDevBuild" xml:space="preserve">
     <value>This feature is available only on Pods with developer firmware.</value>
+  </data>
+  <data name="Dev_TunablesGroupLink" xml:space="preserve">
+    <value>Link timing</value>
+  </data>
+  <data name="Dev_TunablesGroupInput" xml:space="preserve">
+    <value>Input calibration</value>
+  </data>
+  <data name="Dev_TunablesGroupOther" xml:space="preserve">
+    <value>Other</value>
+  </data>
+  <data name="Dev_TunableAdopted" xml:space="preserve">
+    <value>Pod runs {0}</value>
+  </data>
+  <data name="Dev_TunableNotDelivered" xml:space="preserve">
+    <value>Not delivered</value>
+  </data>
+  <data name="Dev_TunableOutOfRange" xml:space="preserve">
+    <value>Allowed range {0}–{1}</value>
+  </data>
+  <data name="Dev_ResetAllOverrides" xml:space="preserve">
+    <value>Reset all</value>
   </data>
 </root>
