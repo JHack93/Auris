@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.12.0-beta.1"></a>
+
+## [0.12.0-beta.1] — 2026-10-13
+
 ### Added
 - Developer releases: a Pod's tunables now reach the Pod. Saved values are sent when it connects and as soon as
   they are saved, every touch and timing tunable of the firmware can be set, and the Pod's own answer — clamped where
@@ -347,7 +351,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.11.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.12.0-beta.1...HEAD
+[0.12.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.12.0-beta.1
 [0.11.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.11.0-beta.1
 [0.10.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.10.0-beta.1
 [0.9.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.9.0-beta.1

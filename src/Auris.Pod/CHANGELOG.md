@@ -14,6 +14,8 @@ that appears.
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-10-13 · release `pod-v0.12.0-beta.1`
+
 ### Added
 - The Pod can receive timing and touch calibration from Auris (developer releases only send it). It takes a
   moment, during which touches are ignored; if it takes longer, the screen shows "Configuring…" and then goes
@@ -145,7 +147,8 @@ The first firmware beta.
   needed.
 - Works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.11.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.12.0-beta.1...HEAD
+[0.12.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.12.0-beta.1
 [0.11.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.11.0-beta.1
 [0.10.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.10.0-beta.1
 [0.9.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.9.0-beta.1
