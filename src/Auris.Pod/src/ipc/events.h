@@ -46,6 +46,9 @@ typedef struct
     uint8_t bus_suspended;
     // 1 while a Bulk transfer holds off normal operation (pod_state.h). Implies controllable == 0.
     uint8_t transfer_busy;
+    // Only meaningful while link_state is REJECTED: 1 when Service expects an older protocol than
+    // this firmware's, so the PC software is the side to update (docs/service/16-pod-protocol.md §16.2).
+    uint8_t pc_outdated;
     uint8_t sync_state;    // pod_sync_state_t
     // Bumped on every applied StateSync, so the consumer can tell a *new confirmation* from a
     // re-publish caused by something else (a link change, a flags-only update). This is what lets

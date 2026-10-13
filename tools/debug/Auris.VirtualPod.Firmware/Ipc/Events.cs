@@ -34,6 +34,10 @@ public sealed record RenderState
     public bool Controllable { get; init; }
     public bool BusSuspended { get; init; }
     public bool TransferBusy { get; init; }
+
+    /// <summary>Only meaningful while <see cref="LinkState"/> is Rejected: Service expects an older protocol, so the PC software is out of date.</summary>
+    public bool PcOutdated { get; init; }
+
     public PodSyncState SyncState { get; init; }
     public uint ConfirmSeq { get; init; }
     public AudioNameFlow AudioFlow { get; init; } = AudioNameFlow.Capture;

@@ -10,7 +10,8 @@
 // centre (docs/pod/04-display-rendering.md §4.5).
 static const char *const s_english[STR_COUNT] = {
     [STR_NO_SERVICE] = "No service",
-    [STR_UPDATE_FIRMWARE] = "Update firmware",
+    [STR_UPDATE_FIRMWARE] = "Update\nfirmware",
+    [STR_UPDATE_NEXUS] = "Update\nAuris Nexus",
     [STR_NOT_RESPONDING] = "Not responding",
     [STR_NOT_PAIRED] = "Not paired",
     [STR_NO_AUDIO_DEVICE] = "Card unavailable",
@@ -33,10 +34,11 @@ static const char *const s_english[STR_COUNT] = {
 
 static const char *const s_italian[STR_COUNT] = {
     [STR_NO_SERVICE] = "Nessun servizio",
-    [STR_UPDATE_FIRMWARE] = "Aggiorna firmware",
+    [STR_UPDATE_FIRMWARE] = "Aggiorna\nfirmware",
+    [STR_UPDATE_NEXUS] = "Aggiorna\nAuris Nexus",
     [STR_NOT_RESPONDING] = "Nessuna risposta",
     [STR_NOT_PAIRED] = "Non associato",
-    [STR_NO_AUDIO_DEVICE] = "Scheda non disponibile",
+    [STR_NO_AUDIO_DEVICE] = "Scheda\nnon disponibile",
     [STR_UPDATING] = "Aggiornamento firmware\xE2\x80\xA6\nNon scollegare",
     [STR_CONFIGURING] = "Configurazione\xE2\x80\xA6",
     [STR_CONNECTING] = "Connessione\xE2\x80\xA6",

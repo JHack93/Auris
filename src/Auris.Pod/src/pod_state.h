@@ -61,6 +61,8 @@ typedef struct
     // delivered or it fails. Normal operation is held off meanwhile — no intent, the controls replaced
     // by a spinner — which is the channel exclusivity rule (docs/pod/02-usb-transport.md §2.3).
     uint8_t transfer_busy;
+    // Which side a rejected handshake blames (pod_state_set_rejected); 0 in every other link state.
+    uint8_t pc_outdated;
 } pod_state_t;
 
 // True when user intent has a live counterpart to act on: the link is up, Service has told us
@@ -124,6 +126,11 @@ void pod_state_set_bus_suspended(pod_state_t *state, uint8_t suspended);
 // Moves only the transfer flag. Not a session boundary either: the session, its pairing and its
 // values all carry on through a transfer.
 void pod_state_set_transfer_busy(pod_state_t *state, uint8_t busy);
+
+// A HandshakeRejected: the REJECTED session boundary, carrying the version Service expects. Older
+// than this firmware's means the PC software is out of date, otherwise the firmware is
+// (docs/service/16-pod-protocol.md §16.2).
+void pod_state_set_rejected(pod_state_t *state, uint16_t expected_protocol_version);
 
 // Re-publishes the current state to Core 1 without changing it (used right after the initial
 // Handshake reply, so Core 1 has a first snapshot to work from).

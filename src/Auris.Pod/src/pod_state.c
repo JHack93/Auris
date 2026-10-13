@@ -28,6 +28,7 @@ void pod_state_init(pod_state_t *state)
     state->sync_state = POD_SYNC_CONFIRMED;
     state->bus_suspended = 0;
     state->transfer_busy = 0;
+    state->pc_outdated = 0;
     // Starts at 1, not 0, so the very first publish already differs from the zeroed mailbox a
     // consumer reads before Core 0 has ever spoken — otherwise the first real snapshot would look
     // like "nothing new" and never be adopted.
@@ -57,6 +58,7 @@ void pod_state_publish(const pod_state_t *state)
         .controllable = pod_state_is_controllable(state),
         .bus_suspended = state->bus_suspended,
         .transfer_busy = state->transfer_busy,
+        .pc_outdated = state->pc_outdated,
         .sync_state = (uint8_t)state->sync_state,
         .confirm_seq = state->confirm_seq,
         .audio_flow = state->audio_flow,
@@ -69,7 +71,8 @@ void pod_state_publish(const pod_state_t *state)
     pod_state_mailbox_publish(&event);
 }
 
-void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
+// The session boundary itself, without the publish, so a caller with more to set publishes once.
+static void enter_link(pod_state_t *state, pod_link_state_t link_state)
 {
     state->link_state = link_state;
 
@@ -96,7 +99,20 @@ void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
     state->pod_name[0] = '\0';
     // A transfer belongs to the session it started in; bulk_transfer.c drops it on the same events.
     state->transfer_busy = 0;
+    // Set again by pod_state_set_rejected, the one boundary that has a verdict to carry.
+    state->pc_outdated = 0;
+}
 
+void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state)
+{
+    enter_link(state, link_state);
+    pod_state_publish(state);
+}
+
+void pod_state_set_rejected(pod_state_t *state, uint16_t expected_protocol_version)
+{
+    enter_link(state, POD_LINK_REJECTED);
+    state->pc_outdated = expected_protocol_version < AURIS_PROTOCOL_VERSION ? 1u : 0u;
     pod_state_publish(state);
 }
 

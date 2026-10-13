@@ -71,15 +71,18 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
   | State | Icon | Colour | Caption |
   |---|---|---|---|
   | `WAITING_HANDSHAKE` / `SERVICE_UNAVAILABLE` | `extension_off` | red | No service |
-  | `REJECTED` | `release_alert` | red | Update firmware |
+  | `REJECTED`, Service expects a newer protocol (or equal) | `release_alert` | red | Update / firmware (it: Aggiorna / firmware) |
+  | `REJECTED`, Service expects an older protocol | `release_alert` | red | Update / Auris Nexus (it: Aggiorna / Auris Nexus) |
   | a Bulk transfer seen by Core 1 ([§2.3](02-usb-transport.md)) | `lv_spinner` | neutral | Configuring… (it: Configurazione…) |
   | sync `UNANSWERED` | `sync_problem` | neutral | Not responding |
   | handshake accepted, first `StateSync` not in yet | `lv_spinner` | neutral | Connecting… (it: Connessione…) |
   | not paired | `link_off` | neutral | Not paired |
-  | paired, endpoint absent | `media_output_off` | amber | Card unavailable (it: Scheda non disponibile) |
+  | paired, endpoint absent | `media_output_off` | amber | Card unavailable (it: Scheda / non disponibile) |
   | controllable | arc, mute toggle, `LINK_OK`, the Pod name label | themed | — |
 
   A suspended bus has no view: the Pod is dark until the resume ([§2.10](02-usb-transport.md)).
+
+  **Which side to update comes from the rejection** (2026-10-13): `HandshakeRejected` carries the protocol version Service expects, and Core 0 compares it with its own ([service §16.2](../service/16-pod-protocol.md)); until then every rejection read "Update firmware", wrong when the PC software was the side behind. "Auris Nexus" because that is where the user updates the PC software. A `/` in the table is a line break: the verb stays where a one-line caption sits and the object wraps below (the label is placed by its top, `status_layout.h`, and centre-aligned). Only the captions that need it wrap; in English none of the others do, in Italian "Scheda non disponibile" does.
 
   **A spinner only for states that end by themselves** (2026-10-13): "Connecting…" and "Configuring…" share one 116 px `lv_spinner` with a 15 px stroke (half the default theme's ~31 px, chosen on the panel) and change only the caption. "Not responding" had the spinner until then; it became an icon because it can last indefinitely and its remedy is a tap, not waiting. "Connecting…" spans the handshake: until 2026-10-13 a Pod not told yet showed "Not paired", which was false for that moment; with a Dev-Release Service the caption turns to "Configuring…" if Core 1 catches the transfer, then the first `StateSync` decides the view.
 

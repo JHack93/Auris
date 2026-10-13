@@ -70,6 +70,9 @@ public enum ScreenView
 
     /// <summary><c>VIEW_CONNECTING</c>: the handshake is accepted and the first <c>StateSync</c> is not in yet, under a spinner.</summary>
     Connecting,
+
+    /// <summary><c>VIEW_OUTDATED_PC</c>: rejected because Service expects an older protocol; the PC software is the side to update.</summary>
+    OutdatedPc,
 }
 
 public enum PanelState

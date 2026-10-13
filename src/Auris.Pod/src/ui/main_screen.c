@@ -212,6 +212,7 @@ typedef enum
     VIEW_CONTROLS = 0,
     VIEW_NO_SERVICE,
     VIEW_BAD_FIRMWARE,
+    VIEW_OUTDATED_PC, // rejected because Service expects an older protocol: update the PC software
     VIEW_NO_PAIRING,
     VIEW_NO_ENDPOINT,
     VIEW_UNANSWERED,
@@ -865,9 +866,9 @@ static view_t decide_view(const pod_render_state_event_t *s)
     case POD_LINK_SERVICE_UNAVAILABLE:
         return VIEW_NO_SERVICE;
     case POD_LINK_REJECTED:
-        // Today a rejected handshake means the version check failed (docs/root/05-interoperability.md §5.6's
-        // exact-match policy), which is a firmware mismatch by definition.
-        return VIEW_BAD_FIRMWARE;
+        // A rejected handshake means the version check failed (docs/root/05-interoperability.md §5.6's
+        // exact-match policy); the expected version says which side is behind.
+        return s->pc_outdated ? VIEW_OUTDATED_PC : VIEW_BAD_FIRMWARE;
     default:
         break;
     }
@@ -924,6 +925,12 @@ static void status_content(view_t view, const char **icon, const char **small, c
         *icon = AURIS_ICON_BAD_FIRMWARE;
         *small = AURIS_ICON_SMALL_BAD_FIRMWARE;
         *text = tr(STR_UPDATE_FIRMWARE);
+        *color = STATUS_ERROR;
+        break;
+    case VIEW_OUTDATED_PC:
+        *icon = AURIS_ICON_BAD_FIRMWARE;
+        *small = AURIS_ICON_SMALL_BAD_FIRMWARE;
+        *text = tr(STR_UPDATE_NEXUS);
         *color = STATUS_ERROR;
         break;
     case VIEW_NO_ENDPOINT:
@@ -1230,6 +1237,7 @@ void main_screen_show(void)
     // near the rim, where usable width collapses to 130-150 px.
     s_status_text = lv_label_create(s_status);
     lv_obj_set_style_text_font(s_status_text, &auris_text_24, LV_PART_MAIN);
+    lv_obj_set_style_text_align(s_status_text, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN); // two-line captions
     // By its top edge (ui/status_layout.h). The container is panel-sized, centred and unpadded, so
     // its top is the panel's.
     lv_obj_align(s_status_text, LV_ALIGN_TOP_MID, 0, CO5300_HEIGHT / 2 + AURIS_STATUS_TEXT_TOP);

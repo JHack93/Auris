@@ -267,7 +267,25 @@ public class FirmwareTests
 
         pod.Receive(new HandshakeRequest());
         pod.Receive(new HandshakeRejected { ExpectedProtocolVersion = 5 });
-        Assert.Equal(ScreenView.BadFirmware, pod.Screen.View);
+        Assert.Equal(ScreenView.BadFirmware, pod.Screen.View); // equal cannot be a version verdict: the firmware default
+    }
+
+    [Theory]
+    [InlineData(6, ScreenView.BadFirmware, false)] // Service is newer: update the Pod
+    [InlineData(4, ScreenView.OutdatedPc, true)]   // Service is older: update the PC software
+    public void HandshakeRejected_BlamesTheSideThatIsBehind(ushort expected, ScreenView view, bool pcOutdated)
+    {
+        var pod = new FirmwareHarness();
+        pod.Receive(new HandshakeRequest());
+        pod.Receive(new HandshakeRejected { ExpectedProtocolVersion = expected });
+
+        Assert.Equal(PodLinkState.Rejected, pod.Mirror.LinkState);
+        Assert.Equal(pcOutdated, pod.Mirror.PcOutdated);
+        Assert.Equal(view, pod.Screen.View);
+
+        pod.Receive(new HandshakeRequest()); // a fresh session forgets the verdict
+        Assert.False(pod.Mirror.PcOutdated);
+        Assert.Equal(ScreenView.Connecting, pod.Screen.View);
     }
 
     [Fact]

@@ -410,10 +410,14 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
 #endif
 
     case AURIS_MSG_HANDSHAKE_REJECTED:
-        // No UI to reflect "incompatible firmware" onto yet (docs/pod/04-display-rendering.md §4.5, docs/pod/08-open-product-decisions.md §8, open) — stop
-        // the simulated interaction traffic until a fresh HandshakeRequest re-arms the link.
-        pod_state_set_link(state, POD_LINK_REJECTED);
+    {
+        // Sticky until a fresh HandshakeRequest; the expected version says which side to update
+        // (docs/service/16-pod-protocol.md §16.2).
+        auris_handshake_rejected_t msg;
+        memcpy(&msg, payload, sizeof(msg));
+        pod_state_set_rejected(state, msg.expected_protocol_version);
         break;
+    }
 
     case AURIS_MSG_AUDIO_NAME:
     {

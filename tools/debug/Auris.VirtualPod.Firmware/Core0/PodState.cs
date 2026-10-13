@@ -29,6 +29,9 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
     /// <summary>A Bulk transfer holds normal operation off (bulk_transfer.h).</summary>
     public bool TransferBusy { get; private set; }
 
+    /// <summary>Which side a rejected handshake blames (<see cref="SetRejected"/>); false in every other link state.</summary>
+    public bool PcOutdated { get; private set; }
+
     /// <summary><c>pod_state_is_controllable</c>: link up, told where we stand, and the answer was "paired, audio present".</summary>
     public bool IsControllable =>
         LinkState == PodLinkState.Active && FlagsKnown && !BusSuspended && !TransferBusy
@@ -44,6 +47,7 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
         Controllable = IsControllable,
         BusSuspended = BusSuspended,
         TransferBusy = TransferBusy,
+        PcOutdated = PcOutdated,
         SyncState = SyncState,
         ConfirmSeq = ConfirmSeq,
         AudioFlow = AudioFlow,
@@ -55,6 +59,20 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
     /// <summary>Every call is a session boundary, ACTIVE → ACTIVE included (hardware-confirmed 2026-09-19).</summary>
     public void SetLink(PodLinkState linkState)
     {
+        EnterLink(linkState);
+        Publish();
+    }
+
+    /// <summary><c>pod_state_set_rejected</c>: the Rejected boundary, carrying which side the expected version blames, in one publish.</summary>
+    public void SetRejected(ushort expectedProtocolVersion, ushort ownProtocolVersion)
+    {
+        EnterLink(PodLinkState.Rejected);
+        PcOutdated = expectedProtocolVersion < ownProtocolVersion;
+        Publish();
+    }
+
+    private void EnterLink(PodLinkState linkState)
+    {
         LinkState = linkState;
         Flags = 0;
         FlagsKnown = false;
@@ -62,7 +80,7 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
         ClearAudioIdentity();
         PodName = "";
         TransferBusy = false;
-        Publish();
+        PcOutdated = false;
     }
 
     public void ApplyPodName(in PodNameText name)

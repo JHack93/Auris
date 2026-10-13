@@ -342,7 +342,7 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
             case PodLinkState.WaitingHandshake or PodLinkState.ServiceUnavailable:
                 return ScreenView.NoService;
             case PodLinkState.Rejected:
-                return ScreenView.BadFirmware;
+                return s.PcOutdated ? ScreenView.OutdatedPc : ScreenView.BadFirmware;
             case PodLinkState.Updating:
                 return ScreenView.Updating;
         }

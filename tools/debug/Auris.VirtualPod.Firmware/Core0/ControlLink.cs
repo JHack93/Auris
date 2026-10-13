@@ -204,7 +204,8 @@ public sealed class ControlLink
                 break;
 
             case ControlMessageId.HandshakeRejected:
-                _state.SetLink(PodLinkState.Rejected);
+                ControlFrame.TryDecode<HandshakeRejected>(frame, out var rejected);
+                _state.SetRejected(rejected.ExpectedProtocolVersion, _identity.ProtocolVersion);
                 break;
 
             case ControlMessageId.AudioName:

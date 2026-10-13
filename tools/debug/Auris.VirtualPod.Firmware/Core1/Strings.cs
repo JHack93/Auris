@@ -9,10 +9,11 @@ internal static class Strings
         return view switch
         {
             ScreenView.NoService => italian ? "Nessun servizio" : "No service",
-            ScreenView.BadFirmware => italian ? "Aggiorna firmware" : "Update firmware",
+            ScreenView.BadFirmware => italian ? "Aggiorna\nfirmware" : "Update\nfirmware",
+            ScreenView.OutdatedPc => italian ? "Aggiorna\nAuris Nexus" : "Update\nAuris Nexus",
             ScreenView.Unanswered => italian ? "Nessuna risposta" : "Not responding",
             ScreenView.NoPairing => italian ? "Non associato" : "Not paired",
-            ScreenView.NoEndpoint => italian ? "Scheda non disponibile" : "Card unavailable",
+            ScreenView.NoEndpoint => italian ? "Scheda\nnon disponibile" : "Card unavailable",
             ScreenView.Updating => italian ? "Aggiornamento firmware…\nNon scollegare" : "Updating Firmware…\nDon't Unplug",
             ScreenView.Configuring => italian ? "Configurazione…" : "Configuring…",
             ScreenView.Connecting => italian ? "Connessione…" : "Connecting…",

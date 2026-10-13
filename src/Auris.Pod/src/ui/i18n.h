@@ -13,7 +13,8 @@
 typedef enum
 {
     STR_NO_SERVICE = 0,
-    STR_UPDATE_FIRMWARE,
+    STR_UPDATE_FIRMWARE, // two lines: the verb where one-line captions sit, the object below
+    STR_UPDATE_NEXUS,    // the same, when the PC software is the side out of date
     STR_NOT_RESPONDING,
     STR_NOT_PAIRED,
     STR_NO_AUDIO_DEVICE,
