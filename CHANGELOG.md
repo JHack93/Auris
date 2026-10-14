@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.13.1-beta.1"></a>
+
+## [0.13.1-beta.1] — 2026-10-14
+
 ### Fixed
 - Auris Nexus: **Sign in** to GitHub (for updates and Pod firmware) showed nothing after the click: the code to enter
   on GitHub and the button to open it now appear at once. After choosing **Use a token**, **Cancel** goes back to
@@ -373,7 +377,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.13.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.13.1-beta.1...HEAD
+[0.13.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.13.1-beta.1
 [0.13.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.13.0-beta.1
 [0.12.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.12.0-beta.1
 [0.11.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.11.0-beta.1
