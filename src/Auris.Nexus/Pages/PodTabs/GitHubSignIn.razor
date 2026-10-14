@@ -34,6 +34,7 @@
         <div class="hstack">
             <input class="field" type="password" @bind="_token" @bind:event="oninput" @onkeydown="OnTokenKeyDown"
                    placeholder="@T["GitHub_TokenPlaceholder"]" aria-label="@T["GitHub_TokenPlaceholder"]" />
+            <button class="btn no-shrink" @onclick="CancelToken" disabled="@_busy"><span class="label">@T["Common_Cancel"]</span></button>
             <button class="btn primary no-shrink" @onclick="ApplyTokenAsync" disabled="@(_busy || string.IsNullOrWhiteSpace(_token))">
                 <span class="label">@T["GitHub_Apply"]</span>
             </button>

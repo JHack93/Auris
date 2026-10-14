@@ -12,6 +12,11 @@ still to come.
 
 ## [Unreleased]
 
+### Fixed
+- Auris Nexus: **Sign in** to GitHub (for updates and Pod firmware) showed nothing after the click: the code to enter
+  on GitHub and the button to open it now appear at once. After choosing **Use a token**, **Cancel** goes back to
+  the choice.
+
 <a id="v0.13.0-beta.1"></a>
 
 ## [0.13.0-beta.1] — 2026-10-14

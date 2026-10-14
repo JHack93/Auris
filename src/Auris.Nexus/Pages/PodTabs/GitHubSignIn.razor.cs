@@ -37,6 +37,11 @@ public partial class GitHubSignIn
             _busy = false;
         }
 
+        // Blazor renders a handler's component when the handler first yields and when it ends, not in between: the wait
+        // below can last until the code expires (~15 minutes), so without this the code never appeared and the button
+        // stayed disabled, as the first yield had left it (found 2026-10-14, the first live sign-in).
+        StateHasChanged();
+
         _wait?.Cancel();
         var wait = _wait = new CancellationTokenSource();
         try
@@ -65,6 +70,14 @@ public partial class GitHubSignIn
     {
         _wait?.Cancel();
         _device = null;
+    }
+
+    /// <summary>Back to the choice between signing in and a token, dropping whatever was typed.</summary>
+    private void CancelToken()
+    {
+        _tokenMode = false;
+        _token = "";
+        _error = null;
     }
 
     private async Task ApplyTokenAsync()
