@@ -36,6 +36,8 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
 
 **One correction to the reasoning this section used to carry.** It said v8 was "proven with this exact BSP". That was about the *vendor's* LVGL port, which Auris Pod does not use: `src/display/` is ours, with three deliberate departures from the vendor BSP (§4.9). So the port risk of v9 was always lower than that sentence implied. The honest reasons to stay are narrower — far more community material to check an unfamiliar API against, and it is what was already vendored.
 
+**Not an open point** (user, 2026-10-14): v9 was weighed again during the frame-rate work, which is now closed ([§6.6](06-execution-budget.md)); its style cache was backported instead (§4.10). A port is discussed again only if a real need comes up.
+
 **And the real argument for v9 is one neither side raised at the time: v8 is end-of-life upstream.** This is deferred cost, not avoided cost. The port is cheaper once the widget tree exists and the display layer has proven its abstraction than now, while the board's UI behaviour is still being learned. What keeps that option cheap is a discipline rather than a plan: **every `lv_*` call that concerns the display or the input device lives in `src/ui/lv_port.c` and nowhere else**, so a v9 port touches that file and the widgets, never `display/` or `touch/` beneath them.
 
 ## 4.5 Round-display layout and widget design
