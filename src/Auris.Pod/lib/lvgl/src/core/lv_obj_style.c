@@ -54,6 +54,9 @@ static void trans_anim_ready_cb(lv_anim_t * a);
 static lv_layer_type_t calculate_layer_type(lv_obj_t * obj);
 static void fade_anim_cb(void * obj, int32_t v);
 static void fade_in_anim_ready(lv_anim_t * a);
+/* AURIS PATCH: style cache - docs/pod/04-display-rendering.md §4.10 */
+static void refresh_prop_is_set(lv_obj_t * obj);
+static bool prop_may_be_set(const lv_obj_t * obj, lv_part_t part, lv_style_prop_t prop);
 
 /**********************
  *  STATIC VARIABLES
@@ -152,7 +155,9 @@ void lv_obj_remove_style(lv_obj_t * obj, lv_style_t * style, lv_style_selector_t
 
 void lv_obj_report_style_change(lv_style_t * style)
 {
-    if(!style_refr) return;
+    /* AURIS PATCH: style cache - docs/pod/04-display-rendering.md §4.10
+     * No early return while style refresh is disabled: lv_obj_refresh_style still rebuilds the
+     * property masks of every object using `style`, then returns before refreshing anything.*/
     lv_disp_t * d = lv_disp_get_next(NULL);
 
     while(d) {
@@ -167,6 +172,10 @@ void lv_obj_report_style_change(lv_style_t * style)
 void lv_obj_refresh_style(lv_obj_t * obj, lv_style_selector_t selector, lv_style_prop_t prop)
 {
     LV_ASSERT_OBJ(obj, MY_CLASS);
+
+    /* AURIS PATCH: style cache - docs/pod/04-display-rendering.md §4.10
+     * Before the early return, so styles changed while refresh is disabled still update the masks.*/
+    refresh_prop_is_set(obj);
 
     if(!style_refr) return;
 
@@ -225,7 +234,11 @@ lv_style_value_t lv_obj_get_style_prop(const lv_obj_t * obj, lv_part_t part, lv_
     lv_style_value_t value_act;
     bool inheritable = lv_style_prop_has_flag(prop, LV_STYLE_PROP_INHERIT);
     lv_style_res_t found = LV_STYLE_RES_NOT_FOUND;
-    while(obj) {
+    /* AURIS PATCH: style cache - docs/pod/04-display-rendering.md §4.10
+     * A non-inherited property no attached style holds for this part goes straight to the
+     * not-found tail below, which also gives WIDTH/HEIGHT their class default.*/
+    bool skip_search = !inheritable && obj && !prop_may_be_set(obj, part, prop);
+    while(obj && !skip_search) {
         found = get_prop_core(obj, part, prop, &value_act);
         if(found == LV_STYLE_RES_FOUND) break;
         if(!inheritable) break;
@@ -341,6 +354,7 @@ void _lv_obj_style_create_transition(lv_obj_t * obj, lv_part_t part, lv_state_t 
 
     _lv_obj_style_t * style_trans = get_trans_style(obj, part);
     lv_style_set_prop(style_trans->style, tr_dsc->prop, v1);   /*Be sure `trans_style` has a valid value*/
+    refresh_prop_is_set(obj); /* AURIS PATCH: style cache - docs/pod/04-display-rendering.md §4.10 */
 
     if(tr_dsc->prop == LV_STYLE_RADIUS) {
         if(v1.num == LV_RADIUS_CIRCLE || v2.num == LV_RADIUS_CIRCLE) {
@@ -830,6 +844,7 @@ static void trans_anim_start_cb(lv_anim_t * a)
 
     _lv_obj_style_t * style_trans = get_trans_style(tr->obj, tr->selector);
     lv_style_set_prop(style_trans->style, tr->prop, tr->start_value);   /*Be sure `trans_style` has a valid value*/
+    refresh_prop_is_set(tr->obj); /* AURIS PATCH: style cache - docs/pod/04-display-rendering.md §4.10 */
 
 }
 
@@ -890,4 +905,53 @@ static void fade_anim_cb(void * obj, int32_t v)
 static void fade_in_anim_ready(lv_anim_t * a)
 {
     lv_obj_remove_local_style_prop(a->var, LV_STYLE_OPA, 0);
+}
+
+/* AURIS PATCH: style cache - docs/pod/04-display-rendering.md §4.10
+ * Each object keeps one 64-bit mask for LV_PART_MAIN and one for every other part: bit (prop & 0x3F)
+ * is set when any attached style (local, transition, theme or added; any state) holds a property
+ * hashing there. A shared bit only costs a normal search, never a wrong answer. The masks are
+ * rebuilt from `obj->styles`, never updated incrementally; a property removed without a rebuild
+ * only leaves a bit set, which is safe.*/
+
+static inline void mark_prop_is_set(uint32_t * is_set, lv_style_prop_t prop)
+{
+    uint32_t bit = LV_STYLE_PROP_ID_MASK(prop) & 0x3F;
+    is_set[bit >> 5] |= (uint32_t)1 << (bit & 0x1F);
+}
+
+static void refresh_prop_is_set(lv_obj_t * obj)
+{
+    obj->style_main_prop_is_set[0] = 0;
+    obj->style_main_prop_is_set[1] = 0;
+    obj->style_other_prop_is_set[0] = 0;
+    obj->style_other_prop_is_set[1] = 0;
+
+    uint32_t i;
+    for(i = 0; i < obj->style_cnt; i++) {
+        const lv_style_t * style = obj->styles[i].style;
+        uint32_t * is_set = lv_obj_style_get_selector_part(obj->styles[i].selector) == LV_PART_MAIN ?
+                            obj->style_main_prop_is_set : obj->style_other_prop_is_set;
+
+        /*The same three layouts lv_style_get_prop reads*/
+        uint32_t j;
+        if(style->prop1 == LV_STYLE_PROP_ANY) {
+            for(j = 0; j < style->prop_cnt; j++) mark_prop_is_set(is_set, style->v_p.const_props[j].prop);
+        }
+        else if(style->prop_cnt > 1) {
+            const uint16_t * props = (const uint16_t *)(style->v_p.values_and_props +
+                                                        style->prop_cnt * sizeof(lv_style_value_t));
+            for(j = 0; j < style->prop_cnt; j++) mark_prop_is_set(is_set, props[j]);
+        }
+        else if(style->prop_cnt == 1) {
+            mark_prop_is_set(is_set, style->prop1);
+        }
+    }
+}
+
+static bool prop_may_be_set(const lv_obj_t * obj, lv_part_t part, lv_style_prop_t prop)
+{
+    const uint32_t * is_set = part == LV_PART_MAIN ? obj->style_main_prop_is_set : obj->style_other_prop_is_set;
+    uint32_t bit = prop & 0x3F;
+    return (is_set[bit >> 5] & ((uint32_t)1 << (bit & 0x1F))) != 0;
 }

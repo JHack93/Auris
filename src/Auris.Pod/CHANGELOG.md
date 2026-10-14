@@ -14,6 +14,9 @@ that appears.
 
 ## [Unreleased]
 
+### Changed
+- Scrolling and sliding pages draw slightly faster.
+
 ## [0.12.0] — 2026-10-13 · release `pod-v0.12.0-beta.1`
 
 ### Added

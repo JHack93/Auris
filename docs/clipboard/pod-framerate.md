@@ -42,7 +42,7 @@ Style ~7.9 ms, other ~9.2, glyphs ~5.8, shapes 2.7, rect 2.1, labels 1.6, rounde
 Font data in SRAM, 240–250 MHz and 52-line bands are held by the user (2026-10-11, RAM kept for future work); pod §6.6 records why and what font data would cost.
 
 4. **Fewer objects per page** — design, the user's call. Pick the target from the second suite's per-scene results (pod §6.6), not from the older dev-tools-list or Info readings: in Normal every scene is bounded by the panel slide's shared tail, and the dev pages (DRAW heaviest) carry the highest averages.
-5. **Cheaper lookups** — measured 2026-10-14 (session 5): the parent walk is short, the cost is LVGL's own unset-property reads; being done as the LVGL style cache patch (*Next* below).
+5. **Cheaper lookups** — done 2026-10-14: the LVGL style cache patch (session 6).
 6. **LVGL 9 parallel draw units on Core 0** — the big lever, deferred port (pod §4.4); now in line with the §3.2 principle, still a large change for the user to decide.
 
 ## Instruments available
@@ -115,40 +115,9 @@ Measured with a temporary probe in the dev-build wrapper of `lv_obj_get_style_pr
 - **By property** (per frame / share answered by the default): border_width 740 / 96%, pad_left 480 / 99%, pad_right 474 / 100%, clip_corner 398 / 100%, border_post 387 / 92%, width 248 / 49%, pad_top 247 / 90%, pad_bottom 241 / 90%, radius 230 / 82%, transform_width 220 / 100% — ~71% of all lookups. All non-inherited, all LVGL's own per-object, per-band reads in `lib/lvgl/src/core/lv_obj.c` `lv_obj_draw` (cover check, main and post draw, content area and scrollbar geometry). No change to our styles removes them.
 - **Fewer objects and taller bands are exhausted** (user, 2026-10-14). LVGL 9 was weighed and set aside for this: its style cache (`LV_OBJ_STYLE_CACHE`, 9.1+, to be confirmed against its sources if ever needed) is the same fix, but the port touches every UI file and the profiler, and does not reduce *other*.
 
-## Next: style cache patch in LVGL 8.4 (decided 2026-10-14) — handover
+## Session 6 (2026-10-14): style cache patch, done
 
-**Decided (user, 2026-10-14):** backport LVGL 9's style cache idea into the vendored LVGL 8.4 (`src/Auris.Pod/lib/lvgl`, a plain copy with no local changes until now). The first local change to LVGL, agreed as a new approach (root §10.2): no further sign-off for the patch itself, only for anything beyond it.
-
-### Order of work
-
-1. **Baseline on HEAD first**: the §6.6 baseline row is from 2026-10-11 and later commits may have moved it. Build the Dev-Release, flash (below), then on the Pod: (a) BENCH → Start: Normal and Dev avg / 95th / worst / frames; (b) the reference drag: rotate 90°, hub → RESET, drag the LINK page list ~10 s finger down, hub → FREEZE, DRAW page, finger-down card, Mid column: Frame, Style, Other, Objects, Lookups. The user does the physical steps and reads the figures.
-2. **Implement the patch** (below); build with 0 warnings.
-3. **The same two measurements**, then a visual pass with the user over every screen (main screen, panel, each settings page, all four rotations, the dev pages). A stale cache shows as a missing border, wrong padding or a wrong size, not as a crash.
-4. **Keep it only if** the drag frame drops clearly (rough expectation 3–5 ms of ~34 in Dev-Release, less in Release, which has no wrapper) and nothing on screen changed; otherwise revert and record the result.
-5. **Document** (below), add the §6.6 rows, update this file. Commit only on the user's instruction (`perf(pod): …`, with a one-line entry in `src/Auris.Pod/CHANGELOG.md` if scrolling got visibly smoother).
-
-### The patch
-
-- **State per object: two 32-bit masks**, `style_main_prop_is_set` and `style_other_prop_is_set`, in `lv_obj_t` (`lib/lvgl/src/core/lv_obj.h`, beside `styles` / `style_cnt`). Bit `prop & 0x1F` is set when any attached style (local, transition, theme or added; any state) holds that property for `LV_PART_MAIN`, respectively for any other part. Hashed into 32 bits as LVGL 9 does: a collision only costs a normal lookup, never a wrong answer. +8 bytes per object.
-- **Rebuild, never update incrementally**: one static `refresh_prop_is_set(obj)` in `lib/lvgl/src/core/lv_obj_style.c` clears both masks and ORs in every property of every style in `obj->styles`. A style keeps its properties in `prop1` + `v_p.value1`, `v_p.values_and_props`, or `v_p.const_props`; enumerate them by following `lv_style_get_prop`'s own branches (`misc/lv_style.h`). Custom properties go through the same hash after `LV_STYLE_PROP_ID_MASK`.
-- **Call it wherever `obj->styles`, or a style attached to the object, changes** (all in `lv_obj_style.c`): `lv_obj_add_style`, `lv_obj_remove_style`, `lv_obj_set_local_style_prop` and `…_meta`, `lv_obj_remove_local_style_prop`, `get_trans_style` and `_lv_obj_style_create_transition` (a transition style is created and given a value), `trans_del`, and `lv_obj_refresh_style`, which `lv_obj_report_style_change` reaches for a shared style edited after it was attached. **In `lv_obj_refresh_style`, rebuild before its `if(!style_refr) return;`**, or a refresh disabled through `lv_obj_enable_style_refresh(false)` leaves the masks stale. Zero the masks when an object is created and when its styles are all freed (follow `lv_obj_constructor` / `lv_obj_class_create_obj` and `_lv_obj_destruct`).
-- **The shortcut**, at the top of `lv_obj_get_style_prop`: when the property is **not** inheritable (`LV_STYLE_PROP_INHERIT`) and its bit is clear in the asked part's mask, skip the search and fall into the existing not-found tail — **not** straight to `lv_style_prop_get_default`: that tail also gives `WIDTH` / `HEIGHT` their class default (`width_def` / `height_def`), and width is a top-ten lookup. Inherited properties keep the normal path.
-- **Check our code for the one stale-cache trap**: a shared `lv_style_t` changed with `lv_style_set_*` after it was added to objects, without `lv_obj_report_style_change` (LVGL 8 silently tolerated it). Today `lv_obj_add_style` is used only in `src/ui/settings_panel.c` (3 calls); confirm those styles are never changed afterwards, or add the report call.
-- **Mark every changed block** `/* AURIS PATCH: style cache - docs/pod/04-display-rendering.md §4.10 */` so `grep -rn "AURIS PATCH" src/Auris.Pod/lib/lvgl` lists them all.
-- **Reading the profiler**: the committed wrapper `__wrap_lv_obj_get_style_prop` sits outside the shortcut, so *Lookups* stays the same and *Style* drops. That is the expected reading.
-
-### Documenting it in the repo (part of the change)
-
-- **Pod §4.10** (`docs/pod/04-display-rendering.md`): a new paragraph, *Local patches to LVGL*: what the style cache does and why (one line of the numbers above, citing §6.6), the files and functions it touches, the `AURIS PATCH` marker, the stale-cache symptom, and the rule: **re-apply on an LVGL 8.x update; drop it on a port to LVGL 9** and use that version's own style cache instead.
-- **Pod §4.4** (LVGL v8 for v1): one line that the vendored copy carries local patches, pointing to §4.10.
-- **Pod §6.6**: the baseline and patched rows, with the session-5 finding (LVGL's fixed per-object, per-band reads, 87% misses) as the reason.
-- **`src/Auris.Pod/CLAUDE.md` rules**: one bullet: `lib/lvgl` carries local patches marked `AURIS PATCH` and listed in §4.10; never replace it with an upstream copy without re-applying them.
-- When this topic closes, move this file's outcome into §6.6 and delete the file (ask first).
-
-### Build and flash
-
-- `src/Auris.Pod/build-devrel/` had been configured with `POD_DEV_TOOLS=OFF`, a plain Release; it was reconfigured with `-DPOD_DEV_TOOLS=ON` on 2026-10-14. **After flashing, check that Service's `list-pods` reports `build-type: dev-release`**, or the figures are not from the profiler build.
-- Flash with the Pod test bench (*Instruments available* above): no BOOT button needed. If that is unavailable, the installed Service is a normal Release (no `enter-loader`) and picotool cannot reach the running Pod, so the user puts the Pod in BOOTSEL and the `.uf2` is copied onto the `RP2350` drive.
+LVGL 9's style cache backported into the vendored 8.4 (64-bit masks, not 32: with 32 the hottest reads collide with set properties). Kept: drag style 5.0 → 3.8 ms, frame 23.8 → 22.9; Dev bundle 18.0 / 29.8 → 17.1 / 27.0; visual pass clean. Written into pod §4.10 (*Local patches to LVGL*), §4.4, §6.6, pod `CLAUDE.md`, `lib/lvgl/README.auris.md`. **Session 5's times were at 150 MHz** (a stale `build-devrel/` cache); its shares stand, its ms do not. Before flashing, check `POD_SYS_CLK_MHZ=220` in the build folder's cache.
 
 ## Rules to keep
 

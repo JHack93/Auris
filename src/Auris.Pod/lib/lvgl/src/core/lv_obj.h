@@ -175,6 +175,9 @@ typedef struct _lv_obj_t {
     struct _lv_obj_t * parent;
     _lv_obj_spec_attr_t * spec_attr;
     _lv_obj_style_t * styles;
+    /* AURIS PATCH: style cache - docs/pod/04-display-rendering.md §4.10 */
+    uint32_t style_main_prop_is_set[2];  /**< Bit (prop & 0x3F): some style of LV_PART_MAIN may hold `prop`*/
+    uint32_t style_other_prop_is_set[2]; /**< The same for every other part*/
 #if LV_USE_USER_DATA
     void * user_data;
 #endif

@@ -25,5 +25,9 @@ upstream's `env_support/cmake/custom.cmake` would, minus those two targets.
 default carries an `AURIS:` comment explaining why, so a future template diff can tell
 our decisions apart from upstream's defaults.
 
-Nothing in this folder is edited. If it ever needs to be, say so here — a patched
-vendor tree that looks pristine is how an upgrade silently loses a fix.
+## Local patches
+
+This folder carries local patches, each block marked `AURIS PATCH`
+(`grep -rn "AURIS PATCH" src/Auris.Pod/lib/lvgl`), described in
+`docs/pod/04-display-rendering.md` §4.10 — a patched vendor tree that looks pristine is how
+an upgrade silently loses a fix. Re-apply them on an 8.x update; drop them on a port to v9.

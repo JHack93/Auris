@@ -46,6 +46,8 @@ The Cortex-M33 has a hardware single-precision FPU, so LVGL's `float` easing and
 | Step | Normal | Dev |
 |---|---|---|
 | Baseline, 2026-10-11 (220 MHz, 0°; the Pod test bench in Service's place) | 9.8 / 22.5 (99th 23.5, worst 28.9; 415 frames, 78% at 60 fps, 0% under 30) | 18.0 / 30.0 (99th 30.5, worst 30.8; ~567 frames, 40% at 60 fps, 0% under 30) |
+| Baseline again, 2026-10-14 (0.12.0) | 9.7 / 22.5 (worst 28.6; 415 frames) | 18.0 / 29.8 (worst 30.6; 566 frames) |
+| **LVGL style cache (current)**, 2026-10-14 ([§4.10](04-display-rendering.md)) | 9.5 / 21.8 (worst 27.6; 415 frames) | 17.1 / 27.0 (worst 27.4; 565 frames) |
 
 - **Draw-bound.** Bus is 1.0–1.2 ms a frame in both bundles and rotate 0.0 (every scene but *Rotate* runs at 0°, and Rotate's transpose is Core 0's): drawing on Core 1 is the frame. The bus wait that remains is a band that drew faster than the previous one was sent (a full band is ~1.5 ms at 55 MHz, and its buffer is held for the whole transfer at 0°) plus the previous frame's tail; releasing bands at once with a copy on Core 0 could take at most that ~1 ms, so it is not worth doing yet.
 - **Per scene**, Normal (avg / 95th / worst): Volume 1.5 / 1.8 / 1.9, Mute 11.8 / 14.7 / 14.7, Settings panel 14.4 / 22.8 / 23.5, Brightness 8.1 / 22.5 / 24.3, Language 13.0 / 22.8 / 23.5, Info 13.4 / 22.8 / 28.9, Rotate 13.6 / 22.8 / 23.5. Every scene that opens the panel shares the ~22.8 / 23.5 tail: the panel sliding over the whole screen. Dev: Dev Tools 15.0 / 27.0 / 28.5, LINK 17.4 / 25.3 / 28.4, INPUT 18.4 / 26.3 / 28.4, DRAW 21.5 / 30.5 / 30.8, SYSTEM 18.4 / 26.0 / 28.4, Dev controls 13.3 / 24.8 / 28.4 — dense label cards, drawing cost.
@@ -91,13 +93,17 @@ What these established: **pages are expensive to draw on their own** — the Inf
 | Square disc; ring mask drawn by hand, only while sliding | 32.4 | 1.4 | — | 20.3 | 5.3 | — | — |
 | (split: `style` and `layout` timed apart) | 35.1 | 1.2 | 8.7 | 11.4 | 6.4 | 345 | 9365 |
 | Panel delivery on Core 0, at 90° | 36.1 | 1.0 | 10.0 | 12.1 | 5.8 | 371 | 10.6k |
-| **44-line bands (current)**, 90° | **30.5** | 0.9 | 7.9 | 9.2 | 5.8 | 266 | 8283 |
+| 44-line bands, 90° | 30.5 | 0.9 | 7.9 | 9.2 | 5.8 | 266 | 8283 |
+| Baseline again, 2026-10-14 (0.12.0, LINK page list), 90° | 23.8 | — | 5.0 | 6.6 | — | 212 | 5263 |
+| **LVGL style cache (current)**, 90° | **22.9** | — | 3.8 | 6.7 | — | 214 | 5321 |
 
 What it established:
 - **Rounded rectangles were half the frame**: every disc was a full-screen circle, with a 666 px ring border to hide its corners, redrawn in every band. A disc is now square — the glass rounds it at rest — and a hand-drawn ring mask (one fill per side per row, anti-aliased edge) shows only while it slides.
 - **Layout is not the cost** (0.4 ms): scrolling by setting the column's `y` does not relayout. What remains is per object per band: ~27 style lookups at ~0.9 µs each (LVGL 8.4 has no style cache; inherited text props walk the parent chain) and ~6 draw events — about 58 µs per object draw. The levers are fewer object draws (taller bands, fewer objects on screen) or cheaper ones.
 - **Objects off screen cost almost nothing**: LVGL skips an object outside the band after one rectangle test (`lv_obj_redraw`, `refr_obj`), without lookups or events. Building only the visible part of a long list would save heap, not frame time.
 - **Images, layers, the ring mask, layout and Core 1's wait for delivery each stayed under 1 ms**; the DRAW page shows them as one *Minor* row.
+- **What the style lookups are spent on** (2026-10-14, a temporary probe in the lookup wrapper, never committed; run at 150 MHz by mistake, so its times are not comparable, its shares are): per lookup 1.5 levels and 2.0 styles scanned, **87% answered by the property's default**. The ten most read properties (border width, paddings, clip corner, border post, width, radius, transform width; ~71% of lookups) are all non-inherited, read by LVGL itself per object and per band in `lv_obj_draw`. Neither the theme nor the inherited walk is the cost, and no change to our styles removes them. Fewer objects and taller bands were exhausted (user), and LVGL 9 was set aside for this alone, so its style cache was backported ([§4.10](04-display-rendering.md)).
+- **The style cache bought** −1.2 ms of style (−24%) and −0.9 ms of frame on the drag, and −2.8 ms on the Dev bundle's 95th. *Lookups* stays the same because the wrapper counts them before the shortcut. The ~3.8 ms left includes the wrapper's own fixed cost per lookup, which Release does not have. Visual pass over every screen and rotation: clean.
 - **Open options**, not yet measured: fewer objects per visible page; setting inherited text properties on labels themselves; LVGL 9's parallel draw units (the big lever, the port of §4.4).
 - **Held, on purpose** (user, 2026-10-11): RAM is kept for future development, so nothing more goes into SRAM for frame rate. **52-line bands** (+23 KB) are out. **Font data in SRAM** is parked until there is a reason: the two text fonts are ~46 KB in full (`auris_text_24` 21.2 KB of bitmaps, `auris_text_18` 12.8 KB, plus ~12 KB of glyph metrics and kerning between them), against ~6 ms of glyphs per scrolling frame whose share spent waiting on flash is unmeasured; measure with everything moved before choosing what to keep. **240–250 MHz** is not pursued: at most ~13% for less margin on every Pod in the field, on a chip rated for 150 MHz, and a soak first ([§7.2](07-toolchain-build.md)).
 
