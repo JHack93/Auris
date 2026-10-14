@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+### Fixed
+- Auris Nexus: the text in notes and warnings (such as "Waiting — the Pod isn't connected") is centred in its
+  outline instead of sitting low.
+
 <a id="v0.12.0-beta.1"></a>
 
 ## [0.12.0-beta.1] — 2026-10-13

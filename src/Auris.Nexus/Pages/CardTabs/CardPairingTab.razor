@@ -80,7 +80,7 @@
     {
         <div class="inline-note @(_failed ? "tone-danger" : "tone-success") m-0">
             <Icon Name="@(_failed ? IconName.Error : IconName.Saved)" Class="icon-xs" />
-            <span>@message</span>
+            <span class="label">@message</span>
         </div>
         <DevDetail Text="@_detail" />
     }

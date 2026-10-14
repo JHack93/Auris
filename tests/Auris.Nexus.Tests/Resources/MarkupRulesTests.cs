@@ -229,6 +229,8 @@ public partial class MarkupRulesTests
                 }
                 while (rest != previous);
 
+                // A Razor block around a child element (a note's optional Retry button) is not text.
+                rest = RazorBlockScaffold().Replace(rest, string.Empty);
                 if (rest.Trim().Length > 0)
                 {
                     found.Add($"{NexusSource.Relative(file)}: {startTag.Split('\n')[0].Trim()} … {rest.Trim()}");
@@ -277,11 +279,15 @@ public partial class MarkupRulesTests
         return -1;
     }
 
-    [GeneratedRegex(@"<(?<tag>button|a|span)\b")]
+    [GeneratedRegex(@"<(?<tag>button|a|span|div)\b")]
     private static partial Regex ControlStart();
 
-    [GeneratedRegex("""\bclass="(?:btn|pill|chip|seg-btn|link-chip)(?=[\s"])""")]
+    [GeneratedRegex("""\bclass="(?:btn|pill|chip|seg-btn|link-chip|inline-note)(?=[\s"])""")]
     private static partial Regex ControlClass();
+
+    /// <summary>The control-flow lines of a Razor block: <c>@if (…)</c>, <c>else</c>, and its braces.</summary>
+    [GeneratedRegex(@"@(?:if|foreach|for|switch)\b[^\r\n]*|\belse\b[^\r\n{]*|[{}]")]
+    private static partial Regex RazorBlockScaffold();
 
     /// <summary>A self-closing element, or one with no element inside it.</summary>
     [GeneratedRegex(@"<(\w+)\b[^<>]*/>|<(\w+)\b[^<>]*>[^<]*</\2>", RegexOptions.Singleline)]
