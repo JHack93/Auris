@@ -72,4 +72,4 @@ Auris.VirtualPod ctl VPOD-1 <command>
 | `raw <hex>` | Bytes straight onto the pipe, bypassing the firmware — a bus analyser's injection, for malformed input |
 | `tunable <name> <value>` | One override on top of those already adopted, by contract name (`arc-change-rate`), adopted through the firmware's own `TunableSet` as a `TunablesSet` would be — clamped as the firmware clamps, with no transfer and no waiting state |
 
-**A GUI** is a client of this pipe: it draws `screen` events and sends touch commands. Whether to build one is open ([§14](14-open-items.md)).
+**A GUI** is a client of this pipe: it draws `screen` events and sends touch commands. None is planned (user, 2026-10-14): an agent already drives the emulated Pod through this pipe, so a window would add little. The design keeps one cheap to add — no logic of its own, only the drawing — if a real need comes up.
