@@ -59,6 +59,11 @@ Three builds, mirroring the PC side's ([service §18.3](../service/18-release-va
   55 MHz at 220 (75 at 150). Measured: frames about 28% faster than at 150 MHz, benchmark peak +1.9 °C. If it
   ever falters, 1.20 V is the next regulator step. Measurements: [§6.6](06-execution-budget.md).
 
+- **The version is read when a build folder is configured**, not at every build (`CMakeLists.txt` reads
+  `src/pod_version.h` with `file(STRINGS)`). A local folder configured before a version bump keeps stamping the old
+  version into the image's identity, and a firmware update from it is refused as a version mismatch (found
+  2026-10-14: `build-devrel/` built 0.11.0 under 0.12.0 sources). Reconfigure it after a bump (`cmake -S . -B
+  build-devrel`). The release script is immune, since it configures fresh folders every run.
 - **`POD_DEV_TOOLS`** is the one switch: on by default in Debug, off otherwise; the release script always passes
   it explicitly, so a stale cache never decides it. With it off, no developer code is linked (checked with
   `nm`). Today it carries the render benchmark ([§6.6](06-execution-budget.md)) and the handling of injection (`SetVolume`/`SetMute`,

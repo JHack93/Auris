@@ -14,7 +14,7 @@
     <Product>Auris</Product>
     <!-- One version for Auris Service, Auris Nexus and Auris Setup, bumped together at every release
          (docs/setup/02-versioning.md §2). tools/release reads it from here; nothing else restates it. -->
-    <Version>0.12.0-beta.1</Version>
+    <Version>0.13.0-beta.1</Version>
   </PropertyGroup>
 
 </Project>

@@ -12,10 +12,14 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.13.0-beta.1"></a>
+
+## [0.13.0-beta.1] — 2026-10-14
+
 ### Changed
 - While you drag the volume on the Pod, a mute made elsewhere (in Windows, another app or Auris Nexus) reaches the
   Pod at once instead of after you let go; while you tap mute, a volume change made elsewhere does too. The Pod shows
-  it once its firmware is updated to the version released alongside.
+  it with firmware 0.13.0.
 
 ### Fixed
 - Auris Nexus keeps the right size and stays sharp when its window moves to a display with different scaling. Before,
@@ -364,7 +368,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.12.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.13.0-beta.1...HEAD
+[0.13.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.13.0-beta.1
 [0.12.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.12.0-beta.1
 [0.11.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.11.0-beta.1
 [0.10.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.10.0-beta.1

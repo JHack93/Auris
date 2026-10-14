@@ -14,11 +14,13 @@ that appears.
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-10-14 · release `pod-v0.13.0-beta.1`
+
 ### Changed
 - Scrolling and sliding pages draw slightly faster.
 - While you drag the volume, the mute icon follows a mute made elsewhere (in Windows, or by another app) at once,
-  instead of after you let go. A volume change made elsewhere while you tap mute shows at once too. Needs the
-  matching Auris Service; with an older one the Pod behaves as before.
+  instead of after you let go. A volume change made elsewhere while you tap mute shows at once too. Needs Auris
+  0.13.0-beta.1; with an older one the Pod behaves as before.
 
 ## [0.12.0] — 2026-10-13 · release `pod-v0.12.0-beta.1`
 
@@ -153,7 +155,8 @@ The first firmware beta.
   needed.
 - Works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.12.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.13.0-beta.1...HEAD
+[0.13.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.13.0-beta.1
 [0.12.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.12.0-beta.1
 [0.11.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.11.0-beta.1
 [0.10.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.10.0-beta.1
