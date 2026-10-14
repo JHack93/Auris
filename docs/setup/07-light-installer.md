@@ -9,7 +9,7 @@ Assets are fetched through the GitHub REST API (`/repos/JHack93/Auris/releases/t
 
 Any token is held in memory only, sent only to `api.github.com`, never persisted or logged. Asset downloads follow GitHub's redirect to a pre-signed storage URL **without** the token (`github-download.ps1`); the token reaches that script through an environment variable of the child process, never its command line. Auris Nexus's Pod firmware download uses the same scheme ([nexus §11](../nexus/11-updates.md)).
 
-**In `/QUICK`** ([§11](11-implementation.md)), every page is skipped except this one, which still appears when neither anonymous access nor `gh` works: a quick light update on a private repository asks for a sign-in rather than failing. The page itself is not yet seen live — `gh` has always given access — though a quick light update without it passed on a published release (2026-10-10, [nexus §13](../nexus/13-open-items.md)).
+**In `/QUICK`** ([§11](11-implementation.md)), every page is skipped except this one, which still appears when neither anonymous access nor `gh` works: a quick light update on a private repository asks for a sign-in rather than failing. Seen live 2026-10-15 with `gh` logged out (0.12.0-beta.1 → 0.13.1-beta.1, a pasted token); it follows Nexus's own sign-in, so such an update asks twice until the repository is public ([nexus §11.2](../nexus/11-updates.md)).
 
 The device flow's wait is a bounded poll (GitHub's interval, until the code expires) — the protocol itself, since GitHub has no push for "the user approved", and it runs inside the installer, not in an Auris component.
 
