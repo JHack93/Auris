@@ -1,3 +1,5 @@
+using System.Windows;
+using System.Windows.Threading;
 using Microsoft.AspNetCore.Components.WebView;
 using Microsoft.AspNetCore.Components.WebView.Wpf;
 using Microsoft.Extensions.Logging;
@@ -57,6 +59,8 @@ public static class NexusWebView
 #endif
         };
 
+        FollowDpiChanges(view);
+
         if (transparent)
         {
             // WebView2 paints its own background until the page has loaded; transparent here is what lets a window
@@ -65,6 +69,39 @@ public static class NexusWebView
         }
 
         return view;
+    }
+
+    /// <summary>
+    /// Keeps the page sharp and at the right scale when its window moves to a monitor of another scale
+    /// (docs/nexus/03-lifecycle.md §3.5). The BlazorWebView renders through WebView2CompositionControl, which reads the
+    /// DPI only when its size changes; a move keeps the size in device-independent units, so the control would keep the
+    /// old monitor's bitmap size and WPF would stretch it — 0.8× or 1.56× and blurred. One layout pass at a size a pixel
+    /// smaller, then back, is a real size change: the control re-reads the DPI and renders at the new resolution.
+    /// </summary>
+    private static void FollowDpiChanges(BlazorWebView view)
+    {
+        Window? subscribed = null;
+        view.Loaded += (_, _) =>
+        {
+            var window = Window.GetWindow(view);
+            if (window is null || window == subscribed)
+            {
+                return;
+            }
+
+            subscribed = window;
+            window.DpiChanged += (_, _) =>
+            {
+                var control = view.WebView;
+                if (control.ActualWidth < 2)
+                {
+                    return;
+                }
+
+                control.Width = control.ActualWidth - 1;
+                control.Dispatcher.InvokeAsync(() => control.ClearValue(FrameworkElement.WidthProperty), DispatcherPriority.Render);
+            };
+        };
     }
 
     /// <summary>

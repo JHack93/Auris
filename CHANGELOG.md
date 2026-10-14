@@ -13,6 +13,8 @@ still to come.
 ## [Unreleased]
 
 ### Fixed
+- Auris Nexus keeps the right size and stays sharp when its window moves to a display with different scaling. Before,
+  the content came out too large or small and blurred until Nexus was restarted on that display.
 - Auris Nexus: the text in notes and warnings (such as "Waiting — the Pod isn't connected") is centred in its
   outline instead of sitting low.
 
