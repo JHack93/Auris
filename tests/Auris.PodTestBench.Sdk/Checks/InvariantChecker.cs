@@ -53,6 +53,7 @@ public sealed class InvariantChecker
     private bool _awaitConfirmation;
     private int? _displayedMuted;
     private int? _displayedMutedBeforeConfirm;
+    private int? _undecidedMuted; // a mid-bracket StateSync's Muted, seen before the bracket's first value said its kind
 
     public event Action<Violation>? Violated;
 
@@ -158,11 +159,16 @@ public sealed class InvariantChecker
                     }
                 }
 
-                // Mid-bracket the Pod filters Volume and Muted (docs/pod/02-usb-transport.md §2.7): the display does not move.
-                if (!_bracketOpen)
+                // Mid-bracket the Pod drops the field its gesture edits and keeps the other (docs/pod/02-usb-transport.md §2.7):
+                // the mute shows during a volume bracket, not during a mute bracket. Before the bracket's first value the wire
+                // does not say which it is, though the Pod knows: held until that value tells.
+                if (!_bracketOpen || (_bracketVolume is not null && _bracketMuted is null))
                 {
-                    _displayedMutedBeforeConfirm = _displayedMuted;
-                    _displayedMuted = muted;
+                    ShowMuted(muted);
+                }
+                else if (_bracketVolume is null && _bracketMuted is null)
+                {
+                    _undecidedMuted = muted;
                 }
 
                 break;
@@ -205,6 +211,7 @@ public sealed class InvariantChecker
                 _bracketDeltas = 0;
                 _bracketVolume = null;
                 _bracketMuted = null;
+                _undecidedMuted = null;
                 _awaitConfirmation = false;
                 break;
 
@@ -222,6 +229,12 @@ public sealed class InvariantChecker
                     Report("volume-granularity", frame, $"VolumeChanged={volume} is not a whole percent and matches no injection");
                 }
 
+                if (_bracketVolume is null && _bracketMuted is null && _undecidedMuted is { } undecided)
+                {
+                    ShowMuted(undecided); // a volume bracket after all: the Pod kept that mute
+                }
+
+                _undecidedMuted = null;
                 _bracketVolume = volume;
                 break;
 
@@ -245,6 +258,7 @@ public sealed class InvariantChecker
                 _displayedMutedBeforeConfirm = null;
                 _displayedMuted = muted;
                 _bracketMuted = muted;
+                _undecidedMuted = null; // a mute bracket: the Pod dropped it
                 break;
 
             case ControlMessageId.ChangeEnd:
@@ -298,7 +312,14 @@ public sealed class InvariantChecker
         _awaitConfirmation = false;
         _displayedMuted = null;
         _displayedMutedBeforeConfirm = null;
+        _undecidedMuted = null;
         _pendingInjections.Clear();
+    }
+
+    private void ShowMuted(int muted)
+    {
+        _displayedMutedBeforeConfirm = _displayedMuted;
+        _displayedMuted = muted;
     }
 
     private void Report(string rule, FrameRecord frame, string text)

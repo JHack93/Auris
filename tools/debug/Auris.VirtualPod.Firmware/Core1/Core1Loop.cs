@@ -131,7 +131,7 @@ public sealed class Core1Loop
         while (snapshot.Controllable && _injections.TryPop(out var inject))
         {
             _trace.Write(TraceSource.Core1, "inject-replay", $"{inject.Kind} {inject.Value}");
-            Emit(IntentKind.ChangeStart);
+            Emit(IntentKind.ChangeStart, (ushort)(inject.Kind == InjectKind.Volume ? BracketKind.Volume : BracketKind.Mute));
             Emit(inject.Kind == InjectKind.Volume ? IntentKind.VolumeDelta : IntentKind.MuteDelta, inject.Value);
             Emit(IntentKind.ChangeEnd);
         }

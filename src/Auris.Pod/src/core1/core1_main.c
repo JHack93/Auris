@@ -69,7 +69,7 @@ static void push_intent(pod_intent_kind_t kind, uint16_t value)
 // and this stays correct meanwhile.
 static void replay_injection(pod_intent_kind_t kind, uint16_t value)
 {
-    push_intent(POD_INTENT_CHANGE_START, 0);
+    push_intent(POD_INTENT_CHANGE_START, kind == POD_INTENT_VOLUME_DELTA ? POD_BRACKET_VOLUME : POD_BRACKET_MUTE);
     push_intent(kind, value);
     push_intent(POD_INTENT_CHANGE_END, 0);
 }

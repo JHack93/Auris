@@ -55,6 +55,12 @@ typedef struct
     // Core 1 hold the user's value: it adopts volume/muted only when this number moves, and
     // otherwise leaves the displayed value exactly where the gesture left it (docs/pod/02-usb-transport.md §2.8).
     uint32_t confirm_seq;
+    // Bumped when a StateSync that landed mid-bracket delivered the one field the gesture is NOT
+    // editing (docs/pod/02-usb-transport.md §2.7): volume during a mute bracket, mute during a volume
+    // bracket. Not a confirmation — confirm_seq does not move and sync_state is untouched — but a
+    // fact about the other control, which Core 1 adopts at once unless a finger is on that control.
+    uint32_t volume_seq;
+    uint32_t muted_seq;
     // Which endpoint this Pod is driving, from AudioName (docs/service/16-pod-protocol.md §16.4).
     // Carried in the mirror rather than in a mailbox of its own, unlike the diagnostics below:
     // this is protocol truth that changes only when Service speaks, which is exactly what the
@@ -132,6 +138,17 @@ typedef struct
     uint16_t value; // VOLUME: basis points. MUTE: 0/1.
 } pod_inject_event_t;
 
+// What a bracket edits, carried as POD_INTENT_CHANGE_START's value. Core 1 knows it the moment the
+// finger lands on a control; Core 0 needs it from that same moment, because a StateSync can land
+// before the bracket's first delta, and Core 0 keeps the other field of a mid-bracket sync
+// (docs/pod/02-usb-transport.md §2.7). Internal to the Pod: the wire's ChangeStart carries no kind.
+typedef enum
+{
+    POD_BRACKET_UNKNOWN = 0, // treated as editing both: every value is dropped, as before kinds existed
+    POD_BRACKET_VOLUME = 1,
+    POD_BRACKET_MUTE = 2,
+} pod_bracket_kind_t;
+
 typedef enum
 {
     POD_INTENT_CHANGE_START = 0,
@@ -154,5 +171,5 @@ typedef enum
 typedef struct
 {
     uint8_t kind;   // pod_intent_kind_t
-    uint16_t value; // VOLUME_DELTA: new volume (bp). MUTE_DELTA: new muted (0/1). unused otherwise.
+    uint16_t value; // CHANGE_START: pod_bracket_kind_t. VOLUME_DELTA: new volume (bp). MUTE_DELTA: new muted (0/1). unused otherwise.
 } pod_intent_event_t;

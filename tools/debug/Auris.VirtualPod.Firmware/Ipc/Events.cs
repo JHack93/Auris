@@ -40,6 +40,13 @@ public sealed record RenderState
 
     public PodSyncState SyncState { get; init; }
     public uint ConfirmSeq { get; init; }
+
+    /// <summary>Bumped when a mid-bracket sync delivered only the volume (docs/pod/02-usb-transport.md §2.7); not a confirmation.</summary>
+    public uint VolumeSeq { get; init; }
+
+    /// <summary>The same for mute.</summary>
+    public uint MutedSeq { get; init; }
+
     public AudioNameFlow AudioFlow { get; init; } = AudioNameFlow.Capture;
     public bool AudioIdentityKnown { get; init; }
     public string AudioAlias { get; init; } = "";
@@ -88,6 +95,15 @@ public enum InjectKind : byte
 
 /// <summary><c>pod_inject_event_t</c>, Core 0 → Core 1.</summary>
 public readonly record struct InjectEvent(InjectKind Kind, ushort Value);
+
+/// <summary><c>pod_bracket_kind_t</c>: what a bracket edits, carried as <see cref="IntentKind.ChangeStart"/>'s value; never on the wire.</summary>
+public enum BracketKind : ushort
+{
+    /// <summary>Treated as editing both: every value of a mid-bracket sync is dropped.</summary>
+    Unknown = 0,
+    Volume = 1,
+    Mute = 2,
+}
 
 /// <summary><c>pod_intent_kind_t</c>.</summary>
 public enum IntentKind : byte

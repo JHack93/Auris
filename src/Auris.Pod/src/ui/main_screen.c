@@ -236,6 +236,10 @@ static uint16_t s_volume_pct; // ditto
 // publish (pod_state.c seeds confirm_seq at 1), so the first snapshot after boot always counts as
 // new and the widgets are never left showing defaults nobody chose.
 static uint32_t s_adopted_seq;
+// The same for the one-field updates a mid-bracket sync carries (ipc/events.h volume_seq/muted_seq).
+// Both start at 0, as Core 0's counters do, so nothing is adopted before one has moved.
+static uint32_t s_adopted_volume_seq;
+static uint32_t s_adopted_muted_seq;
 
 // Press tracking for the mute area, and for the full-screen status view.
 static bool s_press_moved;
@@ -676,7 +680,7 @@ static void touch_event_cb(lv_event_t *e)
         // out now, at full speed; only the outward half of the animation is allowed to be late.
         s_muted = !s_muted;
 
-        emit(POD_INTENT_CHANGE_START, 0);
+        emit(POD_INTENT_CHANGE_START, POD_BRACKET_MUTE);
         emit(POD_INTENT_MUTE_DELTA, s_muted ? 1u : 0u);
         emit(POD_INTENT_CHANGE_END, 0);
 
@@ -815,7 +819,7 @@ static void arc_event_cb(lv_event_t *e)
         }
         s_arc_bracket = true;
         s_volume_pct = (uint16_t)lv_arc_get_value(arc);
-        emit(POD_INTENT_CHANGE_START, 0);
+        emit(POD_INTENT_CHANGE_START, POD_BRACKET_VOLUME);
         emit(POD_INTENT_VOLUME_DELTA, (uint16_t)(s_volume_pct * BP_PER_PERCENT));
         break;
 
@@ -1411,6 +1415,28 @@ void main_screen_apply_state(const pod_render_state_event_t *snapshot)
     // Core 0 already drops volume/mute from a StateSync that lands mid-bracket and applies only
     // its flags, without bumping the sequence (docs/pod/02-usb-transport.md §2.7, pod_state_apply_sync_flags_only), so a
     // confirmation cannot arrive to fight a gesture in progress.
+    //
+    // What it does keep is the field the gesture is NOT editing, with that field's own sequence
+    // (docs/pod/02-usb-transport.md §2.7): a mute made elsewhere during a volume drag, a volume change during a mute
+    // tap. Taken at once, mid-gesture, unless a finger is on that very control — then held, like a
+    // confirmation, and taken after release.
+    if (snapshot->muted_seq != s_adopted_muted_seq && !lv_obj_has_state(s_touch, LV_STATE_PRESSED))
+    {
+        s_adopted_muted_seq = snapshot->muted_seq;
+        const bool muted = snapshot->muted != 0u;
+        if (muted != s_muted)
+        {
+            s_muted = muted;
+            apply_mute_appearance();
+        }
+    }
+    if (snapshot->volume_seq != s_adopted_volume_seq && !lv_obj_has_state(s_arc, LV_STATE_PRESSED))
+    {
+        s_adopted_volume_seq = snapshot->volume_seq;
+        s_volume_pct = (uint16_t)(snapshot->volume / BP_PER_PERCENT);
+        lv_arc_set_value(s_arc, s_volume_pct);
+    }
+
     if (snapshot->confirm_seq == s_adopted_seq)
     {
         return;

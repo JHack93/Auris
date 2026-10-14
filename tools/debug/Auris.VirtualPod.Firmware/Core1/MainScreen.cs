@@ -24,6 +24,8 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
     private bool _viewValid;
     private bool _controllable;
     private uint _adoptedSeq;
+    private uint _adoptedVolumeSeq;
+    private uint _adoptedMutedSeq;
 
     private Target _pressTarget;
     private bool _pressMoved;
@@ -110,7 +112,7 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         }
 
         _arcBracket = true;
-        Emit(IntentKind.ChangeStart);
+        Emit(IntentKind.ChangeStart, (ushort)BracketKind.Volume);
         Emit(IntentKind.VolumeDelta, (ushort)(VolumePercent * PanelGeometry.BpPerPercent));
     }
 
@@ -186,7 +188,7 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
                 }
 
                 Muted = !Muted;
-                Emit(IntentKind.ChangeStart);
+                Emit(IntentKind.ChangeStart, (ushort)BracketKind.Mute);
                 Emit(IntentKind.MuteDelta, Muted ? (ushort)1 : (ushort)0);
                 Emit(IntentKind.ChangeEnd);
                 break;
@@ -404,6 +406,19 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         {
             AdoptionHeld = false;
             return;
+        }
+
+        // The field a mid-bracket sync kept (docs/pod/02-usb-transport.md §2.7): taken at once unless a finger is on that control.
+        if (snapshot.MutedSeq != _adoptedMutedSeq && _pressTarget != Target.Mute)
+        {
+            _adoptedMutedSeq = snapshot.MutedSeq;
+            Muted = snapshot.Muted;
+        }
+
+        if (snapshot.VolumeSeq != _adoptedVolumeSeq && _pressTarget != Target.Arc)
+        {
+            _adoptedVolumeSeq = snapshot.VolumeSeq;
+            VolumePercent = snapshot.Volume / PanelGeometry.BpPerPercent;
         }
 
         if (snapshot.ConfirmSeq == _adoptedSeq)

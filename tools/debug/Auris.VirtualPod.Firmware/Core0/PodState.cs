@@ -18,6 +18,12 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
     /// <summary>Starts at 1 so the first publish differs from the zeroed mailbox Core 1 reads before Core 0 has spoken.</summary>
     public uint ConfirmSeq { get; private set; } = 1;
 
+    /// <summary>Bumped by <see cref="ApplySyncVolumeOnly"/>; starts at 0 like Core 1's copy.</summary>
+    public uint VolumeSeq { get; private set; }
+
+    /// <summary>Bumped by <see cref="ApplySyncMutedOnly"/>.</summary>
+    public uint MutedSeq { get; private set; }
+
     public StateSyncFlags Flags { get; private set; }
     public bool FlagsKnown { get; private set; }
     public AudioNameFlow AudioFlow { get; private set; } = AudioNameFlow.Capture;
@@ -50,6 +56,8 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
         PcOutdated = PcOutdated,
         SyncState = SyncState,
         ConfirmSeq = ConfirmSeq,
+        VolumeSeq = VolumeSeq,
+        MutedSeq = MutedSeq,
         AudioFlow = AudioFlow,
         AudioIdentityKnown = AudioIdentityKnown,
         AudioAlias = AudioAlias,
@@ -104,6 +112,25 @@ public sealed class PodState(Mailbox<RenderState> mailbox)
         Flags = flags;
         FlagsKnown = true;
         Publish();
+    }
+
+    /// <summary>
+    /// Mid-bracket, during a mute bracket: the volume is the field the gesture is not editing, so it lands with the flags
+    /// (docs/pod/02-usb-transport.md §2.7). No confirmation: <see cref="ConfirmSeq"/> and <see cref="SyncState"/> stay.
+    /// </summary>
+    public void ApplySyncVolumeOnly(ushort volume, StateSyncFlags flags)
+    {
+        Volume = volume;
+        VolumeSeq++;
+        ApplySyncFlagsOnly(flags);
+    }
+
+    /// <summary>Mid-bracket, during a volume bracket: the same for mute.</summary>
+    public void ApplySyncMutedOnly(bool muted, StateSyncFlags flags)
+    {
+        Muted = muted;
+        MutedSeq++;
+        ApplySyncFlagsOnly(flags);
     }
 
     /// <summary>The only way out of UNANSWERED (docs/pod/02-usb-transport.md §2.8).</summary>

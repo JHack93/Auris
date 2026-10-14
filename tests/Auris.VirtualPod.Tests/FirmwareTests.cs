@@ -108,6 +108,29 @@ public class FirmwareTests
     }
 
     [Fact]
+    public void MuteArrivingDuringAVolumeDrag_IsShownAtOnce_TheVolumeStaysUnderTheFinger()
+    {
+        var pod = new FirmwareHarness();
+        pod.BecomeLive(volume: 2000, muted: false);
+        pod.PressArc(70);
+        Assert.Equal("ChangeStart", pod.TakeSent()[0]);
+
+        pod.Receive(new StateSync { Volume = 3000, Muted = 1, Flags = Live }); // a mute made elsewhere, mid-drag
+        Assert.True(pod.Screen.Muted);
+        Assert.True(pod.Mirror.Muted);
+        Assert.Equal(70, pod.Screen.VolumePercent); // the bracket's own field is dropped
+        Assert.Equal(2000, pod.Mirror.Volume);
+        Assert.Equal(PodSyncState.Confirmed, pod.Mirror.SyncState); // not a confirmation of the gesture
+
+        var (x, y) = PanelGeometry.ArcPoint(70);
+        pod.ReleaseAt(x, y);
+        Assert.Equal(PodSyncState.Pending, pod.Mirror.SyncState);
+        pod.Receive(new StateSync { Volume = 7000, Muted = 1, Flags = Live });
+        Assert.Equal(PodSyncState.Confirmed, pod.Mirror.SyncState);
+        Assert.True(pod.Screen.Muted);
+    }
+
+    [Fact]
     public void AvailabilityLostMidGesture_ClosesTheBracket_AndSwallowsTheRest()
     {
         var pod = new FirmwareHarness();

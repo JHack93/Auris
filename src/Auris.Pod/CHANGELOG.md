@@ -16,6 +16,9 @@ that appears.
 
 ### Changed
 - Scrolling and sliding pages draw slightly faster.
+- While you drag the volume, the mute icon follows a mute made elsewhere (in Windows, or by another app) at once,
+  instead of after you let go. A volume change made elsewhere while you tap mute shows at once too. Needs the
+  matching Auris Service; with an older one the Pod behaves as before.
 
 ## [0.12.0] — 2026-10-13 · release `pod-v0.12.0-beta.1`
 

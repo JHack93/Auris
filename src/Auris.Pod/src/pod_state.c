@@ -33,6 +33,10 @@ void pod_state_init(pod_state_t *state)
     // consumer reads before Core 0 has ever spoken — otherwise the first real snapshot would look
     // like "nothing new" and never be adopted.
     state->confirm_seq = 1;
+    // These two start at 0, matching the consumer's zeroed copies: before any mid-bracket sync
+    // there is nothing for them to say.
+    state->volume_seq = 0;
+    state->muted_seq = 0;
 }
 
 uint8_t pod_state_is_controllable(const pod_state_t *state)
@@ -61,6 +65,8 @@ void pod_state_publish(const pod_state_t *state)
         .pc_outdated = state->pc_outdated,
         .sync_state = (uint8_t)state->sync_state,
         .confirm_seq = state->confirm_seq,
+        .volume_seq = state->volume_seq,
+        .muted_seq = state->muted_seq,
         .audio_flow = state->audio_flow,
         .audio_identity_known = state->audio_identity_known,
     };
@@ -138,6 +144,20 @@ void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags)
     state->flags = flags;
     state->flags_known = 1;
     pod_state_publish(state);
+}
+
+void pod_state_apply_sync_volume_only(pod_state_t *state, uint16_t volume, uint8_t flags)
+{
+    state->volume = volume;
+    state->volume_seq++;
+    pod_state_apply_sync_flags_only(state, flags); // publishes
+}
+
+void pod_state_apply_sync_muted_only(pod_state_t *state, uint8_t muted, uint8_t flags)
+{
+    state->muted = muted;
+    state->muted_seq++;
+    pod_state_apply_sync_flags_only(state, flags); // publishes
 }
 
 void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, uint8_t flags)

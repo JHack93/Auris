@@ -27,6 +27,7 @@ public sealed class ControlLink
     private readonly BulkTransfer _bulk;
 
     private bool _bracketOpen;
+    private BracketKind _bracketKind;
     private bool _swallowUntilChangeStart;
     private ResyncPhase _resyncPhase;
     private long _resyncDeadlineMs;
@@ -180,8 +181,21 @@ public sealed class ControlLink
                     break;
                 }
 
-                // Mid-gesture: the Pod filters the echo itself (docs/service/16-pod-protocol.md §16.3).
-                _state.ApplySyncFlagsOnly(sync.Flags);
+                // Mid-gesture: the Pod filters the echo itself (docs/pod/02-usb-transport.md §2.7), dropping only the field the
+                // gesture edits; the other one lands with the flags.
+                switch (_bracketKind)
+                {
+                    case BracketKind.Volume:
+                        _state.ApplySyncMutedOnly(sync.Muted != 0, sync.Flags);
+                        break;
+                    case BracketKind.Mute:
+                        _state.ApplySyncVolumeOnly(sync.Volume, sync.Flags);
+                        break;
+                    default:
+                        _state.ApplySyncFlagsOnly(sync.Flags);
+                        break;
+                }
+
                 if (!_state.IsControllable)
                 {
                     Send(new ChangeEnd());
@@ -383,6 +397,7 @@ public sealed class ControlLink
                 }
 
                 _bracketOpen = true;
+                _bracketKind = (BracketKind)intent.Value;
                 Send(new ChangeStart());
                 break;
 

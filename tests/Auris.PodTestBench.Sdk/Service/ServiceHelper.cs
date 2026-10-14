@@ -253,7 +253,9 @@ public sealed class ServiceHelper : IDisposable
     /// <summary>
     /// An endpoint moved by something else: an unsolicited <c>StateSync</c> every <paramref name="intervalMs"/>,
     /// walking the volume by <paramref name="step"/>. Quiet while a bracket is open — a change then is held and goes out
-    /// with the resync, as Service's suppression does (docs/service/03-macro-architecture.md §3.6).
+    /// with the resync. Service holds a foreign volume change only during a volume bracket and forwards it during a mute
+    /// one (docs/service/03-macro-architecture.md §3.6); a mute bracket lasts one burst of frames, so holding there too
+    /// changes nothing this feed can show.
     /// </summary>
     public void StartExternal(int intervalMs, int step)
     {

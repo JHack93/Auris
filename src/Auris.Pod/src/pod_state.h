@@ -36,6 +36,8 @@ typedef struct
     // in the mirror would be the very conflation docs/pod/02-usb-transport.md §2.8 exists to undo.
     pod_sync_state_t sync_state;
     uint32_t confirm_seq; // bumped on every applied StateSync; see ipc/events.h
+    uint32_t volume_seq;  // bumped when a mid-bracket sync delivers only the volume; see ipc/events.h
+    uint32_t muted_seq;   // the same for mute
     // Last StateSyncFlags received (AURIS_STATE_SYNC_FLAGS_*). `flags_known` stays 0 until the
     // first StateSync arrives: between Handshake and that first message the Pod has been told
     // nothing about whether it is even paired, which is NOT the same as being told it is
@@ -80,9 +82,10 @@ void pod_state_init(pod_state_t *state);
 // simulator's next simulated delta starts from real truth.
 //
 // There is deliberately no set_volume/set_muted pair. Volume and mute only ever change here
-// because Service said so, which always arrives as a whole StateSync — a single-field setter
+// because Service said so, which always arrives as a StateSync — a free single-field setter
 // would be a way to write the mirror without Service confirming it, which is the exact thing
-// docs/root/05-interoperability.md §5.1 forbids.
+// docs/root/05-interoperability.md §5.1 forbids. The one-field appliers below take a field FROM
+// a StateSync, for the mid-bracket case only.
 void pod_state_set_link(pod_state_t *state, pod_link_state_t link_state);
 
 // Applies every field of a StateSync in one publish, rather than three. `flags` is carried into
@@ -98,6 +101,14 @@ void pod_state_apply_sync(pod_state_t *state, uint16_t volume, uint8_t muted, ui
 // — they say whether the gesture has any live counterpart at all, so they must land immediately
 // rather than wait for the bracket to close.
 void pod_state_apply_sync_flags_only(pod_state_t *state, uint8_t flags);
+
+// Mid-bracket, with the gesture's kind known (docs/pod/02-usb-transport.md §2.7): applies the flags
+// and the ONE field the gesture is not editing, bumping that field's sequence — volume during a
+// mute bracket, mute during a volume bracket. The gesture's own field is dropped as above. Neither
+// bumps confirm_seq nor moves sync_state: the gesture is still unconfirmed, and the post-ChangeEnd
+// resync is still what confirms it.
+void pod_state_apply_sync_volume_only(pod_state_t *state, uint16_t volume, uint8_t flags);
+void pod_state_apply_sync_muted_only(pod_state_t *state, uint8_t muted, uint8_t flags);
 
 // Applies an AudioName: which endpoint this Pod is driving and in which direction
 // (docs/service/16-pod-protocol.md §16.4). `alias` is the 24 raw wire bytes — UTF-8, null-padded,

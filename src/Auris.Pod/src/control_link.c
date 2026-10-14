@@ -48,6 +48,9 @@
 // ---------------------------------------------------------------------------------------------
 
 static bool s_bracket_open;
+// What the open bracket edits (pod_bracket_kind_t), from Core 1's ChangeStart intent. Decides which
+// field of a mid-bracket StateSync is kept (docs/pod/02-usb-transport.md §2.7).
+static uint8_t s_bracket_kind;
 
 // Set when Core 0 closes a bracket itself (availability lost mid-gesture). Core 1 is still
 // running that gesture and will keep pushing deltas and its own ChangeEnd; those belong to a
@@ -364,10 +367,24 @@ static void handle_frame(pod_state_t *state, uint8_t id, const uint8_t *payload)
         // Service that echoes by mistake. Service's suppression remains worthwhile as traffic
         // control on a 1 ms endpoint; it is no longer load-bearing for correctness.
         //
-        // Volume and mute are dropped: they would fight the gesture in progress, and Service's
-        // own resync supersedes them the moment the bracket closes. The flags are kept, because
-        // they say whether there is any live counterpart to act on.
-        pod_state_apply_sync_flags_only(state, sync.flags);
+        // The field the gesture edits is dropped: it would fight the finger, and Service's own
+        // resync supersedes it the moment the bracket closes. The other field is kept, so a mute
+        // made elsewhere shows during a volume drag and a volume change during a mute tap; Service
+        // forwards such changes mid-bracket for exactly this (docs/service/03-macro-architecture.md
+        // §3.6). The flags are always kept, because they say whether there is any live counterpart
+        // to act on. A bracket of unknown kind keeps neither value.
+        switch ((pod_bracket_kind_t)s_bracket_kind)
+        {
+        case POD_BRACKET_VOLUME:
+            pod_state_apply_sync_muted_only(state, sync.muted, sync.flags);
+            break;
+        case POD_BRACKET_MUTE:
+            pod_state_apply_sync_volume_only(state, sync.volume, sync.flags);
+            break;
+        default:
+            pod_state_apply_sync_flags_only(state, sync.flags);
+            break;
+        }
 
         // Availability lost mid-gesture. Close the bracket on the wire rather than abandoning
         // it: leaving it open would strand Service's bracket state machine until its own
@@ -905,6 +922,7 @@ void control_link_poll(pod_state_t *state)
                 resync_disarm();
             }
             s_bracket_open = true;
+            s_bracket_kind = (uint8_t)intent.value;
             send_frame(AURIS_MSG_CHANGE_START, NULL, 0);
             break;
 
