@@ -5,7 +5,6 @@ Only what is still open. A decided item is removed and its decision written into
 ## Undecided
 
 - **Reconnect-pod, automatically or from the Pod**: `reconnect-pod` (built 2026-09-30, [§15.4](15-implementation.md)) recovers a Pod that wrongly concluded Service is gone, on the user's request. Nothing on this side can tell that state from a healthy idle Pod without polling, and every `HandshakeRequest` is a session boundary on the Pod (resets flags, swallows an open bracket), so an automatic probe is not free. A Pod-side "tap to reconnect" would need a protocol message.
-- **Selective per-property echo suppression** via Core Audio's `EventContext` GUID ([§3.14](03-macro-architecture.md)): future, not planned; needs a wire `Kind` field on change brackets.
 - **Reconciliation UX for ambiguous audio matches** ([§17.5](17-audio-endpoint-identity.md)).
 - **Nexus's own Dev-Release behaviour** ([§18.3](18-release-variants.md)).
 

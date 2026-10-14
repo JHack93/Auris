@@ -12,6 +12,11 @@ still to come.
 
 ## [Unreleased]
 
+### Changed
+- While you drag the volume on the Pod, a mute made elsewhere (in Windows, another app or Auris Nexus) reaches the
+  Pod at once instead of after you let go; while you tap mute, a volume change made elsewhere does too. The Pod shows
+  it once its firmware is updated to the version released alongside.
+
 ### Fixed
 - Auris Nexus keeps the right size and stays sharp when its window moves to a display with different scaling. Before,
   the content came out too large or small and blurred until Nexus was restarted on that display.

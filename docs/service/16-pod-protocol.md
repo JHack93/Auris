@@ -59,7 +59,7 @@ This is what lets any future Service read the version out of any past or future 
 
 ## 16.3 Change Brackets
 
-`ChangeStart`/`ChangeEnd` bracket *any* Pod-originated change — a continuous drag and a discrete mute tap alike — for the echo suppression of [§3.6](03-macro-architecture.md). Both are empty. The sliding timeout is `change-timeout-ms` ([§3.8.1](03-macro-architecture.md), default 1500 ms). They deliberately carry no *kind* of change ([§3.14](03-macro-architecture.md)).
+`ChangeStart`/`ChangeEnd` bracket *any* Pod-originated change — a continuous drag and a discrete mute tap alike — for the echo suppression of [§3.6](03-macro-architecture.md). Both are empty. The sliding timeout is `change-timeout-ms` ([§3.8.1](03-macro-architecture.md), default 1500 ms). They deliberately carry no *kind* of change: Service learns it from the bracket's first value, the Pod knows it from the touch ([§3.6](03-macro-architecture.md)).
 
 ## 16.4 Audio Identity (`AudioName`)
 
@@ -81,7 +81,7 @@ No periodic Service→Pod traffic exists anywhere ([root §4.1](../../CLAUDE.md)
 
 Added 2026-09-19 with a Pod-side echo filter, from one observation: **[§3.6](03-macro-architecture.md)'s suppression cannot be airtight from Service's side.** Service decides to suppress on *receiving* `ChangeStart`, but a `StateSync` dispatched a moment earlier is already on the wire. The window is structural, not a defect.
 
-- **The Pod filters echoes itself** while a bracket is open: it drops `Volume`/`Muted` and still applies `Flags` ([pod §2.7](../pod/02-usb-transport.md)). Service-side suppression therefore remains worthwhile as **traffic control** and for a visually clean drag, but is **no longer what makes the system correct** — a Service that echoes by mistake is a performance bug, not a correctness one. Not a licence to relax [§3.6](03-macro-architecture.md).
+- **The Pod filters echoes itself** while a bracket is open: it drops the field its gesture edits, keeps the other one and always applies `Flags` ([pod §2.7](../pod/02-usb-transport.md); before 2026-10-14 it dropped both values). Service-side suppression therefore remains worthwhile as **traffic control** and for a visually clean drag, but is **no longer what makes the system correct** — a Service that echoes by mistake is a performance bug, not a correctness one. Not a licence to relax [§3.6](03-macro-architecture.md).
 - **`ResyncRequest`** lets the Pod ask for the state it never received: standalone (never inside a bracket), no payload, meaning "give me the status". The Pod arms it on `ChangeEnd`, disarms on any inbound `StateSync` or a new `ChangeStart`, and asks once per arming.
 
 **Service answers unconditionally** (`AurisPair`, `PodInputKind.ResyncRequest` → forced `StateSync`, since 2026-09-21 — before that the firmware sent it and `PodLink` treated it as "unexpected", putting the Pod in `Warning`). "Unconditionally" means three branches that would otherwise withhold it:

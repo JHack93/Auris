@@ -93,11 +93,13 @@ public sealed class AudioLink : IDisposable
         }
     }
 
-    /// <summary>Returns the event context the write was tagged with (docs/service/03-macro-architecture.md §3.14 plumbing).</summary>
-    public Guid SetVolume(float volume)
+    /// <summary>
+    /// <paramref name="eventContext"/> tags the write; Core Audio hands it back on the notification it causes, which is how
+    /// the caller tells its own echo from anyone else's change (docs/service/03-macro-architecture.md §3.6).
+    /// </summary>
+    public void SetVolume(float volume, Guid eventContext)
     {
         var control = Control;
-        var eventContext = Guid.NewGuid();
         try
         {
             control.SetVolume(Math.Clamp(volume, 0f, 1f), eventContext);
@@ -107,15 +109,12 @@ public sealed class AudioLink : IDisposable
             OnFault(control);
             throw;
         }
-
-        return eventContext;
     }
 
-    /// <summary>Returns the event context the write was tagged with (docs/service/03-macro-architecture.md §3.14 plumbing).</summary>
-    public Guid SetMute(bool muted)
+    /// <summary>Tagged as <see cref="SetVolume"/> is.</summary>
+    public void SetMute(bool muted, Guid eventContext)
     {
         var control = Control;
-        var eventContext = Guid.NewGuid();
         try
         {
             control.SetMute(muted, eventContext);
@@ -125,8 +124,6 @@ public sealed class AudioLink : IDisposable
             OnFault(control);
             throw;
         }
-
-        return eventContext;
     }
 
     public void Dispose() => Deactivate();

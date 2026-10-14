@@ -41,11 +41,17 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
     private readonly ITimer _changeTimer;
     private readonly Task _loop;
 
+    // Tags every write this pair makes for its Pod, for the pair's whole life; Core Audio hands it back on the notification
+    // the write causes, so the pair recognises its own echoes exactly (docs/service/03-macro-architecture.md §3.6). Pipe
+    // commands are written with a tag of their own, so their changes count as foreign.
+    private readonly Guid _podWriteContext = Guid.NewGuid();
+
     // --- loop-owned state ---
     private bool _podLive;
     private bool _audioPresent;
     private bool _operational;
     private bool _suppressing;
+    private BracketField _bracketField;
     private long _lastChangePacket;
     private StateSync? _lastSent;
     private AudioState _lastAudio;
@@ -124,7 +130,8 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
 
     void IPodInputSink.OnPodInput(PodInput input) => Post(new Message(MessageKind.PodInput, Input: input));
 
-    void IAudioStateObserver.OnAudioStateChanged(AudioChange change) => Post(new Message(MessageKind.AudioChanged)); // payload deliberately unused, see HandleAudioChanged
+    // Only the tag is taken from the notification; its values are not, see HandleAudioChanged.
+    void IAudioStateObserver.OnAudioStateChanged(AudioChange change) => Post(new Message(MessageKind.AudioChanged, EventContext: change.EventContext));
 
     public async ValueTask DisposeAsync()
     {
@@ -213,7 +220,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 HandlePodInput(message.Input);
                 break;
             case MessageKind.AudioChanged:
-                HandleAudioChanged();
+                HandleAudioChanged(message.EventContext);
                 break;
             case MessageKind.ChangeTimeout:
                 if (_suppressing && _timeProvider.GetElapsedTime(_lastChangePacket) >= _changeTimeout())
@@ -389,6 +396,7 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         {
             case PodInputKind.ChangeStart:
                 _suppressing = true;
+                _bracketField = BracketField.Unknown; // learnt from the bracket's first value
                 MarkChangePacket();
                 _tracer.BracketOpen(_lastAudio.Volume, _lastAudio.Muted);
                 Report(); // a bracket opening changes IsChangeInProgress, which clients now see without asking (docs/service/21-pipe-surface-audit.md §21)
@@ -410,44 +418,84 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
                 if (_suppressing)
                 {
                     MarkChangePacket();
+                    _bracketField |= BracketField.Volume;
                 }
 
                 _tracer.BracketSample("volume-changed", input.Volume, null);
-                Audio.SetVolume(input.Volume); // actuation is never throttled, only the echo is
+                Audio.SetVolume(input.Volume, _podWriteContext); // actuation is never throttled, only the echo is
                 break;
 
             case PodInputKind.MuteToggled:
                 if (_suppressing)
                 {
                     MarkChangePacket();
+                    _bracketField |= BracketField.Mute;
                 }
 
                 _tracer.BracketSample("mute-toggled", null, input.Muted);
-                Audio.SetMute(input.Muted);
+                Audio.SetMute(input.Muted, _podWriteContext);
                 break;
         }
     }
 
-    private void HandleAudioChanged()
+    private void HandleAudioChanged(Guid eventContext)
     {
         if (!_operational)
         {
             return; // stale notification from a subscription already torn down
         }
 
-        // The notification only says "something changed". Core Audio delivers it asynchronously, so its payload can be an
-        // intermediate value from earlier in a drag; the settled value read now is what the Pod must converge to (docs/service/03-macro-architecture.md §3.6).
-        // A late echo then reads the same value as the resync already sent and is skipped as a duplicate.
+        // The notification only says "something changed" and who wrote it. Core Audio delivers it asynchronously, so its
+        // values can be intermediate ones from earlier in a drag; the settled value read now is what the Pod must converge to
+        // (docs/service/03-macro-architecture.md §3.6).
         _lastAudio = Audio.ReadState();
-        _tracer.Frame(TraceOrigin.Audio, "audio-changed", _suppressing ? "held: a change bracket is open" : null,
-            _lastAudio.Volume, _lastAudio.Muted);
-        if (_suppressing)
+        var held = HoldReason(eventContext);
+        _tracer.Frame(TraceOrigin.Audio, "audio-changed", held, _lastAudio.Volume, _lastAudio.Muted);
+        if (held is not null)
         {
             return;
         }
 
         SendStateSync(force: false);
         Report();
+    }
+
+    /// <summary>
+    /// docs/service/03-macro-architecture.md §3.6: why a change is not forwarded to the Pod, or null to forward it. Outside a
+    /// bracket everything is: the sync is built from the settled read, so this Pod's late echo of a closed bracket matches the
+    /// resync already sent and is skipped as a duplicate, while an unbracketed write still gets its confirmation. Inside one,
+    /// this Pod's own echo never is. A foreign change is, unless it only moves the field the open bracket is editing: forwarding
+    /// that would only be dropped by the Pod, which filters the same field itself (docs/pod/02-usb-transport.md §2.7). Until
+    /// the bracket's first value says which field that is, everything foreign is forwarded and the Pod, which knows, decides.
+    /// "Moves" is measured against what the Pod was last sent, not the last notification, so a foreign change already folded
+    /// into an earlier read is still forwarded.
+    /// </summary>
+    private string? HoldReason(Guid eventContext)
+    {
+        if (!_suppressing)
+        {
+            return null;
+        }
+
+        if (eventContext == _podWriteContext)
+        {
+            return "held: this Pod's own write";
+        }
+
+        if (_bracketField == BracketField.Unknown || _lastSent is not { } sent)
+        {
+            return null;
+        }
+
+        var volumeMoved = sent.Volume != VolumeScale.ToWire(_lastAudio.Volume);
+        var muteMoved = (sent.Muted != 0) != _lastAudio.Muted;
+        return _bracketField switch
+        {
+            BracketField.Volume when !muteMoved => "held: only the volume the bracket is editing",
+            BracketField.Mute when !volumeMoved => "held: only the mute the bracket is editing",
+            BracketField.Both => "held: the bracket edits both",
+            _ => null,
+        };
     }
 
     private void HandleCommand(PairCommand command, TaskCompletionSource<CommandResult> reply)
@@ -487,17 +535,19 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         _tracer.Atomic(TraceOrigin.Command, verb, volume: command.Kind == PairCommandKind.SetVolume ? command.Volume : null,
            muted: command.Kind == PairCommandKind.SetMute ? command.Muted : null);
 
-        // Actuated immediately like any other write; its confirmation follows the normal (possibly suppressed) path (docs/service/03-macro-architecture.md §3.6).
+        // Actuated immediately like any other write. Tagged as not this Pod's, so its confirmation reaches the Pod as a
+        // foreign change would, by the same rules mid-bracket (docs/service/03-macro-architecture.md §3.6).
+        var commandContext = Guid.NewGuid();
         switch (command.Kind)
         {
             case PairCommandKind.SetVolume:
-                Audio.SetVolume(command.Volume);
+                Audio.SetVolume(command.Volume, commandContext);
                 break;
             case PairCommandKind.SetMute:
-                Audio.SetMute(command.Muted);
+                Audio.SetMute(command.Muted, commandContext);
                 break;
             case PairCommandKind.ToggleMute:
-                Audio.SetMute(!Audio.ReadState().Muted);
+                Audio.SetMute(!Audio.ReadState().Muted, commandContext);
                 break;
         }
 
@@ -593,6 +643,16 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
             _audioPresent,
             _swallowingStaleInput);
 
+    /// <summary>Which fields the open bracket's values have touched: Unknown until its first one.</summary>
+    [Flags]
+    private enum BracketField : byte
+    {
+        Unknown = 0,
+        Volume = 1,
+        Mute = 2,
+        Both = Volume | Mute,
+    }
+
     private enum MessageKind : byte
     {
         Availability,
@@ -615,5 +675,6 @@ public sealed class AurisPair : IPodInputSink, IAudioStateObserver, IAsyncDispos
         TaskCompletionSource<CommandResult>? Reply = null,
         TraceLevel TraceLevel = TraceLevel.Off,
         string? Note = null,
-        string? NoteDetail = null);
+        string? NoteDetail = null,
+        Guid EventContext = default);
 }

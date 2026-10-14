@@ -72,7 +72,7 @@ public class EchoSuppressionTests
     }
 
     [Fact]
-    public async Task ExternalChangeDuringBracket_BecomesVisibleOnlyAtFinalResync()
+    public async Task ForeignMuteDuringVolumeBracket_IsForwardedAtOnce()
     {
         var (host, pod, mic) = await StartPairedAsync();
         await using var owned = host;
@@ -80,12 +80,115 @@ public class EchoSuppressionTests
         pod.BeginChange();
         pod.TouchVolume(0.3f);
         await mic.WaitForStateAsync(s => Near(s.Volume, 0.3f));
-        mic.SimulateExternalChange(muted: true); // accepted tradeoff: suppressed like any echo
-        pod.EndChange();
+        mic.SimulateExternalChange(muted: true);
 
+        var midBracket = await pod.NextStateSyncAsync(); // before ChangeEnd: the Pod keeps its mute, drops its volume
+        Assert.Equal(1, midBracket.Muted);
+
+        pod.EndChange();
         var resync = await pod.NextStateSyncAsync();
         Sync.AssertVolume(0.3f, resync);
         Assert.Equal(1, resync.Muted);
+    }
+
+    [Fact]
+    public async Task ForeignVolumeDuringVolumeBracket_IsHeldForTheResync()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        pod.BeginChange();
+        pod.TouchVolume(0.3f);
+        await mic.WaitForStateAsync(s => Near(s.Volume, 0.3f));
+        mic.SimulateExternalChange(volume: 0.8f); // the field under the finger: forwarding it would only be dropped
+        await AssertHeldAsync(host, pod);
+
+        pod.EndChange();
+        Sync.AssertVolume(0.8f, await pod.NextStateSyncAsync()); // the final resync carries it
+    }
+
+    [Fact]
+    public async Task ForeignVolumeDuringMuteBracket_IsForwardedAtOnce_ForeignMuteIsHeld()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        pod.BeginChange();
+        pod.TouchMute(true);
+        await mic.WaitForStateAsync(s => s.Muted);
+        mic.SimulateExternalChange(muted: false); // the field the bracket edits: held
+        await AssertHeldAsync(host, pod);
+
+        mic.SimulateExternalChange(volume: 0.8f);
+        Sync.AssertVolume(0.8f, await pod.NextStateSyncAsync());
+
+        pod.EndChange();
+        var resync = await pod.NextStateSyncAsync();
+        Sync.AssertVolume(0.8f, resync);
+        Assert.Equal(0, resync.Muted); // the foreign unmute landed last, and the resync says so
+    }
+
+    [Fact]
+    public async Task ForeignChangeBeforeTheBracketsFirstValue_IsForwarded()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        pod.BeginChange();
+        await WaitChangeInProgressAsync(host);
+        mic.SimulateExternalChange(volume: 0.8f); // Service cannot know what the bracket edits yet; the Pod does
+
+        Sync.AssertVolume(0.8f, await pod.NextStateSyncAsync());
+    }
+
+    [Fact]
+    public async Task OwnEchoDuringBracket_IsNeverForwarded_EvenWhenItCarriesAForeignChange()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        mic.HoldNotifications();
+        pod.BeginChange();
+        pod.TouchVolume(0.3f);
+        await mic.WaitForStateAsync(s => Near(s.Volume, 0.3f));
+        mic.SimulateExternalChange(muted: true);
+        mic.ReleaseNotifications(); // the Pod's echo first, read with the foreign mute already in it, then the foreign one
+
+        var midBracket = await pod.NextStateSyncAsync(); // exactly one sync: the foreign change's, compared with what the Pod was sent
+        Assert.Equal(1, midBracket.Muted);
+        await AssertHeldAsync(host, pod);
+    }
+
+    [Fact]
+    public async Task PipeCommandDuringVolumeBracket_ReachesThePodAsAForeignChange()
+    {
+        var (host, pod, mic) = await StartPairedAsync();
+        await using var owned = host;
+
+        pod.BeginChange();
+        pod.TouchVolume(0.3f);
+        await mic.WaitForStateAsync(s => Near(s.Volume, 0.3f));
+
+        await host.RunOkAsync("set-mute --serial POD-1 --state on");
+        Assert.Equal(1, (await pod.NextStateSyncAsync()).Muted);
+
+        await host.RunOkAsync("set-volume --serial POD-1 --level 90");
+        await AssertHeldAsync(host, pod); // the volume is the bracket's own field
+    }
+
+    /// <summary>Nothing reached the Pod: a probe made after a round-trip through the pair's loop is the next sync.</summary>
+    private static async Task AssertHeldAsync(AurisTestHost host, SimulatedPodDevice pod)
+    {
+        await ChangeInProgressAsync(host); // the pair's mailbox has drained up to here
+        Assert.False(pod.TryTakeStateSync(out _));
+    }
+
+    private static async Task WaitChangeInProgressAsync(AurisTestHost host)
+    {
+        while (!await ChangeInProgressAsync(host))
+        {
+            await Task.Yield();
+        }
     }
 
     [Fact]
@@ -190,7 +293,7 @@ public class EchoSuppressionTests
         pod.TouchVolume(0.7f);
 
         await mic.WaitForStateAsync(s => Near(s.Volume, 0.7f));
-        Sync.AssertVolume(0.7f, await pod.NextStateSyncAsync());
+        Sync.AssertVolume(0.7f, await pod.NextStateSyncAsync()); // no bracket, no resync: the echo is its confirmation
     }
 
     private static async Task<bool> ChangeInProgressAsync(AurisTestHost host) =>

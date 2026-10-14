@@ -7,8 +7,8 @@ public readonly record struct AudioState(float Volume, bool Muted);
 
 /// <summary>
 /// One endpoint change notification. <see cref="EventContext"/> is the Core Audio event-context GUID of the write that
-/// caused it (<see cref="Guid.Empty"/> for writers that pass none) — inert plumbing for docs/service/03-macro-architecture.md §3.14,
-/// read by nothing yet.
+/// caused it (<see cref="Guid.Empty"/> for writers that pass none) — how an AurisPair tells its own Pod's echo from a
+/// foreign change (docs/service/03-macro-architecture.md §3.6).
 /// </summary>
 public readonly record struct AudioChange(AudioState State, Guid EventContext);
 

@@ -11,7 +11,7 @@ namespace Auris.Service.Tests.Flows;
 
 /// <summary>
 /// The real audio logic end to end through the full composition: persisted identity across restarts (docs/service/17-audio-endpoint-identity.md §17), live renames
-/// (docs/service/03-macro-architecture.md §3.3, docs/service/17-audio-endpoint-identity.md §17.4), endpoint failures (docs/service/03-macro-architecture.md §3.5), event-context plumbing (docs/service/03-macro-architecture.md §3.14), and the Core Audio backend wired in DI (docs/service/09-debug-bridge.md §9).
+/// (docs/service/03-macro-architecture.md §3.3, docs/service/17-audio-endpoint-identity.md §17.4), endpoint failures (docs/service/03-macro-architecture.md §3.5), event-context plumbing (docs/service/03-macro-architecture.md §3.6), and the Core Audio backend wired in DI (docs/service/09-debug-bridge.md §9).
 /// </summary>
 public class AudioBackendFlowTests
 {
