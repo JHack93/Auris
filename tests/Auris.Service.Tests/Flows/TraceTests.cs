@@ -389,20 +389,40 @@ public class TraceTests
         Assert.Equal(TraceLevel.Off, subscriptions.EffectiveLevel("POD-1"));
     }
 
+    /// <summary>
+    /// A text-mode session's subscription could never deliver, so it is refused — including one that asks for a JSON reply
+    /// with --output, which formats that reply and not the connection; the refusal says so. Turning a trace off stays allowed.
+    /// </summary>
     [Fact]
-    public async Task ATextModeSession_IsNeverHandedTraceLines()
+    public async Task ATextModeSession_IsRefusedATrace_AndNeverHandedTraceLines()
     {
         var (host, pod, _) = await StartPairedAsync();
         await using var owned = host;
+        var subscriptions = host.Services.GetRequiredService<TraceSubscriptions>();
 
         await using var client = await host.ConnectAsync();
         var writer = new StreamWriter(client, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
         var reader = new StreamReader(client, Encoding.UTF8);
-        await writer.WriteLineAsync("trace --serial POD-1");
-        Assert.StartsWith("OK", await reader.ReadLineAsync());
-        while (!string.IsNullOrEmpty(await reader.ReadLineAsync()))
+        async Task<string> SendAsync(string line)
         {
+            await writer.WriteLineAsync(line);
+            var first = (await reader.ReadLineAsync())!;
+            if (!first.StartsWith('{'))
+            {
+                while (!string.IsNullOrEmpty(await reader.ReadLineAsync()))
+                {
+                }
+            }
+
+            return first;
         }
+
+        Assert.StartsWith("ERROR invalid-arguments", await SendAsync("trace --serial POD-1"));
+        var asJson = await SendAsync("trace --serial POD-1 --level frames --output json");
+        Assert.Contains("\"invalid-arguments\"", asJson);
+        Assert.Contains("mode --output json", asJson);
+        Assert.False(subscriptions.Any);
+        Assert.StartsWith("OK", await SendAsync("trace --serial POD-1 --level off"));
 
         // A JSON watcher proves the occurrence happened; the text session's next line must still be its own response.
         var watcher = host.AddClient();

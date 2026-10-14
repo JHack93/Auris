@@ -215,6 +215,19 @@ public sealed class UiPipeSession : IUiPipeClient
             };
         }
 
+#if AURIS_DEV_TOOLS
+        // Trace events reach only a connection in JSON mode (docs/service/20-trace-stream.md §20.4). A subscription from a
+        // text-mode connection could never deliver anything, so it is refused rather than accepted silently — and
+        // --output json does not count: it formats this one response, not the connection.
+        if (command.Verb == "trace" && Mode != PipeOutputMode.Json
+            && !string.Equals(command.Get("level"), "off", StringComparison.OrdinalIgnoreCase))
+        {
+            return (CommandResult.Error(CommandStatus.InvalidArguments,
+                "Trace events reach only a connection in JSON mode, and this one is in text mode. Run 'mode --output json' first; --output json on this command changes only its reply."),
+                outputOverride);
+        }
+#endif
+
         try
         {
             return (await _dispatcher.DispatchAsync(command, _caller, ct), outputOverride);
