@@ -88,6 +88,7 @@ A component document may add rules of its own (e.g. Nexus's component and CSS ru
 
 **10.4 Git**
 - **Never commit or push without an explicit instruction** for that change. Stage and prepare, then wait.
+- **Commit as the GitHub account `gh` is signed in as, never as the machine's default git identity**: a machine may carry another account's global identity, which must not reach this repo's history. Before the first commit in a session, compare `git config user.name`/`user.email` with the owner's identity on this repo's own commits (`git log -1 --format='%an <%ae>' --author=jhack93`; the account's email is private, so `gh` cannot show it); if they differ, commit with `git -c user.name=… -c user.email=…` and never change the machine's global identity.
 - **Conventional Commits** with a component scope (`fix(nexus):`, `feat(pod):`, `docs:`): short imperative summary, body when useful, message via file (see above).
 - **A user-visible change carries its changelog entry in the same commit**: `## [Unreleased]` in `CHANGELOG.md` (Service, Nexus, Setup) or `src/Auris.Pod/CHANGELOG.md` (firmware), written for users. Docs-, test- and refactor-only commits need none. The release notes are built from these sections, so an entry left for later is missing from the release.
 - **Publishing a release is outward-facing**: only on the user's explicit go-ahead.
