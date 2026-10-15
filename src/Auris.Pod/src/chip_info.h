@@ -24,6 +24,16 @@ typedef enum
     CHIP_RESET_OTHER,
 } chip_reset_t;
 
+// Where a watchdog reset caught the firmware, from the breadcrumb watchdog.c leaves in the scratch
+// registers (docs/pod/03-multicore.md §3.5). CHIP_HANG_CORE0 + a pod_wd_stage_t names Core 0's step.
+typedef enum
+{
+    CHIP_HANG_NONE = 0,
+    CHIP_HANG_CORE1,     // Core 0 kept passing its pet with Core 1 behind
+    CHIP_HANG_CORE0_IDLE, // Core 0 stopped between steps, with Core 1 beating: unexpected (the nudge wakes it)
+    CHIP_HANG_CORE0,     // + pod_wd_stage_t, from POD_WD_STAGE_USB on
+} chip_hang_t;
+
 typedef struct
 {
     uint32_t cpu_khz_measured;   // clk_sys, counted against the crystal
@@ -34,6 +44,7 @@ typedef struct
     uint16_t core_mv;            // the regulator's setting; the chip cannot measure its own voltage
     uint64_t uptime_us;
     chip_reset_t last_reset;
+    chip_hang_t hang;            // which core the watchdog reset caught, CHIP_HANG_NONE for any other reset
     uint32_t core1_stack_peak;   // deepest Core 1 has ever reached into its stack, bytes
     uint32_t core1_stack_size;   // the stack's size, bytes (PICO_CORE1_STACK_SIZE, from the linker)
 } chip_info_t;

@@ -10,8 +10,23 @@
 #include "hardware/watchdog.h"
 #include "hardware/vreg.h"
 #include "pico/time.h"
+#include "watchdog.h"
 
 static chip_reset_t s_last_reset = CHIP_RESET_OTHER;
+static chip_hang_t s_hang = CHIP_HANG_NONE;
+
+// A stage other than IDLE is Core 0 stuck inside that step: Core 1's flag then only says how far it
+// had got, so the stage wins. In IDLE, Core 0 was passing its pet, so a set flag is Core 1. An IRQ
+// storm reads as whichever step it interrupted; the step is where to start, not a verdict.
+static chip_hang_t read_hang(void)
+{
+    const uint32_t stage = watchdog_hw->scratch[POD_WD_SCRATCH_STAGE];
+    if (stage != POD_WD_STAGE_IDLE && stage < POD_WD_STAGE_COUNT)
+    {
+        return (chip_hang_t)(CHIP_HANG_CORE0 + stage - POD_WD_STAGE_USB);
+    }
+    return watchdog_hw->scratch[POD_WD_SCRATCH_CORE1_BEHIND] != 0u ? CHIP_HANG_CORE1 : CHIP_HANG_CORE0_IDLE;
+}
 
 // The reset flags survive until the next reset, so this is the cause of the one that started the
 // current run. Checked most specific first: a watchdog reboot also sets the flag of the path it took.
@@ -67,6 +82,13 @@ static chip_reset_t read_last_reset(void)
 void chip_info_capture_reset(void)
 {
     s_last_reset = read_last_reset();
+    if (s_last_reset == CHIP_RESET_WATCHDOG)
+    {
+        s_hang = read_hang();
+    }
+    // Neither register is cleared by a reset other than power-on: start this run's breadcrumb clean.
+    watchdog_hw->scratch[POD_WD_SCRATCH_STAGE] = POD_WD_STAGE_IDLE;
+    watchdog_hw->scratch[POD_WD_SCRATCH_CORE1_BEHIND] = 0u;
 }
 
 // Core 1's stack bounds, as the linker placed them (the SDK's own symbols, so they follow
@@ -119,6 +141,7 @@ void chip_info_read(chip_info_t *out)
 
     out->uptime_us = time_us_64();
     out->last_reset = s_last_reset;
+    out->hang = s_hang;
     out->core1_stack_peak = core1_stack_peak();
     out->core1_stack_size = (uint32_t)((uintptr_t)&__StackOneTop - (uintptr_t)&__StackOneBottom);
 }

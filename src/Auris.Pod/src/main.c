@@ -75,18 +75,25 @@ int main(void)
     while (true)
     {
         __wfe();
+        // The pod_watchdog_stage calls are a dev-build breadcrumb for a watchdog post-mortem (watchdog.h).
+        pod_watchdog_stage(POD_WD_STAGE_USB);
         tud_task();
+        pod_watchdog_stage(POD_WD_STAGE_PANEL);
         // Bounded — one chunk's transpose at most — and never waits on the bus, so USB keeps its
         // latency (display/panel_delivery.h, docs/pod/03-multicore.md §3.2).
         panel_delivery_service();
+        pod_watchdog_stage(POD_WD_STAGE_LINK);
         control_link_poll(&g_pod_state);
         // Once Core 1 reports the Pod dark during a bus suspend: the clock and voltage come down
         // (pod_power.h). Core 1's report wakes this loop.
+        pod_watchdog_stage(POD_WD_STAGE_POWER);
         pod_power_service(&g_pod_state);
         // Here rather than on Core 1 because a commit parks Core 1, and a core cannot park itself
         // (pod_settings.h). Requested only when the settings panel closes.
+        pod_watchdog_stage(POD_WD_STAGE_SETTINGS);
         pod_settings_service_commit_request();
 #ifdef POD_DEV_TOOLS
+        pod_watchdog_stage(POD_WD_STAGE_TEMP);
         temp_monitor_service();
 #endif
         pod_watchdog_pet_core0();

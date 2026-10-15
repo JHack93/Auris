@@ -21,6 +21,7 @@
 #include "chip_info.h"
 #include "temp_monitor.h"
 #include "usb_bus_probe.h"
+#include "watchdog.h"
 
 // --- Render benchmark pages -------------------------------------------------------------------
 //
@@ -528,6 +529,7 @@ enum
     DIAG_VOLTAGE,
     DIAG_UPTIME,
     DIAG_RESET,
+    DIAG_HANG,
     DIAG_USB,
     DIAG_FLASH,
     DIAG_BUS,
@@ -784,6 +786,14 @@ static const char *const s_reset_text[] = {
     [CHIP_RESET_GLITCH] = "Glitch",     [CHIP_RESET_OTHER] = "Other",
 };
 
+// Indexed by chip_hang_t; the Core 0 entries follow pod_wd_stage_t from USB on (watchdog.h).
+static const char *const s_hang_text[] = {
+    [CHIP_HANG_NONE] = "-", [CHIP_HANG_CORE1] = "Core 1", [CHIP_HANG_CORE0_IDLE] = "Core 0 idle",
+    "Core 0 USB", "Core 0 panel", "Core 0 link", "Core 0 power", "Core 0 settings", "Core 0 temp",
+};
+_Static_assert(sizeof(s_hang_text) / sizeof(s_hang_text[0]) == CHIP_HANG_CORE0 + POD_WD_STAGE_COUNT - 1,
+               "s_hang_text out of step with pod_wd_stage_t");
+
 static void chip_refresh(void)
 {
     char num[16];
@@ -808,6 +818,8 @@ static void chip_refresh(void)
     // A timeout means a core stopped beating (docs/pod/03-multicore.md §3.4), which is the one reason worth flagging.
     set_value(DIAG_RESET, s_reset_text[chip.last_reset],
               chip.last_reset == CHIP_RESET_WATCHDOG ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
+    set_value(DIAG_HANG, s_hang_text[chip.hang],
+              chip.hang != CHIP_HANG_NONE ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
 
     set_clock(DIAG_USB, chip.usb_khz_measured, 48u * 1000u * 1000u);
     set_mhz(DIAG_FLASH, chip.flash_hz);
@@ -1678,6 +1690,7 @@ static void build_system(lv_obj_t *col)
     s_diag_value[DIAG_VOLTAGE] = diag_row(cpu, "Core voltage");
     s_diag_value[DIAG_UPTIME] = diag_row(cpu, "Uptime");
     s_diag_value[DIAG_RESET] = diag_row(cpu, "Last reset");
+    s_diag_value[DIAG_HANG] = diag_row(cpu, "Watchdog caught");
 
     lv_obj_t *clocks = diag_card(col, "Clocks");
     s_diag_value[DIAG_USB] = diag_row(clocks, "USB");

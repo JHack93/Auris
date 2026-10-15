@@ -5,6 +5,41 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
+
+#ifdef POD_DEV_TOOLS
+#include "hardware/structs/watchdog.h"
+#endif
+
+// Where Core 0's main loop is, as a breadcrumb for the post-mortem of a watchdog reset (dev builds
+// only, docs/pod/03-multicore.md §3.5). The watchdog sees only whether that loop still turns; when it
+// stops, this says in which step. IDLE is the pet and the sleep between passes.
+typedef enum
+{
+    POD_WD_STAGE_IDLE = 0,
+    POD_WD_STAGE_USB,
+    POD_WD_STAGE_PANEL,
+    POD_WD_STAGE_LINK,
+    POD_WD_STAGE_POWER,
+    POD_WD_STAGE_SETTINGS,
+    POD_WD_STAGE_TEMP,
+    POD_WD_STAGE_COUNT,
+} pod_wd_stage_t;
+
+// Watchdog scratch registers survive a watchdog reset (not a power-on). 0 and 1 are free: the SDK
+// and the boot ROM use 4-7, and the ROM's reboot parameters 2-3.
+#define POD_WD_SCRATCH_STAGE 0
+#define POD_WD_SCRATCH_CORE1_BEHIND 1
+
+// Core 0, main loop only. One register write; compiled out of normal builds.
+static inline void pod_watchdog_stage(pod_wd_stage_t stage)
+{
+#ifdef POD_DEV_TOOLS
+    watchdog_hw->scratch[POD_WD_SCRATCH_STAGE] = (uint32_t)stage;
+#else
+    (void)stage;
+#endif
+}
 
 // Core 0 only, once at boot (after multicore_launch_core1): arms the shared HW watchdog and a
 // small periodic alarm that exists purely to guarantee Core 0 wakes often enough to check in,
