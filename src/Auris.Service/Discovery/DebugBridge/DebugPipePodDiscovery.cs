@@ -119,6 +119,7 @@ public sealed class DebugPipePodDiscovery(
     {
         await Task.Yield();
         PodIdentity identity;
+        bool withDataPipe;
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -130,7 +131,7 @@ public sealed class DebugPipePodDiscovery(
                 return;
             }
 
-            identity = decoded;
+            (identity, withDataPipe) = decoded;
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
         {
@@ -145,6 +146,28 @@ public sealed class DebugPipePodDiscovery(
             logger.LogDebug("Debug bridge connection closed: {Reason}", rejection);
             await pipe.DisposeAsync();
             return;
+        }
+
+        // docs/service/09-debug-bridge.md §9.2: the two pipes are accepted independently, so a data pipe the client connected
+        // first may not be held yet. The Pod arrives with it, as a USB Pod arrives with all its endpoints, or the Handshake
+        // would find no Data channel and skip the connect-time transfer.
+        if (withDataPipe)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(PreambleTimeout);
+            try
+            {
+                await _data.WaitForAsync(identity.Serial, timeout.Token);
+            }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+            {
+                logger.LogWarning("Virtual Pod {Serial} announced a data pipe that never arrived; it connects without a Data channel", identity.Serial);
+            }
+            catch (OperationCanceledException)
+            {
+                await pipe.DisposeAsync();
+                return;
+            }
         }
 
         var transport = new DebugPipePodTransport(pipe, options.Value.DebugBridge.HandshakeTimeout, identity.Serial, _data);
@@ -175,10 +198,9 @@ public sealed class DebugPipePodDiscovery(
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(PreambleTimeout);
-            if (await ReadPreambleAsync(pipe, timeout.Token) is { } identity && PodIdentityPolicy.IsAurisPod(in identity, out _))
+            if (await ReadPreambleAsync(pipe, timeout.Token) is ({ } identity, _) && PodIdentityPolicy.IsAurisPod(in identity, out _))
             {
-                logger.LogDebug("Virtual Pod {Serial} data pipe connected", identity.Serial);
-                _data.Attach(identity.Serial, pipe);
+                logger.LogDebug("Virtual Pod {Serial} data pipe connected", identity.Serial);                _data.Attach(identity.Serial, pipe);
                 return;
             }
         }
@@ -190,7 +212,7 @@ public sealed class DebugPipePodDiscovery(
         await pipe.DisposeAsync();
     }
 
-    private static async Task<PodIdentity?> ReadPreambleAsync(NamedPipeServerStream pipe, CancellationToken ct)
+    private static async Task<(PodIdentity Identity, bool WithDataPipe)?> ReadPreambleAsync(NamedPipeServerStream pipe, CancellationToken ct)
     {
         var buffer = new byte[DebugBridgeProtocol.MaxPreambleSize + 1];
         var read = await pipe.ReadAsync(buffer, ct);
@@ -199,7 +221,7 @@ public sealed class DebugPipePodDiscovery(
             return null;
         }
 
-        return DebugBridgeProtocol.TryDecodePreamble(buffer.AsSpan(0, read), out var identity) ? identity : null;
+        return DebugBridgeProtocol.TryDecodePreamble(buffer.AsSpan(0, read), out var identity, out var withDataPipe) ? (identity, withDataPipe) : null;
     }
 
     private void Track(Task connection)

@@ -477,7 +477,6 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
         private async Task HostLinkAsync()
         {
             var token = _stop.Token;
-            var preamble = DebugBridgeProtocol.EncodePreamble(device._usbIdentity);
             var pipeName = DebugBridgeProtocol.PipeNameFor(device._commandPipe);
             var waitingLogged = false;
 
@@ -497,9 +496,10 @@ public sealed class VirtualPodDevice : IUsbPort, IPodChip, IAsyncDisposable
                     pipe.ReadMode = PipeTransmissionMode.Message;
 
                     // The data pipe before the control preamble: the preamble is what makes Service see the Pod and send
-                    // its HandshakeRequest, and by then the Data channel must already be there to carry the transfer.
+                    // its HandshakeRequest, and by then the Data channel must already be there to carry the transfer. The
+                    // preamble says so, since Service accepts the two pipes independently and waits for this one.
                     dataPipe = await TryConnectDataAsync(token);
-                    await pipe.WriteAsync(preamble, token);
+                    await pipe.WriteAsync(DebugBridgeProtocol.EncodePreamble(device._usbIdentity, withDataPipe: dataPipe is not null), token);
                 }
                 catch (Exception ex) when (ex is TimeoutException or IOException or UnauthorizedAccessException or OperationCanceledException)
                 {

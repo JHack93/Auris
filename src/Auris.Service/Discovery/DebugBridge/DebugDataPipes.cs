@@ -12,17 +12,44 @@ internal sealed class DebugDataPipes
 {
     private readonly Lock _gate = new();
     private readonly Dictionary<string, NamedPipeServerStream> _pipes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, TaskCompletionSource> _waiters = new(StringComparer.Ordinal);
 
     public void Attach(string serial, NamedPipeServerStream pipe)
     {
         NamedPipeServerStream? replaced;
+        TaskCompletionSource? waiter;
         lock (_gate)
         {
             _pipes.TryGetValue(serial, out replaced);
             _pipes[serial] = pipe;
+            _waiters.Remove(serial, out waiter);
         }
 
         replaced?.Dispose();
+        waiter?.TrySetResult();
+    }
+
+    /// <summary>
+    /// Completes once a connected data pipe is held for <paramref name="serial"/> — at once if one already is. A control
+    /// connection whose preamble says its data pipe came first waits here, so the Pod never arrives without it.
+    /// </summary>
+    public Task WaitForAsync(string serial, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (_pipes.TryGetValue(serial, out var pipe) && pipe.IsConnected)
+            {
+                return Task.CompletedTask;
+            }
+
+            if (!_waiters.TryGetValue(serial, out var waiter))
+            {
+                waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _waiters[serial] = waiter;
+            }
+
+            return waiter.Task.WaitAsync(cancellationToken);
+        }
     }
 
     public NamedPipeServerStream? Get(string serial)

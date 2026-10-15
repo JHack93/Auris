@@ -74,7 +74,7 @@ public sealed class VirtualPodConnection : IAsyncDisposable
                 await dataPipe.WriteAsync(preamble, cancellationToken);
             }
 
-            await pipe.WriteAsync(preamble, cancellationToken);
+            await pipe.WriteAsync(DebugBridgeProtocol.EncodePreamble(identity, withDataPipe: dataPipe is not null), cancellationToken);
         }
         catch
         {

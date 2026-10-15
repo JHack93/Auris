@@ -32,10 +32,23 @@ public class PodIdentityTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Preamble_CarriesTheDataPipeFlag(bool withDataPipe)
+    {
+        var identity = Auris("VPOD-1");
+        var bytes = DebugBridgeProtocol.EncodePreamble(identity, withDataPipe);
+
+        Assert.True(DebugBridgeProtocol.TryDecodePreamble(bytes, out var decoded, out var flagged));
+        Assert.Equal(identity, decoded);
+        Assert.Equal(withDataPipe, flagged);
+    }
+
+    [Theory]
     [InlineData(new byte[] { })]
     [InlineData(new byte[] { 0x09, 0x12, 0x01, 0x00 })]                   // no length byte
     [InlineData(new byte[] { 0x09, 0x12, 0x01, 0x00, 0x03, 0x41, 0x42 })] // declares 3 serial bytes, carries 2
-    [InlineData(new byte[] { 0x09, 0x12, 0x01, 0x00, 0x01, 0x41, 0x42 })] // trailing garbage
+    [InlineData(new byte[] { 0x09, 0x12, 0x01, 0x00, 0x01, 0x41, 0x01, 0x42 })] // trailing garbage past the flags
     [InlineData(new byte[] { 0x09, 0x12, 0x01, 0x00, 0x01, 0xFF })]       // invalid UTF-8
     public void Preamble_RejectsMalformedMessages(byte[] message) =>
         Assert.False(DebugBridgeProtocol.TryDecodePreamble(message, out _));
