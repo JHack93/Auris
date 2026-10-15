@@ -6,7 +6,6 @@ Cross-cutting items still open, each with where it will be decided. A decided it
 
 - **Major `state.json` migration** on upgrade: undesigned on purpose until the first major bump; until then every change stays additive → [setup §10](../setup/10-open-items.md).
 - **Auris's own licence** is not chosen; the repo goes public at v1.0.0 (no `LICENSE` file yet, [nexus §5.8](../nexus/05-screens.md)). Signing then moves to SignPath ([setup §9](../setup/09-code-signing.md)).
-- **Control-channel catalog growth** beyond today's set is ongoing work, always through the `tools/protocol-gen/` schema (append-only IDs, enforced) → [service §16.1](../service/16-pod-protocol.md).
 
 ## Settled — do not reopen by accident
 

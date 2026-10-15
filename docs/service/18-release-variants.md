@@ -34,4 +34,4 @@ Three configurations, declared in `Directory.Build.props` (`Configurations`) and
 - **No `Privileged` flag, no `SettingInfo.RequiresElevation`** — removed from the wire rather than kept as a permanently-`false` field a future reader would have to research.
 - **Per-Pod overrides live in `state.json`** ([§19](19-per-pod-overrides.md)); Service's own dev-editable values are ordinary runtime settings with dev-only definitions.
 
-Still open: whether Nexus's Dev-Release carries developer behaviour of its own ([nexus §7.4](../nexus/07-release-variants.md)).
+A Dev-Release Nexus carries developer behaviour of its own only for its own configuration and presentation; everything touching real-world state is a Service Dev command ([nexus §7.4](../nexus/07-release-variants.md)).

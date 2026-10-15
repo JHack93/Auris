@@ -41,6 +41,6 @@ What Service's design fixes, which the terminal must honour in any dock state:
 - **`trace-dropped` is shown**, paired with a summary's `frame-count` ("12 of 15 shown"), never absorbed.
 - **Two terminals may watch the same Pod at different levels** (Service filters per session) — never assume an exclusive subscription.
 
-## 7.4 Open: Dev-Release Nexus Behaviour of Its Own
+## 7.4 Dev-Release Nexus Behaviour of Its Own
 
-Whether a Dev-Release Nexus is only a UI for Service's Dev surface or carries developer-only behaviour of its own is open on both sides ([service §18.1](../service/18-release-variants.md)). The instances so far (connection knobs, the trace terminal's own state) point one way: such behaviour is configuration and presentation, never a second copy of something Service owns.
+A Dev-Release Nexus may carry developer-only behaviour of its own, **limited to its own configuration and presentation**: the connection timings, the trace terminal's history and placement, picking a local firmware image. Anything that reads or changes real-world state goes to Service as a Dev command, never into Nexus logic ([root §4.2](../../CLAUDE.md)). A developer feature that could live on either side goes to Service.

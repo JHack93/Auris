@@ -5,7 +5,6 @@ Only what is still open. A decided item is removed and its decision written into
 ## Undecided
 
 - **Reconciliation UX for ambiguous audio matches** ([§17.5](17-audio-endpoint-identity.md)).
-- **Nexus's own Dev-Release behaviour** ([§18.3](18-release-variants.md)).
 
 ## Known test flake
 
