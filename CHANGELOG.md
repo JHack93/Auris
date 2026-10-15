@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.14.0-beta.1"></a>
+
+## [0.14.0-beta.1] — 2026-10-15
+
 ### Changed
 - A Pod that shows **No service** while Auris is running reconnects by itself as soon as Auris answers again, or
   when you tap it; **Reconnect** in Auris Nexus is only needed as a last resort. Needs Auris Pod firmware 0.14.0 or
@@ -382,7 +386,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.13.1-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.14.0-beta.1...HEAD
+[0.14.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.0-beta.1
 [0.13.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.13.1-beta.1
 [0.13.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.13.0-beta.1
 [0.12.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.12.0-beta.1
