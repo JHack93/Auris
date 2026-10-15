@@ -12,6 +12,14 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.14.2-beta.1"></a>
+
+## [0.14.2-beta.1] — 2026-10-15
+
+### Fixed
+- In Auris Nexus, the **Developer** tag after a firmware version was sometimes drawn in the version's typewriter font;
+  it now always uses the app's own font.
+
 <a id="v0.14.1-beta.1"></a>
 
 ## [0.14.1-beta.1] — 2026-10-15
@@ -394,7 +402,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.14.1-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.14.2-beta.1...HEAD
+[0.14.2-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.2-beta.1
 [0.14.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.1-beta.1
 [0.14.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.0-beta.1
 [0.13.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.13.1-beta.1

@@ -77,6 +77,9 @@
     --hairline: 1px;
 
     --radius-card: round(2.1rem, 1px);
+    /* docs/nexus/08-theming.md §8.4: the actual Windows 11 system font, so the app reads as native on its own platform.
+       A token so text that must stay in it whatever it sits in (a chip after a monospaced value) can name it. */
+    --font-ui: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
     /* docs/nexus/08-theming.md §8.1: the type scale. Every font size is one of these; a genuinely one-off size (the
        GitHub device code, the bell's count) stays a literal beside its element. */
     --text-2xs: 1.1rem;
