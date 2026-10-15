@@ -14,9 +14,17 @@ that appears.
 
 ## [Unreleased]
 
+## [0.14.1] — 2026-10-15 · release `pod-v0.14.1-beta.1`
+
 ### Added
 - Dev-Release only: a temporary **Gesture** page in Dev Tools counts what happened to each touch on the arc and the
   mute button, to track down a rare touch that never reaches the PC.
+- Dev-Release only: after the Pod restarts because it froze, the **System** page in Dev Tools shows where it was
+  stuck.
+
+### Fixed
+- During a fast burst of touches, a volume drag could reach the PC with its start but not its end; every drag the
+  Pod accepts now arrives whole.
 
 ## [0.14.0] — 2026-10-15 · release `pod-v0.14.0-beta.1`
 
@@ -166,7 +174,8 @@ The first firmware beta.
   needed.
 - Works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.14.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v0.14.1-beta.1...HEAD
+[0.14.1]: https://github.com/JHack93/Auris/releases/tag/pod-v0.14.1-beta.1
 [0.14.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.14.0-beta.1
 [0.13.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.13.0-beta.1
 [0.12.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.12.0-beta.1

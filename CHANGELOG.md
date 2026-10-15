@@ -12,6 +12,14 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v0.14.1-beta.1"></a>
+
+## [0.14.1-beta.1] — 2026-10-15
+
+### Fixed
+- Dev-Release only: a Virtual Pod could connect before its data channel was ready and miss its settings transfer;
+  it now waits for that channel.
+
 <a id="v0.14.0-beta.1"></a>
 
 ## [0.14.0-beta.1] — 2026-10-15
@@ -386,7 +394,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.14.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v0.14.1-beta.1...HEAD
+[0.14.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.1-beta.1
 [0.14.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.0-beta.1
 [0.13.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.13.1-beta.1
 [0.13.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.13.0-beta.1
