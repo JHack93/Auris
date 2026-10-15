@@ -4,8 +4,7 @@ Cross-cutting items still open, each with where it will be decided. A decided it
 
 ## Open
 
-- **Major `state.json` migration** on upgrade: undesigned on purpose until the first major bump; until then every change stays additive → [setup §10](../setup/10-open-items.md).
-- **The repo goes public at v1.0.0**; signing then moves to SignPath ([setup §9](../setup/09-code-signing.md)), which needs a CI build first ([setup §8](../setup/08-release-pipeline.md)). The licence is settled ([§6](06-repository-structure.md)).
+- **First public release, 1.0.0**: going public, the CI build and SignPath signing, and the 1.0 cut-off bumps (protocol, `state.json` major with its first installer migration, string contract). Planned with the user on 2026-10-15; the plan, its decisions and the work list are in [`docs/clipboard/public-release-1.0.md`](../clipboard/public-release-1.0.md) until each lands in its chapter. The licence is settled ([§6](06-repository-structure.md)).
 
 ## Settled — do not reopen by accident
 

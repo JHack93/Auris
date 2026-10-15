@@ -7,4 +7,4 @@ Temporary working notes for **open** work only — a checklist, a measurement lo
 - Claude does not delete a clipboard file on its own — it asks first.
 - Use `/clipboard` to list the files, or to reference some (comma-separated) alongside a request.
 
-Empty is the normal state: today every open item is in an open-items chapter (`docs/root/09-open-items.md`, `docs/service/14-open-items.md`, `docs/pod/08-open-product-decisions.md`, `docs/nexus/13-open-items.md`, `docs/setup/10-open-items.md`).
+Empty is the normal state: open items live in the open-items chapters (`docs/root/09-open-items.md`, `docs/service/14-open-items.md`, `docs/pod/08-open-product-decisions.md`, `docs/nexus/13-open-items.md`, `docs/setup/10-open-items.md`), which point at a clipboard file while its topic is in progress.
