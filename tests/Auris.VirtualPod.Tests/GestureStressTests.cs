@@ -197,6 +197,11 @@ public class GestureStressTests
         Assert.False(rig.BracketOpen);
         Assert.True(lostAt.Count == 0, $"seed {seed}: {lostAt.Count} of {expected} expected gestures wrong\n" + string.Join("\n", lostAt.Take(5)));
         Assert.Equal(flashWrites, rig.Pod.Flash.Writes);
+
+        // The gesture probe agrees with the wire: every bracket begun on Core 1 was sent by Core 0 and seen by the host.
+        var probe = rig.Pod.Firmware.Core1.Main.Probe;
+        Assert.Equal(rig.Brackets, Math.Min(probe.ArcBegun + probe.MuteBegun, ushort.MaxValue));
+        Assert.Equal(Math.Min(rig.Brackets, ushort.MaxValue), rig.Pod.Diag.ChangesSent);
     }
 
     private static string ArcDrag(Rig rig)

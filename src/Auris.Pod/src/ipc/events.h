@@ -111,6 +111,14 @@ typedef struct
     uint16_t intent_peak;  // high-water marks: the only reading that survives between page refreshes,
     uint16_t inject_peak;  // both taken by Core 0 (control_link.c) and zeroed by "Reset peaks"
     uint16_t ring_dropped; // pushes refused because a ring was full, both rings summed
+    // GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): intents control_link_poll
+    // took from the ring and threw away, by reason, and the ChangeStarts it handed to the link.
+    uint16_t changes_sent;
+    uint16_t discarded_link;
+    uint16_t discarded_suspended;
+    uint16_t discarded_transfer;
+    uint16_t discarded_unanswered;
+    uint16_t discarded_swallowed;
     uint8_t last_rx_id;    // AURIS_MSG_* of the last accepted frame; 0 = none since boot
     uint8_t tx_pending;    // auris_link_tx_pending()
     uint8_t bracket_open;  // Core 0's own view — it is the one writing the brackets

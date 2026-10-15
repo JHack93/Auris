@@ -18,6 +18,7 @@ typedef enum
     DEV_PAGE_INPUT,
     DEV_PAGE_DRAW,
     DEV_PAGE_SYSTEM,
+    DEV_PAGE_GESTURES, // GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8)
 } dev_page_t;
 
 // Builds `page` into the open page, with its own refresh timer.

@@ -81,6 +81,16 @@ public sealed record DiagState
     public int IntentPeak { get; init; }
     public int InjectPeak { get; init; }
     public int RingDropped { get; init; }
+
+    // GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): intents Core 0 took and threw away, by
+    // reason, and the ChangeStarts it handed to the link.
+    public int ChangesSent { get; init; }
+    public int DiscardedLink { get; init; }
+    public int DiscardedSuspended { get; init; }
+    public int DiscardedTransfer { get; init; }
+    public int DiscardedUnanswered { get; init; }
+    public int DiscardedSwallowed { get; init; }
+
     public ControlMessageId? LastRxId { get; init; }
     public int TxPending { get; init; }
     public bool BracketOpen { get; init; }

@@ -96,6 +96,7 @@ public enum PanelPage
     DevInput,
     DevDraw,
     DevSystem,
+    DevGestures, // GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8)
     BenchConfirm,
 }
 

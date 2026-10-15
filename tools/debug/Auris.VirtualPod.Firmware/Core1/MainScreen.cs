@@ -56,6 +56,9 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
 
     public bool AdoptionHeld { get; private set; }
 
+    /// <summary>GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): main_screen.c's gesture_probe_t.</summary>
+    public GestureProbe Probe { get; } = new();
+
     // ---------------------------------------------------------------- touch
 
     /// <summary>One sample from the touch queue, in panel coordinates after rotation.</summary>
@@ -100,18 +103,24 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         if (inMuteCircle)
         {
             _pressTarget = Target.Mute;
+            Probe.MutePresses++;
             return;
         }
 
         _pressTarget = Target.Arc;
         _arcBracket = false;
+        Probe.ArcPresses++;
         // A ring too full to open the bracket refuses the press, checked before the arc jumps so it moves nothing.
         if (!_controllable || !IntentRingHasRoom(2) || !ArcJumpToPoint(s))
         {
+            if (!_controllable) Probe.ArcUncontrollable++;
+            else if (!IntentRingHasRoom(2)) Probe.ArcRingFull++;
+            else Probe.ArcDeadGap++;
             trace.Write(TraceSource.Core1, "arc-refused", !_controllable ? "not controllable" : !IntentRingHasRoom(2) ? "intent ring full" : "press in the dead gap");
             return;
         }
 
+        Probe.ArcBegun++;
         _arcBracket = true;
         Emit(IntentKind.ChangeStart, (ushort)BracketKind.Volume);
         Emit(IntentKind.VolumeDelta, (ushort)(VolumePercent * PanelGeometry.BpPerPercent));
@@ -139,6 +148,11 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
                 {
                     _pressMoved = true;
                     PullTrack(s, firstMove: true);
+                    if (_pressTarget == Target.Mute)
+                    {
+                        Probe.MuteMoved++;
+                        if (_pulling) Probe.MutePulls++;
+                    }
                 }
 
                 break;
@@ -185,15 +199,18 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
 
                 if (!_controllable)
                 {
+                    Probe.MuteUncontrollable++;
                     break;
                 }
 
                 // A ring too full to take the bracket refuses the tap like an uncontrollable Pod does.
                 if (!Emit(IntentKind.ChangeStart, (ushort)BracketKind.Mute))
                 {
+                    Probe.MuteRingFull++;
                     break;
                 }
 
+                Probe.MuteBegun++;
                 Muted = !Muted;
                 Emit(IntentKind.MuteDelta, Muted ? (ushort)1 : (ushort)0);
                 Emit(IntentKind.ChangeEnd);
@@ -320,9 +337,9 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         var delta = Math.Clamp(angle - _arcLastAngle, -maxStep, maxStep);
         var previous = VolumePercent;
         SetArcAngle(_arcLastAngle + delta, s.TimeMs);
-        if (VolumePercent != previous)
+        if (VolumePercent != previous && !Emit(IntentKind.VolumeDelta, (ushort)(VolumePercent * PanelGeometry.BpPerPercent)))
         {
-            Emit(IntentKind.VolumeDelta, (ushort)(VolumePercent * PanelGeometry.BpPerPercent));
+            Probe.DeltasRefused++;
         }
     }
 
@@ -354,6 +371,34 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         }
 
         return intents.TryPush(new IntentEvent(kind, value));
+    }
+
+    /// <summary>
+    /// GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): what became of every press on the controls.
+    /// The press-lost counts stay zero here: the emulated touch queue has no LVGL PRESS_LOST.
+    /// </summary>
+    public sealed class GestureProbe
+    {
+        public int ArcPresses;
+        public int ArcBegun;
+        public int ArcUncontrollable;
+        public int ArcRingFull;
+        public int ArcDeadGap;
+        public int ArcPressLost;
+        public int DeltasRefused;
+        public int MutePresses;
+        public int MuteBegun;
+        public int MuteMoved;
+        public int MutePulls;
+        public int MutePressLost;
+        public int MuteUncontrollable;
+        public int MuteRingFull;
+
+        public void Reset()
+        {
+            ArcPresses = ArcBegun = ArcUncontrollable = ArcRingFull = ArcDeadGap = ArcPressLost = DeltasRefused = 0;
+            MutePresses = MuteBegun = MuteMoved = MutePulls = MutePressLost = MuteUncontrollable = MuteRingFull = 0;
+        }
     }
 
     // ---------------------------------------------------------------- state

@@ -44,6 +44,7 @@ public sealed class Core1Loop
         Input = input;
         Panel = new SettingsPanel(settings, input, devTools, diag, trace);
         Main = new MainScreen(input, Panel, intents, trace);
+        Panel.DevToolsReset += Main.Probe.Reset;
     }
 
     public InputTunables Input { get; }

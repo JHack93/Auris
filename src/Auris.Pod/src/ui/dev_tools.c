@@ -1,6 +1,7 @@
 // The developer tools' pages (ui/dev_tools.h). Dev builds only: the whole file is.
 #include "ui/dev_tools.h"
 
+#include <stddef.h> // offsetof, for the Gestures page's table
 #include <string.h>
 
 #include "hardware/clocks.h" // the benchmark summary reports the system clock
@@ -15,6 +16,7 @@
 #include "touch/ft6146.h"
 #include "ui/auris_icons.h"
 #include "ui/lv_port.h"
+#include "ui/main_screen.h" // GESTURE PROBE: gesture_probe_t
 #include "ui/palette.h"
 #include "ui/render_bench.h"
 #include "ui/settings_panel_parts.h"
@@ -546,6 +548,9 @@ enum
     DIAG_USB_RESUMES,
     DIAG_USB_LAST,
     DIAG_USB_SINCE,
+    // GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): the Gestures page.
+    DIAG_GESTURE_FIRST,
+    DIAG_GESTURE_LAST = DIAG_GESTURE_FIRST + 19, // 20 rows: 7 arc, 7 mute disc, 6 Core 0
     DIAG_COUNT
 };
 
@@ -1066,6 +1071,88 @@ static void refresh_core0(const pod_diag_event_t *d)
     set_value(DIAG_RING_DROPPED, text, d->ring_dropped != 0u ? error : normal);
 }
 
+// GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): what became of each press, on
+// Core 1 (ui/main_screen.h) and then on Core 0 (pod_diag_event_t). Rows in the order the page builds
+// them; a refusal or discard that is not zero shows amber. One table, so the page and its refresh
+// cannot drift apart, and removing it is one block.
+typedef enum
+{
+    GSRC_PROBE = 0, // offset into gesture_probe_t
+    GSRC_DIAG,      // offset into pod_diag_event_t
+    GSRC_CARD,      // a card title, no value
+} gesture_src_t;
+
+typedef struct
+{
+    const char *caption;
+    gesture_src_t src;
+    uint16_t offset;
+    bool warn; // non-zero is worth noticing
+    bool wide; // a uint32_t (gesture_probe_t), else a uint16_t (pod_diag_event_t)
+} gesture_row_t;
+
+#define GP(field, caption, warn) {caption, GSRC_PROBE, offsetof(gesture_probe_t, field), warn, true}
+#define GD(field, caption, warn) {caption, GSRC_DIAG, offsetof(pod_diag_event_t, field), warn, false}
+static const gesture_row_t s_gesture_rows[] = {
+    {"Arc", GSRC_CARD, 0, false, false},
+    GP(arc_presses, "Presses", false),
+    GP(arc_begun, "Begun", false),
+    GP(arc_uncontrollable, "Not controllable", true),
+    GP(arc_ring_full, "Ring full", true),
+    GP(arc_dead_gap, "Dead gap", false),
+    GP(arc_press_lost, "Press lost", true),
+    GP(deltas_refused, "Values dropped", true),
+    {"Mute disc", GSRC_CARD, 0, false, false},
+    GP(mute_presses, "Presses", false),
+    GP(mute_begun, "Toggles", false),
+    GP(mute_moved, "Moved", false),
+    GP(mute_pulls, "Pulls", false),
+    GP(mute_press_lost, "Press lost", true),
+    GP(mute_uncontrollable, "Not controllable", true),
+    GP(mute_ring_full, "Ring full", true),
+    {"Core 0", GSRC_CARD, 0, false, false},
+    GD(changes_sent, "Changes sent", false),
+    GD(discarded_link, "Dropped, link", true),
+    GD(discarded_suspended, "Dropped, suspend", true),
+    GD(discarded_transfer, "Dropped, transfer", true),
+    GD(discarded_unanswered, "Dropped, unanswered", true),
+    GD(discarded_swallowed, "Dropped, swallowed", true),
+};
+#undef GP
+#undef GD
+#define GESTURE_ROWS (sizeof(s_gesture_rows) / sizeof(s_gesture_rows[0]))
+// Every row but the three card titles has a label slot.
+_Static_assert(GESTURE_ROWS - 3u == DIAG_GESTURE_LAST - DIAG_GESTURE_FIRST + 1u, "one label per gesture row");
+
+static void refresh_gestures(const pod_diag_event_t *d)
+{
+    const gesture_probe_t *p = main_screen_gesture_probe();
+    char text[16];
+    unsigned slot = DIAG_GESTURE_FIRST;
+    for (unsigned i = 0; i < GESTURE_ROWS; i++)
+    {
+        const gesture_row_t *r = &s_gesture_rows[i];
+        if (r->src == GSRC_CARD)
+        {
+            continue;
+        }
+        const uint8_t *base = r->src == GSRC_PROBE ? (const uint8_t *)p : (const uint8_t *)d;
+        uint32_t v;
+        if (r->wide)
+        {
+            memcpy(&v, base + r->offset, sizeof(v));
+        }
+        else
+        {
+            uint16_t v16;
+            memcpy(&v16, base + r->offset, sizeof(v16));
+            v = v16;
+        }
+        lv_snprintf(text, sizeof(text), "%lu", (unsigned long)v);
+        set_value(slot++, text, r->warn && v != 0u ? AURIS_STATUS_WARNING : AURIS_COLOR_ON_SURFACE);
+    }
+}
+
 // Touch is this core's own (touch/ft6146.h), counted here and paused by the same Stop.
 static void refresh_touch(void)
 {
@@ -1422,6 +1509,13 @@ static void dev_refresh(lv_timer_t *timer)
         refresh_core0(&s_sample.diag);
         chip_refresh();
         break;
+    case DEV_PAGE_GESTURES:
+        if (!s_frozen)
+        {
+            sample_core0();
+        }
+        refresh_gestures(&s_sample.diag);
+        break;
     }
 }
 
@@ -1478,6 +1572,7 @@ void dev_tools_reset(void)
     pod_diag_request_reset();
     ft6146_reset_stats();
     lv_port_frame_stats_reset();
+    main_screen_gesture_probe_reset(); // GESTURE PROBE: Core 1's half; Core 0 clears its own
     s_confirm_base = state.confirm_seq;
     s_confirm_stop_seq = state.confirm_seq;
     s_stopped_at_ms = to_ms_since_boot(get_absolute_time());
@@ -1716,11 +1811,28 @@ static void build_system(lv_obj_t *col)
     s_diag_value[DIAG_RING_DROPPED] = diag_row(rings, "Lost");
 }
 
+// GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8).
+static void build_gestures(lv_obj_t *col)
+{
+    lv_obj_t *card = NULL;
+    unsigned slot = DIAG_GESTURE_FIRST;
+    for (unsigned i = 0; i < GESTURE_ROWS; i++)
+    {
+        const gesture_row_t *r = &s_gesture_rows[i];
+        if (r->src == GSRC_CARD)
+        {
+            card = diag_card(col, r->caption);
+            continue;
+        }
+        s_diag_value[slot++] = diag_row(card, r->caption);
+    }
+}
+
 void dev_tools_build(dev_page_t page)
 {
     static const char *const titles[] = {
         [DEV_PAGE_LINK] = "Link", [DEV_PAGE_INPUT] = "Input", [DEV_PAGE_DRAW] = "Draw time",
-        [DEV_PAGE_SYSTEM] = "System",
+        [DEV_PAGE_SYSTEM] = "System", [DEV_PAGE_GESTURES] = "Gestures",
     };
     // A page closed moments ago may still be waiting for its deletion; its timer goes now.
     if (s_dev_timer != NULL)
@@ -1754,6 +1866,9 @@ void dev_tools_build(dev_page_t page)
         break;
     case DEV_PAGE_SYSTEM:
         build_system(col);
+        break;
+    case DEV_PAGE_GESTURES:
+        build_gestures(col);
         break;
     }
 

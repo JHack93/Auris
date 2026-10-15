@@ -216,6 +216,26 @@ static uint16_t s_inject_peak;
 // cannot zero them from here without a second writer. It moves this baseline instead.
 static uint32_t s_ring_dropped_base;
 
+// GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): see pod_diag_event_t.
+typedef struct
+{
+    uint16_t changes_sent;
+    uint16_t link;
+    uint16_t suspended;
+    uint16_t transfer;
+    uint16_t unanswered;
+    uint16_t swallowed;
+} intent_probe_t;
+static intent_probe_t s_intent_probe;
+#define INTENT_PROBE(field)                       \
+    do                                            \
+    {                                             \
+        if (s_intent_probe.field < UINT16_MAX)    \
+        {                                         \
+            s_intent_probe.field++;               \
+        }                                         \
+    } while (0)
+
 static void note_peak(uint16_t *peak, const event_ring_t *ring)
 {
     if (!pod_diag_recording())
@@ -803,6 +823,7 @@ static void publish_diag(void)
         s_intent_peak = 0;
         s_inject_peak = 0;
         s_ring_dropped_base = (uint32_t)g_intent_ring.push_dropped + (uint32_t)g_inject_ring.push_dropped;
+        memset(&s_intent_probe, 0, sizeof(s_intent_probe));
         auris_link_tx_dropped_reset();
         temp_monitor_reset();
         usb_bus_probe_reset();
@@ -832,6 +853,12 @@ static void publish_diag(void)
     const uint32_t dropped =
         (uint32_t)g_intent_ring.push_dropped + (uint32_t)g_inject_ring.push_dropped - s_ring_dropped_base;
     diag.ring_dropped = (uint16_t)(dropped > UINT16_MAX ? UINT16_MAX : dropped);
+    diag.changes_sent = s_intent_probe.changes_sent;
+    diag.discarded_link = s_intent_probe.link;
+    diag.discarded_suspended = s_intent_probe.suspended;
+    diag.discarded_transfer = s_intent_probe.transfer;
+    diag.discarded_unanswered = s_intent_probe.unanswered;
+    diag.discarded_swallowed = s_intent_probe.swallowed;
     diag.last_rx_id = s_last_rx_id;
     diag.tx_pending = auris_link_tx_pending();
     diag.bracket_open = s_bracket_open ? 1u : 0u;
@@ -845,6 +872,10 @@ static void publish_diag(void)
     s_last = diag;
     pod_diag_mailbox_publish(&diag);
 }
+#endif
+
+#ifndef POD_DEV_TOOLS
+#define INTENT_PROBE(field) ((void)0) // GESTURE PROBE: nothing in a normal release
 #endif
 
 void control_link_poll(pod_state_t *state)
@@ -905,6 +936,7 @@ void control_link_poll(pod_state_t *state)
         // this covers the few already in flight when that snapshot was published.
         if (state->link_state != POD_LINK_ACTIVE)
         {
+            INTENT_PROBE(link);
             continue;
         }
 
@@ -913,6 +945,7 @@ void control_link_poll(pod_state_t *state)
         // swallow rule for a gesture open at the suspend; this covers one that started after it.
         if (state->bus_suspended)
         {
+            INTENT_PROBE(suspended);
             continue;
         }
 
@@ -921,6 +954,7 @@ void control_link_poll(pod_state_t *state)
         // transfer began covers what is left of the gesture afterwards.
         if (state->transfer_busy)
         {
+            INTENT_PROBE(transfer);
             continue;
         }
 
@@ -941,6 +975,7 @@ void control_link_poll(pod_state_t *state)
         // rule below, so no delta can appear outside a bracket.
         if (state->sync_state == POD_SYNC_UNANSWERED)
         {
+            INTENT_PROBE(unanswered);
             continue;
         }
 
@@ -949,6 +984,7 @@ void control_link_poll(pod_state_t *state)
         // outside a bracket and no second ChangeEnd is sent.
         if (s_swallow_until_change_start && (pod_intent_kind_t)intent.kind != POD_INTENT_CHANGE_START)
         {
+            INTENT_PROBE(swallowed);
             continue;
         }
         s_swallow_until_change_start = false;
@@ -970,6 +1006,7 @@ void control_link_poll(pod_state_t *state)
             s_bracket_open = true;
             s_bracket_kind = (uint8_t)intent.value;
             send_frame(AURIS_MSG_CHANGE_START, NULL, 0);
+            INTENT_PROBE(changes_sent);
             break;
 
         case POD_INTENT_VOLUME_DELTA:

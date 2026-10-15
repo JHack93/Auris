@@ -146,7 +146,8 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
         }
 
         trace.Write(TraceSource.Core1, "panel", $"page {Page} closed");
-        if (Page is PanelPage.DevLink or PanelPage.DevInput or PanelPage.DevDraw or PanelPage.DevSystem or PanelPage.BenchConfirm)
+        if (Page is PanelPage.DevLink or PanelPage.DevInput or PanelPage.DevDraw or PanelPage.DevSystem or PanelPage.DevGestures
+            or PanelPage.BenchConfirm)
         {
             Page = PanelPage.DevTools;
             return true;
@@ -195,6 +196,9 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
     /// <c>hub_tap</c>: a button of the Dev Tools hub. A page button opens that page over the hub; Start/Stop toggles Core
     /// 0's recording, Freeze holds the pages, Reset asks Core 0 to zero the peaks.
     /// </summary>
+    /// <summary>Raised by the hub's Reset, for what Core 1 records outside the panel (the gesture probe).</summary>
+    public event Action? DevToolsReset;
+
     public bool DevToolsAction(string button)
     {
         if (State != PanelState.Page || Page != PanelPage.DevTools)
@@ -219,6 +223,9 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
             case "system":
                 OpenPage(PanelPage.DevSystem);
                 return true;
+            case "gestures":
+                OpenPage(PanelPage.DevGestures);
+                return true;
             case "freeze":
                 // Holds what the real pages draw; nothing reaches Core 0, so only the state is kept.
                 Frozen = !Frozen;
@@ -230,6 +237,7 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
                 return true;
             case "reset":
                 diag.RequestReset();
+                DevToolsReset?.Invoke(); // GESTURE PROBE: Core 1's own counters clear now, as dev_tools_reset does
                 trace.Write(TraceSource.Core1, "panel", "dev tools: reset peaks");
                 return true;
             default:

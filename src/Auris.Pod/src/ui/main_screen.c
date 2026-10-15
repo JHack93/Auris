@@ -263,6 +263,30 @@ static bool s_arc_bracket;
 
 #ifdef POD_DEV_TOOLS
 static bool s_bench_hold; // see main_screen_bench_hold
+
+// GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8). Not counted during a bench
+// hold: the benchmark's scripted gestures are not the user's.
+static gesture_probe_t s_probe;
+#define PROBE(field)          \
+    do                        \
+    {                         \
+        if (!s_bench_hold)    \
+        {                     \
+            s_probe.field++;  \
+        }                     \
+    } while (0)
+
+const gesture_probe_t *main_screen_gesture_probe(void)
+{
+    return &s_probe;
+}
+
+void main_screen_gesture_probe_reset(void)
+{
+    memset(&s_probe, 0, sizeof(s_probe));
+}
+#else
+#define PROBE(field) ((void)0)
 #endif
 
 // Pushes one intent, or refuses it when the intent ring is too full (docs/pod/03-multicore.md §3.5).
@@ -631,6 +655,7 @@ static void touch_event_cb(lv_event_t *e)
         break;
 
     case LV_EVENT_PRESSED:
+        PROBE(mute_presses);
         s_press_moved = false;
         s_pulling = false;
         s_press_time = lv_port_input_time();
@@ -669,6 +694,11 @@ static void touch_event_cb(lv_event_t *e)
                 // swipe carries on over a control that has already returned to where it was.
                 press_anim_finish(false);
                 pull_track(&p, true);
+                PROBE(mute_moved);
+                if (s_pulling)
+                {
+                    PROBE(mute_pulls);
+                }
             }
         }
         break;
@@ -681,6 +711,7 @@ static void touch_event_cb(lv_event_t *e)
         }
         if (!s_controllable)
         {
+            PROBE(mute_uncontrollable);
             press_anim_finish(false);
             break;
         }
@@ -690,9 +721,11 @@ static void touch_event_cb(lv_event_t *e)
         // A ring too full to take the bracket refuses the press like an uncontrollable Pod does.
         if (!emit(POD_INTENT_CHANGE_START, POD_BRACKET_MUTE))
         {
+            PROBE(mute_ring_full);
             press_anim_finish(false);
             break;
         }
+        PROBE(mute_begun);
         s_muted = !s_muted;
         emit(POD_INTENT_MUTE_DELTA, s_muted ? 1u : 0u);
         emit(POD_INTENT_CHANGE_END, 0);
@@ -703,6 +736,7 @@ static void touch_event_cb(lv_event_t *e)
     case LV_EVENT_PRESS_LOST:
         // The finger left the button without a release LVGL was willing to call one. Treated as an
         // abandoned press rather than a toggle: nothing was confirmed, so nothing should change.
+        PROBE(mute_press_lost);
         if (!s_press_moved)
         {
             s_press_moved = true;
@@ -826,13 +860,31 @@ static void arc_event_cb(lv_event_t *e)
 
     case LV_EVENT_PRESSED:
         s_arc_bracket = false;
+        PROBE(arc_presses);
         // A ring too full to open the bracket refuses the press like an uncontrollable Pod does,
         // checked before the arc jumps so a refused press moves nothing. Core 1 is the ring's only
         // producer, so the room seen here is still there for the two emits below.
         if (!s_controllable || !pod_intent_ring_has_room(2) || !arc_jump_to_point(arc))
         {
+#ifdef POD_DEV_TOOLS
+            // GESTURE PROBE: which test refused it. The first two have no side effects, so asking
+            // again is exact; if both pass, it was the jump.
+            if (!s_controllable)
+            {
+                PROBE(arc_uncontrollable);
+            }
+            else if (!pod_intent_ring_has_room(2))
+            {
+                PROBE(arc_ring_full);
+            }
+            else
+            {
+                PROBE(arc_dead_gap);
+            }
+#endif
             break;
         }
+        PROBE(arc_begun);
         s_arc_bracket = true;
         s_volume_pct = (uint16_t)lv_arc_get_value(arc);
         emit(POD_INTENT_CHANGE_START, POD_BRACKET_VOLUME);
@@ -847,13 +899,22 @@ static void arc_event_cb(lv_event_t *e)
             break;
         }
         s_volume_pct = (uint16_t)lv_arc_get_value(arc);
-        emit(POD_INTENT_VOLUME_DELTA, (uint16_t)(s_volume_pct * BP_PER_PERCENT));
+        if (!emit(POD_INTENT_VOLUME_DELTA, (uint16_t)(s_volume_pct * BP_PER_PERCENT)))
+        {
+            PROBE(deltas_refused);
+        }
         break;
 
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
         if (s_arc_bracket)
         {
+#ifdef POD_DEV_TOOLS
+            if (lv_event_get_code(e) == LV_EVENT_PRESS_LOST)
+            {
+                PROBE(arc_press_lost);
+            }
+#endif
             emit(POD_INTENT_CHANGE_END, 0);
             s_arc_bracket = false;
         }

@@ -39,6 +39,21 @@ public sealed class ControlLink
     private int _intentPeak;
     private int _injectPeak;
     private int _ringDroppedBase;
+
+    // GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): control_link.c's intent_probe_t.
+    private struct IntentProbe
+    {
+        public int ChangesSent;
+        public int Link;
+        public int Suspended;
+        public int Transfer;
+        public int Unanswered;
+        public int Swallowed;
+    }
+
+    private IntentProbe _probe;
+
+    private static void Probe(ref int counter) => counter = Math.Min(counter + 1, ushort.MaxValue);
     private bool _confirmDue;
 
     // enter_loader's bounded wait for the ack's delivery, made non-blocking: the C loop spins tud_task() until the queue
@@ -375,12 +390,15 @@ public sealed class ControlLink
 
         if (_state.LinkState != PodLinkState.Active || _state.BusSuspended)
         {
+            // GESTURE PROBE: the firmware tests the link first, then the suspend.
+            if (_state.LinkState != PodLinkState.Active) Probe(ref _probe.Link); else Probe(ref _probe.Suspended);
             _trace.Write(TraceSource.Core0, "intent-drained", $"{intent.Kind} (link {_state.LinkState}{(_state.BusSuspended ? ", suspended" : "")})");
             return;
         }
 
         if (_state.TransferBusy)
         {
+            Probe(ref _probe.Transfer);
             _trace.Write(TraceSource.Core0, "intent-drained", $"{intent.Kind} (transfer)");
             return;
         }
@@ -397,12 +415,14 @@ public sealed class ControlLink
 
         if (_state.SyncState == PodSyncState.Unanswered)
         {
+            Probe(ref _probe.Unanswered);
             _trace.Write(TraceSource.Core0, "intent-drained", $"{intent.Kind} (unanswered)");
             return;
         }
 
         if (_swallowUntilChangeStart && intent.Kind != IntentKind.ChangeStart)
         {
+            Probe(ref _probe.Swallowed);
             _trace.Write(TraceSource.Core0, "intent-swallowed", intent.Kind.ToString());
             return;
         }
@@ -420,6 +440,7 @@ public sealed class ControlLink
                 _bracketOpen = true;
                 _bracketKind = (BracketKind)intent.Value;
                 Send(new ChangeStart());
+                Probe(ref _probe.ChangesSent);
                 break;
 
             case IntentKind.VolumeDelta:
@@ -637,6 +658,7 @@ public sealed class ControlLink
             _intentPeak = 0;
             _injectPeak = 0;
             _ringDroppedBase = _intents.PushDropped + _injections.PushDropped;
+            _probe = default;
             _link.ResetDropCounts();
         }
 
@@ -658,6 +680,12 @@ public sealed class ControlLink
             IntentPeak = _intentPeak,
             InjectPeak = _injectPeak,
             RingDropped = Math.Min(_intents.PushDropped + _injections.PushDropped - _ringDroppedBase, ushort.MaxValue),
+            ChangesSent = _probe.ChangesSent,
+            DiscardedLink = _probe.Link,
+            DiscardedSuspended = _probe.Suspended,
+            DiscardedTransfer = _probe.Transfer,
+            DiscardedUnanswered = _probe.Unanswered,
+            DiscardedSwallowed = _probe.Swallowed,
             LastRxId = _lastRxId,
             TxPending = _link.TxPending,
             BracketOpen = _bracketOpen,

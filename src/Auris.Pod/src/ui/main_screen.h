@@ -42,4 +42,28 @@ void main_screen_bench_reset(void);
 
 // Where a finger touches the arc to mean `pct` (0..100), on the screen.
 void main_screen_bench_arc_point(uint8_t pct, lv_point_t *out);
+
+// GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): what became of every press on
+// the controls, for the lost-gesture hunt. Core 1 only; read by the Gestures page, zeroed by its
+// Reset. Removed with the page once the cause is found.
+typedef struct
+{
+    uint32_t arc_presses;      // every press that landed on the arc
+    uint32_t arc_begun;        // ... that opened a bracket
+    uint32_t arc_uncontrollable; // refused: not controllable
+    uint32_t arc_ring_full;    // refused: no room in the intent ring
+    uint32_t arc_dead_gap;     // refused: in the arc's dead gap
+    uint32_t arc_press_lost;   // a bracket closed by PRESS_LOST rather than a release
+    uint32_t deltas_refused;   // values dropped mid-gesture for want of ring room
+    uint32_t mute_presses;     // every press that landed on the mute disc
+    uint32_t mute_begun;       // ... that sent a toggle
+    uint32_t mute_moved;       // ... that moved past the tap limit (a pull, or nothing)
+    uint32_t mute_pulls;       // ... of which became the settings pull
+    uint32_t mute_press_lost;  // ... that LVGL ended with PRESS_LOST
+    uint32_t mute_uncontrollable; // refused: not controllable
+    uint32_t mute_ring_full;   // refused: no room in the intent ring
+} gesture_probe_t;
+
+const gesture_probe_t *main_screen_gesture_probe(void);
+void main_screen_gesture_probe_reset(void);
 #endif

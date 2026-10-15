@@ -665,6 +665,7 @@ typedef enum
     PAGE_DEV_INPUT,
     PAGE_DEV_DRAW,
     PAGE_DEV_SYSTEM,
+    PAGE_DEV_GESTURES, // GESTURE PROBE (temporary); the last of the dev-tools pages
     PAGE_BENCH_CONFIRM,
     PAGE_BENCH_RESULT,
 #endif
@@ -1104,7 +1105,7 @@ static void page_event_cb(lv_event_t *e)
             {
                 hub_tap(s_page_touch.target);
             }
-            else if (s_page_kind >= PAGE_DEV_LINK && s_page_kind <= PAGE_DEV_SYSTEM)
+            else if (s_page_kind >= PAGE_DEV_LINK && s_page_kind <= PAGE_DEV_GESTURES)
             {
                 dev_tools_tap(data);
             }
@@ -1468,6 +1469,9 @@ static void page_build(page_t kind)
     case PAGE_DEV_SYSTEM:
         dev_tools_build(DEV_PAGE_SYSTEM);
         break;
+    case PAGE_DEV_GESTURES:
+        dev_tools_build(DEV_PAGE_GESTURES);
+        break;
     case PAGE_BENCH_CONFIRM:
         dev_tools_build_bench_confirm();
         break;
@@ -1491,8 +1495,14 @@ typedef struct
     uint8_t id;
 } button_def_t;
 
-// The most buttons a grid holds today: the hub's eight (2 + 3 + 3, which scrolls a little).
+// The most buttons a grid holds today: the hub's nine (3 + 3 + 3, which scrolls a little) while the
+// temporary Gestures page is there (GESTURE PROBE, docs/pod/08-open-product-decisions.md §8); eight
+// again once it goes.
+#ifdef POD_DEV_TOOLS
+#define GRID_MAX_BUTTONS 9
+#else
 #define GRID_MAX_BUTTONS 8
+#endif
 
 // Round buttons in rows of up to three, with a status line under them: the panel's layout, which
 // the Dev Tools hub shares. The rows scroll, in `content`; the status stays where it is, and a fade
@@ -2176,21 +2186,23 @@ typedef enum
     HUB_INPUT,
     HUB_DRAW,
     HUB_SYSTEM,
+    HUB_GESTURES, // GESTURE PROBE (temporary)
     HUB_RECORD,
     HUB_FREEZE,
     HUB_RESET,
 } hub_button_t;
 
-// 2 + 3 + 3: the pages above, the controls together on the bottom row, next to the title.
+// 3 + 3 + 3: the pages above, the controls together on the bottom row, next to the title. GESTURE is
+// the temporary probe page (docs/pod/08-open-product-decisions.md §8); without it this is 2 + 3 + 3.
 static const button_def_t s_hub_buttons[] = {
-    {NULL, "BENCH", HUB_BENCH},   {NULL, "LINK", HUB_LINK}, {NULL, "INPUT", HUB_INPUT},
-    {NULL, "DRAW", HUB_DRAW},     {NULL, "SYSTEM", HUB_SYSTEM}, {NULL, "", HUB_RECORD},
-    {NULL, "", HUB_FREEZE},       {NULL, "RESET", HUB_RESET},
+    {NULL, "BENCH", HUB_BENCH},   {NULL, "LINK", HUB_LINK},     {NULL, "INPUT", HUB_INPUT},
+    {NULL, "DRAW", HUB_DRAW},     {NULL, "SYSTEM", HUB_SYSTEM}, {NULL, "GESTURE", HUB_GESTURES},
+    {NULL, "", HUB_RECORD},       {NULL, "", HUB_FREEZE},       {NULL, "RESET", HUB_RESET},
 };
 #define HUB_BUTTON_COUNT (sizeof(s_hub_buttons) / sizeof(s_hub_buttons[0]))
 _Static_assert(HUB_BUTTON_COUNT <= GRID_MAX_BUTTONS, "the hub's buttons fit a grid");
-#define HUB_RECORD_INDEX 5u // s_hub_buttons' Start/Stop
-#define HUB_FREEZE_INDEX 6u // and Freeze/Live
+#define HUB_RECORD_INDEX 6u // s_hub_buttons' Start/Stop
+#define HUB_FREEZE_INDEX 7u // and Freeze/Live
 
 // The hub while a page is open over it; NULL otherwise. Its scroll is kept with it, since the page
 // above uses the same scroll state.
@@ -2278,6 +2290,9 @@ static void hub_tap(lv_obj_t *target)
         break;
     case HUB_SYSTEM:
         hub_open(PAGE_DEV_SYSTEM);
+        break;
+    case HUB_GESTURES:
+        hub_open(PAGE_DEV_GESTURES);
         break;
     case HUB_RECORD:
         dev_tools_toggle_recording();
