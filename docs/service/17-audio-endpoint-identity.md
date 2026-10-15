@@ -68,6 +68,6 @@ The two G635 endpoints now carry the identical friendly name; the registry histo
 
 Audio Watcher's system-wide `IMMNotificationClient` registration ([§3.3](03-macro-architecture.md)) carries `OnPropertyValueChanged`; changes of the name properties (`PKEY_Device_FriendlyName`, `PKEY_Device_DeviceDesc`) on **any** known endpoint make the backend re-read it and, if anything changed, re-report it as an idempotent arrival — no per-endpoint subscription. Device Registry refreshes the display names and the persisted snapshot; for a paired endpoint, the Orchestrator's availability refresh re-sends `AudioName` when the name the Pod shows changed ([§16.4](16-pod-protocol.md)).
 
-## 17.5 Deferred: Reconciliation UX
+## 17.5 No Reconciliation UX
 
-An ambiguous match is resolved silently (treated as new) rather than surfaced for a human to resolve. Auris Nexus exists now but has no screen for it; revisit if silent-refuse turns out to surprise users in practice.
+An ambiguous match is resolved silently: the endpoint is treated as new, and a Pod paired to the unmatched entity is re-paired by the user in Auris Nexus (user, 2026-10-15). No screen asks a human to pick. The case needs identical serial-less units, or a replacement while two of its model are absent; a single device never hits it, and a re-pair costs less than a cross-component confirmation flow.
