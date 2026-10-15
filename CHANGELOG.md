@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+### Added
+- Auris is now free software under the GNU General Public License v3.0 or later; Auris Nexus's Info page names the
+  licence.
+
 <a id="v0.14.2-beta.1"></a>
 
 ## [0.14.2-beta.1] — 2026-10-15

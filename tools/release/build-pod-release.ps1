@@ -153,6 +153,11 @@ cmake --build "$build" || exit /b 1
     $uf2
 }
 
+# The images carry third-party code whose licences ask for their notices to travel with the binary (NOTICE at the
+# repository root); the file goes out with every release beside the images.
+$notices = Join-Path $out 'THIRD-PARTY-NOTICES.md'
+Copy-Item (Join-Path $repoRoot 'src\Auris.Pod\THIRD-PARTY-NOTICES.md') $notices
+
 # --- 3. checksums -----------------------------------------------------------------------------------------------
 $sums = Join-Path $out 'SHA256SUMS.txt'
 $lines = $images | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant())  $(Split-Path $_ -Leaf)`n" }
@@ -180,7 +185,7 @@ $head = (& git -C $repoRoot rev-parse HEAD).Trim()
 if (-not (& git -C $repoRoot branch -r --contains $head)) { throw "HEAD $head is not pushed to origin; push before publishing" }
 
 if ($Replace) {
-    & gh release upload $tag --repo $repo --clobber @images $sums
+    & gh release upload $tag --repo $repo --clobber @images $notices $sums
     if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
     & git -C $repoRoot tag -f $tag $head
     if ($LASTEXITCODE -ne 0) { throw "git tag -f $tag failed" }
@@ -193,5 +198,5 @@ if ($Replace) {
 }
 
 & gh release create $tag --repo $repo --target $head --prerelease --title "Auris Pod $label" `
-    --notes-file $notesFile @images $sums
+    --notes-file $notesFile @images $notices $sums
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

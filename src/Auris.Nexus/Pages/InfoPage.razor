@@ -163,9 +163,6 @@
 
     <p class="info-legal">
         @ProductInfo.Copyright
-        @if (ProductInfo.License is { } license)
-        {
-            <br />@T["Info_License", license]
-        }
+        <br />@T["Info_License", ProductInfo.License]
     </p>
 </div>

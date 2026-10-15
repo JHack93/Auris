@@ -19,10 +19,10 @@ public static class ProductInfo
     public const string Copyright = "© 2026 Giuseppe Gasparro and contributors";
 
     /// <summary>
-    /// The licence Auris itself is released under, as its SPDX identifier. Not chosen yet (user, 2026-09-29): while it
-    /// is null the page shows no licence row and the repository carries no LICENSE file.
+    /// The licence Auris itself is released under, as its SPDX identifier (user, 2026-10-15; LICENSE and NOTICE at the
+    /// repository root).
     /// </summary>
-    public static readonly string? License = null;
+    public const string License = "GPL-3.0-or-later";
 
     /// <summary>
     /// The version every Auris PC component shares (Directory.Build.props), without the "+commit" suffix the SDK

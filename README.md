@@ -82,3 +82,11 @@ Datasheets, schematics and the official Waveshare demo project are kept outside 
 ## Status
 
 Beta. Service, Pod and Nexus are implemented and run together against real hardware, and the full installer has been verified through install, upgrade, repair and uninstall. Open items are tracked in each document's open-items chapter (`docs/root/09-open-items.md` and one per component), listed in its `CLAUDE.md` index.
+
+## Licence
+
+Auris is free software under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`): you may use, study, change and share it, and any version you distribute must stay under the GPL with its source. Third-party components keep their own licences ([NOTICE](NOTICE)).
+
+**The name and logo are not covered by the licence.** "Auris", "Auris Pod", "Auris Service", "Auris Nexus", "Auris Setup" and the Auris logo stay reserved: a modified version you distribute needs its own name and logo, and must not look like it comes from this project. Saying it is based on Auris is fine.
+
+This repository does not accept contributions: you are welcome to fork it and build your own version.

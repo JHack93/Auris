@@ -1,0 +1,25 @@
+Auris
+Copyright (C) 2026 Giuseppe Gasparro and contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version. See LICENSE for the full text.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+Name and logo
+-------------
+The name "Auris", the names "Auris Pod", "Auris Service", "Auris Nexus" and
+"Auris Setup", and the Auris logo are not licensed under the GPL. A modified
+version you distribute must use a different name and logo, and must not suggest
+that it is made or endorsed by the Auris project. Saying that it is based on
+Auris is fine.
+
+Third-party components
+----------------------
+Auris includes third-party software under its own licences. The PC software
+lists them on Auris Nexus's Info page; the Pod firmware lists them in
+src/Auris.Pod/THIRD-PARTY-NOTICES.md, which each firmware release also carries.

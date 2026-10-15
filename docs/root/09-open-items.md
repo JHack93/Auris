@@ -5,7 +5,7 @@ Cross-cutting items still open, each with where it will be decided. A decided it
 ## Open
 
 - **Major `state.json` migration** on upgrade: undesigned on purpose until the first major bump; until then every change stays additive → [setup §10](../setup/10-open-items.md).
-- **Auris's own licence** is not chosen; the repo goes public at v1.0.0 (no `LICENSE` file yet, [nexus §5.8](../nexus/05-screens.md)). Signing then moves to SignPath ([setup §9](../setup/09-code-signing.md)).
+- **The repo goes public at v1.0.0**; signing then moves to SignPath ([setup §9](../setup/09-code-signing.md)), which needs a CI build first ([setup §8](../setup/08-release-pipeline.md)). The licence is settled ([§6](06-repository-structure.md)).
 
 ## Settled — do not reopen by accident
 

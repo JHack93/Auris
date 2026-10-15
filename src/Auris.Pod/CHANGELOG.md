@@ -14,6 +14,10 @@ that appears.
 
 ## [Unreleased]
 
+### Added
+- The firmware is now free software under the GNU General Public License v3.0 or later. Each release also carries
+  `THIRD-PARTY-NOTICES.md`, the licences of the components built into it.
+
 ## [0.14.1] — 2026-10-15 · release `pod-v0.14.1-beta.1`
 
 ### Added
