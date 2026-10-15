@@ -188,8 +188,12 @@ void core1_main_entry(void)
         // whose consumer could plausibly fall behind its producer — the host can push injections as
         // fast as the 1 ms Interrupt OUT allows, while this core runs at its own pace — so a UI
         // that becomes slow must not also become the reason events are lost (docs/pod/03-multicore.md §3.5).
+        //
+        // Popped only while its whole bracket fits in the intent ring: each injection expands to
+        // three intents, so a burst drained in one go could fill the ring and cut a bracket in half.
+        // One that does not fit stays in its own ring and replays on a later tick.
         pod_inject_event_t inject;
-        while (snapshot.controllable && event_ring_pop(&g_inject_ring, &inject))
+        while (snapshot.controllable && pod_intent_ring_has_room(3) && event_ring_pop(&g_inject_ring, &inject))
         {
             replay_injection((pod_inject_kind_t)inject.kind == POD_INJECT_VOLUME ? POD_INTENT_VOLUME_DELTA
                                                                                  : POD_INTENT_MUTE_DELTA,

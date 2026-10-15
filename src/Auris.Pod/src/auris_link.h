@@ -62,6 +62,11 @@ void auris_link_restart_stall_clock(void);
 // resync is due immediately rather than eventually. Read from Core 0 only.
 uint8_t auris_link_tx_pending(void);
 
+// Slots the TX queue can still take. Core 0 takes an intent from the ring only while one is free,
+// so a burst waits in the ring rather than being dropped here (docs/pod/03-multicore.md §3.5).
+// Read from Core 0 only.
+uint8_t auris_link_tx_free(void);
+
 #ifdef POD_DEV_TOOLS
 // Dev builds only, for the dev-tools page (docs/pod/04-display-rendering.md §4.9).
 //

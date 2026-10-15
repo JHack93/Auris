@@ -265,18 +265,27 @@ static bool s_arc_bracket;
 static bool s_bench_hold; // see main_screen_bench_hold
 #endif
 
-static void emit(pod_intent_kind_t kind, uint16_t value)
+// Pushes one intent, or refuses it when the intent ring is too full (docs/pod/03-multicore.md §3.5).
+// A ChangeEnd is always pushed: every other kind leaves a slot free for it (pod_intent_ring_has_room).
+// A ChangeStart also needs room for the value that follows it, so a bracket it opens can always be
+// given one value and closed; a refused ChangeStart means the gesture sends nothing, which its
+// caller must honour. Returns whether the intent was accepted (always, during a bench hold).
+static bool emit(pod_intent_kind_t kind, uint16_t value)
 {
 #ifdef POD_DEV_TOOLS
     // The render benchmark's scripted gestures run the real handlers, so they must stop here:
     // nothing it does may reach Service (docs/pod/06-execution-budget.md §6.6).
     if (s_bench_hold)
     {
-        return;
+        return true;
     }
 #endif
+    if (kind != POD_INTENT_CHANGE_END && !pod_intent_ring_has_room(kind == POD_INTENT_CHANGE_START ? 2u : 1u))
+    {
+        return false;
+    }
     pod_intent_event_t intent = {.kind = (uint8_t)kind, .value = value};
-    (void)event_ring_push(&g_intent_ring, &intent);
+    return event_ring_push(&g_intent_ring, &intent);
 }
 
 // The settings pull, shared by the mute area and the status view — the two surfaces a finger can
@@ -678,9 +687,13 @@ static void touch_event_cb(lv_event_t *e)
         // A toggle is a discrete change, so the bracket opens and closes around one value
         // rather than spanning a drag (docs/pod/05-touch-interaction.md §5.2, docs/service/16-pod-protocol.md §16.3). The intent goes
         // out now, at full speed; only the outward half of the animation is allowed to be late.
+        // A ring too full to take the bracket refuses the press like an uncontrollable Pod does.
+        if (!emit(POD_INTENT_CHANGE_START, POD_BRACKET_MUTE))
+        {
+            press_anim_finish(false);
+            break;
+        }
         s_muted = !s_muted;
-
-        emit(POD_INTENT_CHANGE_START, POD_BRACKET_MUTE);
         emit(POD_INTENT_MUTE_DELTA, s_muted ? 1u : 0u);
         emit(POD_INTENT_CHANGE_END, 0);
 
@@ -813,7 +826,10 @@ static void arc_event_cb(lv_event_t *e)
 
     case LV_EVENT_PRESSED:
         s_arc_bracket = false;
-        if (!s_controllable || !arc_jump_to_point(arc))
+        // A ring too full to open the bracket refuses the press like an uncontrollable Pod does,
+        // checked before the arc jumps so a refused press moves nothing. Core 1 is the ring's only
+        // producer, so the room seen here is still there for the two emits below.
+        if (!s_controllable || !pod_intent_ring_has_room(2) || !arc_jump_to_point(arc))
         {
             break;
         }

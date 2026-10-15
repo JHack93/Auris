@@ -35,9 +35,8 @@ void event_ring_init(event_ring_t *ring, uint8_t *storage, uint16_t slot_size, u
 // the IRQ that wakes this core's __wfe() sleep.
 void event_ring_arm_consumer(const event_ring_t *ring);
 
-// Producer side only. Returns false if the ring is full (event dropped — docs/pod/03-multicore.md §3.5,
-// overflow policy still open; dropping the newest event is the simplest safe default until a
-// real policy is chosen).
+// Producer side only. Returns false if the ring is full: the newest event is dropped. Producers
+// that must not lose a particular event check event_ring_free first (docs/pod/03-multicore.md §3.5).
 bool event_ring_push(event_ring_t *ring, const void *item);
 
 // Consumer side only. Returns false if the ring is empty.
@@ -61,4 +60,12 @@ static inline uint16_t event_ring_used(const event_ring_t *ring)
     const uint16_t head = ring->head;
     const uint16_t tail = ring->tail;
     return (uint16_t)((head >= tail) ? (head - tail) : (ring->capacity - tail + head));
+}
+
+// Slots a push can still fill. Exact when called by the producer, which owns `head`; `tail` only
+// moves forward under it, so the true room can only be larger than reported, never smaller — a
+// producer that sees room for n pushes is guaranteed n successful pushes.
+static inline uint16_t event_ring_free(const event_ring_t *ring)
+{
+    return (uint16_t)(ring->capacity - 1u - event_ring_used(ring));
 }

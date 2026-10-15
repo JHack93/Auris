@@ -864,8 +864,17 @@ void control_link_poll(pod_state_t *state)
 #ifdef POD_DEV_TOOLS
     note_peak(&s_intent_peak, &g_intent_ring);
 #endif
+    // Backpressure (docs/pod/03-multicore.md §3.5): each intent becomes at most one frame, so an
+    // intent is taken only while the TX queue has a slot for it. A burst then waits in the ring,
+    // whose producer refuses new work before a bracket can be cut, instead of the TX queue dropping
+    // its newest frames, which stranded a bracket on hardware (2026-10-15). The next IN completion
+    // wakes this loop to carry on. A link that cannot deliver discards whatever is popped below, so
+    // it keeps draining regardless: holding those intents would only hand them, stale, to the next
+    // session.
     pod_intent_event_t intent;
-    while (event_ring_pop(&g_intent_ring, &intent))
+    while ((auris_link_tx_free() > 0 || state->link_state != POD_LINK_ACTIVE || state->bus_suspended ||
+            state->transfer_busy) &&
+           event_ring_pop(&g_intent_ring, &intent))
     {
         // Before the link-state filter below, which would drop it: it only means anything here.
         if ((pod_intent_kind_t)intent.kind == POD_INTENT_LOADER_READY)

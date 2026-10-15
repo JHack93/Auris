@@ -131,7 +131,8 @@ bool auris_link_send(const void *frame, uint16_t len)
     // Drop the NEWEST frame when the queue is full, not the oldest: everything already queued has
     // been accepted and may be a bracket boundary other frames depend on. A dropped ChangeEnd is
     // recovered by Service's change-timeout (docs/service/16-pod-protocol.md §16.3); a dropped
-    // ChangeStart would leave later deltas unbracketed, which is worse.
+    // ChangeStart would leave later deltas unbracketed, which is worse. Intents do not reach this:
+    // control_link_poll takes one from its ring only while a slot is free (docs/pod/03-multicore.md §3.5).
     if (s_tx_count >= TX_QUEUE_DEPTH)
     {
 #ifdef POD_DEV_TOOLS
@@ -184,6 +185,11 @@ uint32_t auris_link_tx_stall_ms(void)
 uint8_t auris_link_tx_pending(void)
 {
     return s_tx_count;
+}
+
+uint8_t auris_link_tx_free(void)
+{
+    return (uint8_t)(TX_QUEUE_DEPTH - s_tx_count);
 }
 
 #ifdef POD_DEV_TOOLS
