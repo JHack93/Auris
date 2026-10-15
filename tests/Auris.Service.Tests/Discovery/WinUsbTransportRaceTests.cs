@@ -24,11 +24,12 @@ public sealed class WinUsbTransportRaceTests : IDisposable
 
     private readonly FakeWinUsbPipes _pipes = new();
     private readonly WinUsbPodTransport _transport;
+    private readonly Queue<TimeSpan> _drains = new(); // per-wait bounds a test sets; Drain once they run out
 
     public WinUsbTransportRaceTests()
     {
         _transport = new WinUsbPodTransport(
-            _pipes.File, _pipes, maxPacketSizeIn: 64, TimeSpan.FromSeconds(1), NullLogger.Instance, "RACE-1", () => Drain);
+            _pipes.File, _pipes, maxPacketSizeIn: 64, TimeSpan.FromSeconds(1), NullLogger.Instance, "RACE-1", () => _drains.TryDequeue(out var drain) ? drain : Drain);
     }
 
     public void Dispose() => _pipes.File.Dispose();
@@ -53,6 +54,9 @@ public sealed class WinUsbTransportRaceTests : IDisposable
     [Fact]
     public async Task CompletionAfterTheFirstDrainWait_BeforeTheSecond_StillReleasesTheBoundHandle()
     {
+        // The second wait gets the long bound: with Drain it could expire under load before the completion below arrives.
+        _drains.Enqueue(Drain);
+        _drains.Enqueue(Wait);
         var read = _transport.ReadFrameAsync(new byte[64], CancellationToken.None).AsTask();
         var overlapped = await _pipes.NextSubmissionAsync();
 

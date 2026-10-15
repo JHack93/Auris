@@ -4,4 +4,4 @@ Only what is still open. A decided item is removed and its decision written into
 
 ## Known test flake
 
-- `PairingFlowTests.PodReconnect_ResumesPairWithFreshSync` failed once under full-suite load (2026-09-21) and has passed every run since; unexplained, apparently unrelated.
+- `BulkTransferFlowTests` (debug-bridge Bulk transfer): a test intermittently times out waiting for the first TunablesSet packet — 4 of 20 full-suite runs, 1 of 30 class-only runs (2026-10-15). Cause not found; `HasDataChannel` is read at `Handshake` (`PodLink`), after the client wrote its data preamble, so a plain attach race is not proven.
