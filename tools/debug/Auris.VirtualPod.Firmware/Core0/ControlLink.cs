@@ -330,7 +330,11 @@ public sealed class ControlLink
         }
 
         NotePeak(ref _intentPeak, _intents.Used);
-        while (_intents.TryPop(out var intent))
+        // Backpressure (docs/pod/03-multicore.md §3.5): an intent is taken only while the TX queue has a slot for it, so a
+        // burst waits in the ring instead of being dropped at the queue; a link that cannot deliver keeps draining.
+        while ((_link.TxPending < Link.TxQueueDepth || _state.LinkState != PodLinkState.Active || _state.BusSuspended ||
+                _state.TransferBusy) &&
+               _intents.TryPop(out var intent))
         {
             HandleIntent(intent);
         }

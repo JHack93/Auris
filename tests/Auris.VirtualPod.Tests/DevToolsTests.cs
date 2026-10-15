@@ -75,9 +75,14 @@ public class DevToolsTests
             pod.Run();
         }
 
+        ReceiveOnCore0Only(pod, new StateSync { Volume = 2000, Flags = StateSyncFlags.Paired }); // intents wait in the ring; Core 0's own ChangeEnd is what drops
+        pod.Run();
+
         Assert.Equal(2, pod.Diag.InjectPeak);
         Assert.NotEqual(0u, pod.Diag.RxCount);
         Assert.NotEqual(0u, pod.Diag.TxDropped);
+        pod.HostReading = true; // the intents still waiting in the ring drain, so the ring is empty when the peaks reset
+        pod.Run();
 
         OpenDevTools(pod);
         Assert.True(pod.Firmware.Core1.Panel.DevToolsAction("reset"));

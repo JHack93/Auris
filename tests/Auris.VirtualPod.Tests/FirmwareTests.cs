@@ -307,8 +307,9 @@ public class FirmwareTests
     }
 
     [Fact]
-    public void TxQueueFull_DropsTheNewestFrame()
+    public void TxQueueFull_HoldsIntentsInTheRing_DroppingNone()
     {
+        // docs/pod/03-multicore.md §3.5: Core 0 takes an intent only while the TX queue has a slot, so a burst waits.
         var pod = new FirmwareHarness();
         pod.BecomeLive();
         pod.HostReading = false;
@@ -320,7 +321,31 @@ public class FirmwareTests
         }
 
         Assert.Equal(16, pod.Diag.TxPending);
-        Assert.Equal(4u, pod.Diag.TxDropped);
+        Assert.Equal(0u, pod.Diag.TxDropped);
+        Assert.Equal(4, pod.Firmware.Intents.Used);
+
+        pod.HostReading = true;
+        pod.Run();
+        Assert.Equal(0, pod.Firmware.Intents.Used);
+        Assert.Equal(20, pod.TakeSent().Count);
+    }
+
+    [Fact]
+    public void TxQueueFull_DropsTheNewestCore0Frame()
+    {
+        var pod = new FirmwareHarness();
+        pod.BecomeLive();
+        pod.HostReading = false;
+        for (var i = 0; i < 16; i++)
+        {
+            pod.Firmware.Intents.TryPush(new IntentEvent(IntentKind.ChangeStart));
+            pod.Run();
+        }
+
+        pod.Receive(new StateSync { Volume = 5000, Flags = StateSyncFlags.Paired }); // availability lost mid-bracket: Core 0's own ChangeEnd finds the queue full
+
+        Assert.Equal(16, pod.Diag.TxPending);
+        Assert.Equal(1u, pod.Diag.TxDropped);
     }
 
     [Fact]

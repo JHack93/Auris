@@ -105,9 +105,10 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
 
         _pressTarget = Target.Arc;
         _arcBracket = false;
-        if (!_controllable || !ArcJumpToPoint(s))
+        // A ring too full to open the bracket refuses the press, checked before the arc jumps so it moves nothing.
+        if (!_controllable || !IntentRingHasRoom(2) || !ArcJumpToPoint(s))
         {
-            trace.Write(TraceSource.Core1, "arc-refused", _controllable ? "press in the dead gap" : "not controllable");
+            trace.Write(TraceSource.Core1, "arc-refused", !_controllable ? "not controllable" : !IntentRingHasRoom(2) ? "intent ring full" : "press in the dead gap");
             return;
         }
 
@@ -187,8 +188,13 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
                     break;
                 }
 
+                // A ring too full to take the bracket refuses the tap like an uncontrollable Pod does.
+                if (!Emit(IntentKind.ChangeStart, (ushort)BracketKind.Mute))
+                {
+                    break;
+                }
+
                 Muted = !Muted;
-                Emit(IntentKind.ChangeStart, (ushort)BracketKind.Mute);
                 Emit(IntentKind.MuteDelta, Muted ? (ushort)1 : (ushort)0);
                 Emit(IntentKind.ChangeEnd);
                 break;
@@ -329,12 +335,25 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         VolumePercent = (int)((int)angle * PanelGeometry.ArcMax / PanelGeometry.ArcRangeDeg);
     }
 
-    private void Emit(IntentKind kind, ushort value = 0)
+    /// <summary>
+    /// <c>pod_intent_ring_has_room</c>: whether <paramref name="pushes"/> intents that are not a ChangeEnd fit while one
+    /// slot stays free for the ChangeEnd of whatever bracket is open (docs/pod/03-multicore.md §3.5).
+    /// </summary>
+    public bool IntentRingHasRoom(int pushes) => intents.Free >= pushes + 1;
+
+    /// <summary>
+    /// <c>emit</c>: a ChangeEnd is always pushed; every other kind leaves a slot for it, and a ChangeStart also needs room
+    /// for the value after it. Returns whether the intent was accepted.
+    /// </summary>
+    private bool Emit(IntentKind kind, ushort value = 0)
     {
-        if (!intents.TryPush(new IntentEvent(kind, value)))
+        if (kind != IntentKind.ChangeEnd && !IntentRingHasRoom(kind == IntentKind.ChangeStart ? 2 : 1))
         {
             trace.Write(TraceSource.Core1, "ring-full", $"intent ring refused {kind}");
+            return false;
         }
+
+        return intents.TryPush(new IntentEvent(kind, value));
     }
 
     // ---------------------------------------------------------------- state

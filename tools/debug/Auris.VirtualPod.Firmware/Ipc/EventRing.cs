@@ -31,6 +31,12 @@ public sealed class EventRing<T>(int capacity = EventRing<T>.DefaultCapacity)
         }
     }
 
+    /// <summary>
+    /// <c>event_ring_free</c>: slots a push can still fill. One slot is never used — the firmware's ring tells full from
+    /// empty by <c>next_head == tail</c> — so <see cref="Capacity"/> holds one fewer item.
+    /// </summary>
+    public int Free => Capacity - 1 - Used;
+
     /// <summary>Saturates at <see cref="ushort.MaxValue"/>, as the firmware's 16-bit counter does.</summary>
     public int PushDropped { get; private set; }
 
@@ -38,7 +44,7 @@ public sealed class EventRing<T>(int capacity = EventRing<T>.DefaultCapacity)
     {
         lock (_gate)
         {
-            if (_items.Count >= Capacity)
+            if (_items.Count >= Capacity - 1)
             {
                 PushDropped = Math.Min(PushDropped + 1, ushort.MaxValue);
                 return false;

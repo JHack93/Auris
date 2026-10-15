@@ -128,7 +128,8 @@ public sealed class Core1Loop
 
         Main.ApplyState(snapshot);
 
-        while (snapshot.Controllable && _injections.TryPop(out var inject))
+        // Popped only while its whole bracket fits (docs/pod/03-multicore.md §3.5): one that does not stays and replays later.
+        while (snapshot.Controllable && Main.IntentRingHasRoom(3) && _injections.TryPop(out var inject))
         {
             _trace.Write(TraceSource.Core1, "inject-replay", $"{inject.Kind} {inject.Value}");
             Emit(IntentKind.ChangeStart, (ushort)(inject.Kind == InjectKind.Volume ? BracketKind.Volume : BracketKind.Mute));
