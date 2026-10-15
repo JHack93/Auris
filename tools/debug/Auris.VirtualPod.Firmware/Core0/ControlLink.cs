@@ -318,6 +318,7 @@ public sealed class ControlLink
     public void Poll()
     {
         CheckServiceAlive();
+        CheckReconnectDue();
         _bulk.Poll();
         CheckResyncDue();
         CheckLoaderDelivery();
@@ -347,6 +348,22 @@ public sealed class ControlLink
             if (_state.LinkState == PodLinkState.Updating)
             {
                 EnterLoader();
+            }
+
+            return;
+        }
+
+        // The tap fallback (docs/pod/02-usb-transport.md §2.7), only with nothing in flight: a stuck frame is
+        // CheckReconnectDue's job, and an unread request blocks further taps by itself.
+        if (intent.Kind == IntentKind.ReconnectRequest)
+        {
+            if (_state.LinkState == PodLinkState.ServiceUnavailable && !_state.BusSuspended && _link.TxPending == 0)
+            {
+                Send(new ReconnectRequest());
+            }
+            else
+            {
+                _trace.Write(TraceSource.Core0, "intent-drained", $"{intent.Kind} (link {_state.LinkState}, {_link.TxPending} pending)");
             }
 
             return;
@@ -463,7 +480,27 @@ public sealed class ControlLink
         _trace.Write(TraceSource.Core0, "service-gone", $"a frame has been in flight {_link.TxStallMs} ms");
         _link.FlushTx();
         _state.SetLink(PodLinkState.ServiceUnavailable);
+        _reconnectWatch = true;
     }
+
+    /// <summary>
+    /// <c>check_reconnect_due</c>: the frame the stall verdict gave up on completed after all, so a host is reading
+    /// again — ask once for a fresh session (docs/pod/02-usb-transport.md §2.7).
+    /// </summary>
+    private void CheckReconnectDue()
+    {
+        if (!_reconnectWatch || _state.LinkState != PodLinkState.ServiceUnavailable || _state.BusSuspended || _link.TxPending > 0)
+        {
+            return;
+        }
+
+        _reconnectWatch = false;
+        _trace.Write(TraceSource.Core0, "reconnect-request", "the stalled frame was read");
+        Send(new ReconnectRequest());
+    }
+
+    /// <summary>Set when a stall verdict leaves a frame in flight; see <see cref="CheckReconnectDue"/>.</summary>
+    private bool _reconnectWatch;
 
     private void ResyncDisarm()
     {

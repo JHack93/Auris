@@ -4,6 +4,7 @@ using Auris.Service.Commands;
 using Auris.Service.Diagnostics;
 using Auris.Service.Hosting;
 using Auris.Service.Persistence;
+using Auris.Service.Pods;
 using Auris.Service.Settings;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -154,6 +155,9 @@ public sealed class Orchestrator(
                 break;
             case PodLoaderAcknowledged acknowledged:
                 OnPodLoaderAcknowledged(acknowledged);
+                break;
+            case PodReconnectRequested requested:
+                OnPodReconnectRequested(requested);
                 break;
             case PodTunablesTransferred transferred:
                 OnPodTunablesTransferred(transferred);
@@ -431,6 +435,23 @@ public sealed class Orchestrator(
         {
             firmware.OnAcknowledged(message.Serial);
         }
+    }
+
+    /// <summary>
+    /// docs/service/16-pod-protocol.md §16.5: the Pod's own request for what <c>reconnect-pod</c> does. Only for the session it came on, and
+    /// never while one is already handshaking — its frames are dropped as pre-handshake then anyway, so a second request cannot restart it twice.
+    /// </summary>
+    private void OnPodReconnectRequested(PodReconnectRequested message)
+    {
+        if (!registry.TryGetPod(message.Serial, out var pod) || pod.Link.SessionId != message.SessionId
+            || pod.SessionState == PodSessionState.Handshaking)
+        {
+            return;
+        }
+
+        // Ahead of the restart, so the trace shows the cause before the suspension it brings (docs/service/20-trace-stream.md §20.1).
+        pairing.NoteCommand(pod.Serial, "reconnect-request", "the Pod asked for a fresh session");
+        pod.Link.RestartHandshake();
     }
 
     /// <summary>

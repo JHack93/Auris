@@ -14,7 +14,8 @@
 # 4 (2026-10-09): Handshake.BuildType appended (docs/root/05-interoperability.md §5.7).
 # 5 (2026-10-12): the Bulk channel's transfer header and kinds, and the Pod tunables catalog
 #   (sections `bulk:` and `tunables:` below; docs/root/05-interoperability.md §5.3).
-protocol_version: 5
+# 6 (2026-10-15): ReconnectRequest added (docs/service/16-pod-protocol.md §16.5).
+protocol_version: 6
 
 # Declared max USB transfer size (docs/service/16-pod-protocol.md §16.1). Frames are never
 # padded to it — always exactly header_size + payload size.
@@ -200,6 +201,15 @@ messages:
     name: EnterLoaderAck
     direction: P2S
     pinned: true
+    fields: []
+
+  # A Pod in SERVICE_UNAVAILABLE asks for a fresh session: the frame it gave up on was read after
+  # all, or the user tapped with nothing left in flight. Service answers a live session with a
+  # HandshakeRequest, as reconnect-pod does (docs/service/16-pod-protocol.md §16.5). Not pinned: an
+  # older Service would flag it, which is why it bumped protocol_version.
+  - id: 0x88
+    name: ReconnectRequest
+    direction: P2S
     fields: []
 
 # Every message ID ever taken out of the catalog, kept forever so it is never handed out again

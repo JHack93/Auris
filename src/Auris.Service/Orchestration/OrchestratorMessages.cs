@@ -38,6 +38,9 @@ public sealed record PodTunablesTransferred(string Serial, int SessionId, BulkSt
 /// <summary>A Pod answered <c>EnterLoader</c> (docs/service/23-pod-firmware-update.md §23.1): its update state starts here.</summary>
 public sealed record PodLoaderAcknowledged(string Serial, int SessionId) : OrchestratorMessage;
 
+/// <summary>A Pod sent <c>ReconnectRequest</c> (docs/service/16-pod-protocol.md §16.5): it concluded Service was gone and asks for a fresh session.</summary>
+public sealed record PodReconnectRequested(string Serial, int SessionId) : OrchestratorMessage;
+
 /// <summary>A boot ROM loader appeared (docs/service/23-pod-firmware-update.md §23.2). <paramref name="Composite"/>: entered by the button, its drive still on.</summary>
 public sealed record LoaderArrived(string Serial, string Path, bool Composite) : OrchestratorMessage;
 

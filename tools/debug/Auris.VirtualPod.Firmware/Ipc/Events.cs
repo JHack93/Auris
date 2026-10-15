@@ -114,6 +114,8 @@ public enum IntentKind : byte
     ChangeEnd = 3,
     ResyncRequest = 4,
     LoaderReady = 5,
+    /// <summary>A tap on the no-service view; Core 0 decides whether it asks for a fresh session (docs/pod/02-usb-transport.md §2.7).</summary>
+    ReconnectRequest = 6,
 }
 
 /// <summary><c>pod_intent_event_t</c>, Core 1 → Core 0.</summary>

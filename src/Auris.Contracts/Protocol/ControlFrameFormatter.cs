@@ -28,6 +28,7 @@ public static class ControlFrameFormatter
             ControlMessageId.ChangeEnd => Fields<ChangeEnd>(frame, _ => ""),
             ControlMessageId.ResyncRequest => Fields<ResyncRequest>(frame, _ => ""),
             ControlMessageId.EnterLoaderAck => Fields<EnterLoaderAck>(frame, _ => ""),
+            ControlMessageId.ReconnectRequest => Fields<ReconnectRequest>(frame, _ => ""),
             _ => null,
         };
 

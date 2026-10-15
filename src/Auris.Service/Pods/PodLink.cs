@@ -376,8 +376,16 @@ public sealed class PodLink : IAsyncDisposable
                     _owner._inbox.Post(new PodLoaderAcknowledged(_owner.Serial, _id));
                     return;
 
+                // docs/service/16-pod-protocol.md §16.5: the Pod concluded this Service was gone and asks for a fresh session. Restarted on the
+                // Orchestrator thread, which owns RestartHandshake, exactly as reconnect-pod does.
+                case ControlMessageId.ReconnectRequest when ControlFrame.TryDecode<ReconnectRequest>(frame, out _):
+                    _owner._logger.LogInformation("Pod {Serial} session {SessionId}: the Pod asks to reconnect", _owner.Serial, _id);
+                    _owner._inbox.Post(new PodReconnectRequested(_owner.Serial, _id));
+                    return;
+
                 case ControlMessageId.VolumeChanged or ControlMessageId.MuteToggled or ControlMessageId.ChangeStart
-                    or ControlMessageId.ChangeEnd or ControlMessageId.ResyncRequest or ControlMessageId.EnterLoaderAck:
+                    or ControlMessageId.ChangeEnd or ControlMessageId.ResyncRequest or ControlMessageId.EnterLoaderAck
+                    or ControlMessageId.ReconnectRequest:
                     Report(PodSessionState.Warning, $"malformed {id} ({frame.Length} bytes)");
                     return;
 

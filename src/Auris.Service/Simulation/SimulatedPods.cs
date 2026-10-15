@@ -125,6 +125,9 @@ public sealed class SimulatedPodDevice
     /// <summary>docs/service/16-pod-protocol.md §16.6: asks Service for the state the Pod never received.</summary>
     public void RequestResync() => Send(new ResyncRequest());
 
+    /// <summary>docs/service/16-pod-protocol.md §16.5: asks Service for a fresh session, as a Pod that concluded Service was gone does.</summary>
+    public void RequestReconnect() => Send(new ReconnectRequest());
+
     public void SendHandshake(ushort? protocolVersion = null, FirmwareVersion? firmwareVersion = null) =>
         Send(new Handshake { ProtocolVersion = protocolVersion ?? ProtocolVersion, FirmwareVersion = firmwareVersion ?? FirmwareVersion, BuildType = BuildType });
 

@@ -14,6 +14,11 @@ that appears.
 
 ## [Unreleased]
 
+### Changed
+- When the Pod shows **No service** although Auris is still running, it reconnects by itself as soon as Auris answers
+  again; tapping the screen asks again. Needs Auris 0.14.0-beta.1 or later: with an older one the Pod shows that the
+  PC software needs an update.
+
 ## [0.13.0] — 2026-10-14 · release `pod-v0.13.0-beta.1`
 
 ### Changed

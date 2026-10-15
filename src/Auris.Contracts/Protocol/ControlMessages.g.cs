@@ -14,7 +14,7 @@ namespace Auris.Contracts.Protocol;
 public static class ProtocolInfo
 {
     /// <summary>Control-channel protocol version carried by <see cref="Handshake"/> (docs/root/05-interoperability.md §5.6).</summary>
-    public const ushort Version = 5;
+    public const ushort Version = 6;
 
     /// <summary>
     /// Declared maximum control-channel frame size (docs/service/16-pod-protocol.md §16.1). Frames are never padded to it:
@@ -54,6 +54,7 @@ public enum ControlMessageId : byte
     ChangeEnd = 0x85,
     ResyncRequest = 0x86,
     EnterLoaderAck = 0x87, // pinned (docs/service/16-pod-protocol.md §16.2)
+    ReconnectRequest = 0x88,
 }
 
 /// <summary>docs/service/06-entity-lifecycle.md §6.5 — paired but the audio endpoint is absent when AudioAvailable is clear.</summary>
@@ -270,5 +271,12 @@ public struct ResyncRequest : IControlMessage
 public struct EnterLoaderAck : IControlMessage
 {
     public static ControlMessageId Id => ControlMessageId.EnterLoaderAck;
+    public static int PayloadSize => 0;
+}
+
+[StructLayout(LayoutKind.Sequential, Pack = 1)]
+public struct ReconnectRequest : IControlMessage
+{
+    public static ControlMessageId Id => ControlMessageId.ReconnectRequest;
     public static int PayloadSize => 0;
 }

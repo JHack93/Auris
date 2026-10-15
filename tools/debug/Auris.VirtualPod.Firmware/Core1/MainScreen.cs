@@ -203,6 +203,10 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
                 {
                     Emit(IntentKind.ResyncRequest);
                 }
+                else if (_view == ScreenView.NoService)
+                {
+                    Emit(IntentKind.ReconnectRequest);
+                }
 
                 break;
 

@@ -629,6 +629,9 @@ void tud_umount_cb(void)
 // trade is that an untouched Pod cannot notice at all — there is no periodic Service->Pod
 // traffic anywhere in this design (root CLAUDE.md §4.1), so the state is only guaranteed fresh
 // at the moment of the next interaction.
+// Set when a stall verdict leaves a frame in flight; see check_reconnect_due.
+static bool s_reconnect_watch;
+
 static void check_service_alive(pod_state_t *state)
 {
     // A suspended bus completes nothing, so a stall then says nothing about Service (docs/pod/02-usb-transport.md §2.7); the
@@ -650,6 +653,26 @@ static void check_service_alive(pod_state_t *state)
     // Handshake reply on 2026-09-18 (docs/pod/02-usb-transport.md §2.4).
     auris_link_flush_tx();
     pod_state_set_link(state, POD_LINK_SERVICE_UNAVAILABLE);
+    s_reconnect_watch = true;
+}
+
+// The frame the stall verdict gave up on is still in flight (auris_link_flush_tx keeps it). If it
+// completes after all, a host is reading again: a Service that only paused, or a new one already
+// opening a session. Either way one ReconnectRequest asks for a fresh session (docs/pod/02-usb-transport.md §2.7);
+// a new Service drops it as pre-handshake and sends its own HandshakeRequest regardless. Core 0 is
+// woken by the completion itself, so this is event-driven, not a poll of Service.
+static void check_reconnect_due(pod_state_t *state)
+{
+    if (!s_reconnect_watch || state->link_state != POD_LINK_SERVICE_UNAVAILABLE || state->bus_suspended)
+    {
+        return;
+    }
+    if (auris_link_tx_pending() > 0)
+    {
+        return;
+    }
+    s_reconnect_watch = false;
+    send_frame(AURIS_MSG_RECONNECT_REQUEST, NULL, 0);
 }
 
 // Enters UNANSWERED (docs/pod/02-usb-transport.md §2.8): the Pod asked Service directly and got nothing back, so it no longer
@@ -827,6 +850,7 @@ static void publish_diag(void)
 void control_link_poll(pod_state_t *state)
 {
     check_service_alive(state);
+    check_reconnect_due(state);
     // Before the resync check, so a transfer that just timed out has armed its question.
     bulk_transfer_poll(state);
     check_resync_due(state);
@@ -849,6 +873,19 @@ void control_link_poll(pod_state_t *state)
             if (state->link_state == POD_LINK_UPDATING)
             {
                 enter_loader();
+            }
+            continue;
+        }
+
+        // The tap fallback (docs/pod/02-usb-transport.md §2.7), only with nothing in flight: a stuck frame is
+        // check_reconnect_due's job, and an unread request blocks further taps by itself, so no
+        // timer limits the rate.
+        if ((pod_intent_kind_t)intent.kind == POD_INTENT_RECONNECT_REQUEST)
+        {
+            if (state->link_state == POD_LINK_SERVICE_UNAVAILABLE && !state->bus_suspended &&
+                auris_link_tx_pending() == 0)
+            {
+                send_frame(AURIS_MSG_RECONNECT_REQUEST, NULL, 0);
             }
             continue;
         }
@@ -953,6 +990,7 @@ void control_link_poll(pod_state_t *state)
 
         case POD_INTENT_RESYNC_REQUEST:
         case POD_INTENT_LOADER_READY:
+        case POD_INTENT_RECONNECT_REQUEST:
             break; // handled above, before the bracket rules
         }
     }

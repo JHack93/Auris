@@ -128,6 +128,44 @@ public class ReconnectPodTests
     }
 
     [Fact]
+    public async Task PodsOwnReconnectRequest_RestartsTheHandshake_LikeTheCommand()
+    {
+        var (host, pod) = await StartPairedAsync();
+        await using var owned = host;
+        var mark = host.Events.Mark();
+
+        // docs/service/16-pod-protocol.md §16.5: the Pod's ReconnectRequest does what reconnect-pod does.
+        pod.RequestReconnect();
+
+        await pod.NextAsync<HandshakeRequest>();
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Handshaking, mark);
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Paired, mark);
+        await pod.NextAsync<PodName>();
+        await pod.NextAsync<AudioName>();
+        Sync.AssertVolume(0.5f, await WaitForStateSyncAsync(pod, Sync.Operational));
+    }
+
+    [Fact]
+    public async Task ReconnectRequest_WhileHandshaking_DoesNotRestartItAgain()
+    {
+        var (host, pod) = await StartPairedAsync(autoHandshake: false);
+        await using var owned = host;
+        var mark = host.Events.Mark();
+
+        pod.RequestReconnect();
+        await pod.NextAsync<HandshakeRequest>();
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Handshaking, mark);
+
+        // A second request (say, a tap) before the Pod answers is a pre-handshake frame: dropped.
+        pod.RequestReconnect();
+        pod.SendHandshake();
+        await host.Events.WaitForPodStatusAsync("POD-1", PodStatus.Paired, mark);
+        await WaitForStateSyncAsync(pod, Sync.Operational);
+
+        Assert.False(pod.TryTake<HandshakeRequest>(out _));
+    }
+
+    [Fact]
     public async Task Reconnect_IsRefused_ForAnUnknownPod()
     {
         await using var host = await AurisTestHost.StartAsync(_ => { });

@@ -36,7 +36,7 @@ public class PodBenchTests
 
         var cursor = bench.Cursor;
         await bench.SendAsync(new HandshakeRequest());
-        var answer = await bench.ExpectAsync(FrameMatch.Parse("Handshake ProtocolVersion=5"), Long, cursor);
+        var answer = await bench.ExpectAsync(FrameMatch.Parse("Handshake ProtocolVersion=6"), Long, cursor);
 
         Assert.Equal("Handshake", answer.Name);
         await bench.WaitAsync([Condition.Parse("session.phase=Active"), Condition.Parse("session.pod.build=DevRelease")], Long);

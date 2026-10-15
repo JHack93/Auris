@@ -27,7 +27,7 @@ public static class PodScenarios
             "After ChangeEnd the Pod asks once; answered, it settles; unanswered, it asks again on entering Unanswered, emits no brackets, and the next StateSync brings it back (pod §2.8).",
             ScenarioTarget.Any, ResyncUnansweredAsync),
         new("service-loss",
-            "A host that stops reading leaves the Pod's frame in flight; after the stall window the Pod gives up on the session, goes silent, and only a handshake revives it (service §16.5, pod §2.7).",
+            "A host that stops reading leaves the Pod's frame in flight; after the stall window the Pod gives up on the session and goes silent; reading again draws one ReconnectRequest, and only a handshake revives it (service §16.5, pod §2.7).",
             ScenarioTarget.Any, ServiceLossAsync),
         new("service-stopping",
             "ServiceStopping sends the Pod to WaitingHandshake, not ServiceUnavailable; it stays silent until the next handshake (service §16.5).",
@@ -212,10 +212,12 @@ public static class PodScenarios
             return Task.CompletedTask;
         });
         await c.ExpectAsync("in ChangeStart");
+        // That late completion proves a host reads again: the Pod asks once for a fresh session (pod §2.7).
+        await c.ExpectAsync("in ReconnectRequest");
         c.Mark();
         await c.ExpectNoneAsync("in *");
 
-        // Silent until a new session.
+        // Otherwise silent until a new session.
         await c.SendAsync(new SetVolume { Volume = 4300 });
         await c.ExpectNoneAsync("in ChangeStart");
 

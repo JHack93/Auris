@@ -36,7 +36,7 @@ Named scenarios, each a script of steps — send, expect, expect-none, wait, del
 | `injection-bracket` | An injection is one bracket, provisional until confirmed |
 | `echo-filtering` | A `StateSync` inside a real gesture has its volume dropped (§2.7) |
 | `resync-unanswered` | Asked once; answered, it settles; unanswered, the second request, no brackets, recovery on any `StateSync` (§2.8) |
-| `service-loss` | A host that stops reading: the stall verdict, silence, a handshake revives it (§2.7) |
+| `service-loss` | A host that stops reading: the stall verdict, one `ReconnectRequest` once it reads again, otherwise silence until a handshake revives it (§2.7) |
 | `service-stopping` | `WaitingHandshake`, silent until the next handshake |
 | `identity-name` | Names taken without an answer, cut to 24 bytes, cleared by every handshake |
 | `handshake-rejected` | Quiet and uncontrollable until a fresh `HandshakeRequest` |

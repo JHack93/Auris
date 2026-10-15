@@ -22,7 +22,7 @@ public class FirmwareTests
 
         pod.Receive(new HandshakeRequest());
 
-        Assert.Equal(["Handshake ProtocolVersion=5 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent());
+        Assert.Equal(["Handshake ProtocolVersion=6 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent());
         Assert.Equal(PodLinkState.Active, pod.Mirror.LinkState);
         Assert.Equal(ScreenView.Connecting, pod.Screen.View); // not told yet is the rest of the handshake
     }
@@ -157,7 +157,7 @@ public class FirmwareTests
         pod.TakeSent();
 
         pod.Receive(new HandshakeRequest());
-        Assert.Equal(["Handshake ProtocolVersion=5 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent()); // no ChangeEnd
+        Assert.Equal(["Handshake ProtocolVersion=6 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent()); // no ChangeEnd
         Assert.False(pod.Mirror.FlagsKnown);
 
         var (x, y) = PanelGeometry.ArcPoint(30);
@@ -221,6 +221,49 @@ public class FirmwareTests
         pod.Advance(1);
         Assert.Equal(PodLinkState.ServiceUnavailable, pod.Mirror.LinkState);
         Assert.Equal(ScreenView.NoService, pod.Screen.View);
+    }
+
+    [Fact]
+    public void TheStalledFrameReadLate_AsksOnceForAFreshSession()
+    {
+        var pod = new FirmwareHarness();
+        pod.BecomeLive();
+        pod.HostReading = false;
+        pod.TapMute();
+        pod.Advance(1000);
+        Assert.Equal(PodLinkState.ServiceUnavailable, pod.Mirror.LinkState);
+        pod.TakeSent();
+
+        // A tap while the frame is still stuck is the automatic path's job: it adds nothing (docs/pod/02-usb-transport.md §2.7).
+        pod.TapMute();
+        pod.HostReading = true;
+        pod.Run();
+
+        var sent = pod.TakeSent();
+        Assert.Equal("ReconnectRequest", sent[^1]);
+        Assert.Single(sent, s => s == "ReconnectRequest");
+        Assert.Equal(PodLinkState.ServiceUnavailable, pod.Mirror.LinkState); // only a HandshakeRequest leaves it
+    }
+
+    [Fact]
+    public void ATapInNoService_AsksOnlyWithNothingInFlight_AndAnUnreadRequestBlocksTheNext()
+    {
+        var pod = new FirmwareHarness();
+        pod.BecomeLive();
+        pod.HostReading = false;
+        pod.TapMute();
+        pod.Advance(1000);
+        pod.HostReading = true;
+        pod.Run();
+        pod.TakeSent(); // the stale frame and the automatic request
+
+        pod.HostReading = false;
+        pod.TapMute(); // nothing in flight: asks
+        pod.TapMute(); // its own request is unread: nothing
+        pod.HostReading = true;
+        pod.Run();
+
+        Assert.Equal(["ReconnectRequest"], pod.TakeSent());
     }
 
     [Fact]
@@ -289,7 +332,7 @@ public class FirmwareTests
         Assert.Equal(PodLinkState.WaitingHandshake, pod.Mirror.LinkState);
 
         pod.Receive(new HandshakeRequest());
-        pod.Receive(new HandshakeRejected { ExpectedProtocolVersion = 5 });
+        pod.Receive(new HandshakeRejected { ExpectedProtocolVersion = 6 });
         Assert.Equal(ScreenView.BadFirmware, pod.Screen.View); // equal cannot be a version verdict: the firmware default
     }
 

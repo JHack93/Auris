@@ -1102,6 +1102,10 @@ static void status_event_cb(lv_event_t *e)
         {
             emit(POD_INTENT_RESYNC_REQUEST, 0);
         }
+        else if (s_view == VIEW_NO_SERVICE)
+        {
+            emit(POD_INTENT_RECONNECT_REQUEST, 0);
+        }
         break;
 
     case LV_EVENT_PRESS_LOST:

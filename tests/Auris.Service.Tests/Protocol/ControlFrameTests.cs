@@ -70,7 +70,7 @@ public class ControlFrameTests
         foreach (var id in Enum.GetValues<ControlMessageId>())
         {
             var podToService = id is ControlMessageId.Handshake or ControlMessageId.VolumeChanged or ControlMessageId.MuteToggled
-                or ControlMessageId.ChangeStart or ControlMessageId.ChangeEnd or ControlMessageId.ResyncRequest or ControlMessageId.EnterLoaderAck;
+                or ControlMessageId.ChangeStart or ControlMessageId.ChangeEnd or ControlMessageId.ResyncRequest or ControlMessageId.EnterLoaderAck or ControlMessageId.ReconnectRequest;
             Assert.Equal(podToService, (byte)id >= 0x81);
         }
     }

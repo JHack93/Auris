@@ -164,6 +164,9 @@ typedef enum
     // and the last band's transfer finished (docs/pod/10-firmware-update.md §10.2). Core 0 acks EnterLoader on it and
     // reboots into the loader. Carried on this ring because it is the one Core 1 -> Core 0 path.
     POD_INTENT_LOADER_READY = 5,
+    // A tap on the no-service view (docs/pod/02-usb-transport.md §2.7). Core 0 decides whether it asks Service for a fresh
+    // session: only in SERVICE_UNAVAILABLE and only with nothing left in flight.
+    POD_INTENT_RECONNECT_REQUEST = 6,
 } pod_intent_kind_t;
 
 // Core 1 -> Core 0: user-intent (here, simulated-interaction) semantic events — the same shape

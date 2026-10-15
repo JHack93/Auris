@@ -12,6 +12,11 @@ still to come.
 
 ## [Unreleased]
 
+### Changed
+- A Pod that shows **No service** while Auris is running reconnects by itself as soon as Auris answers again, or
+  when you tap it; **Reconnect** in Auris Nexus is only needed as a last resort. Needs Auris Pod firmware 0.14.0 or
+  later: a Pod with older firmware shows as needing a firmware update.
+
 <a id="v0.13.1-beta.1"></a>
 
 ## [0.13.1-beta.1] — 2026-10-14
