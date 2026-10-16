@@ -98,6 +98,13 @@ $variants = @(
 
 # --- 2. build: Service and Nexus, once per variant ---------------------------------------------------------------
 if ($Stage -contains 'Build') {
+    # global.json names the release SDK and lets newer ones build too; CI installs exactly the named one, so a newer
+    # local SDK builds binaries that differ from CI's (docs/setup/08-release-pipeline.md §8.1).
+    $releaseSdk = ([IO.File]::ReadAllText((Join-Path $repoRoot 'global.json')) | ConvertFrom-Json).sdk.version
+    $sdk = (& dotnet --version).Trim()
+    if ($sdk -ne $releaseSdk) {
+        Write-Warning "Building with SDK $sdk, not the release SDK $releaseSdk in global.json: update global.json to $sdk, or the binaries will differ from CI's"
+    }
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
     foreach ($variant in $variants) {
         $configuration = $variant.Configuration

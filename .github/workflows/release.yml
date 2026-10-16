@@ -40,7 +40,8 @@ jobs:
 
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          # Exactly the SDK global.json names, so a CI build matches a local one (docs/setup/08-release-pipeline.md §8.1).
+          global-json-file: global.json
 
       # From Inno Setup's own GitHub release (Chocolatey lags behind), refused unless Authenticode-signed, as the
       # script does with its prerequisites. The script finds ISCC.exe through the installer's uninstall entry.
