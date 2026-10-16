@@ -103,8 +103,10 @@ if ($Stage -contains 'Build') {
         $configuration = $variant.Configuration
         foreach ($component in 'Service', 'Nexus') {
             Write-Host "Publishing Auris.$component ($configuration)..."
+            # ContinuousIntegrationBuild maps source paths to /_/: no machine path in the binaries (root CLAUDE.md §7),
+            # and CI and local builds of one commit come out the same (docs/setup/08-release-pipeline.md §8.1).
             & dotnet publish (Join-Path $repoRoot "src\Auris.$component") -c $configuration -r win-x64 --self-contained false `
-                -o (Join-Path $build "$configuration\$component") --nologo -v q -p:Version=$version
+                -o (Join-Path $build "$configuration\$component") --nologo -v q -p:Version=$version -p:ContinuousIntegrationBuild=true
             if ($LASTEXITCODE -ne 0) { throw "dotnet publish Auris.$component ($configuration) failed" }
         }
         # Packages ship on their own (docs/setup/10.1-language-packs.md §10.1), not in the Nexus zip.
