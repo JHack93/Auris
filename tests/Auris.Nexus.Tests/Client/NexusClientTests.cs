@@ -367,4 +367,58 @@ public class NexusClientTests
         await disconnected.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(NexusConnectionState.Disconnected, client.State);
     }
+
+    private static readonly ConnectionRejectedInfo NotConsole =
+        new(ConnectionRejectionReason.NotActiveConsoleSession, "Auris Service only accepts the user signed in at this PC's console.");
+
+    [Fact]
+    public async Task ARefusedConnect_SaysWhy_InsteadOfJustFailing()
+    {
+        await using var service = ReadyService();
+        service.Rejection = NotConsole;
+        await using var client = Fixtures.Client(service);
+
+        var ex = await Assert.ThrowsAsync<NexusConnectionRejectedException>(() => client.ConnectAsync());
+
+        Assert.Equal(NotConsole, ex.Rejection);
+        Assert.Equal(NotConsole, client.Rejection);
+        Assert.Equal(NexusConnectionState.Disconnected, client.State);
+    }
+
+    [Fact]
+    public async Task ARefusedReconnect_ReportsDisconnectedWithTheReason_AndClearsItOnceAccepted()
+    {
+        await using var service = ReadyService();
+        await using var client = Fixtures.Client(service, new NexusClientOptions
+        {
+            ReconnectInitialDelay = TimeSpan.FromMilliseconds(10),
+            ReconnectMaxDelay = TimeSpan.FromMilliseconds(50),
+            ReconnectMaxAttempts = 100,
+        });
+        await client.ConnectAsync();
+
+        var refused = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var rehydrated = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        client.ConnectionStateChanged += state =>
+        {
+            if (state == NexusConnectionState.Disconnected && client.Rejection is not null)
+            {
+                refused.TrySetResult();
+            }
+        };
+        client.Hydrated += _ => rehydrated.TrySetResult();
+
+        service.Rejection = NotConsole;
+        service.DropConnection();
+
+        // Well before the hundred-attempt fast burst could have run out: a refusal is reported at once.
+        await refused.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(NotConsole, client.Rejection);
+
+        // The user signs in at the console: the loop never stopped, so the next attempt gets in.
+        service.Rejection = null;
+        await rehydrated.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(client.Rejection);
+        Assert.Equal(NexusConnectionState.Connected, client.State);
+    }
 }

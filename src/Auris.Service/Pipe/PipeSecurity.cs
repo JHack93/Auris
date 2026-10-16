@@ -1,6 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using Auris.Contracts.Pipe;
 using Auris.Service.Commands;
 using Auris.Service.Hosting;
 using Auris.Service.Settings;
@@ -63,35 +65,37 @@ public sealed class PipeServerFactory(IOptions<AurisOptions> options)
 /// <summary>Runtime per-connection check, applied after the DACL (docs/service/10-security.md §10.1).</summary>
 public interface IPipeClientAuthorizer
 {
-    bool IsAllowed(NamedPipeServerStream pipe, out string? reason);
+    bool IsAllowed(NamedPipeServerStream pipe, [NotNullWhen(false)] out ConnectionRejectedInfo? rejection);
 }
 
 public sealed class ActiveConsoleSessionAuthorizer(ISettingsManager settings, ILogger<ActiveConsoleSessionAuthorizer> logger)
     : IPipeClientAuthorizer
 {
-    public bool IsAllowed(NamedPipeServerStream pipe, out string? reason)
+    public bool IsAllowed(NamedPipeServerStream pipe, [NotNullWhen(false)] out ConnectionRejectedInfo? rejection)
     {
         if (!settings.Current.RequireActiveConsoleSession)
         {
-            reason = null;
+            rejection = null;
             return true;
         }
 
         if (!PInvoke.GetNamedPipeClientSessionId(pipe.SafePipeHandle, out var clientSession))
         {
-            reason = "unable to determine the client session";
+            rejection = new ConnectionRejectedInfo(ConnectionRejectionReason.UnknownSession, "Auris Service could not determine the client session.");
             return false;
         }
 
         var activeSession = PInvoke.WTSGetActiveConsoleSessionId();
         if (clientSession != activeSession)
         {
-            reason = $"client session {clientSession} is not the active console session {activeSession}";
-            logger.LogDebug("Pipe client rejected: {Reason}", reason);
+            rejection = new ConnectionRejectedInfo(
+                ConnectionRejectionReason.NotActiveConsoleSession,
+                $"Auris Service only accepts the user signed in at this PC's console: client session {clientSession} is not the active console session {activeSession}.");
+            logger.LogDebug("Pipe client rejected: {Reason}", rejection.Message);
             return false;
         }
 
-        reason = null;
+        rejection = null;
         return true;
     }
 }

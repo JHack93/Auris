@@ -563,3 +563,16 @@ public sealed record EnvironmentInfo(
     bool UsbEnabled,
     bool CoreAudioEnabled,
     bool SimulationEnabled);
+
+/// <summary>Why Service refused a pipe connection (docs/service/10-security.md §10.1).</summary>
+public enum ConnectionRejectionReason
+{
+    /// <summary>The client runs in a session other than the one at this PC's console (Remote Desktop, a switched-away user).</summary>
+    NotActiveConsoleSession,
+
+    /// <summary>Service could not tell which session the client runs in.</summary>
+    UnknownSession,
+}
+
+/// <summary>Carried by <c>connection-rejected</c>: a reason a client can act on, and a sentence for a human at a raw connection.</summary>
+public sealed record ConnectionRejectedInfo(ConnectionRejectionReason Reason, string Message);

@@ -47,6 +47,9 @@ public sealed class NexusState : IDisposable
 
     public NexusConnectionState ConnectionState => _client.State;
 
+    /// <summary>Why Service is refusing this session, while it is (docs/service/10-security.md §10.1).</summary>
+    public ConnectionRejectedInfo? ConnectionRejection => _client.Rejection;
+
     public ServiceStatusInfo? ServiceStatus { get; private set; }
 
     public IReadOnlyList<PodInfo> Pods => Snapshot(_pods);

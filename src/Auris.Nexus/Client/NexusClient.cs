@@ -41,7 +41,13 @@ public sealed class NexusClient : IAsyncDisposable
 
     public NexusConnectionState State { get; private set; } = NexusConnectionState.Disconnected;
 
-    /// <summary>Raised on every <see cref="State"/> transition — the disconnected-state UI's only input.</summary>
+    /// <summary>
+    /// Why Service refused the latest connection attempt, while it keeps refusing (docs/service/10-security.md §10.1); null once
+    /// connected or when the failure was anything else. A change raises <see cref="ConnectionStateChanged"/> too.
+    /// </summary>
+    public ConnectionRejectedInfo? Rejection { get; private set; }
+
+    /// <summary>Raised on every <see cref="State"/> or <see cref="Rejection"/> change — the disconnected-state UI's only input.</summary>
     public event Action<NexusConnectionState>? ConnectionStateChanged;
 
     /// <summary>
@@ -81,7 +87,17 @@ public sealed class NexusClient : IAsyncDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
-        var snapshot = await OpenAndHydrateAsync(initial: true, cancellationToken);
+        NexusSnapshot snapshot;
+        try
+        {
+            snapshot = await OpenAndHydrateAsync(initial: true, cancellationToken);
+        }
+        catch (NexusConnectionRejectedException ex)
+        {
+            SetState(NexusConnectionState.Disconnected, ex.Rejection);
+            throw;
+        }
+
         _supervisor = SuperviseAsync();
         return snapshot;
     }
@@ -119,7 +135,7 @@ public sealed class NexusClient : IAsyncDisposable
 
         var status = await WaitForReadyAsync(cancellationToken);
         var snapshot = await HydrateAsync(status, cancellationToken);
-        SetState(NexusConnectionState.Connected);
+        SetState(NexusConnectionState.Connected, rejection: null);
         Hydrated?.Invoke(snapshot);
         DrainBufferedEvents();
         return snapshot;
@@ -304,6 +320,14 @@ public sealed class NexusClient : IAsyncDisposable
                 // to stop reconnecting. Conflating the two is what made an unreachable Service permanent.
                 return false;
             }
+            catch (NexusConnectionRejectedException ex)
+            {
+                // Refused, not unreachable: the fast burst cannot help, so say so at once. Keep trying at the capped
+                // delay all the same — the user may yet sign in at the console, which makes this session the active one.
+                _logger.LogDebug(ex, "Reconnect attempt {Attempt} refused", attempt);
+                SetState(NexusConnectionState.Disconnected, ex.Rejection);
+                delay = Options.ReconnectMaxDelay;
+            }
             catch (Exception ex)
             {
                 if (attempt == Options.ReconnectMaxAttempts)
@@ -326,14 +350,17 @@ public sealed class NexusClient : IAsyncDisposable
         return false;
     }
 
-    private void SetState(NexusConnectionState state)
+    private void SetState(NexusConnectionState state) => SetState(state, Rejection);
+
+    private void SetState(NexusConnectionState state, ConnectionRejectedInfo? rejection)
     {
-        if (State == state)
+        if (State == state && Rejection == rejection)
         {
             return;
         }
 
         State = state;
+        Rejection = rejection;
         ConnectionStateChanged?.Invoke(state);
     }
 

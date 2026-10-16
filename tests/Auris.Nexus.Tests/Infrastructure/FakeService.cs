@@ -51,6 +51,9 @@ public sealed class FakeService : IAsyncDisposable
     /// <summary>What a handler returns to answer with a status other than ok, as Service refuses a command.</summary>
     public sealed record Refusal(CommandStatus Status, string Message);
 
+    /// <summary>When set, every connection is refused as Service refuses one: this one line, then the pipe closes.</summary>
+    public ConnectionRejectedInfo? Rejection { get; set; }
+
     public void Start() => _accept = AcceptLoopAsync(_cts.Token);
 
     /// <summary>Pushes an unsolicited event, as Service does for every state change.</summary>
@@ -84,6 +87,15 @@ public sealed class FakeService : IAsyncDisposable
             _stream = stream;
             _writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, leaveOpen: true) { NewLine = "\n", AutoFlush = true };
             ClientConnected.TrySetResult();
+
+            if (Rejection is { } rejection)
+            {
+                await PublishAsync(PipeEventNames.ConnectionRejected, rejection);
+                _stream = null;
+                _writer = null;
+                await stream.DisposeAsync();
+                continue;
+            }
 
             try
             {

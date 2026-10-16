@@ -1,6 +1,7 @@
 @inherits NexusComponentBase
 @inject NexusState State
 @using Auris.Nexus.Client
+@using Auris.Contracts.Pipe
 
 @*
     What a screen shows while Nexus is reconnecting or has given up (docs/nexus/04-communication.md §4):
@@ -21,6 +22,14 @@
     <div class="banner tone-warning" role="status">
         <Icon Name="IconName.Reconnecting" Class="icon-xs spinner" />
         <span>@T["Connection_Reconnecting"]</span>
+    </div>
+}
+else if (State.ConnectionState is NexusConnectionState.Disconnected
+         && State.ConnectionRejection?.Reason is ConnectionRejectionReason.NotActiveConsoleSession)
+{
+    <div class="banner tone-danger" role="status">
+        <Icon Name="IconName.ServiceDisconnected" Class="icon-xs" />
+        <span>@T["Connection_NotConsoleSession"]</span>
     </div>
 }
 else if (State.ConnectionState is NexusConnectionState.Disconnected)

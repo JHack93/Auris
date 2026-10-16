@@ -446,3 +446,4 @@ Dev_TunableAdopted
 Dev_TunableNotDelivered
 Dev_TunableOutOfRange
 Dev_ResetAllOverrides
+Connection_NotConsoleSession

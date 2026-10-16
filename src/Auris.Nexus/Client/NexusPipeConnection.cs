@@ -25,6 +25,7 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
     private StreamWriter? _writer;
     private Task _readLoop = Task.CompletedTask;
     private long _nextId;
+    private ConnectionRejectedInfo? _rejection;
     private int _disposed;
 
     private readonly TimeSpan _stopWait;
@@ -94,6 +95,18 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
             await _writer.WriteLineAsync(line.AsMemory(), cancellationToken);
             await _writer.FlushAsync(cancellationToken);
         }
+        catch (IOException ex)
+        {
+            // A refused connection fails its first write, but Service wrote its reason before closing
+            // (docs/service/10-security.md §10.1): let the read loop reach it, so the caller learns why, not just that.
+            await _closed.Task.WaitAsync(_stopWait, CancellationToken.None).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (_rejection is { } rejection)
+            {
+                throw new NexusConnectionRejectedException(rejection, ex);
+            }
+
+            throw;
+        }
         finally
         {
             _writeLock.Release();
@@ -131,7 +144,9 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
         }
         finally
         {
-            FailPending(fault ?? new NexusConnectionLostException("The connection to Auris Service was closed."));
+            FailPending(_rejection is { } rejection
+                ? new NexusConnectionRejectedException(rejection, fault)
+                : fault ?? new NexusConnectionLostException("The connection to Auris Service was closed."));
             _closed.TrySetResult();
         }
     }
@@ -173,7 +188,13 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
 
             case PipeMessageTypes.Event:
                 var @event = root.Deserialize<PipeEvent>(PipeProtocol.JsonOptions);
-                if (@event is not null)
+                if (@event?.Event == PipeEventNames.ConnectionRejected)
+                {
+                    // Service's last word on this connection, not state: it ends the session rather than updating a mirror.
+                    _rejection = root.GetProperty("data").Deserialize<ConnectionRejectedInfo>(PipeProtocol.JsonOptions);
+                    _logger.LogWarning("Auris Service refused the connection: {Reason}", _rejection?.Message);
+                }
+                else if (@event is not null)
                 {
                     _onEvent(@event);
                 }
@@ -235,4 +256,11 @@ internal sealed class NexusPipeConnection : IAsyncDisposable
 }
 
 /// <summary>Raised on a call that was in flight, or attempted, while the pipe was not up.</summary>
-public sealed class NexusConnectionLostException(string message) : Exception(message);
+public class NexusConnectionLostException(string message, Exception? inner = null) : Exception(message, inner);
+
+/// <summary>Service refused the connection and said why (docs/service/10-security.md §10.1).</summary>
+public sealed class NexusConnectionRejectedException(ConnectionRejectedInfo rejection, Exception? inner = null)
+    : NexusConnectionLostException(rejection.Message, inner)
+{
+    public ConnectionRejectedInfo Rejection { get; } = rejection;
+}

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipes;
 using System.Text.Json;
 using Auris.Contracts.Pipe;
@@ -10,6 +11,7 @@ using Auris.Service.Settings;
 using Auris.Service.Simulation;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace Auris.Service.Tests.Infrastructure;
@@ -88,7 +90,7 @@ public sealed class AurisTestHost : IAsyncDisposable
 
         // Registered before AddAurisService, which only TryAdds these.
         services?.Invoke(builder.Services);
-        builder.Services.AddSingleton<IPipeClientAuthorizer, AllowAllAuthorizer>();
+        builder.Services.TryAddSingleton<IPipeClientAuthorizer, AllowAllAuthorizer>();
         if (timeProvider is not null)
         {
             builder.Services.AddSingleton(timeProvider);
@@ -177,9 +179,9 @@ public sealed class AurisTestHost : IAsyncDisposable
 
     private sealed class AllowAllAuthorizer : IPipeClientAuthorizer
     {
-        public bool IsAllowed(NamedPipeServerStream pipe, out string? reason)
+        public bool IsAllowed(NamedPipeServerStream pipe, [NotNullWhen(false)] out ConnectionRejectedInfo? rejection)
         {
-            reason = null;
+            rejection = null;
             return true;
         }
     }

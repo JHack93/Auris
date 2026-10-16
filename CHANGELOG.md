@@ -15,6 +15,8 @@ still to come.
 ### Added
 - Auris is now free software under the GNU General Public License v3.0 or later; Auris Nexus's Info page names the
   licence.
+- When Auris Nexus runs over Remote Desktop (or a Hyper-V Enhanced Session), it now explains that Auris only accepts
+  the user signed in at the PC's console, instead of just saying it couldn't connect to Auris Service.
 
 <a id="v0.14.2-beta.1"></a>
 

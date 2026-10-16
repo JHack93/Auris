@@ -1,3 +1,4 @@
+using Auris.Contracts.Pipe;
 using Auris.Nexus.Client;
 using Auris.Nexus.Settings;
 using Auris.Nexus.State;
@@ -81,6 +82,11 @@ public sealed class StartupSequence(
 
             Report(StartupStep.Ready);
             return StartupResult.Success(snapshot);
+        }
+        catch (NexusConnectionRejectedException ex) when (ex.Rejection.Reason == ConnectionRejectionReason.NotActiveConsoleSession)
+        {
+            logger.LogError(ex, "Auris Service refused this session");
+            return StartupResult.Failure(StartupStep.Connecting, "Connection_NotConsoleSession", ex.Message);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

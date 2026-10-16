@@ -123,6 +123,13 @@ public static class PipeEventNames
     public const string PodDetectionChanged = "pod-detection-changed";
 
     /// <summary>
+    /// The connection was refused and is about to be closed (docs/service/10-security.md §10.1). The one line Service
+    /// writes to a rejected client, before any <c>mode</c> was negotiated, so it is always JSON. Carries a
+    /// <see cref="ConnectionRejectedInfo"/>.
+    /// </summary>
+    public const string ConnectionRejected = "connection-rejected";
+
+    /// <summary>
     /// One frame or decision an AurisPair handled (docs/service/20-trace-stream.md §20). Dev builds only, and only to a
     /// session that asked for level <c>frames</c>.
     /// </summary>

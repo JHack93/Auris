@@ -1,4 +1,7 @@
 using System.IO.Pipes;
+using System.Text;
+using System.Text.Json;
+using Auris.Contracts.Pipe;
 using Auris.Service.Commands;
 using Auris.Service.Hosting;
 using Auris.Service.Settings;
@@ -25,6 +28,9 @@ public sealed class PipeListener(
     private readonly ILogger _logger = loggerFactory.CreateLogger<PipeListener>();
     private readonly List<Task> _sessions = [];
     private readonly Lock _sessionsGate = new();
+
+    /// <summary>Bounds the one write to a refused client, which has no session and so no configured close timeout.</summary>
+    private static readonly TimeSpan RejectWriteTimeout = TimeSpan.FromSeconds(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -60,10 +66,10 @@ public sealed class PipeListener(
                 continue;
             }
 
-            if (!authorizer.IsAllowed(server, out var reason))
+            if (!authorizer.IsAllowed(server, out var rejection))
             {
-                _logger.LogWarning("Pipe connection rejected: {Reason}", reason);
-                await server.DisposeAsync();
+                _logger.LogWarning("Pipe connection rejected: {Reason}", rejection.Message);
+                await RejectAsync(server, rejection);
                 continue;
             }
 
@@ -84,6 +90,30 @@ public sealed class PipeListener(
         }
 
         await Task.WhenAll(sessions).WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+    }
+
+    /// <summary>
+    /// Tells a refused client why before closing (docs/service/10-security.md §10.1): without it, a user on Remote Desktop
+    /// sees only a dropped connection. One line into the pipe's own outbound buffer, so the write completes without the
+    /// client reading; closing the handle (not disconnecting) leaves it there for the client to read.
+    /// </summary>
+    private async Task RejectAsync(NamedPipeServerStream server, ConnectionRejectedInfo rejection)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(RejectWriteTimeout);
+            var line = JsonSerializer.Serialize(new PipeEvent(PipeEventNames.ConnectionRejected, rejection), PipeProtocol.JsonOptions) + "\n";
+            await server.WriteAsync(Encoding.UTF8.GetBytes(line), timeout.Token);
+            await server.FlushAsync(timeout.Token);
+        }
+        catch (Exception ex) when (ex is IOException or OperationCanceledException)
+        {
+            _logger.LogDebug(ex, "Could not tell the rejected client why");
+        }
+        finally
+        {
+            await server.DisposeAsync();
+        }
     }
 
     private void Accept(NamedPipeServerStream server, CancellationToken stoppingToken)

@@ -1372,4 +1372,7 @@
   <data name="Dev_ResetAllOverrides" xml:space="preserve">
     <value>Reset all</value>
   </data>
+  <data name="Connection_NotConsoleSession" xml:space="preserve">
+    <value>Auris Service only accepts the user signed in at this PC&apos;s console. Sign in there, not through Remote Desktop.</value>
+  </data>
 </root>

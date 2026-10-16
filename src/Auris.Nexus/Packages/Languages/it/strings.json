@@ -446,5 +446,6 @@
   "Dev_TunableAdopted": "Il Pod usa {0}",
   "Dev_TunableNotDelivered": "Non consegnato",
   "Dev_TunableOutOfRange": "Intervallo ammesso {0}–{1}",
-  "Dev_ResetAllOverrides": "Ripristina tutto"
+  "Dev_ResetAllOverrides": "Ripristina tutto",
+  "Connection_NotConsoleSession": "Auris Service accetta solo l'utente connesso alla console di questo PC. Accedi da lì, non tramite Desktop remoto."
 }
