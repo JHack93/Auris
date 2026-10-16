@@ -105,6 +105,12 @@ if ($Stage -contains 'Build') {
     if ($sdk -ne $releaseSdk) {
         Write-Warning "Building with SDK $sdk, not the release SDK $releaseSdk in global.json: update global.json to $sdk, or the binaries will differ from CI's"
     }
+    # A fresh checkout writes every text file with CRLF (.gitattributes); a tool that rewrites one with LF leaves it
+    # unchanged to git but different to the compiler, so the binaries differ from CI's (§8.1).
+    $drifted = @(& git -C $repoRoot ls-files --eol | Where-Object { $_ -match '^\S+\s+w/(lf|mixed)\s' })
+    if ($drifted) {
+        Write-Warning "$($drifted.Count) files have LF line endings in the working copy, unlike a fresh checkout: the binaries will differ from CI's. Re-check them out (§8.1)"
+    }
     if (Test-Path $out) { Remove-Item -Recurse -Force $out }
     foreach ($variant in $variants) {
         $configuration = $variant.Configuration
