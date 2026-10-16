@@ -24,6 +24,9 @@ env:
   # Pinned so a CI build matches a local one; bump it together with the developers' own install.
   INNO_SETUP_VERSION: 6.7.3
   GH_TOKEN: ${{ github.token }}
+  # setup-dotnet installs here instead of beside the runner's preinstalled .NET, so the compiler runs on the SDK's own
+  # runtime rather than the newest preinstalled one; the PDBs record which (docs/setup/08-release-pipeline.md §8.1).
+  DOTNET_INSTALL_DIR: ${{ github.workspace }}\..\dotnet
 
 jobs:
   release:
