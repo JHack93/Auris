@@ -34,7 +34,7 @@ Status: `[ ]` open, `[x]` done.
 - [x] Licence, NOTICE, README section, Nexus Info row, firmware third-party notices.
 - [x] History scan and rewrite: work email, personal email, both PCs' paths.
 - [ ] **User**: GitHub Support purge (PR refs `refs/pull/1–3/head` still point at the old history), email privacy settings, re-clone on the work PC, delete the `E:\Auris-*.git` backups once Support confirms. Checklist artifact: https://claude.ai/artifact/QFnySGGhownHxHHbYWcUKn
-- [ ] **User**: Sandbox test of a full install on a machine without the .NET Desktop Runtime, on the work PC with Windows Sandbox ([setup §10](../setup/10-open-items.md)). WebView2 stays untested by it.
+- [x] Full install on a machine without the .NET Desktop Runtime: passed 2026-10-16 in a Hyper-V VM ([setup §6](../setup/06-prerequisites.md)).
 - [ ] Simplify the light installer and Nexus's GitHub access once public: anonymous downloads need no sign-in ([setup §7](../setup/07-light-installer.md), [nexus §11](../nexus/11-updates.md)). Test that an installed 0.x Nexus updates to the public 1.0 release, including the cached-token path.
 - [ ] Decide whether the Dev-Release variants stay published publicly.
 - [ ] Public-facing files: user-oriented README (hardware and where to buy the board, install, Pod Creator, SmartScreen while unsigned), `SECURITY.md`, issue templates, and a read-through of `CLAUDE.md` and `docs/` as a stranger.
