@@ -4,6 +4,17 @@ Belongs to: [root §9](../root/09-open-items.md) (going public), [setup §8–§
 
 State on 2026-10-15: last releases PC `v0.14.2-beta.1`, Pod `pod-v0.14.1-beta.1`; protocol 6, `state.json` schema 2.2, string contract 5. Licence done (GPL-3.0-or-later, commit `9af1fcc`, [root §6](../root/06-repository-structure.md)). History rewritten and force-pushed the same day: no work email, personal email replaced by the GitHub noreply address, no machine paths from either PC.
 
+State on 2026-10-16: the clean-machine install test passed (`45986d7`). `37bb3a1` adds a `connection-rejected` pipe event so Nexus says why a non-console session (RDP, Hyper-V Enhanced Session) is refused; it adds one key to string contract 5 and is unreleased. The work PC's clone is cleaned of the old history (branches, stash and tags moved to the rewritten commits).
+
+## Next session
+
+The user's decision: prepare everything that does not need the repo to be public; going public waits for the GitHub Support purge. In order:
+1. CI step 1, then step 2 (below), stopping for review after step 2.
+2. A plan for the 1.0 change, for the user's go-ahead before any code.
+3. Public-facing files (README, `SECURITY.md`, issue templates, docs read-through) and the code-signing policy text SignPath will ask for (CI step 4).
+
+The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windows 11 (no Auris, no .NET)" for the 0.x → 1.0 upgrade test. Sign in at the console, not through Enhanced Session.
+
 ## Decided with the user (2026-10-15)
 
 - **1.0.0 is a settling release, not a shape change**: the ecosystem as it is counts as the first release. It ships as a public **`1.0.0-beta.1`** first, then `1.0.0`. Pod and PC both go to 1.0.
