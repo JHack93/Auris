@@ -3,12 +3,21 @@
 
       tools\release\build-release.ps1              build everything into artifacts\release\<version>\
       tools\release\build-release.ps1 -Publish     ...then create the GitHub pre-release with gh
+      tools\release\build-release.ps1 -Publish -Draft
+                                                   ...as a draft the user publishes on GitHub (how CI publishes)
       tools\release\build-release.ps1 -Replace     ...or rebuild an EXISTING release in place: every asset
                                                    replaced, its tag moved to HEAD (force-pushed)
       tools\release\build-release.ps1 -LocalVersion 0.7.0-beta.90
                                                    local test build under another version: no changelog or tag
                                                    checks, never published. Its light installer looks for a
                                                    release of that version, so only the full one is usable
+      tools\release\build-release.ps1 -Stage Build   run only some stages (Build, Package, Release), e.g. one CI
+                                                   step each: Package uses what Build left in
+                                                   artifacts\release\<version>\build\, Release what Package left
+
+    Stages: Build publishes Service and Nexus for both variants; Package fetches the prerequisites and language packs,
+    zips, compiles the installers and writes the checksums; Release creates or replaces the GitHub release and runs
+    only with -Publish or -Replace. Without -Stage, Build and Package run, and Release too with -Publish or -Replace.
 
     The version comes from Directory.Build.props and nowhere else. -Publish and -Replace are outward-facing: they
     change GitHub, so they are only run on the user's explicit go-ahead. -Replace exists for a release found
@@ -16,8 +25,13 @@
 #>
 [CmdletBinding()]
 param(
+    [ValidateSet('Build', 'Package', 'Release')]
+    [string[]]$Stage,
     [switch]$Publish,
     [switch]$Replace,
+    # With -Publish: a draft release, no tag until the user publishes it on GitHub. CI's way to keep the publish
+    # go-ahead with the user (docs/setup/08-release-pipeline.md §8).
+    [switch]$Draft,
     # A test build, e.g. two versions to upgrade between: overrides Directory.Build.props' version for this build
     # only (the binaries carry it too), and skips everything a real release must have.
     [string]$LocalVersion,
@@ -29,22 +43,13 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $Stage) { $Stage = @('Build', 'Package') + @(if ($Publish -or $Replace) { 'Release' }) }
+if (($Stage -contains 'Release') -ne [bool]($Publish -or $Replace)) { throw 'The Release stage runs with -Publish or -Replace, and only with it' }
+# Code signing (docs/setup/09-code-signing.md §9) will sign Build's binaries and Package's installers.
+if ($Draft -and -not $Publish) { throw '-Draft goes with -Publish' }
+if ($Sign) { throw 'Signing is not configured yet (docs/setup/09-code-signing.md §9: SignPath, once the repo is public)' }
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $repo = 'JHack93/Auris'
-# Inno Setup 6's compiler: from PATH, else from Inno Setup's own uninstall entry, which records where it went
-# (per-user or machine-wide install, either registry view). Never a machine's folder (docs/setup/08-release-pipeline.md §8).
-$iscc = Get-Command 'ISCC.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
-if (-not $iscc) {
-    $iscc = foreach ($hive in 'HKCU:\SOFTWARE', 'HKLM:\SOFTWARE', 'HKLM:\SOFTWARE\WOW6432Node') {
-        $entry = Get-ItemProperty "$hive\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1" -ErrorAction SilentlyContinue
-        if ($entry -and $entry.InstallLocation -and (Test-Path (Join-Path $entry.InstallLocation 'ISCC.exe'))) {
-            Join-Path $entry.InstallLocation 'ISCC.exe'
-        }
-    }
-    $iscc = $iscc | Select-Object -First 1
-}
-if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found: install it, or put ISCC.exe on PATH (docs/setup/08-release-pipeline.md §8)' }
-
 # --- 1. version -------------------------------------------------------------------------------------------------
 $version = ([xml](Get-Content -Raw (Join-Path $repoRoot 'Directory.Build.props'))).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 if ($LocalVersion) {
@@ -82,11 +87,56 @@ if ($Replace -and -not $exists) { throw "Release $tag does not exist; nothing to
 }
 
 $out = Join-Path $repoRoot "artifacts\release\$version"
-$stage = Join-Path $out 'stage'
-if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-New-Item -ItemType Directory -Force -Path $stage, (Join-Path $stage 'prereqs') | Out-Null
+# Build's output (one folder per configuration, kept for Package), the installers' payload, and the assets beside them.
+$build = Join-Path $out 'build'
+$payload = Join-Path $out 'stage'
+# Both variants go into the one release (docs/setup/03-release-layout.md §3): the normal one with unmarked names, the
+# Dev-Release with "-dev" (docs/setup/02-versioning.md §2).
+$variants = @(
+    @{ Configuration = 'Release'; Suffix = ''; Dev = '0' },
+    @{ Configuration = 'Dev-Release'; Suffix = '-dev'; Dev = '1' })
 
-# --- 2. prerequisites for the full installer (docs/setup/06-prerequisites.md §6) ---------------------------------------------------------------
+# --- 2. build: Service and Nexus, once per variant ---------------------------------------------------------------
+if ($Stage -contains 'Build') {
+    if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+    foreach ($variant in $variants) {
+        $configuration = $variant.Configuration
+        foreach ($component in 'Service', 'Nexus') {
+            Write-Host "Publishing Auris.$component ($configuration)..."
+            & dotnet publish (Join-Path $repoRoot "src\Auris.$component") -c $configuration -r win-x64 --self-contained false `
+                -o (Join-Path $build "$configuration\$component") --nologo -v q -p:Version=$version
+            if ($LASTEXITCODE -ne 0) { throw "dotnet publish Auris.$component ($configuration) failed" }
+        }
+        # Packages ship on their own (docs/setup/10.1-language-packs.md §10.1), not in the Nexus zip.
+        $repoPacks = Join-Path $build "$configuration\Nexus\Packages"
+        if (Test-Path $repoPacks) { Remove-Item -Recurse -Force $repoPacks }
+    }
+}
+
+if ($Stage -contains 'Package') {
+foreach ($variant in $variants) {
+    if (-not (Test-Path (Join-Path $build "$($variant.Configuration)\Nexus"))) { throw "No build output in $build`: run the Build stage first" }
+}
+# Inno Setup 6's compiler: from PATH, else from Inno Setup's own uninstall entry, which records where it went
+# (per-user or machine-wide install, either registry view). Never a machine's folder (docs/setup/08-release-pipeline.md §8).
+$iscc = Get-Command 'ISCC.exe' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+if (-not $iscc) {
+    $iscc = foreach ($hive in 'HKCU:\SOFTWARE', 'HKLM:\SOFTWARE', 'HKLM:\SOFTWARE\WOW6432Node') {
+        $entry = Get-ItemProperty "$hive\Microsoft\Windows\CurrentVersion\Uninstall\Inno Setup 6_is1" -ErrorAction SilentlyContinue
+        if ($entry -and $entry.InstallLocation -and (Test-Path (Join-Path $entry.InstallLocation 'ISCC.exe'))) {
+            Join-Path $entry.InstallLocation 'ISCC.exe'
+        }
+    }
+    $iscc = $iscc | Select-Object -First 1
+}
+if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found: install it, or put ISCC.exe on PATH (docs/setup/08-release-pipeline.md §8)' }
+
+# A previous Package run's assets and payload go; Build's output stays.
+Get-ChildItem $out -File | Remove-Item -Force
+if (Test-Path $payload) { Remove-Item -Recurse -Force $payload }
+New-Item -ItemType Directory -Force -Path $payload, (Join-Path $payload 'prereqs') | Out-Null
+
+# --- 3. prerequisites for the full installer (docs/setup/06-prerequisites.md §6) ---------------------------------------------------------------
 # Fetched fresh each release (the .NET link always points at the latest 10.0 patch) and refused unless
 # Authenticode-signed by Microsoft — nothing unverified goes into the installer.
 $prereqs = @(
@@ -95,7 +145,7 @@ $prereqs = @(
 )
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 foreach ($p in $prereqs) {
-    $target = Join-Path $stage "prereqs\$($p.Name)"
+    $target = Join-Path $payload "prereqs\$($p.Name)"
     Write-Host "Downloading $($p.Name)..."
     $ProgressPreference = 'SilentlyContinue'
     Invoke-WebRequest -Uri $p.Url -OutFile $target -UseBasicParsing
@@ -105,12 +155,12 @@ foreach ($p in $prereqs) {
     }
 }
 
-# --- 3. language packs for the full installer (docs/setup/10.1-language-packs.md §10.1) ----------------------------------------------------------
+# --- 4. language packs for the full installer (docs/setup/10.1-language-packs.md §10.1) ----------------------------------------------------------
 # The same pick the light installer makes at install time: per language, the newest published pack for this Nexus's
 # string contract. Only published packs ship: one still only in the repo is reported, not included.
 . (Join-Path $PSScriptRoot 'string-contract.ps1')
 $contract = Get-StringContract $repoRoot
-$packages = Join-Path $stage 'packages'
+$packages = Join-Path $payload 'packages'
 New-Item -ItemType Directory -Force -Path $packages | Out-Null
 $packList = Join-Path $packages 'packs.tsv'
 $index = Join-Path $packages 'packages.json'
@@ -142,38 +192,28 @@ foreach ($dir in Get-ChildItem (Join-Path $repoRoot 'src\Auris.Nexus\Packages\La
     }
 }
 
-# --- 4. installers, once per variant ----------------------------------------------------------------------------
-# Both variants go into the one release (docs/setup/03-release-layout.md §3): the normal one with unmarked names, the
-# Dev-Release with "-dev" (docs/setup/02-versioning.md §2). Each is published into the same stage folders in turn, so
-# the prerequisites and packs above serve both.
+# --- 5. installers, once per variant ----------------------------------------------------------------------------
+# Each variant's build output is copied into the same stage folders in turn, so the prerequisites and packs above
+# serve both.
 $iss = Join-Path $repoRoot 'src\Auris.Setup\Auris-Setup.iss'
 $common = @("/DAppVersion=$version", "/DNumericVersion=$numericVersion", "/DStringContract=$contract", "/O$out", '/Q')
-foreach ($variant in @(
-        @{ Configuration = 'Release'; Suffix = ''; Dev = '0' },
-        @{ Configuration = 'Dev-Release'; Suffix = '-dev'; Dev = '1' })) {
+foreach ($variant in $variants) {
     $configuration = $variant.Configuration
     foreach ($component in 'Service', 'Nexus') {
-        $target = Join-Path $stage $component
+        $target = Join-Path $payload $component
         if (Test-Path $target) { Remove-Item -Recurse -Force $target }
-        Write-Host "Publishing Auris.$component ($configuration)..."
-        & dotnet publish (Join-Path $repoRoot "src\Auris.$component") -c $configuration -r win-x64 --self-contained false `
-            -o $target --nologo -v q -p:Version=$version
-        if ($LASTEXITCODE -ne 0) { throw "dotnet publish Auris.$component ($configuration) failed" }
+        Copy-Item -Recurse (Join-Path $build "$configuration\$component") $target
     }
-
-    # Packages ship on their own (docs/setup/10.1-language-packs.md §10.1), not in the Nexus zip.
-    $repoPacks = Join-Path $stage 'Nexus\Packages'
-    if (Test-Path $repoPacks) { Remove-Item -Recurse -Force $repoPacks }
 
     $serviceZip = Join-Path $out "Auris.Service-$version$($variant.Suffix).zip"
     $nexusZip = Join-Path $out "Auris.Nexus-$version$($variant.Suffix).zip"
-    Compress-Archive -Path (Join-Path $stage 'Service\*') -DestinationPath $serviceZip
-    Compress-Archive -Path (Join-Path $stage 'Nexus\*') -DestinationPath $nexusZip
+    Compress-Archive -Path (Join-Path $payload 'Service\*') -DestinationPath $serviceZip
+    Compress-Archive -Path (Join-Path $payload 'Nexus\*') -DestinationPath $nexusZip
     $serviceSha = (Get-FileHash $serviceZip -Algorithm SHA256).Hash.ToLowerInvariant()
     $nexusSha = (Get-FileHash $nexusZip -Algorithm SHA256).Hash.ToLowerInvariant()
 
     Write-Host "Compiling full installer ($configuration)..."
-    & $iscc @common "/DDev=$($variant.Dev)" '/DLight=0' "/DPayloadDir=$stage" $iss
+    & $iscc @common "/DDev=$($variant.Dev)" '/DLight=0' "/DPayloadDir=$payload" $iss
     if ($LASTEXITCODE -ne 0) { throw "ISCC (full, $configuration) failed" }
 
     Write-Host "Compiling light installer ($configuration)..."
@@ -181,9 +221,6 @@ foreach ($variant in @(
         "/DGitHubClientId=$GitHubClientId" $iss
     if ($LASTEXITCODE -ne 0) { throw "ISCC (light, $configuration) failed" }
 }
-
-# --- 5. signing (docs/setup/09-code-signing.md §9) --------------------------------------------------------------------------------------------
-if ($Sign) { throw 'Signing is not configured yet (docs/setup/09-code-signing.md §9: SignPath, once the repo is public)' }
 
 # --- 6. checksums -----------------------------------------------------------------------------------------------
 $assets = Get-ChildItem $out -File | Where-Object { $_.Extension -in '.zip', '.exe' } | Sort-Object Name
@@ -193,9 +230,10 @@ $sums = $assets | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA25
 Write-Host ''
 Write-Host "Built in $out" -ForegroundColor Green
 $assets | ForEach-Object { '  {0,-45} {1,8:N1} MB' -f $_.Name, ($_.Length / 1MB) }
+}
 
-# --- 7. publish -------------------------------------------------------------------------------------------------
-if (-not ($Publish -or $Replace)) {
+# --- 7. release -------------------------------------------------------------------------------------------------
+if ($Stage -notcontains 'Release') {
     Write-Host ''
     if ($LocalVersion) { Write-Host 'Local test build: not publishable.' }
     else { Write-Host 'Not published. Re-run with -Publish to create the GitHub pre-release (or -Replace to rebuild an existing one).' }
@@ -207,7 +245,10 @@ $head = (& git -C $repoRoot rev-parse HEAD).Trim()
 & git -C $repoRoot fetch origin --quiet
 if (-not (& git -C $repoRoot branch -r --contains $head)) { throw "HEAD $head is not pushed to origin; push before publishing" }
 
-$files = @($assets.FullName) + (Join-Path $out 'SHA256SUMS.txt')
+$sumsFile = Join-Path $out 'SHA256SUMS.txt'
+if (-not (Test-Path $sumsFile)) { throw "No packaged assets in $out`: run the Package stage first" }
+$assets = Get-ChildItem $out -File | Where-Object { $_.Extension -in '.zip', '.exe' } | Sort-Object Name
+$files = @($assets.FullName) + $sumsFile
 
 if ($Replace) {
     # Same release object and URL; its tag is moved to the commit these assets were built from, so the release
@@ -224,6 +265,8 @@ if ($Replace) {
     return
 }
 
-& gh release create $tag --repo $repo --target $head --prerelease --title "Auris $version" `
+$draftArgs = @(if ($Draft) { '--draft' })
+& gh release create $tag --repo $repo --target $head --prerelease @draftArgs --title "Auris $version" `
     --notes-file $notesFile @files
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+if ($Draft) { Write-Host "Draft $tag created for $($head): publish it on GitHub to create the tag" -ForegroundColor Green }

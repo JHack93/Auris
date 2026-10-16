@@ -1,0 +1,78 @@
+# Builds the PC software release (docs/setup/08-release-pipeline.md §8) with the same script a local release uses,
+# one step per stage so signing can slot in between them later (docs/setup/09-code-signing.md §9).
+# Started by hand only. "draft" off: the assets are kept as a workflow artifact, GitHub is not touched.
+# "draft" on: a draft pre-release is created, and the owner publishes it on GitHub, which keeps the publish go-ahead.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft GitHub release from this build
+        type: boolean
+        default: false
+      local_version:
+        description: Test build under this version (X.Y.Z-beta.N), never published; empty for the real version
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  LOCAL_VERSION: ${{ inputs.local_version }}
+  # Pinned so a CI build matches a local one; bump it together with the developers' own install.
+  INNO_SETUP_VERSION: 6.7.3
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        # Windows PowerShell 5.1, as the script is run locally (root CLAUDE.md §7).
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The Release stage checks that HEAD is on a pushed branch.
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # From Inno Setup's own GitHub release (Chocolatey lags behind), refused unless Authenticode-signed, as the
+      # script does with its prerequisites. The script finds ISCC.exe through the installer's uninstall entry.
+      - name: Install Inno Setup
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = 'is-' + $env:INNO_SETUP_VERSION.Replace('.', '_')
+          $exe = Join-Path $env:RUNNER_TEMP "innosetup-$env:INNO_SETUP_VERSION.exe"
+          Invoke-WebRequest "https://github.com/jrsoftware/issrc/releases/download/$tag/innosetup-$env:INNO_SETUP_VERSION.exe" -OutFile $exe -UseBasicParsing
+          $signature = Get-AuthenticodeSignature $exe
+          # Inno Setup's publisher signs as Pyrsys B.V. (checked 2026-10-16 on 6.7.3).
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Pyrsys B\.V\.') {
+              throw "Inno Setup installer is not validly signed by its publisher ($($signature.Status), $($signature.SignerCertificate.Subject))"
+          }
+          $process = Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-' -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Inno Setup install failed ($($process.ExitCode))" }
+
+      - name: Build
+        run: tools\release\build-release.ps1 -Stage Build -LocalVersion $env:LOCAL_VERSION
+
+      - name: Package
+        run: tools\release\build-release.ps1 -Stage Package -LocalVersion $env:LOCAL_VERSION
+
+      - name: Release (draft)
+        if: inputs.draft && inputs.local_version == ''
+        run: tools\release\build-release.ps1 -Stage Release -Publish -Draft
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: auris-release
+          path: |
+            artifacts/release/*/*.zip
+            artifacts/release/*/*.exe
+            artifacts/release/*/SHA256SUMS.txt
+          if-no-files-found: error

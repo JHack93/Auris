@@ -52,8 +52,8 @@ Status: `[ ]` open, `[x]` done.
 - [ ] Settings when going public: branch protection on `main`, and limiting issues and PRs if GitHub allows it.
 
 **CI and signing** (plan agreed in outline 2026-10-15; steps 1–2 don't need a public repo)
-1. [ ] Split `tools/release/build-release.ps1` into `-Stage Build|Package|Release` (no stage = all, as today). Local `-LocalVersion`/`-Replace` unchanged. Verify by comparing a local build file by file with the current output.
-2. [ ] `.github/workflows/release.yml`: `windows-latest`, .NET 10, Inno Setup at a pinned version, `gh` on the workflow token. Started by hand (`workflow_dispatch`); it creates a **draft** release that the user publishes, which keeps the publish go-ahead. Verify by comparing a CI build with a local build of the same commit. Stop for the user's review here.
+1. [x] Split `tools/release/build-release.ps1` into `-Stage Build|Package|Release` ([setup §8](../setup/08-release-pipeline.md)); verified 2026-10-16 against the old script's output.
+2. [ ] Written 2026-10-16 ([setup §8.1](../setup/08-release-pipeline.md)), not yet run: it needs committing and pushing first, then a run with `local_version` compared with a local `-LocalVersion` build of the same commit. `.github/workflows/release.yml`: `windows-latest`, .NET 10, Inno Setup at a pinned version, `gh` on the workflow token. Started by hand (`workflow_dispatch`); it creates a **draft** release that the user publishes, which keeps the publish go-ahead. Verify by comparing a CI build with a local build of the same commit. Stop for the user's review here.
 3. [ ] Make the repo public, after the Support purge.
 4. [ ] Apply to SignPath Foundation. Check their current requirements first; expected: MFA on both accounts, and a README code-signing policy naming SignPath Foundation, the approver (the owner) and what the apps send over the network (Nexus contacts GitHub for updates).
 5. [ ] Wire signing: sign Auris's own `.exe`/`.dll` after Build, then the four installers after Package. The organization ID and project go in the workflow; only the API token is a secret.
