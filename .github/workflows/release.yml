@@ -24,9 +24,6 @@ env:
   # Pinned so a CI build matches a local one; bump it together with the developers' own install.
   INNO_SETUP_VERSION: 6.7.3
   GH_TOKEN: ${{ github.token }}
-  # setup-dotnet installs here instead of beside the runner's preinstalled .NET, so the compiler runs on the SDK's own
-  # runtime rather than the newest preinstalled one; the PDBs record which (docs/setup/08-release-pipeline.md §8.1).
-  DOTNET_INSTALL_DIR: ${{ github.workspace }}\..\dotnet
 
 jobs:
   release:
@@ -41,10 +38,24 @@ jobs:
           # The Release stage checks that HEAD is on a pushed branch.
           fetch-depth: 0
 
-      - uses: actions/setup-dotnet@v4
-        with:
-          # Exactly the SDK global.json names, so a CI build matches a local one (docs/setup/08-release-pipeline.md §8.1).
-          global-json-file: global.json
+      # Exactly the SDK global.json names and nothing else, in a folder of its own, so the compiler runs on that SDK's
+      # runtime: the PDBs record it. setup-dotnet also installs the newest runtime, and the runner has newer ones
+      # preinstalled (docs/setup/08-release-pipeline.md §8.1).
+      - name: Install .NET SDK
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $script = Join-Path $env:RUNNER_TEMP 'dotnet-install.ps1'
+          Invoke-WebRequest 'https://dot.net/v1/dotnet-install.ps1' -OutFile $script -UseBasicParsing
+          $signature = Get-AuthenticodeSignature $script
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+              throw "dotnet-install.ps1 is not validly signed by Microsoft ($($signature.Status), $($signature.SignerCertificate.Subject))"
+          }
+          $dir = Join-Path $env:RUNNER_TEMP 'dotnet'
+          & $script -JsonFile global.json -InstallDir $dir -NoPath
+          # Without a BOM, which Windows PowerShell 5.1's Out-File would add and the runner would read as part of the name.
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "DOTNET_ROOT=$dir`n", [Text.UTF8Encoding]::new($false))
+          [IO.File]::AppendAllText($env:GITHUB_PATH, "$dir`n", [Text.UTF8Encoding]::new($false))
+          & (Join-Path $dir 'dotnet.exe') --list-runtimes
 
       # From Inno Setup's own GitHub release (Chocolatey lags behind), refused unless Authenticode-signed, as the
       # script does with its prerequisites. The script finds ISCC.exe through the installer's uninstall entry.
