@@ -93,6 +93,19 @@ public class PodReleaseTests
     }
 
     [Fact]
+    public void ANewerNormalOnlyRelease_IsNotTheDevChannels()
+    {
+        // From after 1.0.0-beta.1 releases carry the normal image only (docs/nexus/11-updates.md §11): the Dev channel
+        // keeps the last developer build and never falls back to the normal one.
+        var older = new GitHubRelease("pod-v1.0.0-beta.1", false, "",
+            [new ReleaseAsset("Auris.Pod-1.0.0-dev-beta.1.uf2", ""), new ReleaseAsset("SHA256SUMS.txt", "")]);
+        var newer = Release("pod-v1.0.1-beta.1");
+
+        Assert.Equal("pod-v1.0.0-beta.1", PodRelease.Latest([older, newer], devChannel: true)?.Tag);
+        Assert.Equal("pod-v1.0.1-beta.1", PodRelease.Latest([older, newer], devChannel: false)?.Tag);
+    }
+
+    [Fact]
     public void Drafts_AppReleases_AndReleasesMissingAFile_AreNotCandidates()
     {
         var latest = PodRelease.Latest(

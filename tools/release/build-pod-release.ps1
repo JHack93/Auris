@@ -15,10 +15,11 @@
     Always a clean Release build in its own folder: a developer's src/Auris.Pod/build is never used or touched.
     -Publish and -Replace are outward-facing: run only on the user's explicit go-ahead.
 
-    Every release carries both variants under its one tag: the normal image (developer tools compiled out explicitly,
-    whatever the CMake default) and the Dev-Release (POD_DEV_TOOLS, the render benchmark), whose file name carries
-    "-dev": Auris.Pod-<version>-beta.<N>.uf2 and Auris.Pod-<version>-dev-beta.<N>.uf2. Releases up to 0.6.0 had the
-    Dev-Release alone, under a pod-v<version>-dev-beta.<N> tag; Auris Nexus reads both layouts by the image's name.
+    From 1.0 a release carries the normal image only (developer tools compiled out explicitly, whatever the CMake
+    default): Auris.Pod-<version>-beta.<N>.uf2. A -Local build also builds the Dev-Release (POD_DEV_TOOLS, the render
+    benchmark), Auris.Pod-<version>-dev-local.uf2, since that is how it is now obtained. Releases from 0.7.0 to
+    1.0.0-beta.1 carried both; up to 0.6.0 the Dev-Release alone, under a pod-v<version>-dev-beta.<N> tag. Auris Nexus
+    reads every layout by the image's name.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Release')]
 param(
@@ -102,8 +103,8 @@ if (-not $Local) {
     # software), checked before anything is built. The fixed line after it says how to install.
     . (Join-Path $PSScriptRoot 'changelog.ps1')
     $notes = (Get-ChangelogSection (Join-Path $podRoot 'CHANGELOG.md') $version $tag) + "`n`n---`n" +
-        "Beta firmware for Auris Pod (reports version $version), in two variants: the file marked `"-dev`" is the " +
-        'Dev-Release, which adds developer tools. Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive.'
+        "Beta firmware for Auris Pod (reports version $version). " +
+        'Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive.'
     # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
     # (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
     $notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"
@@ -124,7 +125,8 @@ if (Test-Path $out) { Remove-Item -Recurse -Force $out }
 New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 # --- 2. build, once per variant ---------------------------------------------------------------------------------
-$images = foreach ($variant in @(@{ Name = 'normal'; Suffix = ''; DevTools = 'OFF' }, @{ Name = 'dev'; Suffix = '-dev'; DevTools = 'ON' })) {
+$variants = @(@{ Name = 'normal'; Suffix = ''; DevTools = 'OFF' }) + @(if ($Local) { @{ Name = 'dev'; Suffix = '-dev'; DevTools = 'ON' } })
+$images = foreach ($variant in $variants) {
     # A real multi-line script, not one cmd /c line: %PATH% on a single line expands before vcvarsall's additions
     # (docs/pod/07-toolchain-build.md §7).
     $build = Join-Path $out "build-$($variant.Name)"

@@ -46,7 +46,7 @@ Every PC-side component builds in three configurations. **Release** is what a no
 
 The Pod firmware has the same three builds. Only the dev builds carry the developer tools; every build runs at 220 MHz, above the RP2350's rated 150 MHz.
 
-Every release publishes both the normal and the Dev-Release variant (PC software from 0.9.0-beta.1, firmware from 0.7.0; earlier betas were Dev-Release only). A PC has one Auris installation: installing the other variant switches it, and Nexus then offers updates of the variant installed.
+Releases carry the normal variant only. Dev-Release builds are built from source (`-c Dev-Release`; for firmware, `tools/release/build-pod-release.ps1 -Local`); releases up to 1.0.0-beta.1 also published them. A PC has one Auris installation: installing the other variant switches it, and Nexus offers updates of the variant installed, so a Dev-Release installation finds no newer release.
 
 ## Repository structure
 

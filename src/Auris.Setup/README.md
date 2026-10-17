@@ -20,7 +20,7 @@ Design, install steps, security decisions and open items: the chapters in [`docs
 | `Auris-Setup-<version>[-dev].exe` (full) | Everything embedded, works offline (apart from the WebView2 bootstrapper on a PC without it) |
 | `Auris-Setup-Light-<version>[-dev].exe` (light) | Same install logic. It downloads Service and Nexus from the same GitHub release and checks them against SHA-256 values compiled into it. Access to a private repo goes through anonymous access, the `gh` login, a GitHub device-flow sign-in, or a pasted token |
 
-Both are built from one Inno Setup 6 script. Versions are SemVer with a beta suffix (for example `0.1.0-beta.1`), shared by Service, Nexus and Setup. Every release ships both variants: the normal one and the Dev-Release, marked `-dev` in the file name only (from 0.9.0-beta.1; earlier betas were Dev-Release only). Both share one AppId, so a PC has one installation and installing the other variant switches it.
+Both are built from one Inno Setup 6 script. Versions are SemVer with a beta suffix (for example `0.1.0-beta.1`), shared by Service, Nexus and Setup. Releases ship the normal variant; a `-LocalVersion` build also makes the Dev-Release, marked `-dev` in the file name only (releases from 0.9.0-beta.1 to 1.0.0-beta.1 published both; earlier betas were Dev-Release only). Both share one AppId, so a PC has one installation and installing the other variant switches it.
 
 ## Files
 
@@ -36,7 +36,7 @@ Both are built from one Inno Setup 6 script. Versions are SemVer with a beta suf
 Releases are built by scripts in `tools/release/`, run by hand. Outward-facing steps (`-Publish`, `-Replace`) need an explicit go-ahead.
 
 ```
-tools\release\build-release.ps1            build both installers, both variants, into artifacts\release\<version>\
+tools\release\build-release.ps1            build both installers into artifacts\release\<version>\
 tools\release\build-release.ps1 -Stage Build    only one stage (Build, Package, Release), as a CI step would
 tools\release\publish-packages.ps1         build the packages (language packs) and their index into artifacts\packages\
 tools\release\build-pod-release.ps1 -Beta 1   Pod firmware (separate from Setup)

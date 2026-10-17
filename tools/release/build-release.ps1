@@ -15,7 +15,7 @@
                                                    step each: Package uses what Build left in
                                                    artifacts\release\<version>\build\, Release what Package left
 
-    Stages: Build publishes Service and Nexus for both variants; Package fetches the prerequisites and language packs,
+    Stages: Build publishes Service and Nexus (normal variant; a -LocalVersion build adds the Dev-Release); Package fetches the prerequisites and language packs,
     zips, compiles the installers and writes the checksums; Release creates or replaces the GitHub release and runs
     only with -Publish or -Replace. Without -Stage, Build and Package run, and Release too with -Publish or -Replace.
 
@@ -69,8 +69,7 @@ else {
 # go out without one. The fixed line after it is what every release has to say about installing.
 . (Join-Path $PSScriptRoot 'changelog.ps1')
 $notes = (Get-ChangelogSection (Join-Path $repoRoot 'CHANGELOG.md') $version $tag -RequireAnchor) + "`n`n---`n" +
-    'Beta of Auris Service and Auris Nexus, in two variants: the files marked "-dev" are the Dev-Release, which adds ' +
-    'developer tools. Installers are unsigned: expect a SmartScreen warning.'
+    'Beta of Auris Service and Auris Nexus. Installers are unsigned: expect a SmartScreen warning.'
 # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
 # (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
 $notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"
@@ -90,11 +89,10 @@ $out = Join-Path $repoRoot "artifacts\release\$version"
 # Build's output (one folder per configuration, kept for Package), the installers' payload, and the assets beside them.
 $build = Join-Path $out 'build'
 $payload = Join-Path $out 'stage'
-# Both variants go into the one release (docs/setup/03-release-layout.md §3): the normal one with unmarked names, the
-# Dev-Release with "-dev" (docs/setup/02-versioning.md §2).
-$variants = @(
-    @{ Configuration = 'Release'; Suffix = ''; Dev = '0' },
-    @{ Configuration = 'Dev-Release'; Suffix = '-dev'; Dev = '1' })
+# A release carries the normal variant only, from 1.0 (docs/setup/03-release-layout.md §3); a local test build also
+# builds the Dev-Release, marked "-dev" (docs/setup/02-versioning.md §2), since that is how it is now obtained.
+$variants = @(@{ Configuration = 'Release'; Suffix = ''; Dev = '0' }) +
+    @(if ($LocalVersion) { @{ Configuration = 'Dev-Release'; Suffix = '-dev'; Dev = '1' } })
 
 # --- 2. build: Service and Nexus, once per variant ---------------------------------------------------------------
 if ($Stage -contains 'Build') {

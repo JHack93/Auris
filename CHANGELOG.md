@@ -5,12 +5,16 @@ always ship together under one version. The Auris Pod firmware has its own versi
 [src/Auris.Pod/CHANGELOG.md](src/Auris.Pod/CHANGELOG.md).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/). Up to 0.8.0 every beta was a Dev-Release only; from 0.9.0 each comes in
+[Semantic Versioning](https://semver.org/). Up to 0.8.0 every beta was a Dev-Release only; from 0.9.0 to 1.0.0-beta.1 each came in
 a normal variant and a Dev-Release one, which also includes developer tools.
 From 0.3.0-beta.1 on, a version may also list **Known issues**: bugs found in it and not fixed yet — not features
 still to come.
 
 ## [Unreleased]
+
+### Changed
+- Releases no longer include the Dev-Release variant (the files marked `-dev`). A Dev-Release installation stops
+  receiving updates; install the normal release to keep updating.
 
 <a id="v1.0.0-beta.1"></a>
 

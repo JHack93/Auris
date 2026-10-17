@@ -170,6 +170,24 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
     }
 
     [Fact]
+    public void ADevInstallation_IsNotOfferedANewerNormalOnlyRelease()
+    {
+        // Releases after 1.0.0-beta.1 carry no "-dev" installers (docs/setup/02-versioning.md §2): a Dev-Release Nexus
+        // finds nothing newer and never switches the installation to the normal variant.
+        GitHubRelease Release(string tag, params string[] assets) =>
+            new(tag, false, "", assets.Select(a => new ReleaseAsset(a, a)).ToList());
+
+        var releases = new[]
+        {
+            Release("v1.0.0-beta.1", "Auris-Setup-1.0.0-beta.1.exe", "Auris-Setup-1.0.0-beta.1-dev.exe", "SHA256SUMS.txt"),
+            Release("v1.0.0-beta.2", "Auris-Setup-1.0.0-beta.2.exe", "SHA256SUMS.txt"),
+        };
+
+        Assert.Equal("v1.0.0-beta.1", Auris.Nexus.Updates.AppRelease.Latest(releases, Auris.Nexus.Updates.AppRelease.FullVariant, devChannel: true)?.Tag);
+        Assert.Equal("v1.0.0-beta.2", Auris.Nexus.Updates.AppRelease.Latest(releases, Auris.Nexus.Updates.AppRelease.FullVariant, devChannel: false)?.Tag);
+    }
+
+    [Fact]
     public void PackageUpdates_AreNewerVersionsOfInstalledLanguages_ForThisContract()
     {
         var index = PackageIndex.Parse(JsonSerializer.Serialize(new
