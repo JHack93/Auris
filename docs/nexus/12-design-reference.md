@@ -1,6 +1,6 @@
 # 12. Design Reference
 
-Mockup canvas (rough fidelity by design — not to be polished further, per instruction): **https://claude.ai/artifact/JkKSH95MRgwULPzH718oAd**
+The mockup canvas (rough fidelity by design, not polished further) is not part of the repository.
 
 30 artboards (2026-09-22), every screen/state in light and dark (theme switched by a `theme` prop per artboard, same markup). **They were the source of truth while there was no application yet**, the base the GUI was built from. Now that it runs, the app and [§8](08-theming.md) are the reference; the canvas is where the design started, not a specification kept in step, so a later change is not drawn back into it, nor listed here (user, 2026-10-13).
 
