@@ -107,4 +107,6 @@ Auris is free software under the [GNU General Public License v3.0 or later](LICE
 
 **The name and logo are not covered by the licence.** "Auris", "Auris Pod", "Auris Service", "Auris Nexus", "Auris Setup" and the Auris logo stay reserved: a modified version you distribute needs its own name and logo, and must not look like it comes from this project. Saying it is based on Auris is fine.
 
+Auris is designed and maintained by JHack93 and developed with substantial help from AI coding assistants (Claude); every change is directed and reviewed by the maintainer. The `CLAUDE.md` files are the instructions those assistants work from.
+
 This repository does not accept contributions: you are welcome to fork it and build your own version.

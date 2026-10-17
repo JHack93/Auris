@@ -12,17 +12,20 @@ State on 2026-10-17, later: private pre-releases `v1.0.0-beta.1` (PC, both varia
 
 ## Next session
 
-The user's decision: prepare everything that does not need the repo to be public; going public waits for the GitHub Support purge. In order:
-1. Public-facing files (README, `SECURITY.md`, issue templates, docs read-through) and the code-signing policy text SignPath will ask for (CI step 4), drafted for the user's review before any commit.
-2. Prototype the `unins000.exe` signing risk (CI step 5) with a local stand-in signer, so the SignPath wiring is known to work before applying.
-3. Check SignPath's current requirements and prepare what needs no public repo (MFA on both accounts).
-4. Decided 2026-10-17: a private `1.0.0-beta.1` went first (released, above). Next: the 0.x → 1.0 upgrade test with the real installers on the work PC's VM.
+State at the end of 2026-10-17 (`main` pushed): everything that needs no public repo is done: public-facing files (README with the code-signing policy and an AI-assistance note, `SECURITY.md`, issue templates), the docs read-through (fixes committed; 17 judgement calls left for the user in [docs-readthrough.md](docs-readthrough.md)), the `unins000.exe` signing prototype and setup §9, normal-only releases from 1.0 (`4bf899d`). The user's GitHub account has 2FA and its email privacy settings are done. SignPath needs the repo public before applying; the SignPath account (with MFA) is set up after approval.
 
+Waiting for: the GitHub Support purge reply. Then, in order:
+1. **User**: the 0.x → 1.0 upgrade test with the real installers on the work PC's VM (any time, not blocked).
+2. **User**: the 17 read-through judgement calls (any time).
+3. After Support confirms: the user's purge follow-ups (re-clone on the work PC, delete the backups), then make the repo public (work list, CI step 3) and the "Settings when going public".
+4. Simplify the light installer and Nexus's GitHub access for anonymous downloads.
+5. Apply to SignPath (CI step 4); after approval, wire signing (CI step 5) and release the public, signed `1.0.0-beta.2` from CI.
+6. Before the final `1.0.0`: release tags without `-beta.N` (work list).
 The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windows 11 (no Auris, no .NET)" for the 0.x → 1.0 upgrade test with the real installers (install 0.14.2, then 1.0). Sign in at the console, not through Enhanced Session.
 
 ## Decided with the user (2026-10-15)
 
-- **1.0.0 is a settling release, not a shape change**: the ecosystem as it is counts as the first release. It ships as a public **`1.0.0-beta.1`** first, then `1.0.0`. Pod and PC both go to 1.0.
+- **1.0.0 is a settling release, not a shape change**: the ecosystem as it is counts as the first release. It shipped as a private **`1.0.0-beta.1`** first (2026-10-17); the public, signed `1.0.0-beta.2` follows, then `1.0.0`. Pod and PC both go to 1.0.
 - **Cut-off from the 0.x betas by bumping, not by changing shapes**:
   - **USB `protocol_version` 6 → 7** with no wire change. A 0.x Pod then shows as incompatible and Nexus offers the update (enter-loader works at any protocol version, [service §23](../service/23-pod-firmware-update.md)); a 1.0 Pod on a 0.x PC says to update the PC. Needs a line in service §16 next to the earlier bumps ("1.0 cut-off, no shape change").
   - **`state.json` schema major 2 → 3** with no shape change, through the first real installer migration (below). Data is **kept**, not wiped.
