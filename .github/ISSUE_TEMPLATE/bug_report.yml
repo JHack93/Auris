@@ -1,0 +1,35 @@
+name: Bug report
+description: Something in Auris does not work as expected
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Auris does not accept code contributions, but bug reports are welcome.
+  - type: input
+    id: pc-version
+    attributes:
+      label: PC software version
+      description: Shown on Auris Nexus's Info screen.
+    validations:
+      required: true
+  - type: input
+    id: pod-version
+    attributes:
+      label: Pod firmware version
+      description: Leave empty if no Pod is involved.
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce

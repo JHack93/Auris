@@ -83,6 +83,12 @@ Datasheets, schematics and the official Waveshare demo project are kept outside 
 
 Beta. Service, Pod and Nexus are implemented and run together against real hardware, and the full installer has been verified through install, upgrade, repair and uninstall. Open items are tracked in each document's open-items chapter (`docs/root/09-open-items.md` and one per component), listed in its `CLAUDE.md` index.
 
+## Code signing policy
+
+Windows binaries of Auris releases are signed with a certificate provided by the [SignPath Foundation](https://signpath.org), through [SignPath.io](https://signpath.io). Releases are built from this repository by GitHub Actions; the signing request is approved by the repository owner (JHack93), the only person with write access. Firmware `.uf2` files are not Authenticode-signed.
+
+**Privacy.** Auris collects and sends no telemetry. The only network use is Auris Nexus and Auris Setup contacting GitHub (`api.github.com` and release downloads) to find and download updates; Nexus does so at startup and when a Pod connects, per its update-check setting.
+
 ## Licence
 
 Auris is free software under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`): you may use, study, change and share it, and any version you distribute must stay under the GPL with its source. Third-party components keep their own licences ([NOTICE](NOTICE)).
