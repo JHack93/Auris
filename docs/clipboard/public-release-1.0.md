@@ -8,13 +8,15 @@ State on 2026-10-16: the clean-machine install test passed (`45986d7`). The work
 
 State on 2026-10-17 (`main` at `83dc1f9`, pushed): the 1.0 cut-off is built and hardware-checked (protocol 7, `state.json` 3.0 through Setup's `migrate-state.ps1`, string contract 6), and CI steps 1–2 are closed. None of it is released, nor is the `connection-rejected` pipe event (`37bb3a1`); the code's versions are still 0.14.x. The main PC's installed Auris is a local test build, `0.14.3-beta.90` (Dev), with `state.json` already at 3.0, and its Pod runs a protocol-7 build of 0.14.1. The GitHub Support purge request went out 2026-10-17, no reply yet.
 
+State on 2026-10-17, later: private pre-releases `v1.0.0-beta.1` (PC, both variants) and `pod-v1.0.0-beta.1` (firmware 1.0.0, both variants) published from `af0f1db`, after the contract-6 en/it packs (`version: 1`) went to `packages` from the same commit. Built locally, unsigned; the Build stage warned about mixed line-ending files (setup §8.1), so these binaries are not CI-comparable. The public release will be `1.0.0-beta.2`: signed, normal variants only, no GitHub sign-in.
+
 ## Next session
 
 The user's decision: prepare everything that does not need the repo to be public; going public waits for the GitHub Support purge. In order:
 1. Public-facing files (README, `SECURITY.md`, issue templates, docs read-through) and the code-signing policy text SignPath will ask for (CI step 4), drafted for the user's review before any commit.
 2. Prototype the `unins000.exe` signing risk (CI step 5) with a local stand-in signer, so the SignPath wiring is known to work before applying.
 3. Check SignPath's current requirements and prepare what needs no public repo (MFA on both accounts).
-4. For the user to decide: (Dev-Release variants: decided, see work list) whether 1.0 waits for going public (the plan) or a private `1.0.0-beta.1` goes first.
+4. Decided 2026-10-17: a private `1.0.0-beta.1` went first (released, above). Next: the 0.x → 1.0 upgrade test with the real installers on the work PC's VM.
 
 The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windows 11 (no Auris, no .NET)" for the 0.x → 1.0 upgrade test with the real installers (install 0.14.2, then 1.0). Sign in at the console, not through Enhanced Session.
 
@@ -59,7 +61,7 @@ Status: `[ ]` open, `[x]` done.
 **The 1.0 change itself** (one plan, then implementation)
 - [x] Protocol 6 → 7, `state.json` 2.3 → 3.0 with `migrate-state.ps1`, string contract 5 → 6 (both repo packs at version 1): committed 2026-10-17, docs and changelogs with them.
 - [x] Hardware, 2026-10-17: a Dev installer upgrade over installed 0.14.2 migrated `state.json` 2.3 → 3.0 (only the version line changed, `.v2.bak` identical, ACL kept); a 0.14.1 Pod showed incompatible, updated through Service and came back paired on protocol 7; that Pod on Service 0.14.2 showed incompatible and asked for the PC update.
-- [ ] Release, in this order: bump to `1.0.0-beta.1` (PC, `Directory.Build.props`) and `1.0.0` (Pod, `src/pod_version.h`, release `pod-v1.0.0-beta.1`), moving both changelogs' `[Unreleased]` under them; tag; publish the contract-6 packs from that tag ([setup §10.1](../setup/10.1-language-packs.md)); then build the installers, by CI (`draft` on) if signing is not required yet. The full installer embeds only packs already published, so the order matters.
+- [x] Private `1.0.0-beta.1` released 2026-10-17 in this order (kept for the public beta.2): bump to `1.0.0-beta.1` (PC, `Directory.Build.props`) and `1.0.0` (Pod, `src/pod_version.h`, release `pod-v1.0.0-beta.1`), moving both changelogs' `[Unreleased]` under them; tag; publish the contract-6 packs from that tag ([setup §10.1](../setup/10.1-language-packs.md)); then build the installers, by CI (`draft` on) if signing is not required yet. The full installer embeds only packs already published, so the order matters.
 - [ ] Re-run the 0.x → 1.0 upgrade with the real installers on the work PC's VM checkpoint.
 
 ## Rules this work must keep
