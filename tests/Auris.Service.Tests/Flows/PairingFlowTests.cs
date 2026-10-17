@@ -245,6 +245,9 @@ public class PairingFlowTests
         // Only after the handshake: a frame arriving before it is dropped by design (docs/service/16-pod-protocol.md §16.2), not flagged, so sending
         // straight after bootstrap raced BAD's own handshake and occasionally waited for a warning that never comes.
         await host.Events.WaitForPodStatusAsync("BAD", PodStatus.Orphaned);
+        // GOOD handshakes independently: under load it can still be Handshaking when BAD's warning lands, so the final
+        // assertion would read a status that has not settled yet rather than one the malformed frame touched.
+        await host.Events.WaitForPodStatusAsync("GOOD", PodStatus.Orphaned);
         var mark = host.Events.Mark();
 
         bad.SendRaw([0xFF, 0x00, 0x01]);
