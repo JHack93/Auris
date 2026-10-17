@@ -4,16 +4,19 @@ Belongs to: [root §9](../root/09-open-items.md) (going public), [setup §8–§
 
 State on 2026-10-15: last releases PC `v0.14.2-beta.1`, Pod `pod-v0.14.1-beta.1`; protocol 6, `state.json` schema 2.3, string contract 5. Licence done (GPL-3.0-or-later, commit `9af1fcc`, [root §6](../root/06-repository-structure.md)). History rewritten and force-pushed the same day: no work email, personal email replaced by the GitHub noreply address, no machine paths from either PC.
 
-State on 2026-10-16: the clean-machine install test passed (`45986d7`). `37bb3a1` adds a `connection-rejected` pipe event so Nexus says why a non-console session (RDP, Hyper-V Enhanced Session) is refused; it adds one key to string contract 5 and is unreleased. The work PC's clone is cleaned of the old history (branches, stash and tags moved to the rewritten commits).
+State on 2026-10-16: the clean-machine install test passed (`45986d7`). The work PC's clone is cleaned of the old history (branches, stash and tags moved to the rewritten commits).
+
+State on 2026-10-17 (`main` at `83dc1f9`, pushed): the 1.0 cut-off is built and hardware-checked (protocol 7, `state.json` 3.0 through Setup's `migrate-state.ps1`, string contract 6), and CI steps 1–2 are closed. None of it is released, nor is the `connection-rejected` pipe event (`37bb3a1`); the code's versions are still 0.14.x. The main PC's installed Auris is a local test build, `0.14.3-beta.90` (Dev), with `state.json` already at 3.0, and its Pod runs a protocol-7 build of 0.14.1. The GitHub Support purge request went out 2026-10-17, no reply yet.
 
 ## Next session
 
 The user's decision: prepare everything that does not need the repo to be public; going public waits for the GitHub Support purge. In order:
-1. CI step 1, then step 2 (below), stopping for review after step 2.
-2. A plan for the 1.0 change, for the user's go-ahead before any code.
-3. Public-facing files (README, `SECURITY.md`, issue templates, docs read-through) and the code-signing policy text SignPath will ask for (CI step 4).
+1. Public-facing files (README, `SECURITY.md`, issue templates, docs read-through) and the code-signing policy text SignPath will ask for (CI step 4), drafted for the user's review before any commit.
+2. Prototype the `unins000.exe` signing risk (CI step 5) with a local stand-in signer, so the SignPath wiring is known to work before applying.
+3. Check SignPath's current requirements and prepare what needs no public repo (MFA on both accounts).
+4. For the user to decide: whether the Dev-Release variants stay public, and whether 1.0 waits for going public (the plan) or a private `1.0.0-beta.1` goes first.
 
-The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windows 11 (no Auris, no .NET)" for the 0.x → 1.0 upgrade test. Sign in at the console, not through Enhanced Session.
+The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windows 11 (no Auris, no .NET)" for the 0.x → 1.0 upgrade test with the real installers (install 0.14.2, then 1.0). Sign in at the console, not through Enhanced Session.
 
 ## Decided with the user (2026-10-15)
 
@@ -23,16 +26,7 @@ The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windo
   - **`state.json` schema major 2 → 3** with no shape change, through the first real installer migration (below). Data is **kept**, not wiped.
   - **String contract 5 → 6**, all language packs republished under it at `version: 1`. The old packs stay in the `packages` release for 0.x installers.
   - The Nexus↔Service pipe is not bumped: both always ship in one installer.
-- **Migration mechanism in Auris Setup** (service §3.7 already gives it to the installer; Service stays fail-fast):
-  - One step per major, `N → N+1`, each written once and never edited; Setup **chains** them from the stored major to the current one, so skipped releases work.
-  - A step writes exactly `N+1.0`: the minor resets, the lenient reader fills newer minors at Service startup.
-  - Runs only when the stored major is **lower** than the expected one. Same major (reinstall, repair, minor upgrade), no file, or a **newer** major (downgrade, Service fails fast) → nothing.
-  - Each step is safe to retry (back up, write new, swap) and updates `SchemaVersion` as it goes.
-  - First step **2 → 3: only rewrites the version to 3.0**. Later steps that transform data are expected to become `provision.ps1` actions. Keep sample files of each old shape as test fixtures for good.
-  - The expected major comes from one source passed in by the build, like the app version, never typed into the `.iss`.
-  - Check whether Nexus's per-user files carry a schema version needing the same treatment.
-  - Hook: beside the clean-install path in `PrepareToInstall` (`Auris-Setup.iss`), with Service stopped.
-- **English pack fixes without an app release** work (nexus §9), only for rewording existing keys. Publish them from the release tag, not from `main`, or unreleased rewordings ship early. Add that sentence to setup §10.1.
+- **Built 2026-10-17**: the protocol bump ([service §16](../service/16-pod-protocol.md)), the migration ([setup §5](../setup/05-install-steps.md), [service §3.7](../service/03-macro-architecture.md)) and the string contract with publishing from the release tag ([setup §10.1](../setup/10.1-language-packs.md)).
 - **Lost-drag bug** ([pod §8](../pod/08-open-product-decisions.md)): not a release blocker; it shows only under stress tests. It is fixed when found.
 - **Code signing**: SignPath Foundation (free, needs public repo + OSI licence + CI build). Firmware `.uf2` cannot be Authenticode-signed; its release stays local for now.
 - **Repo**: everything goes public, old pre-releases included. Write access stays the owner's alone (GitHub permissions); README says no contributions are accepted.
@@ -53,7 +47,7 @@ Status: `[ ]` open, `[x]` done.
 
 **CI and signing** (plan agreed in outline 2026-10-15; steps 1–2 don't need a public repo)
 1. [x] Split `tools/release/build-release.ps1` into `-Stage Build|Package|Release` ([setup §8](../setup/08-release-pipeline.md)); verified 2026-10-16 against the old script's output.
-2. [x] Written and run 2026-10-16 ([setup §8.1](../setup/08-release-pipeline.md)): machine paths, SDK and line-ending differences fixed (setup §8.1). Reviewed 2026-10-17: actions pinned to commits, a final CI-vs-local comparison recorded in setup §8.1. `.github/workflows/release.yml`: `windows-latest`, .NET 10, Inno Setup at a pinned version, `gh` on the workflow token. Started by hand (`workflow_dispatch`); it creates a **draft** release that the user publishes, which keeps the publish go-ahead. Verify by comparing a CI build with a local build of the same commit. Stop for the user's review here.
+2. [x] Written and run 2026-10-16 ([setup §8.1](../setup/08-release-pipeline.md)): machine paths, SDK and line-ending differences fixed (setup §8.1). Reviewed by the user 2026-10-17: actions pinned to commits; final CI-vs-local comparison (228 of 234 files identical, the rest explained) in setup §8.1.
 3. [ ] Make the repo public, after the Support purge.
 4. [ ] Apply to SignPath Foundation. Check their current requirements first; expected: MFA on both accounts, and a README code-signing policy naming SignPath Foundation, the approver (the owner) and what the apps send over the network (Nexus contacts GitHub for updates).
 5. [ ] Wire signing: sign Auris's own `.exe`/`.dll` after Build, then the four installers after Package. The organization ID and project go in the workflow; only the API token is a secret.
@@ -64,8 +58,8 @@ Status: `[ ]` open, `[x]` done.
 **The 1.0 change itself** (one plan, then implementation)
 - [x] Protocol 6 → 7, `state.json` 2.3 → 3.0 with `migrate-state.ps1`, string contract 5 → 6 (both repo packs at version 1): committed 2026-10-17, docs and changelogs with them.
 - [x] Hardware, 2026-10-17: a Dev installer upgrade over installed 0.14.2 migrated `state.json` 2.3 → 3.0 (only the version line changed, `.v2.bak` identical, ACL kept); a 0.14.1 Pod showed incompatible, updated through Service and came back paired on protocol 7; that Pod on Service 0.14.2 showed incompatible and asked for the PC update.
-- [ ] Publish the contract-6 packs (from the release tag) before building the 1.0 installers ([setup §10.1](../setup/10.1-language-packs.md)).
-- [ ] Versions `1.0.0-beta.1` (PC) and `1.0.0` (Pod, release `pod-v1.0.0-beta.1`); the first release built by CI if it's ready.
+- [ ] Release, in this order: bump to `1.0.0-beta.1` (PC, `Directory.Build.props`) and `1.0.0` (Pod, `src/pod_version.h`, release `pod-v1.0.0-beta.1`), moving both changelogs' `[Unreleased]` under them; tag; publish the contract-6 packs from that tag ([setup §10.1](../setup/10.1-language-packs.md)); then build the installers, by CI (`draft` on) if signing is not required yet. The full installer embeds only packs already published, so the order matters.
+- [ ] Re-run the 0.x → 1.0 upgrade with the real installers on the work PC's VM checkpoint.
 
 ## Rules this work must keep
 
