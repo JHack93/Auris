@@ -5,6 +5,6 @@
 // (usb_descriptors.c, docs/pod/02-usb-transport.md §2.4).
 #pragma once
 
-#define AURIS_POD_FIRMWARE_MAJOR 0
-#define AURIS_POD_FIRMWARE_MINOR 14
-#define AURIS_POD_FIRMWARE_PATCH 1
+#define AURIS_POD_FIRMWARE_MAJOR 1
+#define AURIS_POD_FIRMWARE_MINOR 0
+#define AURIS_POD_FIRMWARE_PATCH 0

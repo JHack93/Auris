@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v1.0.0-beta.1"></a>
+
+## [1.0.0-beta.1] — 2026-10-17
+
 ### Added
 - Auris is now free software under the GNU General Public License v3.0 or later; Auris Nexus's Info page names the
   licence.
@@ -418,7 +422,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v0.14.2-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v1.0.0-beta.1...HEAD
+[1.0.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v1.0.0-beta.1
 [0.14.2-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.2-beta.1
 [0.14.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.1-beta.1
 [0.14.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.0-beta.1
