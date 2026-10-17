@@ -208,6 +208,9 @@ target_compile_definitions(auris_pod PRIVATE PICO_CRT0_IMAGE_TYPE_TBYB=1)
 # The firmware version as standard binary info, read from src/pod_version.h - still its only
 # source. Auris Service reads it from a staged UF2 to check it is the version it was asked to
 # install (docs/service/23-pod-firmware-update.md §23.5); picotool shows it too.
+# Read at configure time, so a version bump must re-run configure: without this an existing build folder kept stamping
+# the old version, and Service refused its image as the wrong one (2026-10-17).
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/src/pod_version.h)
 file(STRINGS ${CMAKE_CURRENT_LIST_DIR}/src/pod_version.h POD_VERSION_LINES REGEX "#define AURIS_POD_FIRMWARE_(MAJOR|MINOR|PATCH) ")
 foreach (part MAJOR MINOR PATCH)
     string(REGEX MATCH "AURIS_POD_FIRMWARE_${part} ([0-9]+)" _ "${POD_VERSION_LINES}")
