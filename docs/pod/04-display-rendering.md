@@ -94,7 +94,7 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
 
   [§2.8](02-usb-transport.md)'s resync tap is implemented: while `Not responding`, a touch anywhere fires one `ResyncRequest` and never a bracket, since there is nothing to edit from. The target is the whole screen rather than the icon.
 
-  Captions are English placeholders compiled into the image, which [§9.3](09-runtime-tunables.md) accepts — a new language is a firmware release either way — but `pod_settings`' `language_id` has nothing to select between yet.
+  Captions are compiled into the image for every language (`ui/i18n.c`; the settings panel's Language page picks one, §4.11), which [§9.3](09-runtime-tunables.md) accepts — a new language is a firmware release either way.
 
 - **The endpoint's identity finally reaches the screen — built 2026-09-20.** `AudioName` ([service §16.4](../service/16-pod-protocol.md)) had been parsed for its size and dropped since the display existed, with a comment saying there was no UI for it; the UI arrived a day later and the comment did not. The consequence was not cosmetic: **the mute glyph was hardcoded to the microphone pair**, so a Pod paired to a render endpoint drew a microphone and there was no way for Service to correct it.
 
@@ -108,7 +108,7 @@ Both of v9's headline advantages are ruled out by decisions already made here: *
 
   Both sit inside the dead gap on purpose, where a press is refused outright rather than snapped to an arc end — the hazard `arc_jump_to_point` already names, now with two widgets in it.
 
-- **The label shows the Pod's own name, not the endpoint's — 2026-09-25.** It shows `PodName` ([service §16.7](../service/16-pod-protocol.md)), or **"Auris Pod"** when Service sends an empty name or has not sent one yet. The endpoint's alias is still received and kept in the mirror, but it is no longer drawn here; it belongs to the future settings panel. The glyph still follows the endpoint's flow.
+- **The label shows the Pod's own name, not the endpoint's — 2026-09-25.** It shows `PodName` ([service §16.7](../service/16-pod-protocol.md)), or **"Auris Pod"** when Service sends an empty name or has not sent one yet. The endpoint's alias is still received and kept in the mirror, but it is no longer drawn here; the settings panel's bottom status shows it (§4.11). The glyph still follows the endpoint's flow.
 
   **Two lines when needed, measured rather than counted.** At 264 px, Montserrat 24 fits about 17 characters, or 16 if most are wide, against the 24 bytes the wire allows. The user chose to keep the limit and wrap instead of shortening it. `src/ui/text_wrap.c` measures with the real font (`lv_txt_get_width`) and picks the first tier that fits:
   1. one line;
@@ -146,7 +146,7 @@ Two fonts, because the two render sizes are disjoint glyph sets — a status tha
 
 128 px ≈ 10 mm at this panel's 326 ppi, which is the minimum comfortable finger target — the size is set by the touch target, not by taste. **A font glyph cannot be scaled at runtime in v8**, so both sizes are baked and any change means regenerating.
 
-**Tooling**: `tools/icon-gen/` — `icons.json` is the manifest (glyph names, our codepoints, axis values), `gen_icons.py` emits `src/ui/auris_icons.h` and the exact `fonttools` + `lv_font_conv` command lines. Generated output is committed and the generator run by hand, the same convention `tools/protocol-gen/` already follows ([root §5.4](../root/05-interoperability.md)). The UTF-8 escapes in the header are **computed, never typed** — the same reasoning `src/ui/font6x7.c` already applies to its glyph table, since a mistyped escape is invisible until it reaches a panel. Requires Node (`lv_font_conv` is npm-only) and `fonttools`; both installed on `D:\` per [root §7](../../CLAUDE.md).
+**Tooling**: `tools/icon-gen/` — `icons.json` is the manifest (glyph names, our codepoints, axis values), `gen_icons.py` emits `src/ui/auris_icons.h` and the exact `fonttools` + `lv_font_conv` command lines. Generated output is committed and the generator run by hand, the same convention `tools/protocol-gen/` already follows ([root §5.4](../root/05-interoperability.md)). The UTF-8 escapes in the header are **computed, never typed** — the same reasoning `src/ui/font6x7.c` already applies to its glyph table, since a mistyped escape is invisible until it reaches a panel. Requires Node (`lv_font_conv` is npm-only) and `fonttools`; `tools/icon-gen/README.md` says how to run them.
 
 The generated font `.c` files are listed in `CMakeLists.txt`; regenerate them with `tools/icon-gen/` rather than editing them.
 
@@ -200,6 +200,7 @@ Built and hardware-confirmed 2026-10-11 (every status word driven from the test 
 - **Lost frames are two numbers because each destroys what the other preserves** (`auris_link.h`): this session's, and a total since boot or the last Reset. During Phase 5 a fresh session opened reading 135 drops inherited from a host that had just died; a total alone cannot say whether *this* session is healthy, and a session-only count would have zeroed those 135 at the moment someone finally looked.
 - **Ring peaks, not occupancy, answer [§3.5](03-multicore.md)**: a ring that fills and drains between two refreshes reads 0 on both, which is exactly what Phase 5 saw at load. Either peak can understate a true one by a push racing it, never overstate it. A lost push is counted saturating, so a catastrophic ring never wraps back to a clean-looking number.
 - **Uptime comes off the 64-bit µs clock** (`chip_info.c`): `to_ms_since_boot()` wraps at ~49.7 days, which on the reboot detector would read as a reboot that never happened.
+
 ## 4.10 LVGL integration
 
 Built and hardware-confirmed 2026-09-20. `src/ui/lv_port.c` is the whole of it, for §4.4's stated reason.

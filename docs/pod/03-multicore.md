@@ -32,7 +32,7 @@ Touch belongs entirely on Core 1, not split to Core 0 — this was an explicit s
 - **Core 1 → Core 0** (user intent: `ChangeStart`/delta/`ChangeEnd`): symmetric SPSC ring the other direction + doorbell. This path's latency matters more for "feels instant" than render latency does — it's what turns into a USB Interrupt OUT frame.
 - **Core 1 → Core 0** (rendered bands and brightness, to the panel delivery): a 4-slot SPSC queue of band descriptors (area, buffer, orientation), never pixels. LVGL keeps at most one band outstanding, so it never fills. **Core 0 → Core 1**: the sequence number of the last band whose buffer is free again — at 0°/180° when its transfer has left the pins, at 90°/270° once transposed — which Core 1 turns into `lv_disp_flush_ready` itself, so every `lv_*` call stays on Core 1. Both directions wake the other side with `__sev()` (and the DMA-complete interrupt on Core 0), not a doorbell: the event is latched, so a wake landing between a check and the `__wfe()` is not lost.
 - SIO FIFO reserved for rare control-plane use only: initial `multicore_launch_core1` rendezvous, a "core1 alive" liveness ping (§3.4).
-- Ring overflow/backpressure policy is still open (§3.5) — the light interactive load tested so far (~10 touch-drag gestures) never filled the 16-entry ring, so this remains genuinely untested, not just theoretically fine.
+- Ring overflow/backpressure policy: decided 2026-10-15 (§3.5).
 
 ## 3.4 Boot, stack safety, watchdog
 

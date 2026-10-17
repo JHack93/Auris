@@ -29,7 +29,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). Wire c
 | 9 | [Localization & copy](../../docs/nexus/09-localization.md) | Strings, language packs, string contract, live language switching, wording rules | Non-text work |
 | 10 | [Settings & logs](../../docs/nexus/10-settings-logs.md) | Local settings file, mirrored logging settings, restart-required flow, `ui-state.json`, Nexus's log | Service-owned settings ([service §3.8](../../docs/service/03-macro-architecture.md)) |
 | 11 | [Updates](../../docs/nexus/11-updates.md) | Pod firmware download/flow, app and package updates, GitHub access, temp-file cleanup | Anything not update-related |
-| 12 | [Design reference](../../docs/nexus/12-design-reference.md) | Need the mockup canvas link (what the GUI was built from; the running app is the reference now) | Implementation |
+| 12 | [Design reference](../../docs/nexus/12-design-reference.md) | What the GUI was built from (a mockup canvas outside the repository; the running app is the reference now) | Implementation |
 | 13 | [Open items](../../docs/nexus/13-open-items.md) | Starting Nexus work; picking what to verify next | — |
 
 ## Related elsewhere

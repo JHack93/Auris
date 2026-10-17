@@ -63,7 +63,7 @@ Designed and built 2026-09-20. Source of truth for the numbers is `src/storage/f
 **The map.** Reserving address space is free; choosing it late is a migration. These numbers are a contract with every Pod already in the field.
 
 ```
-0x000000  firmware image, grows up   (~29 KB today, bounded at 4 MB)
+0x000000  firmware image, grows up   (bounded at 4 MB)
 0x400000  ... slack, unassigned ...
 0x800000  blob region, ~8 MB          RESERVED, NOT BUILT
 0xFF0000  settings, 64 KB             journalled, 16 sectors x 16 slots (§9.5)
@@ -144,7 +144,7 @@ Nothing was lost, only delayed, which is the rings and the hardware NAK behaving
 
 Heavy *inbound* pressure during the writes the firmware actually does — **measured 2026-10-15** (firmware 0.14.0 Dev-Release, the bench's `gen external 5 100`, a person closing the settings panel with a changed setting 14 times across three runs): the bench sent about 6,500 `StateSync`s, one per ~15.5 ms (Windows' timer granularity turns 5 ms into that). No host write waited longer than 23.7 ms, and the invariant checker found nothing. Settings commits do not hold the Control OUT pipe long enough to show at this rate. Drags under the same feed, with and without a panel close before them, produced whole brackets with every external change held for the resync. One thing is not explained: in the two multi-close runs, the drag that followed sent no bracket at all, while the identical single-close run and every other drag worked. Whether the arc moved on screen during those two drags was not observed. It is an open point in [§8](08-open-product-decisions.md).
 
-The other caveat on the 2026-09-20 run: the bench reported 12 continuity "violations" which are **not** a Pod fault: its rule expects 800-unit volume steps, the delta size of the interaction simulator deleted in `cd96cc5`, whereas an injection carries an absolute target. The bench's invariant has since been replaced by rules that hold for real input ([§2.9](02-usb-transport.md)).
+The other caveat on the 2026-09-20 run: the bench reported 12 continuity "violations" which are **not** a Pod fault: its rule expects 800-unit volume steps, the delta size of the interaction simulator deleted in `4c30aeb`, whereas an injection carries an absolute target. The bench's invariant has since been replaced by rules that hold for real input ([§2.9](02-usb-transport.md)).
 
 ## 9.5 The settings journal
 

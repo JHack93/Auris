@@ -13,9 +13,9 @@ Canonical short names (used in code, `list-pods`, and Nexus), each PodLink's own
 | State | Meaning |
 |---|---|
 | `Handshaking` | Connected, discovered (serial known via USB descriptor or the debug-pipe preamble, [§9](09-debug-bridge.md)/[§16.2](16-pod-protocol.md)), `HandshakeRequest` sent, no `Handshake` reply yet |
-| `Orphaned` | Connected, compatible, no AurisPair — "celibe" |
+| `Orphaned` | Connected, compatible, no AurisPair |
 | `Incompatible` | Connected, `Handshake` completed, `ProtocolVersion` mismatch ([root §5.6](../root/05-interoperability.md)) |
-| `Paired` | Connected, compatible, AurisPair exists and its AudioLink currently reports present — "a regime" |
+| `Paired` | Connected, compatible, AurisPair exists and its AudioLink currently reports present |
 | `PairedAudioUnavailable` | Connected, compatible, AurisPair exists but its AudioLink currently reports absent — volume/mute controls must not be shown on the Pod's own screen or presented as live-controllable in Nexus, since there is no live counterpart with known current values |
 | `Warning` | Connected, malformed/inconsistent data received ([§10.4](10-security.md)) |
 | `Disconnected` | Not currently connected, persisted (§6.1) |
@@ -35,7 +35,7 @@ Same relay pattern, mirrored: AudioLink's own presence fact, plus — where note
 | State | Meaning |
 |---|---|
 | `Idle` | Present, no AurisPair — system-wide discovery only, no live subscription |
-| `Active` | Present, AurisPair exists and its PodLink currently reports connected/live — "a regime" (live subscription active, §6.4) |
+| `Active` | Present, AurisPair exists and its PodLink currently reports connected/live (live subscription active, §6.4) |
 | `Disconnected` | Absent, AurisPair persisted (§6.1) — the pairing exists, the card is disconnected |
 | *(not tracked)* | Absent, unpaired — nothing persisted, nothing to show |
 

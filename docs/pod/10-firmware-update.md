@@ -1,6 +1,6 @@
 # 10. Firmware Update
 
-Decided 2026-10-03; **the Pod side is built and hardware-confirmed the same day, firmware 0.6.0** (§10.6 for what was checked). The cross-cutting contract is [root §5.7](../root/05-interoperability.md); the Service side is [service §23](../service/23-pod-firmware-update.md) and the Nexus side [nexus §11](../nexus/11-updates.md), both built the same day. The design was measured on a real Pod in three spikes (branch `spike/pod-firmware-update`, commit `c6859d5`, kept: test firmware in `tools/debug/fw-update-bootsel` and `tools/debug/fw-update-tbyb`, run-by-run notes in that branch's `docs/clipboard/nexus-firmware-update.md`).
+Decided 2026-10-03; **the Pod side is built and hardware-confirmed the same day, firmware 0.6.0** (§10.6 for what was checked). The cross-cutting contract is [root §5.7](../root/05-interoperability.md); the Service side is [service §23](../service/23-pod-firmware-update.md) and the Nexus side [nexus §11](../nexus/11-updates.md), both built the same day. The design was measured on a real Pod in three spikes (branch `spike/pod-firmware-update`, commit `adebcdf`, kept: test firmware in `tools/debug/fw-update-bootsel` and `tools/debug/fw-update-tbyb`, run-by-run notes in that branch's `docs/clipboard/nexus-firmware-update.md`).
 
 ## 10.1 The decision, and the options it beat
 

@@ -1,6 +1,6 @@
 # 23. Pod Firmware Update
 
-Decided 2026-10-03; **built and hardware-confirmed the same day** (§23.8). The cross-cutting contract, including the user's flow, is [root §5.7](../root/05-interoperability.md); the Pod side, including why this shape beat the alternatives, is [pod §10](../pod/10-firmware-update.md); the Nexus side is [nexus §11](../nexus/11-updates.md), built the same day. The spike's loader client (branch `spike/pod-firmware-update`, commit `c6859d5`, `tools/debug/fw-update-bootsel/PicobootClient`) was the reference for the port.
+Decided 2026-10-03; **built and hardware-confirmed the same day** (§23.8). The cross-cutting contract, including the user's flow, is [root §5.7](../root/05-interoperability.md); the Pod side, including why this shape beat the alternatives, is [pod §10](../pod/10-firmware-update.md); the Nexus side is [nexus §11](../nexus/11-updates.md), built the same day. The spike's loader client (branch `spike/pod-firmware-update`, commit `adebcdf`, `tools/debug/fw-update-bootsel/PicobootClient`) was the reference for the port.
 
 ## 23.1 The flow
 
