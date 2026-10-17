@@ -8,6 +8,7 @@ Built 2026-09-22; full installer verified on the user's PC through install, upgr
 | `src/Auris.Setup/provision.ps1` | The administrator-only steps of [§5](05-install-steps.md) (service, SCM descriptor, data-dir ACLs, `settings.json` bake, Event Log source, firmware-folder sweep, `RemoveUserData`), idempotent, installed to `{app}\Setup\` so the uninstaller can run it and a human can re-run it elevated |
 | `src/Auris.Setup/github-download.ps1` | Light installer's asset download ([§7](07-light-installer.md)) |
 | `src/Auris.Setup/language-packs.ps1` | Picks language packs for a string contract ([§10.1](10.1-language-packs.md)) |
+| `src/Auris.Setup/migrate-state.ps1` | The `state.json` major migration of [§5](05-install-steps.md): chained steps, one per major; not installed, run from `{tmp}`. Tested against kept fixtures, through `powershell.exe -File`, by `StateMigrationTests` |
 | `src/Auris.Setup/install-packages.ps1` | The `/PACKAGES` mode's checks and install ([§10.1](10.1-language-packs.md)) |
 | `tools/release/build-release.ps1` | [§8](08-release-pipeline.md) |
 | `tools/release/publish-packages.ps1` | Builds and publishes packages ([§10.1](10.1-language-packs.md)); output in `artifacts/packages/` |

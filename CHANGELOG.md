@@ -21,6 +21,8 @@ still to come.
 ### Changed
 - Auris 1.0 no longer works with Auris Pods running 0.x firmware: Auris Nexus shows them as needing an update and
   offers it.
+- Upgrading from a 0.x beta keeps your Pods' names, pairings and audio devices: Auris Setup updates the saved data to
+  the new format and keeps a copy of the old file beside it.
 
 <a id="v0.14.2-beta.1"></a>
 

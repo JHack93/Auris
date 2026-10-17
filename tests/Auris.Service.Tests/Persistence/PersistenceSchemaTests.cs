@@ -36,7 +36,7 @@ public class PersistenceSchemaTests
         var json = await File.ReadAllTextAsync(file);
         var loaded = await manager.LoadAsync(CancellationToken.None);
 
-        Assert.Contains("\"schemaVersion\": \"2.3\"", json);
+        Assert.Contains("\"schemaVersion\": \"3.0\"", json);
         Assert.DoesNotContain("endpointId", json, StringComparison.OrdinalIgnoreCase); // the raw ID is live-only (docs/service/17-audio-endpoint-identity.md §17.1)
         Assert.Equal(state.Pods, loaded.Pods);
         Assert.Equal(state.Audios, loaded.Audios);
@@ -49,7 +49,7 @@ public class PersistenceSchemaTests
         var audioId = Guid.NewGuid();
         await File.WriteAllTextAsync(file, $$"""
             {
-              "schemaVersion": "2.7",
+              "schemaVersion": "3.7",
               "futureTopLevel": { "x": 1 },
               "pods": [ { "serial": "POD-1", "pairedAudioId": "{{audioId}}", "futureField": true } ],
               "audios": [ { "id": "{{audioId}}", "friendlyName": "Mic", "flow": "capture", "futureField": 3 } ]
@@ -58,7 +58,7 @@ public class PersistenceSchemaTests
 
         var loaded = await manager.LoadAsync(CancellationToken.None);
 
-        Assert.Equal(new SchemaVersion(2, 7), loaded.SchemaVersion);
+        Assert.Equal(new SchemaVersion(3, 7), loaded.SchemaVersion);
         Assert.Equal(audioId, Assert.Single(loaded.Pods).PairedAudioId);
         var audio = Assert.Single(loaded.Audios);
         Assert.Null(audio.HardwareInstanceId);
@@ -66,12 +66,12 @@ public class PersistenceSchemaTests
     }
 
     [Fact]
-    public async Task OlderMinor_WithoutTheIdentityFieldsAddedIn21_IsReadWithThemEmpty()
+    public async Task MigratedFromBefore21_WithoutTheIdentityFields_IsReadWithThemEmpty()
     {
         var (manager, file) = Create();
         var audioId = Guid.NewGuid();
         await File.WriteAllTextAsync(file, $$"""
-            { "schemaVersion": "2.0", "pods": [],
+            { "schemaVersion": "3.0", "pods": [],
               "audios": [ { "id": "{{audioId}}", "friendlyName": "Mic", "flow": "capture", "hardwareInstanceId": "USB\\VID_1&PID_2\\SN" } ] }
             """);
 
@@ -86,7 +86,7 @@ public class PersistenceSchemaTests
     public async Task OlderMinor_WithMissingCollections_IsDefaulted()
     {
         var (manager, file) = Create();
-        await File.WriteAllTextAsync(file, """{ "schemaVersion": "2.0" }""");
+        await File.WriteAllTextAsync(file, """{ "schemaVersion": "3.0" }""");
 
         var loaded = await manager.LoadAsync(CancellationToken.None);
 
@@ -96,7 +96,8 @@ public class PersistenceSchemaTests
 
     [Theory]
     [InlineData("""{ "schemaVersion": 1, "pods": [], "audios": [] }""")] // the flat integer that predates Major.Minor
-    [InlineData("""{ "schemaVersion": "3.0", "pods": [], "audios": [] }""")]
+    [InlineData("""{ "schemaVersion": "2.3", "pods": [], "audios": [] }""")] // a 0.x file the installer did not migrate
+    [InlineData("""{ "schemaVersion": "4.0", "pods": [], "audios": [] }""")]
     public async Task OtherMajor_FailsFast_AndLeavesTheFileUntouched(string content)
     {
         var (manager, file) = Create();

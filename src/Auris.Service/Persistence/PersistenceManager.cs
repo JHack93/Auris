@@ -61,8 +61,9 @@ public sealed record PersistedState(SchemaVersion SchemaVersion, IReadOnlyList<P
     /// 2.1 (additive): endpoint and adapter names, slot and form factor in the snapshot.
     /// 2.2 (additive): per-Pod timing overrides (docs/service/19-per-pod-overrides.md §19); absent for every Pod that has none, which is the normal case.
     /// 2.3 (additive): the overrides by contract name, for every tunable in the catalog; 2.2's three fields are still read.
+    /// 3.0: 2.3's shape unchanged, the 1.0 cut-off from the 0.x betas; Auris Setup's migrate-state.ps1 rewrites the version.
     /// </summary>
-    public static readonly SchemaVersion CurrentSchemaVersion = new(2, 3);
+    public static readonly SchemaVersion CurrentSchemaVersion = new(3, 0);
 
     public static PersistedState Empty { get; } = new(CurrentSchemaVersion, [], []);
 }

@@ -13,6 +13,9 @@
 #ifndef StringContract
   #error StringContract is required (ISCC /DStringContract=1) — the Nexus string contract language packs must match (docs/setup/10.1-language-packs.md §10.1)
 #endif
+#ifndef StateSchemaMajor
+  #error StateSchemaMajor is required (ISCC /DStateSchemaMajor=3) — the state.json major this Auris Service reads, from PersistenceManager.cs (migrate-state.ps1)
+#endif
 #ifndef Light
   #define Light "0"
 #endif
@@ -118,6 +121,7 @@ Type: files; Name: "{autoprograms}\Auris Nexus.lnk"
 [Files]
 Source: "provision.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion
 Source: "install-packages.ps1"; Flags: dontcopy
+Source: "migrate-state.ps1"; Flags: dontcopy
 #if Light == "1"
 Source: "github-download.ps1"; Flags: dontcopy
 Source: "language-packs.ps1"; Flags: dontcopy
@@ -1245,6 +1249,15 @@ begin
     end;
     if not RunProvision('-Action RemoveUserData', ErrorText) then
       Log('Clean install: removing this user''s Auris Nexus data failed: ' + ErrorText);
+  end;
+
+  { Brings state.json up to the schema major this Service reads, with Service stopped (migrate-state.ps1); after a
+    clean install there is no file and it does nothing. A failure stops here, before anything is replaced. }
+  ExtractTemporaryFile('migrate-state.ps1');
+  if not RunPowerShell('-File "' + ExpandConstant('{tmp}\') + 'migrate-state.ps1" -ExpectedMajor {#StateSchemaMajor} -DataDir "' + DataDir + '"', ErrorText) then
+  begin
+    Result := 'The saved data in ' + DataDir + ' could not be updated for this version:' + #13#10 + ErrorText;
+    Exit;
   end;
 
 #if Light != "1"

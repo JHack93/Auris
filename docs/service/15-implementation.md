@@ -139,6 +139,4 @@ $w.WriteLine('list-pods'); while (($l = $r.ReadLine()) -ne '') { $l }
 
 Where the code still differs from a decision recorded in this document. Remove an entry in the same change that implements it.
 
-| Decision | Code today | Change needed |
-|---|---|---|
-| Installer-owned major `state.json` migration ([§3.7](03-macro-architecture.md)) | `state.json` is at `2.2` (2.0: audio identity, [§17](17-audio-endpoint-identity.md); 2.1, additive: slot, form factor and name halves; 2.2, additive: per-Pod tunable overrides, [§19](19-per-pod-overrides.md)). Service fails fast on any other major, including the flat `1` that only ever existed in development data directories | Designed with the first major bump, in Auris Setup ([setup §10](../setup/10-open-items.md)); until then every change stays additive |
+Nothing at present.

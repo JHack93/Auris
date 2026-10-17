@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "2.3",
+  "pods": [
+    {
+      "serial": "0123456789ABCDEF",
+      "name": "Scrivania — caffè",
+      "pairedAudioId": "5f0c9a1e-6b2d-4c41-9a77-1e2f3a4b5c6d",
+      "tunables": {
+        "resync-timeout-ms": 3000
+      }
+    },
+    {
+      "serial": "FEDCBA9876543210"
+    }
+  ],
+  "audios": [
+    {
+      "id": "5f0c9a1e-6b2d-4c41-9a77-1e2f3a4b5c6d",
+      "friendlyName": "Microfono (USB Audio & Co)",
+      "flow": "capture",
+      "name": "Mic",
+      "hardwareInstanceId": "USB\\VID_1234&PID_5678\\SN0001",
+      "containerId": "8a7b6c5d-4e3f-4a1b-9c8d-7e6f5a4b3c2d",
+      "endpointName": "Microfono",
+      "adapterName": "USB Audio & Co",
+      "slot": "\\global#65538",
+      "formFactor": 4
+    }
+  ]
+}

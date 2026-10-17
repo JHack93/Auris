@@ -24,6 +24,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- One sample per old state.json shape, kept for good: Auris Setup's migration is tested against them (StateMigrationTests). -->
+    <None Include="Persistence\Fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

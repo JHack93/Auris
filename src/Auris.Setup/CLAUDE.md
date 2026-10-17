@@ -7,7 +7,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). Chapte
 ## Rules that always apply here
 
 - **Nothing elevated may assume it sees a user's profile** — with Administrator Protection an elevated process sees an isolated copy of `%LocalAppData%`. Per-user work runs as the user (scheduled-task pattern, [§5](../../docs/setup/05-install-steps.md)).
-- **`state.json` changes stay additive** (minor bump) until a major-migration mechanism exists ([§10](../../docs/setup/10-open-items.md)).
+- **A released migration step in `migrate-state.ps1` is never edited**; a new major adds a step and a fixture of the old shape ([§5](../../docs/setup/05-install-steps.md)).
 - **Publishing a release or packages needs the user's explicit go-ahead**, like a commit.
 - **One version for Service, Nexus and Setup**, read from `Directory.Build.props`; never restate it in the `.iss` or scripts.
 - **A user-visible change needs its `CHANGELOG.md` entry**, or the release script refuses to build ([§8](../../docs/setup/08-release-pipeline.md)).
@@ -20,12 +20,12 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). Chapte
 | 2 | [Versioning](../../docs/setup/02-versioning.md) | Choosing or bumping a version, tag format, the "dev" file-name marker | Anything not about version strings |
 | 3 | [Release layout](../../docs/setup/03-release-layout.md) | What assets a GitHub release carries and why one release per version | Install behaviour |
 | 4 | [Technology](../../docs/setup/04-technology.md) | Why Inno Setup over WiX; why the installer is elevated | Almost always — a settled choice |
-| 5 | [Install steps](../../docs/setup/05-install-steps.md) | What install/upgrade/uninstall does, ACLs, service registration, saved-data deletion, the profile-isolation trap | Release building |
+| 5 | [Install steps](../../docs/setup/05-install-steps.md) | What install/upgrade/uninstall does, ACLs, service registration, `state.json` migration, saved-data deletion, the profile-isolation trap | Release building |
 | 6 | [Prerequisites](../../docs/setup/06-prerequisites.md) | .NET Desktop Runtime / WebView2 handling, minimum Windows | Anything else |
 | 7 | [Light installer](../../docs/setup/07-light-installer.md) | Downloading from the private repo: credential order, GitHub App device flow, token handling (Nexus's firmware download reuses it) | Full installer only |
 | 8 | [Release pipeline](../../docs/setup/08-release-pipeline.md) | Running or changing `build-release.ps1`, changelog rules, `-Replace` / `-LocalVersion` | Installer internals |
 | 9 | [Code signing](../../docs/setup/09-code-signing.md) | Signing questions (none during beta; SignPath later) | Otherwise |
-| 10 | [Open items](../../docs/setup/10-open-items.md) | Starting Setup work; anything about `state.json` migration | — |
+| 10 | [Open items](../../docs/setup/10-open-items.md) | Starting Setup work | — |
 | 10.1 | [Language packs](../../docs/setup/10.1-language-packs.md) | The `packages` release, pack selection by string contract, `/PACKAGES` updates, publishing packs | App installers without languages |
 | 11 | [Implementation](../../docs/setup/11-implementation.md) | Editing the `.iss` or the `.ps1` files: file roles, install-folder lock-down, maintenance page, `/QUICK`, past bugs | Design-level questions |
 

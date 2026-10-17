@@ -12,7 +12,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md), especi
 - **Protocol and wire decisions are proposed to the user with pros and cons, never decided alone**; the wire format is the `tools/protocol-gen` schema, regenerated for both sides, IDs append-only ([§16](../../docs/service/16-pod-protocol.md)).
 - **A command, event or setting added to the code is added to [§15.4](../../docs/service/15-implementation.md) / [§3.8.1](../../docs/service/03-macro-architecture.md) in the same change.** Developer-only ones are wrapped in `#if AURIS_DEV_TOOLS` so they are not declared at all in Release ([§18.3](../../docs/service/18-release-variants.md)).
 - **Protocol and architectural magic values are Dev-Release tunables** (Developer category), never user settings and ideally not unreachable constants.
-- **`state.json` changes stay additive** (minor bump) until a major-migration mechanism exists.
+- **A breaking `state.json` change is a major bump with its own migration step** in Auris Setup's `migrate-state.ps1`; everything else stays additive (minor bump) ([§3.7](../../docs/service/03-macro-architecture.md)).
 - **Stop the Service before hand-editing `settings.json`** — a later `set-setting` rewrites the whole file ([§3.8](../../docs/service/03-macro-architecture.md)).
 - **Build at 0 warnings; tests await events, never sleep** ([§15.5](../../docs/service/15-implementation.md)). Stop a dev Service with Ctrl+C, not a kill, so the shutdown sequence runs.
 

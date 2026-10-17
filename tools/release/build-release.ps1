@@ -175,6 +175,8 @@ foreach ($p in $prereqs) {
 # string contract. Only published packs ship: one still only in the repo is reported, not included.
 . (Join-Path $PSScriptRoot 'string-contract.ps1')
 $contract = Get-StringContract $repoRoot
+. (Join-Path $PSScriptRoot 'state-schema.ps1')
+$stateSchemaMajor = Get-StateSchemaMajor $repoRoot
 $packages = Join-Path $payload 'packages'
 New-Item -ItemType Directory -Force -Path $packages | Out-Null
 $packList = Join-Path $packages 'packs.tsv'
@@ -211,7 +213,7 @@ foreach ($dir in Get-ChildItem (Join-Path $repoRoot 'src\Auris.Nexus\Packages\La
 # Each variant's build output is copied into the same stage folders in turn, so the prerequisites and packs above
 # serve both.
 $iss = Join-Path $repoRoot 'src\Auris.Setup\Auris-Setup.iss'
-$common = @("/DAppVersion=$version", "/DNumericVersion=$numericVersion", "/DStringContract=$contract", "/O$out", '/Q')
+$common = @("/DAppVersion=$version", "/DNumericVersion=$numericVersion", "/DStringContract=$contract", "/DStateSchemaMajor=$stateSchemaMajor", "/O$out", '/Q')
 foreach ($variant in $variants) {
     $configuration = $variant.Configuration
     foreach ($component in 'Service', 'Nexus') {
