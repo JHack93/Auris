@@ -24,7 +24,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). Chapte
 | 6 | [Prerequisites](../../docs/setup/06-prerequisites.md) | .NET Desktop Runtime / WebView2 handling, minimum Windows | Anything else |
 | 7 | [Light installer](../../docs/setup/07-light-installer.md) | Downloading from the private repo: credential order, GitHub App device flow, token handling (Nexus's firmware download reuses it) | Full installer only |
 | 8 | [Release pipeline](../../docs/setup/08-release-pipeline.md) | Running or changing `build-release.ps1`, changelog rules, `-Replace` / `-LocalVersion` | Installer internals |
-| 9 | [Code signing](../../docs/setup/09-code-signing.md) | Signing questions (none during beta; SignPath later) | Otherwise |
+| 9 | [Code signing](../../docs/setup/09-code-signing.md) | Signing questions: SignPath Foundation, what gets signed, the uninstaller | Otherwise |
 | 10 | [Open items](../../docs/setup/10-open-items.md) | Starting Setup work | — |
 | 10.1 | [Language packs](../../docs/setup/10.1-language-packs.md) | The `packages` release, pack selection by string contract, `/PACKAGES` updates, publishing packs | App installers without languages |
 | 11 | [Implementation](../../docs/setup/11-implementation.md) | Editing the `.iss` or the `.ps1` files: file roles, install-folder lock-down, maintenance page, `/QUICK`, past bugs | Design-level questions |
