@@ -14,7 +14,7 @@ The user's decision: prepare everything that does not need the repo to be public
 1. Public-facing files (README, `SECURITY.md`, issue templates, docs read-through) and the code-signing policy text SignPath will ask for (CI step 4), drafted for the user's review before any commit.
 2. Prototype the `unins000.exe` signing risk (CI step 5) with a local stand-in signer, so the SignPath wiring is known to work before applying.
 3. Check SignPath's current requirements and prepare what needs no public repo (MFA on both accounts).
-4. For the user to decide: whether the Dev-Release variants stay public, and whether 1.0 waits for going public (the plan) or a private `1.0.0-beta.1` goes first.
+4. For the user to decide: (Dev-Release variants: decided, see work list) whether 1.0 waits for going public (the plan) or a private `1.0.0-beta.1` goes first.
 
 The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windows 11 (no Auris, no .NET)" for the 0.x → 1.0 upgrade test with the real installers (install 0.14.2, then 1.0). Sign in at the console, not through Enhanced Session.
 
@@ -41,7 +41,7 @@ Status: `[ ]` open, `[x]` done.
 - [ ] **User**: GitHub Support purge (request sent 2026-10-17, awaiting reply; PR refs `refs/pull/1–3/head` still point at the old history), email privacy settings, re-clone on the work PC, delete the `E:\Auris-*.git` backups once Support confirms. Checklist artifact: https://claude.ai/artifact/QFnySGGhownHxHHbYWcUKn
 - [x] Full install on a machine without the .NET Desktop Runtime: passed 2026-10-16 in a Hyper-V VM ([setup §6](../setup/06-prerequisites.md)).
 - [ ] Simplify the light installer and Nexus's GitHub access once public: anonymous downloads need no sign-in ([setup §7](../setup/07-light-installer.md), [nexus §11](../nexus/11-updates.md)). Test that an installed 0.x Nexus updates to the public 1.0 release, including the cached-token path.
-- [ ] Decide whether the Dev-Release variants stay published publicly.
+- [x] Dev-Release variants: decided 2026-10-17, not published from 1.0 (installers and firmware); the source stays public and builds them with `-c Dev-Release`. To do with the release work: `tools/release` and CI build normal variants only, README "Release variants", nexus §11 variant switching, setup §8/§10, and a changelog note for 0.x Dev-Release users.
 - [ ] Public-facing files: user-oriented README (hardware and where to buy the board, install, Pod Creator, SmartScreen while unsigned), `SECURITY.md`, issue templates, and a read-through of `CLAUDE.md` and `docs/` as a stranger.
 - [ ] Settings when going public: branch protection on `main`, and limiting issues and PRs if GitHub allows it.
 
