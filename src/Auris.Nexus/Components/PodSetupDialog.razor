@@ -42,7 +42,7 @@
                 case SetupStep.Board:
                     <h2 id="pod-setup-title">@T["PodSetup_Title"]</h2>
                     <p>@T["PodSetup_BootHint"]</p>
-                    <div class="setup-list">
+                    <div class="setup-list setup-scroll">
                         @foreach (var candidate in _visible)
                         {
                             @* A board another program holds can't be picked; its refresh searches again, which reads
@@ -120,32 +120,35 @@
                     }
                     else
                     {
-                        <div class="setup-list">
-                            @foreach (var release in _showOlder ? _releases : _releases.Take(1))
-                            {
-                                <div class="setup-option @(release == _release ? "picked" : null)" @onclick="() => Choose(release)"
-                                     role="radio" aria-checked="@(release == _release ? "true" : "false")" tabindex="0">
-                                    <span class="radio @(release == _release ? "on" : null)"></span>
-                                    <span class="grow setup-option-title">
-                                        @release.Version
-                                        @if (release == _releases[0])
-                                        {
-                                            <span class="setup-option-sub"> · @T["PodSetup_Latest"]</span>
-                                        }
-                                    </span>
-                                    <a class="icon-link" href="@release.PageUrl" target="_blank" rel="noopener" @onclick:stopPropagation="true"
-                                       title="@T["Firmware_ReleaseNotes"]" aria-label="@T["Firmware_ReleaseNotes"]">
-                                        <Icon Name="IconName.OpenExternal" Class="icon-sm" />
-                                    </a>
-                                </div>
-                            }
-                        </div>
-                        @if (_releases.Count > 1)
+                        @for (var g = 0; g < ReleaseGroups.Count; g++)
                         {
-                            <button class="btn setup-more" @onclick="ToggleOlder">
-                                <Icon Name="@(_showOlder ? IconName.ChevronUp : IconName.ChevronDown)" Class="icon-xs" />
-                                <span class="label">@T["PodSetup_OtherVersions"]</span>
-                            </button>
+                            <div class="setup-list @(g > 0 ? "setup-scroll" : null)">
+                                @foreach (var release in ReleaseGroups[g])
+                                {
+                                    <div class="setup-option @(release == _release ? "picked" : null)" @onclick="() => Choose(release)"
+                                         role="radio" aria-checked="@(release == _release ? "true" : "false")" tabindex="0">
+                                        <span class="radio @(release == _release ? "on" : null)"></span>
+                                        <span class="grow setup-option-title">
+                                            @release.Version
+                                            @if (release == _releases[0])
+                                            {
+                                                <span class="setup-option-sub"> · @T["PodSetup_Latest"]</span>
+                                            }
+                                        </span>
+                                        <a class="icon-link" href="@release.PageUrl" target="_blank" rel="noopener" @onclick:stopPropagation="true"
+                                           title="@T["Firmware_ReleaseNotes"]" aria-label="@T["Firmware_ReleaseNotes"]">
+                                            <Icon Name="IconName.OpenExternal" Class="icon-sm" />
+                                        </a>
+                                    </div>
+                                }
+                            </div>
+                            @if (g == 0 && _releases.Count > 1)
+                            {
+                                <button class="btn setup-more" @onclick="ToggleOlder">
+                                    <Icon Name="@(_showOlder ? IconName.ChevronUp : IconName.ChevronDown)" Class="icon-xs" />
+                                    <span class="label">@T["PodSetup_OtherVersions"]</span>
+                                </button>
+                            }
                         }
                     }
                     @DevFromFile

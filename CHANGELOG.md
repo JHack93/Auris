@@ -24,6 +24,10 @@ still to come.
 - Upgrading from a 0.x beta keeps your Pods' names, pairings and audio devices: Auris Setup updates the saved data to
   the new format and keeps a copy of the old file beside it.
 
+### Fixed
+- In Auris Pod Creator, a long list of boards or firmware versions no longer pushes the dialog past the edge of the
+  window; the list now scrolls inside it, and the latest firmware stays in view above the older versions.
+
 <a id="v0.14.2-beta.1"></a>
 
 ## [0.14.2-beta.1] — 2026-10-15

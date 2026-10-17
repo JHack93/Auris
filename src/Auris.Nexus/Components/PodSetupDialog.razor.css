@@ -1,6 +1,10 @@
-/* docs/nexus/11-updates.md §11: wider than a confirmation, for a serial and its flash on one line. */
+/* docs/nexus/11-updates.md §11: wider than a confirmation, for a serial and its flash on one line. Never taller than
+   the window less the same margin .dialog keeps at the sides: a long list shrinks first (.setup-list), and only if the
+   rest still does not fit does the dialog itself scroll. */
 .setup-dialog {
     width: round(64.6rem, 2px);
+    max-height: calc(100vh - round(7.6rem, 2px));
+    overflow-y: auto;
 }
 
 .setup-steps {
@@ -27,6 +31,17 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
+}
+
+/* The board list and the older firmware versions: the parts that shrink and scroll inside the dialog instead of
+   pushing it past the window (the latest firmware stays in view above). The hairline padding, cancelled by the
+   margin, keeps the picked option's outer ring clear of the scroll clip. */
+.setup-scroll {
+    flex-shrink: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: round(.2rem, 2px);
+    margin: round(-.2rem, 2px);
 }
 
 .setup-option {

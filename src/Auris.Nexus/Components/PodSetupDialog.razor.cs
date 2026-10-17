@@ -268,6 +268,13 @@ public partial class PodSetupDialog
 
     private void ToggleOlder() => _showOlder = !_showOlder;
 
+    /// <summary>
+    /// The firmware list in its two parts: the latest release, always in view, then — once shown — the older ones, the
+    /// only part that scrolls when they don't fit. The "Other versions" toggle sits between the two.
+    /// </summary>
+    private IReadOnlyList<IEnumerable<PodRelease>> ReleaseGroups =>
+        _showOlder ? [_releases.Take(1), _releases.Skip(1)] : [_releases.Take(1)];
+
     private void ToReady() => _step = SetupStep.Ready;
 
     private void BackToFirmware() => _step = SetupStep.Firmware;
