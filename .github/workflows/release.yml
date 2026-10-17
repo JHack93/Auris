@@ -33,7 +33,8 @@ jobs:
         # Windows PowerShell 5.1, as the script is run locally (root CLAUDE.md §7).
         shell: powershell
     steps:
-      - uses: actions/checkout@v4
+      # Actions pinned to a commit, not a movable tag: SignPath signs what this workflow builds (docs/setup/09-code-signing.md §9).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # The Release stage checks that HEAD is on a pushed branch.
           fetch-depth: 0
@@ -83,7 +84,7 @@ jobs:
         if: inputs.draft && inputs.local_version == ''
         run: tools\release\build-release.ps1 -Stage Release -Publish -Draft
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: auris-release
           path: |
