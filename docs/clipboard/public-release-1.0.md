@@ -2,7 +2,7 @@
 
 Belongs to: [root §9](../root/09-open-items.md) (going public), [setup §8–§10](../setup/08-release-pipeline.md) (CI, signing, migration), [service §3.7](../service/03-macro-architecture.md) and [§16](../service/16-pod-protocol.md) (schema and protocol bumps), [setup §10.1](../setup/10.1-language-packs.md) (packs).
 
-State on 2026-10-15: last releases PC `v0.14.2-beta.1`, Pod `pod-v0.14.1-beta.1`; protocol 6, `state.json` schema 2.2, string contract 5. Licence done (GPL-3.0-or-later, commit `9af1fcc`, [root §6](../root/06-repository-structure.md)). History rewritten and force-pushed the same day: no work email, personal email replaced by the GitHub noreply address, no machine paths from either PC.
+State on 2026-10-15: last releases PC `v0.14.2-beta.1`, Pod `pod-v0.14.1-beta.1`; protocol 6, `state.json` schema 2.3, string contract 5. Licence done (GPL-3.0-or-later, commit `9af1fcc`, [root §6](../root/06-repository-structure.md)). History rewritten and force-pushed the same day: no work email, personal email replaced by the GitHub noreply address, no machine paths from either PC.
 
 State on 2026-10-16: the clean-machine install test passed (`45986d7`). `37bb3a1` adds a `connection-rejected` pipe event so Nexus says why a non-console session (RDP, Hyper-V Enhanced Session) is refused; it adds one key to string contract 5 and is unreleased. The work PC's clone is cleaned of the old history (branches, stash and tags moved to the rewritten commits).
 
@@ -44,7 +44,7 @@ Status: `[ ]` open, `[x]` done.
 **Before going public**
 - [x] Licence, NOTICE, README section, Nexus Info row, firmware third-party notices.
 - [x] History scan and rewrite: work email, personal email, both PCs' paths.
-- [ ] **User**: GitHub Support purge (PR refs `refs/pull/1–3/head` still point at the old history), email privacy settings, re-clone on the work PC, delete the `E:\Auris-*.git` backups once Support confirms. Checklist artifact: https://claude.ai/artifact/QFnySGGhownHxHHbYWcUKn
+- [ ] **User**: GitHub Support purge (request sent 2026-10-17, awaiting reply; PR refs `refs/pull/1–3/head` still point at the old history), email privacy settings, re-clone on the work PC, delete the `E:\Auris-*.git` backups once Support confirms. Checklist artifact: https://claude.ai/artifact/QFnySGGhownHxHHbYWcUKn
 - [x] Full install on a machine without the .NET Desktop Runtime: passed 2026-10-16 in a Hyper-V VM ([setup §6](../setup/06-prerequisites.md)).
 - [ ] Simplify the light installer and Nexus's GitHub access once public: anonymous downloads need no sign-in ([setup §7](../setup/07-light-installer.md), [nexus §11](../nexus/11-updates.md)). Test that an installed 0.x Nexus updates to the public 1.0 release, including the cached-token path.
 - [ ] Decide whether the Dev-Release variants stay published publicly.
@@ -62,7 +62,9 @@ Status: `[ ]` open, `[x]` done.
 7. [ ] Later, optional: firmware release in CI for reproducibility (Pico SDK, xPack GCC, picotool on the runner).
 
 **The 1.0 change itself** (one plan, then implementation)
-- [ ] Protocol bump 6 → 7, `state.json` schema 2 → 3 with the Setup chain runner and its 2 → 3 step, string contract 5 → 6 with packs republished. Docs: service §3.7, §16, setup §10, §10.1, §11, root §9. Changelogs for both components, tests for each, a real Pod on both sides of the protocol mismatch.
+- [x] Protocol 6 → 7, `state.json` 2.3 → 3.0 with `migrate-state.ps1`, string contract 5 → 6 (both repo packs at version 1): committed 2026-10-17, docs and changelogs with them.
+- [x] Hardware, 2026-10-17: a Dev installer upgrade over installed 0.14.2 migrated `state.json` 2.3 → 3.0 (only the version line changed, `.v2.bak` identical, ACL kept); a 0.14.1 Pod showed incompatible, updated through Service and came back paired on protocol 7; that Pod on Service 0.14.2 showed incompatible and asked for the PC update.
+- [ ] Publish the contract-6 packs (from the release tag) before building the 1.0 installers ([setup §10.1](../setup/10.1-language-packs.md)).
 - [ ] Versions `1.0.0-beta.1` (PC) and `1.0.0` (Pod, release `pod-v1.0.0-beta.1`); the first release built by CI if it's ready.
 
 ## Rules this work must keep
