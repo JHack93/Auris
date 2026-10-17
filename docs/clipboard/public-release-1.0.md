@@ -40,7 +40,7 @@ Status: `[ ]` open, `[x]` done.
 **Before going public**
 - [x] Licence, NOTICE, README section, Nexus Info row, firmware third-party notices.
 - [x] History scan and rewrite: work email, personal email, both PCs' paths.
-- [ ] **User**: GitHub Support purge (request sent 2026-10-17, awaiting reply; PR refs `refs/pull/1–3/head` still point at the old history), email privacy settings, re-clone on the work PC, delete the `E:\Auris-*.git` backups once Support confirms. Checklist artifact: https://claude.ai/artifact/QFnySGGhownHxHHbYWcUKn
+- [ ] **User**: GitHub Support purge (request sent 2026-10-17, awaiting reply; PR refs `refs/pull/1–3/head` still point at the old history), re-clone on the work PC, delete the `E:\Auris-*.git` backups once Support confirms. Checklist artifact: https://claude.ai/artifact/QFnySGGhownHxHHbYWcUKn
 - [x] Full install on a machine without the .NET Desktop Runtime: passed 2026-10-16 in a Hyper-V VM ([setup §6](../setup/06-prerequisites.md)).
 - [ ] Simplify the light installer and Nexus's GitHub access once public: anonymous downloads need no sign-in ([setup §7](../setup/07-light-installer.md), [nexus §11](../nexus/11-updates.md)). Test that an installed 0.x Nexus updates to the public 1.0 release, including the cached-token path.
 - [x] Dev-Release variants: decided 2026-10-17, not published from 1.0 (installers and firmware); the source stays public and builds them with `-c Dev-Release`. To do with the release work: `tools/release` and CI build normal variants only, README "Release variants", nexus §11 variant switching, setup §8/§10, and a changelog note for 0.x Dev-Release users.
