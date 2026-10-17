@@ -2,6 +2,18 @@
 
 A software ecosystem built around **Auris Pod**, a custom device based on the Waveshare RP2350 Touch AMOLED 1.43". It lets you mute/unmute and adjust the volume of a Windows audio device straight from the device's display, kept in real-time sync with the state on the PC. The emphasis is on **input devices (microphones)**, which usually have no dedicated hardware media keys.
 
+## What you need
+
+- A PC running Windows 10 2004 or later.
+- An **Auris Pod**: the [Waveshare RP2350 Touch AMOLED 1.43"](https://www.waveshare.com/) board (search for the name on Waveshare's site or their resellers), plus a USB-C cable. The board needs no soldering or case to work.
+
+## Getting started
+
+1. Download the latest `Auris-Setup-<version>.exe` from the Releases page and run it. Until releases are code-signed, Windows SmartScreen may warn that the publisher is unknown: choose **More info → Run anyway**.
+2. Open **Auris Nexus** from the Start menu.
+3. Plug in the board. If it is blank, use **Create Pod** in Nexus to turn it into an Auris Pod; if it already runs Auris, it is detected on its own.
+4. Pick the audio device the Pod controls. Tap the middle of the Pod to mute or unmute it, and drag the arc around it to set the volume.
+
 ## Components
 
 | Project | Description | Stack |
