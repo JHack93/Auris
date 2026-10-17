@@ -22,7 +22,7 @@ public class FirmwareTests
 
         pod.Receive(new HandshakeRequest());
 
-        Assert.Equal(["Handshake ProtocolVersion=6 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent());
+        Assert.Equal(["Handshake ProtocolVersion=7 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent());
         Assert.Equal(PodLinkState.Active, pod.Mirror.LinkState);
         Assert.Equal(ScreenView.Connecting, pod.Screen.View); // not told yet is the rest of the handshake
     }
@@ -157,7 +157,7 @@ public class FirmwareTests
         pod.TakeSent();
 
         pod.Receive(new HandshakeRequest());
-        Assert.Equal(["Handshake ProtocolVersion=6 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent()); // no ChangeEnd
+        Assert.Equal(["Handshake ProtocolVersion=7 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent()); // no ChangeEnd
         Assert.False(pod.Mirror.FlagsKnown);
 
         var (x, y) = PanelGeometry.ArcPoint(30);
@@ -357,13 +357,13 @@ public class FirmwareTests
         Assert.Equal(PodLinkState.WaitingHandshake, pod.Mirror.LinkState);
 
         pod.Receive(new HandshakeRequest());
-        pod.Receive(new HandshakeRejected { ExpectedProtocolVersion = 6 });
+        pod.Receive(new HandshakeRejected { ExpectedProtocolVersion = 7 });
         Assert.Equal(ScreenView.BadFirmware, pod.Screen.View); // equal cannot be a version verdict: the firmware default
     }
 
     [Theory]
-    [InlineData(6, ScreenView.BadFirmware, false)] // Service is newer: update the Pod
-    [InlineData(4, ScreenView.OutdatedPc, true)]   // Service is older: update the PC software
+    [InlineData(8, ScreenView.BadFirmware, false)] // Service is newer: update the Pod
+    [InlineData(6, ScreenView.OutdatedPc, true)]   // Service is older (a 0.x PC): update the PC software
     public void HandshakeRejected_BlamesTheSideThatIsBehind(ushort expected, ScreenView view, bool pcOutdated)
     {
         var pod = new FirmwareHarness();

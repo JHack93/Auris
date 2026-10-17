@@ -15,7 +15,8 @@
 # 5 (2026-10-12): the Bulk channel's transfer header and kinds, and the Pod tunables catalog
 #   (sections `bulk:` and `tunables:` below; docs/root/05-interoperability.md §5.3).
 # 6 (2026-10-15): ReconnectRequest added (docs/service/16-pod-protocol.md §16.5).
-protocol_version: 6
+# 7 (2026-10-17): 1.0 cut-off from the 0.x betas, no shape change (docs/service/16-pod-protocol.md §16.2).
+protocol_version: 7
 
 # Declared max USB transfer size (docs/service/16-pod-protocol.md §16.1). Frames are never
 # padded to it — always exactly header_size + payload size.

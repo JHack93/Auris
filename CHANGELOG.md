@@ -18,6 +18,10 @@ still to come.
 - When Auris Nexus runs over Remote Desktop (or a Hyper-V Enhanced Session), it now explains that Auris only accepts
   the user signed in at the PC's console, instead of just saying it couldn't connect to Auris Service.
 
+### Changed
+- Auris 1.0 no longer works with Auris Pods running 0.x firmware: Auris Nexus shows them as needing an update and
+  offers it.
+
 <a id="v0.14.2-beta.1"></a>
 
 ## [0.14.2-beta.1] — 2026-10-15

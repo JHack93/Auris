@@ -1,6 +1,6 @@
 # 16. Pod Control-Channel Protocol (v1)
 
-Every decision about the Service↔Pod wire protocol ([root §5.3/§5.4/§5.6](../root/05-interoperability.md)) that has no natural home elsewhere in this document. Bilateral with [pod §2](../pod/02-usb-transport.md) (firmware side). The **schema** `tools/protocol-gen/schema/control_protocol.yaml` is the source of truth for the wire format; `ControlMessages.g.cs` and the Pod's `generated/auris_protocol.h` are generated from it ([root §5.4](../root/05-interoperability.md)). Current `protocol_version`: **4**. Encodings still provisional: [§15.3](15-implementation.md).
+Every decision about the Service↔Pod wire protocol ([root §5.3/§5.4/§5.6](../root/05-interoperability.md)) that has no natural home elsewhere in this document. Bilateral with [pod §2](../pod/02-usb-transport.md) (firmware side). The **schema** `tools/protocol-gen/schema/control_protocol.yaml` is the source of truth for the wire format; `ControlMessages.g.cs` and the Pod's `generated/auris_protocol.h` are generated from it ([root §5.4](../root/05-interoperability.md)). Current `protocol_version`: **7**. Encodings still provisional: [§15.3](15-implementation.md).
 
 ## 16.1 Message Catalog and Frame Format
 
@@ -42,7 +42,7 @@ Volume is in basis points (0–10000). No `Heartbeat` exists — §16.5.
 
 **The serial lives outside `Handshake`.** It is a hardware-identity fact: from the USB descriptor at discovery ([§3.2](03-macro-architecture.md)), or the debug pipe's pre-handshake preamble ([§9](09-debug-bridge.md)) — known before `HandshakeRequest` is sent. Carrying it again would create two sources of truth for Device Registry's key. `Handshake` carries only what needs live code to answer: `ProtocolVersion`, `FirmwareVersion` and `BuildType`. (It carried `Serial` until 2026-09-13.)
 
-**Compatibility ([root §5.6](../root/05-interoperability.md))**: exact `protocol_version` match. On mismatch Service replies `HandshakeRejected` with `ExpectedProtocolVersion`; the Pod compares it with its own to show *which side* is out of date (`Expected > Mine` → update the Pod; `Expected < Mine` → update the PC software), with no reason code needed. The check is one isolated policy step (`PodLink`'s compatibility policy).
+**Compatibility ([root §5.6](../root/05-interoperability.md))**: exact `protocol_version` match. On mismatch Service replies `HandshakeRejected` with `ExpectedProtocolVersion`; the Pod compares it with its own to show *which side* is out of date (`Expected > Mine` → update the Pod; `Expected < Mine` → update the PC software), with no reason code needed. The check is one isolated policy step (`PodLink`'s compatibility policy). Protocol 7 (2026-10-17) changes no shape: it is the 1.0 cut-off, so every 0.x Pod shows as incompatible and is offered the update, and a 1.0 Pod on a 0.x PC asks for the PC update.
 
 **Permanent stability rule** for `HandshakeRequest`, `Handshake`, `HandshakeRejected` (and `EnterLoader`/`EnterLoaderAck`, [§23.1](23-pod-firmware-update.md)) only:
 - Their IDs are reserved forever — never renumbered or recycled.

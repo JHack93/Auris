@@ -14,7 +14,7 @@ namespace Auris.Contracts.Protocol;
 public static class ProtocolInfo
 {
     /// <summary>Control-channel protocol version carried by <see cref="Handshake"/> (docs/root/05-interoperability.md §5.6).</summary>
-    public const ushort Version = 6;
+    public const ushort Version = 7;
 
     /// <summary>
     /// Declared maximum control-channel frame size (docs/service/16-pod-protocol.md §16.1). Frames are never padded to it:

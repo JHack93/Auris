@@ -297,7 +297,7 @@ public class BulkTransferTests
         pod.Receive(new HandshakeRequest());
 
         Assert.False(pod.Mirror.TransferBusy);
-        Assert.Equal(["Handshake ProtocolVersion=6 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent());
+        Assert.Equal(["Handshake ProtocolVersion=7 FirmwareVersion=0.8.0 BuildType=DevRelease"], pod.TakeSent());
         pod.Advance(2000);
         Assert.Empty(pod.TakeDataReceived());
     }

@@ -18,6 +18,9 @@ that appears.
 - The firmware is now free software under the GNU General Public License v3.0 or later. Each release also carries
   `THIRD-PARTY-NOTICES.md`, the licences of the components built into it.
 
+### Changed
+- Firmware 1.0 needs Auris for Windows 1.0 or later; with an older version the Pod asks to update the PC software.
+
 ## [0.14.1] — 2026-10-15 · release `pod-v0.14.1-beta.1`
 
 ### Added
