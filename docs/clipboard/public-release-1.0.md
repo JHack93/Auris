@@ -51,7 +51,8 @@ Status: `[ ]` open, `[x]` done.
 3. [ ] Make the repo public, after the Support purge.
 4. [ ] Apply to SignPath Foundation. Check their current requirements first; expected: MFA on both accounts, and a README code-signing policy naming SignPath Foundation, the approver (the owner) and what the apps send over the network (Nexus contacts GitHub for updates).
 5. [ ] Wire signing: sign Auris's own `.exe`/`.dll` after Build, then the four installers after Package. The organization ID and project go in the workflow; only the API token is a secret.
-   - Risk to prototype early: Inno's `unins000.exe` is only signable through `SignTool=` during compile, which would have to call SignPath's API and wait. The fallback is an unsigned uninstaller.
+   - Prototyped 2026-10-17 with a local stand-in signer (self-signed cert, 5 s sleep for the API round trip): `SignedUninstaller=yes` plus `SignTool=` makes ISCC call the signer synchronously and in order for the uninstaller template, then for `Setup.exe`; the installed `unins000.exe` carried the signature. So SignPath must sign these two files inside the compile, each submit-and-wait (one signing request per installer, four installers, so eight in all, plus the app binaries). Open: whether SignPath's free quota and approval flow allow that many; ISCC has no timeout of its own.
+   - Risk to prototype early (now answered above): Inno's `unins000.exe` is only signable through `SignTool=` during compile, which would have to call SignPath's API and wait. The fallback is an unsigned uninstaller.
 6. [ ] Docs: setup §8 (CI), §9 (SignPath replaces "not signed during beta"), root §9.
 7. [ ] Later, optional: firmware release in CI for reproducibility (Pico SDK, xPack GCC, picotool on the runner).
 
