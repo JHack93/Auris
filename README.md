@@ -97,7 +97,7 @@ Beta. Service, Pod and Nexus are implemented and run together against real hardw
 
 ## Code signing policy
 
-Windows binaries of Auris releases are signed with a certificate provided by the [SignPath Foundation](https://signpath.org), through [SignPath.io](https://signpath.io). Releases are built from this repository by GitHub Actions; the signing request is approved by the repository owner (JHack93), the only person with write access. Firmware `.uf2` files are not Authenticode-signed.
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Releases are built from this repository by GitHub Actions. Roles: committer, reviewer and approver are all the repository owner, [JHack93](https://github.com/JHack93), the only person with write access; every release is approved by hand before it is signed. Firmware `.uf2` files are not Authenticode-signed.
 
 **Privacy.** Auris collects and sends no telemetry. The only network use is Auris Nexus and Auris Setup contacting GitHub (`api.github.com` and release downloads) to find and download updates; Nexus does so at startup and when a Pod connects, per its update-check setting.
 
