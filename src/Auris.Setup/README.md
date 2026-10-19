@@ -46,4 +46,4 @@ The version comes from `Directory.Build.props`. You need Inno Setup 6 and, for p
 
 ## Status
 
-The full installer is verified on the author's PC through install, upgrade, repair, change of folder and uninstall (with and without data deletion), and the light installer on published releases through all three access paths: the `gh` CLI's login, browser sign-in and a pasted token. A full install on a clean machine without the Desktop Runtime is verified too. Still open: the `state.json` migration flow on upgrade. See [setup §10](../../docs/setup/10-open-items.md) and [§11](../../docs/setup/11-implementation.md).
+The full installer is verified on the author's PC through install, upgrade, repair, change of folder and uninstall (with and without data deletion), and the light installer on published releases through all three access paths: the `gh` CLI's login, browser sign-in and a pasted token. A full install on a clean machine without the Desktop Runtime is verified too, and so is an upgrade from 0.14.2 to 1.0 that migrates `state.json`. See [setup §10](../../docs/setup/10-open-items.md) and [§11](../../docs/setup/11-implementation.md).

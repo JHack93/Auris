@@ -15,6 +15,8 @@ still to come.
 ### Changed
 - Releases no longer include the Dev-Release variant (the files marked `-dev`). A Dev-Release installation stops
   receiving updates; install the normal release to keep updating.
+- Auris Nexus's Info page reads "© 2026 Giuseppe Gasparro", without "and contributors": the project takes no
+  contributions.
 
 <a id="v1.0.0-beta.1"></a>
 

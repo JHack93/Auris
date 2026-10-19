@@ -1,6 +1,6 @@
 # 22. First Run Against a Real Pod (2026-09-22)
 
-Auris Service's own WinUSB backend ([§3.2](03-macro-architecture.md)) driven for the first time against a physical Pod (serial `716F4DA814D79F65`, firmware 0.1.0) — until then only `tests/Auris.PodTestBench/` had proven the path. Debug build, real Core Audio, paired with the Headset G635 capture endpoint, observed through a JSON pipe session with `trace --all --level frames` and the Pod's screen. **Every scenario passed**; it is the reference for what normal behaviour and timing look like.
+Auris Service's own WinUSB backend ([§3.2](03-macro-architecture.md)) driven for the first time against a physical Pod (firmware 0.1.0) — until then only `tests/Auris.PodTestBench/` had proven the path. Debug build, real Core Audio, paired with the Headset G635 capture endpoint, observed through a JSON pipe session with `trace --all --level frames` and the Pod's screen. **Every scenario passed**; it is the reference for what normal behaviour and timing look like.
 
 ## 22.1 Results
 

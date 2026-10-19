@@ -10,9 +10,8 @@
 // only the last IN/OUT pair stays reachable through the tud_vendor_n_* API — the other pair is
 // open and unusable. Hence CFG_TUD_VENDOR = 0 and this file.
 //
-// Reference implementation this is adapted from: single-interface-dual-channel/src/auris_link.c
-// in JHack93/rp2350-winusb-composite (hardware-confirmed 2026-09-18). That one loops packets
-// back; this one carries Auris' Control and Data channels.
+// Grown from a loopback-only prototype (hardware-confirmed 2026-09-18) to carry Auris' Control
+// and Data channels; docs/pod/02-usb-transport.md §2.4 lists the rules it keeps.
 
 #include <string.h>
 

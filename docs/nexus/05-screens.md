@@ -55,7 +55,7 @@ Round trip: Pod → Pairing tab → arrow → this page → View Pod → back.
 - **Updates** ([§11.2](11-updates.md)): one status line (checking, couldn't check, sign in, update available, or "Up to date · checked <time>"), **Check now** as an icon, and when available the new Auris version (with changelog link) or language updates, each with **Update**. A GitHub sign-in card appears when needed.
 - **Links**, opened in the default browser (an ordinary external anchor): `CHANGELOG.md` at this version's section via the `#v<version>` anchor the release script requires ([setup §8](../setup/08-release-pipeline.md)) — an unreleased version has none, so the file opens at `[Unreleased]`; the Pod firmware changelog; the source; Issues. They work only for someone with access while the repo is private.
 - **Third-party components**: what the PC software ships and under which licence, each text embedded from `Resources/Notices/` (`Resources/ThirdPartyNotices.cs`). Build- and test-only packages are not listed; **a package that ships gets a row when it is added**.
-- **Legal**: "© 2026 Giuseppe Gasparro and contributors", then "Licensed under GPL-3.0-or-later" from `ProductInfo.License` ([root §6](../root/06-repository-structure.md) says why).
+- **Legal**: "© 2026 Giuseppe Gasparro", then "Licensed under GPL-3.0-or-later" from `ProductInfo.License` ([root §6](../root/06-repository-structure.md) says why).
 
 ## 5.9 Notifications
 

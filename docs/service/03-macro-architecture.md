@@ -160,7 +160,7 @@ Pod-facing preferences (brightness, theme, …) are not service settings; they b
 4. Pod tunables — keys, types, defaults, ranges: generated for both sides from the same schema since 2026-10-12 ([root §5.4](../root/05-interoperability.md)); no copy is kept by hand.
 5. The WinUSB handshake timeout (3 s, deployment config) must exceed the Pod's reply latency.
 6. `change-timeout-ms` (1500) vs the Pod's resync wait (2000): a calibration guideline, never enforced ([§18.2](18-release-variants.md)).
-7. Pipe name and `MaxLineBytes`: Nexus and Service; Service's 64 KiB pipe buffers must hold one line.
+7. Pipe name: Nexus and Service. Within Service alone, its 64 KiB pipe buffers must hold one line of `MaxLineBytes`.
 8. The service name `AurisService`: Nexus, Service and Setup.
 9. The host shutdown cap (`Auris:ShutdownTimeout`, 20 s) must cover the sum of the four shutdown phase hints (17 s).
 10. On the Pod, a flash commit and display init must stay under its 1500 ms watchdog window.

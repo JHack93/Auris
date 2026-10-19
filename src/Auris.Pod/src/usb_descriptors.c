@@ -6,8 +6,8 @@
 // The MS OS 2.0 set uses the DEVICE shape: the WINUSB compatible ID and the DeviceInterfaceGUIDs
 // registry property sit DIRECTLY under the Set Header, with no Configuration Subset Header and no
 // Function Subset Header. Those are the composite constructs and are rejected on a non-composite
-// device (Code 28) — hardware-confirmed 2026-09-18, with the failing shapes preserved as runnable
-// counter-examples in JHack93/rp2350-winusb-composite.
+// device (Code 28) — hardware-confirmed 2026-09-18; the failing shapes and their byte counts are
+// recorded in docs/pod/02-usb-transport.md §2.2.
 //
 // Every nested length below is computed from named constants. The 2026-09-17 composite firmware
 // was destroyed by hand-written lengths that omitted their own header bytes while the outermost

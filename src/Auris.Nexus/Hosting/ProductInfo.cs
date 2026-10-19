@@ -16,7 +16,7 @@ public static class ProductInfo
     /// <summary>The Pod firmware keeps its own changelog; a firmware version alone does not name its GitHub release.</summary>
     public const string PodChangelog = Repository + "/blob/main/src/Auris.Pod/CHANGELOG.md";
 
-    public const string Copyright = "© 2026 Giuseppe Gasparro and contributors";
+    public const string Copyright = "© 2026 Giuseppe Gasparro";
 
     /// <summary>
     /// The licence Auris itself is released under, as its SPDX identifier (user, 2026-10-15; LICENSE and NOTICE at the

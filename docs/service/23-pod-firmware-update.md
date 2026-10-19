@@ -77,7 +77,7 @@ The Pod disappears as an Auris device for the duration, and the loader arrives i
 
 ## 23.7 Notes
 
-"Known Pod" (§23.4) is implemented as a Pod in the registry: saved in `state.json`, or present this session. A loader of a Pod seen only this session and then pruned is ignored like an unknown one. Once every Pod is saved at its first handshake ([§6.1](06-entity-lifecycle.md)), that second case goes away.
+"Known Pod" (§23.4) is implemented as a Pod in the registry: saved in `state.json`, or present this session. Since every Pod is saved at its first handshake ([§6.1](06-entity-lifecycle.md)), the only Pod left out is one the user removed: its loader is ignored like an unknown one.
 
 ## 23.8 Implementation (built 2026-10-03)
 

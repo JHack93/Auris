@@ -47,7 +47,9 @@ Each mapped to its rewritten commit by content (same tree contents or the commit
 - `docs/service/03-macro-architecture.md:123, 140`: "backlog D3", "backlog D4" — defined nowhere → removed.
 - `docs/service/05-command-surface.md:5`: example name `"Mic Ufficio"` → `"Desk Mic"`.
 
-## B. Judgement calls, not changed
+## B. Judgement calls — settled 2026-10-19
+
+All applied except #3 (pid.codes, now on the go-public work list) and #7 (with the public switch). #8: `docs/clipboard/README.md` stays, so nothing changed.
 
 1. **Private reference repo `JHack93/rp2350-winusb-composite`** is cited as *the* working reference implementation throughout pod §2 (`docs/pod/02-usb-transport.md:3, 5, 11, 25, 75, 111, 127`) and in `docs/root/06-repository-structure.md:30`, including tools a reader is told to use (`tools/show-usb-state.ps1`, `PipeProbe`, `clean-usb-cache.ps1`). A stranger cannot open it. Options: publish it (it also holds Waveshare's material, whose licence would need checking), or reword to "a private companion repo, not published" and keep the arithmetic in pod §2 (already there).
 2. **`auris-rp2350-reference` skill** (`src/Auris.Pod/CLAUDE.md:3`, `docs/root/06-repository-structure.md:30`): agent tooling only the maintainer has. Fine for an agent index; a stranger sees a dead name. Perhaps "Waveshare's wiki page for the board" first, the skill second.

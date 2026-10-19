@@ -17,7 +17,7 @@ public static class DebugBridgeProtocol
     /// </summary>
     public const string PipeNameSuffix = ".VirtualPod";
 
-    // Preamble layout (PROVISIONAL — byte layout not yet agreed, see docs/service/15-implementation.md §15.3):
+    // Preamble layout:
     //   VendorId:u16 LE | ProductId:u16 LE | SerialLength:u8 | Serial: SerialLength bytes UTF-8 | [Flags:u8]
     // sent as the first message on the message-mode pipe, before any control-channel frame. Flags is optional: absent
     // means none, so a client that predates it (the Pod test bench) needs no change.

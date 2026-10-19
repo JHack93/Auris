@@ -34,7 +34,7 @@ Same relay pattern, mirrored: AudioLink's own presence fact, plus — where note
 
 | State | Meaning |
 |---|---|
-| `Idle` | Present, no AurisPair — system-wide discovery only, no live subscription |
+| `Idle` | Present, and either no AurisPair or a paired Pod that is not live — system-wide discovery only, no live subscription |
 | `Active` | Present, AurisPair exists and its PodLink currently reports connected/live (live subscription active, §6.4) |
 | `Disconnected` | Absent, AurisPair persisted (§6.1) — the pairing exists, the card is disconnected |
 | *(not tracked)* | Absent, unpaired — nothing persisted, nothing to show |
@@ -52,7 +52,7 @@ Because of the "paired but audio disconnected" state (§6.2), the `StateSync` me
 AurisPair does **not** get its own state by multiplying Pod states × Audio states — that combinatorial information already lives entirely on PodLink and AudioLink (§6.2, §6.3), each reading the other's current fact through the pair. What AurisPair itself concretely owns is the state of **the channel between them**:
 
 - **`Operational`** — both PodLink and AudioLink are currently live; the direct hot-path channel ([§3.6](03-macro-architecture.md)) is wired and actively relaying actuation and availability facts in both directions. This is the word `pair-status` ([§15.4](15-implementation.md)) already reports.
-- **`Suspended`** — either side is currently unavailable; the hot-path channel is torn down and nothing is relayed, but the association persists (§6.1, [§15.2](15-implementation.md)) rather than the AurisPair being destroyed.
+- **`Suspended`** — either side is currently unavailable; the hot-path channel is torn down and nothing is relayed, but the association persists (§6.1, [§15.2](15-implementation.md)) rather than the AurisPair being destroyed. An endpoint that fails while still present (e.g. access denied under the service account, [§10.7](10-security.md)) stays suspended until its next availability change: there is no timed retry, which would be polling ([root §4.1](../../CLAUDE.md)).
 
 Orthogonal to `ChannelState`, AurisPair also owns **`IsChangeInProgress`** — the echo-suppression gating flag from [§3.6](03-macro-architecture.md), set between a `ChangeStart` and its matching `ChangeEnd`/timeout. It's a transient flag layered on `ChannelState`, not a separate state value, and it's only ever meaningful while `Operational`.
 

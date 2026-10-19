@@ -16,7 +16,7 @@ State at the end of 2026-10-17 (`main` pushed): everything that needs no public 
 
 Waiting for: the GitHub Support purge reply. Then, in order:
 1. ~~The 0.x → 1.0 upgrade test with the real installers on the work PC's VM~~: passed 2026-10-19.
-2. **User**: the 17 read-through judgement calls (any time).
+2. ~~The 17 read-through judgement calls~~: settled 2026-10-19; #7 and section C remain for the public switch.
 3. After Support confirms: the user's purge follow-ups (re-clone on the work PC, delete the backups), then make the repo public (work list, CI step 3) and the "Settings when going public".
 4. Simplify the light installer and Nexus's GitHub access for anonymous downloads.
 5. Apply to SignPath (CI step 4); after approval, wire signing (CI step 5) and release the public, signed `1.0.0-beta.2` from CI.
@@ -48,6 +48,7 @@ Status: `[ ]` open, `[x]` done.
 - [ ] Simplify the light installer and Nexus's GitHub access once public: anonymous downloads need no sign-in ([setup §7](../setup/07-light-installer.md), [nexus §11](../nexus/11-updates.md)). Test that an installed 0.x Nexus updates to the public 1.0 release, including the cached-token path.
 - [x] Dev-Release variants: decided 2026-10-17, not published from 1.0 (installers and firmware); the source stays public and builds them with `-c Dev-Release`. To do with the release work: `tools/release` and CI build normal variants only, README "Release variants", nexus §11 variant switching, setup §8/§10, and a changelog note for 0.x Dev-Release users.
 - [ ] Public-facing files: user-oriented README (hardware and where to buy the board, install, Pod Creator, SmartScreen while unsigned), `SECURITY.md`, issue templates, and a read-through of `CLAUDE.md` and `docs/` as a stranger.
+- [ ] Right after going public: reserve `0x1209:0x4155` at pid.codes (a PR to their registry, which needs the public repo URL); then update `docs/service/09-debug-bridge.md` §9 and `PodIdentity.cs`'s comment, which say it is not yet reserved.
 - [ ] Settings when going public: branch protection on `main`, and limiting issues and PRs if GitHub allows it.
 
 **CI and signing** (plan agreed in outline 2026-10-15; steps 1–2 don't need a public repo)

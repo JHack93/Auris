@@ -12,7 +12,7 @@ Three modes, Match OS the default: reads `prefers-color-scheme` at startup and s
 
 ## 8.3 Palette
 
-Darkly-like principles, not a copy. Every background, surface, border and text token is a **pure neutral grey (R = G = B)** in both themes; saturated colour is reserved for a small semantic set, only on small details.
+Principles like Bootswatch's Darkly theme, not a copy. Every background, surface, border and text token is a **pure neutral grey (R = G = B)** in both themes; saturated colour is reserved for a small semantic set, only on small details.
 
 | Token | Light | Dark |
 |---|---|---|

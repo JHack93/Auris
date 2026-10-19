@@ -415,7 +415,7 @@
 #define LV_FONT_MONTSERRAT_20 0
 #define LV_FONT_MONTSERRAT_22 0
 /*AURIS: 0 since 2026-09-25. Replaced by auris_text_24 (tools/icon-gen), the same face at the same
- *size plus Latin-1 Supplement, which Italian and non-English device names need (docs/pod/04-display-rendering.md §4.8).*/
+ *size plus Latin-1 Supplement, which Italian and non-English device names need (docs/pod/04-display-rendering.md §4.6.1).*/
 #define LV_FONT_MONTSERRAT_24 0
 #define LV_FONT_MONTSERRAT_26 0
 #define LV_FONT_MONTSERRAT_28 0
