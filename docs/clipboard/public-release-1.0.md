@@ -15,7 +15,7 @@ State on 2026-10-17, later: private pre-releases `v1.0.0-beta.1` (PC, both varia
 State at the end of 2026-10-17 (`main` pushed): everything that needs no public repo is done: public-facing files (README with the code-signing policy and an AI-assistance note, `SECURITY.md`, issue templates), the docs read-through (fixes committed; 17 judgement calls left for the user in [docs-readthrough.md](docs-readthrough.md)), the `unins000.exe` signing prototype and setup §9, normal-only releases from 1.0 (`4bf899d`). The user's GitHub account has 2FA and its email privacy settings are done. SignPath needs the repo public before applying; the SignPath account (with MFA) is set up after approval.
 
 Waiting for: the GitHub Support purge reply. Then, in order:
-1. **User**: the 0.x → 1.0 upgrade test with the real installers on the work PC's VM (any time, not blocked).
+1. ~~The 0.x → 1.0 upgrade test with the real installers on the work PC's VM~~: passed 2026-10-19.
 2. **User**: the 17 read-through judgement calls (any time).
 3. After Support confirms: the user's purge follow-ups (re-clone on the work PC, delete the backups), then make the repo public (work list, CI step 3) and the "Settings when going public".
 4. Simplify the light installer and Nexus's GitHub access for anonymous downloads.
@@ -66,7 +66,7 @@ Status: `[ ]` open, `[x]` done.
 - [x] Hardware, 2026-10-17: a Dev installer upgrade over installed 0.14.2 migrated `state.json` 2.3 → 3.0 (only the version line changed, `.v2.bak` identical, ACL kept); a 0.14.1 Pod showed incompatible, updated through Service and came back paired on protocol 7; that Pod on Service 0.14.2 showed incompatible and asked for the PC update.
 - [x] Private `1.0.0-beta.1` released 2026-10-17 in this order (kept for the public beta.2): bump to `1.0.0-beta.1` (PC, `Directory.Build.props`) and `1.0.0` (Pod, `src/pod_version.h`, release `pod-v1.0.0-beta.1`), moving both changelogs' `[Unreleased]` under them; tag; publish the contract-6 packs from that tag ([setup §10.1](../setup/10.1-language-packs.md)); then build the installers, by CI (`draft` on) if signing is not required yet. The full installer embeds only packs already published, so the order matters.
 - [ ] **Before the final `1.0.0` (after the public beta.2): release tags without `-beta.N`.** Found 2026-10-17. `build-release.ps1` refuses a version not of the form `X.Y.Z-beta.N`; `build-pod-release.ps1` requires `-Beta` and always tags `pod-v<ver>-beta.<N>`; Nexus's `PodRelease` tag pattern needs `-beta.<N>`, so a `pod-v1.0.0` release would be invisible to installed Nexus. `AppRelease` already reads `v1.0.0`. The Nexus side must ship in a beta *before* the final release, so installed Nexus can see it; decide with the user the final tag names (`v1.0.0`, `pod-v1.0.0`) and whether final releases drop the pre-release flag.
-- [ ] Re-run the 0.x → 1.0 upgrade with the real installers on the work PC's VM checkpoint.
+- [x] 0.x → 1.0 upgrade with the real installers (normal, full) on the work PC's VM checkpoint: passed 2026-10-19. 0.14.2 installed clean, loaded a seeded 2.3 `state.json` (the test fixture; a VM without a Pod never writes one); `1.0.0-beta.1` over it kept settings and migrated it to 3.0, only the version line changed, `state.json.v2.bak` beside it.
 
 ## Rules this work must keep
 
