@@ -92,3 +92,5 @@ jobs:
             artifacts/release/*/*.exe
             artifacts/release/*/SHA256SUMS.txt
           if-no-files-found: error
+          # Short-lived: a draft release already holds the assets, and stored artifacts count against the free quota.
+          retention-days: 2
