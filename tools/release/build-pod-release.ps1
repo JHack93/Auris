@@ -126,7 +126,9 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 
 # --- 2. build, once per variant ---------------------------------------------------------------------------------
 $variants = @(@{ Name = 'normal'; Suffix = ''; DevTools = 'OFF' }) + @(if ($Local) { @{ Name = 'dev'; Suffix = '-dev'; DevTools = 'ON' } })
-$images = foreach ($variant in $variants) {
+# Always an array: with one variant (every release from 1.0) a bare foreach yields a single string, which @images
+# then splats character by character, handing gh 'D' as an asset (found publishing 1.1.0).
+$images = @(foreach ($variant in $variants) {
     # A real multi-line script, not one cmd /c line: %PATH% on a single line expands before vcvarsall's additions
     # (docs/pod/07-toolchain-build.md §7).
     $build = Join-Path $out "build-$($variant.Name)"
@@ -153,7 +155,7 @@ cmake --build "$build" || exit /b 1
     $uf2 = Join-Path $out "Auris.Pod-$version$($variant.Suffix)$(if ($Local) { '-local' } else { "-beta.$Beta" }).uf2"
     Copy-Item (Join-Path $build 'auris_pod.uf2') $uf2
     $uf2
-}
+})
 
 # The images carry third-party code whose licences ask for their notices to travel with the binary (NOTICE at the
 # repository root); the file goes out with every release beside the images.
