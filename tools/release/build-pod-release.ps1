@@ -206,7 +206,8 @@ if ($Replace) {
 }
 
 # Never Latest: that label belongs to the PC software's releases. A beta is a pre-release besides.
-$channelArgs = if ($Beta) { @('--prerelease') } else { @('--latest=false') }
+# Wrapped in @(): a lone string would be splatted character by character, as the images were.
+$channelArgs = @(if ($Beta) { '--prerelease' } else { '--latest=false' })
 & gh release create $tag --repo $repo --target $head @channelArgs --title "Auris Pod $label" `
     --notes-file $notesFile @images $notices $sums
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

@@ -287,7 +287,9 @@ if ($Replace) {
 
 $draftArgs = @(if ($Draft) { '--draft' })
 # A final release is the repository's Latest; a beta is a pre-release, which GitHub never makes Latest.
-$channelArgs = if ($isBeta) { @('--prerelease') } else { @('--latest') }
+# Wrapped in @(): a one-element array returned from an if statement unrolls to a string, which splatting would pass
+# character by character (the same trap e0c7760 fixed for the Pod images).
+$channelArgs = @(if ($isBeta) { '--prerelease' } else { '--latest' })
 & gh release create $tag --repo $repo --target $head @channelArgs @draftArgs --title "Auris $version" `
     --notes-file $notesFile @files
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
