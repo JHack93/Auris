@@ -14,6 +14,8 @@ that appears.
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-05 · release `pod-v1.1.0-beta.1`
+
 ### Added
 - Touch lock, against accidental touches: the volume and the mute change only after a press held still for a set
   time, so a hand or a headphone cable brushing the screen changes nothing. Each control has its own time, from
@@ -194,7 +196,8 @@ The first firmware beta.
   needed.
 - Works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v1.0.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v1.1.0-beta.1...HEAD
+[1.1.0]: https://github.com/JHack93/Auris/releases/tag/pod-v1.1.0-beta.1
 [1.0.0]: https://github.com/JHack93/Auris/releases/tag/pod-v1.0.0-beta.1
 [0.14.1]: https://github.com/JHack93/Auris/releases/tag/pod-v0.14.1-beta.1
 [0.14.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.14.0-beta.1
