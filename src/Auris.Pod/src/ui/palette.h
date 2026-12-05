@@ -25,6 +25,9 @@
 #define AURIS_COLOR_PANEL_BUTTON lv_color_hex(0x2E2E2E)
 #define AURIS_COLOR_PANEL_BUTTON_PRESSED lv_color_hex(0x484848)
 #define AURIS_COLOR_CAPTION lv_color_hex(0x8C8C8C)
+// A panel button that is on (the touch lock) is the accent; pressed, a step lighter, as the neutral
+// buttons are.
+#define AURIS_COLOR_ACCENT_PRESSED lv_color_hex(0xC84A4A)
 
 #define AURIS_STATUS_NEUTRAL lv_color_hex(0xC8C8C8)
 #define AURIS_STATUS_WARNING lv_color_hex(0xE0A030)

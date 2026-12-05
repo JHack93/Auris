@@ -34,7 +34,9 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
         _ => 0,
     };
 
-    public IReadOnlyList<string> Buttons => devTools ? ["display", "rotate", "language", "info", "dev"] : ["display", "rotate", "language", "info"];
+    public IReadOnlyList<string> Buttons => devTools
+        ? ["display", "touch-lock", "rotate", "language", "info", "dev"]
+        : ["display", "touch-lock", "rotate", "language", "info"];
     /// <summary>Whether the panel owns the touch: anywhere but hidden, it covers the main screen.</summary>
     public bool Covering => State != PanelState.Hidden;
 
@@ -125,6 +127,10 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
             case "dev":
                 OpenPage(PanelPage.DevTools);
                 break;
+            case "touch-lock":
+                // A tap toggles the lock; a hold opens its page (HoldButton).
+                ToggleTouchLock();
+                break;
             case "rotate":
                 var turns = settings.SetOrientation(settings.Values.Orientation + 1);
                 trace.Write(TraceSource.Core1, "panel", $"rotate: orientation {turns}");
@@ -132,6 +138,39 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// A hold on a panel button past <c>LOCK_HOLD_MS</c>: only the touch lock's has one, and it opens the lock's page. A
+    /// shorter press is a tap (<see cref="PressButton"/>).
+    /// </summary>
+    public bool HoldButton(string button)
+    {
+        if (State != PanelState.Open || button != "touch-lock")
+        {
+            return false;
+        }
+
+        OpenPage(PanelPage.TouchLock);
+        return true;
+    }
+
+    /// <summary>A tap on the touch lock page's switch (<c>touch_lock_toggle</c>).</summary>
+    public bool TapTouchLockSwitch()
+    {
+        if (State != PanelState.Page || Page != PanelPage.TouchLock)
+        {
+            return false;
+        }
+
+        ToggleTouchLock();
+        return true;
+    }
+
+    private void ToggleTouchLock()
+    {
+        var on = settings.SetTouchLockOn(!settings.Values.TouchLockOn);
+        trace.Write(TraceSource.Core1, "panel", $"touch lock {(on ? "on" : "off")}");
     }
 
     /// <summary>
@@ -160,6 +199,23 @@ public sealed class SettingsPanel(PodSettings settings, InputTunables input, boo
 
     public bool SetSlider(string slider, int value)
     {
+        if (State == PanelState.Page && Page == PanelPage.TouchLock)
+        {
+            // Step indices, Off at 0 (POD_TOUCH_HOLD_STEPS_MS).
+            var ms = PodSettingsValues.HoldStepsMs[Math.Clamp(value, 0, PodSettingsValues.HoldStepsMs.Count - 1)];
+            switch (slider)
+            {
+                case "lock-volume":
+                    settings.SetSliderHoldMs(ms);
+                    return true;
+                case "lock-mute":
+                    settings.SetMuteHoldMs(ms);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         if (State != PanelState.Page || Page != PanelPage.Display)
         {
             return false;

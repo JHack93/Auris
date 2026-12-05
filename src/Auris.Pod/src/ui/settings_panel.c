@@ -659,6 +659,7 @@ typedef enum
     PAGE_DISPLAY = 0,
     PAGE_LANGUAGE,
     PAGE_INFO,
+    PAGE_TOUCH_LOCK,
 #ifdef POD_DEV_TOOLS
     PAGE_DEV_HUB, // the Dev Tools hub; the pages below open over it
     PAGE_DEV_LINK,
@@ -883,6 +884,10 @@ lv_coord_t settings_page_scroll_offset(void)
 
 static void page_build(page_t kind);
 
+// The touch lock page's switch, tapped through page_event_cb; with the page, below.
+static lv_obj_t *s_lock_switch;
+static void touch_lock_toggle(void);
+
 // While a page is open, the panel it was opened from is hidden — not merely covered (user,
 // 2026-09-28). LVGL v8 skips nothing hidden behind another object on the top layer, so with the
 // panel left in place every frame of a page's slide drew the panel and its buttons, then painted
@@ -1093,12 +1098,16 @@ static void page_event_cb(lv_event_t *e)
         else if (code == LV_EVENT_RELEASED && !s_page_touch.moved && s_page_touch.target != s_page)
         {
             // The only tappable targets on any page are the language entries, each carrying its
-            // stable id, the hub's buttons, each carrying its id, what the dev-tools pages make
-            // tappable, the benchmark's start button and the summary's Close.
+            // stable id, the touch lock's switch, the hub's buttons, each carrying its id, what the
+            // dev-tools pages make tappable, the benchmark's start button and the summary's Close.
             const uintptr_t data = (uintptr_t)lv_obj_get_user_data(s_page_touch.target);
             if (s_page_kind == PAGE_LANGUAGE)
             {
                 language_select((uint8_t)data);
+            }
+            else if (s_page_kind == PAGE_TOUCH_LOCK && s_page_touch.target == s_lock_switch)
+            {
+                touch_lock_toggle();
             }
 #ifdef POD_DEV_TOOLS
             else if (s_page_kind == PAGE_DEV_HUB)
@@ -1244,7 +1253,11 @@ typedef enum
     SLIDER_BRIGHTNESS = 0,
     SLIDER_DIM,
     SLIDER_TIMEOUT,
+    SLIDER_HOLD_VOLUME, // the touch lock page's
+    SLIDER_HOLD_MUTE,
 } slider_kind_t;
+
+static void touch_lock_page_sync(void); // with the touch lock page, below
 
 static void slider_event_cb(lv_event_t *e)
 {
@@ -1270,6 +1283,14 @@ static void slider_event_cb(lv_event_t *e)
         case SLIDER_TIMEOUT:
             pod_settings_set_idle_dim_timeout_s(s_timeout_steps_s[v]);
             timeout_caption_update();
+            break;
+        case SLIDER_HOLD_VOLUME:
+            pod_settings_set_slider_hold_ms(POD_TOUCH_HOLD_STEPS_MS[v]);
+            touch_lock_page_sync(); // both at Off turns the lock off, and the switch shows it
+            break;
+        case SLIDER_HOLD_MUTE:
+            pod_settings_set_mute_hold_ms(POD_TOUCH_HOLD_STEPS_MS[v]);
+            touch_lock_page_sync();
             break;
         }
     }
@@ -1343,6 +1364,115 @@ static void page_build_display(void)
     (void)dim;
     (void)timeout;
 #endif
+}
+
+// --- Touch lock page --------------------------------------------------------------------------
+//
+// docs/pod/05-touch-interaction.md §5.5. A switch for the lock, then one stepped slider per control
+// with its hold time in the caption: Off at the far left, then the steps in pod_settings.h. The
+// switch is tapped like a language entry (it bubbles, so a sideways swipe on it still closes the
+// page); LVGL's own toggling is off, so the switch only ever shows the setting.
+
+static lv_obj_t *s_lock_captions[2]; // volume, mute
+static lv_obj_t *s_lock_sliders[2];
+
+static void lock_button_tint(void); // with the panel, below
+
+static uint8_t hold_step_of(uint16_t ms)
+{
+    for (uint8_t i = 0; i < POD_TOUCH_HOLD_STEP_COUNT; i++)
+    {
+        if (POD_TOUCH_HOLD_STEPS_MS[i] == ms)
+        {
+            return i;
+        }
+    }
+    return 0; // pod_settings snaps every value to a step, so this is not reached
+}
+
+// ms below a second, seconds with one decimal from there (user, 2026-12-05).
+static void hold_caption_update(lv_obj_t *caption, str_id_t name, uint16_t ms)
+{
+    if (ms == 0u)
+    {
+        lv_label_set_text_fmt(caption, "%s  %s", tr(name), tr(STR_OFF));
+    }
+    else if (ms < 1000u)
+    {
+        lv_label_set_text_fmt(caption, "%s  %u ms", tr(name), (unsigned)ms);
+    }
+    else
+    {
+        lv_label_set_text_fmt(caption, "%s  %u.%u s", tr(name), (unsigned)(ms / 1000u),
+                              (unsigned)((ms % 1000u) / 100u));
+    }
+}
+
+// After any change to the lock: the page (when open), the panel's button and the main screen's
+// icon all show what pod_settings now holds — including what its rules changed on their own.
+static void touch_lock_page_sync(void)
+{
+    const pod_settings_values_t *s = pod_settings();
+    if (s_page != NULL && s_page_kind == PAGE_TOUCH_LOCK)
+    {
+        if (s->touch_lock_on != 0u)
+        {
+            lv_obj_add_state(s_lock_switch, LV_STATE_CHECKED);
+        }
+        else
+        {
+            lv_obj_clear_state(s_lock_switch, LV_STATE_CHECKED);
+        }
+        lv_slider_set_value(s_lock_sliders[0], hold_step_of(s->slider_hold_ms), LV_ANIM_OFF);
+        lv_slider_set_value(s_lock_sliders[1], hold_step_of(s->mute_hold_ms), LV_ANIM_OFF);
+        hold_caption_update(s_lock_captions[0], STR_LOCK_VOLUME, s->slider_hold_ms);
+        hold_caption_update(s_lock_captions[1], STR_LOCK_MUTE, s->mute_hold_ms);
+    }
+    lock_button_tint();
+    main_screen_refresh_touch_lock();
+}
+
+static void touch_lock_toggle(void)
+{
+    pod_settings_set_touch_lock_on(pod_settings()->touch_lock_on == 0u);
+    touch_lock_page_sync();
+}
+
+static void page_build_touch_lock(void)
+{
+    const pod_settings_values_t *s = pod_settings();
+    lv_obj_t *col = settings_page_column(14);
+
+    page_title(col, STR_TOUCH_LOCK);
+
+    s_lock_switch = lv_switch_create(col);
+    lv_obj_remove_style_all(s_lock_switch);
+    lv_obj_set_size(s_lock_switch, 80, 40);
+    lv_obj_set_style_radius(s_lock_switch, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(s_lock_switch, AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(s_lock_switch, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_radius(s_lock_switch, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_lock_switch, AURIS_COLOR_ACCENT, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_bg_opa(s_lock_switch, LV_OPA_COVER, LV_PART_INDICATOR | LV_STATE_CHECKED);
+    lv_obj_set_style_radius(s_lock_switch, LV_RADIUS_CIRCLE, LV_PART_KNOB);
+    lv_obj_set_style_bg_color(s_lock_switch, AURIS_COLOR_ON_SURFACE, LV_PART_KNOB);
+    lv_obj_set_style_bg_opa(s_lock_switch, LV_OPA_COVER, LV_PART_KNOB);
+    lv_obj_set_style_pad_all(s_lock_switch, -4, LV_PART_KNOB); // a 32 px knob inside the 40 px track
+    lv_obj_clear_flag(s_lock_switch, LV_OBJ_FLAG_CHECKABLE);
+    lv_obj_add_flag(s_lock_switch, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_set_ext_click_area(s_lock_switch, 18);
+
+    s_lock_captions[0] = settings_text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
+    lv_obj_set_style_pad_top(s_lock_captions[0], 10, LV_PART_MAIN);
+    s_lock_sliders[0] = page_slider(col, 0, POD_TOUCH_HOLD_STEP_COUNT - 1, hold_step_of(s->slider_hold_ms),
+                                    SLIDER_HOLD_VOLUME);
+
+    s_lock_captions[1] = settings_text_label(col, &auris_text_18, AURIS_COLOR_CAPTION);
+    lv_obj_set_style_pad_top(s_lock_captions[1], 10, LV_PART_MAIN);
+    s_lock_sliders[1] = page_slider(col, 0, POD_TOUCH_HOLD_STEP_COUNT - 1, hold_step_of(s->mute_hold_ms),
+                                    SLIDER_HOLD_MUTE);
+
+    touch_lock_page_sync();
 }
 
 // --- Language page ----------------------------------------------------------------------------
@@ -1453,6 +1583,9 @@ static void page_build(page_t kind)
     case PAGE_INFO:
         page_build_info();
         break;
+    case PAGE_TOUCH_LOCK:
+        page_build_touch_lock();
+        break;
 #ifdef POD_DEV_TOOLS
     case PAGE_DEV_HUB:
         hub_build();
@@ -1554,9 +1687,12 @@ static const char *s_shown_icon;
 static char s_shown_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
 static bool s_status_valid;
 
+// In display order: a button's id is also its index in the grid (settings_panel_bench_point,
+// lock_button_tint).
 typedef enum
 {
     BUTTON_DISPLAY = 0,
+    BUTTON_TOUCH_LOCK,
     BUTTON_ROTATE,
     BUTTON_LANGUAGE,
     BUTTON_INFO,
@@ -1569,6 +1705,7 @@ typedef enum
 // is laid out as a release build's is.
 static const button_def_t s_buttons[] = {
     {AURIS_ICON_DISPLAY, NULL, BUTTON_DISPLAY},
+    {AURIS_ICON_TOUCH_LOCK, NULL, BUTTON_TOUCH_LOCK},
     {AURIS_ICON_ROTATE, NULL, BUTTON_ROTATE},
     {AURIS_ICON_LANGUAGE, NULL, BUTTON_LANGUAGE},
     {AURIS_ICON_INFO, NULL, BUTTON_INFO},
@@ -1748,6 +1885,10 @@ static void button_activate(button_t which)
     case BUTTON_DISPLAY:
         page_open(PAGE_DISPLAY);
         break;
+    case BUTTON_TOUCH_LOCK:
+        // A tap toggles; a hold opens the page (panel_event_cb, lock_hold_*).
+        touch_lock_toggle();
+        break;
     case BUTTON_ROTATE:
         rotate_once();
         break;
@@ -1812,6 +1953,74 @@ static void apply_panel_step(lv_coord_t step)
     kinetic_track(&s_panel_kinetic);
 }
 
+// The touch lock button: a tap toggles the lock, a hold opens its page (user, 2026-12-05). While
+// held the button shrinks a little, over the hold; reaching its end opens the page, and the finger
+// then presses nothing until it is lifted. The shrink is a transform, which draws the circle smaller
+// without moving the row's other buttons.
+#define LOCK_HOLD_MS LV_INDEV_DEF_LONG_PRESS_TIME // LVGL's own long-press default (400 ms), which the user kept
+#define LOCK_HOLD_SHRINK_PX 6  // per side: 104 px to 92 px
+
+static bool s_lock_holding;
+
+static lv_obj_t *panel_button(button_t which)
+{
+    return lv_obj_get_parent(s_grid.glyphs[which]);
+}
+
+// Neutral when off, the accent when on — the one panel button with a state of its own.
+static void lock_button_tint(void)
+{
+    if (s_panel == NULL)
+    {
+        return;
+    }
+    lv_obj_t *b = panel_button(BUTTON_TOUCH_LOCK);
+    const bool on = pod_settings()->touch_lock_on != 0u;
+    lv_obj_set_style_bg_color(b, on ? AURIS_COLOR_ACCENT : AURIS_COLOR_PANEL_BUTTON, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(b, on ? AURIS_COLOR_ACCENT_PRESSED : AURIS_COLOR_PANEL_BUTTON_PRESSED,
+                              LV_STATE_PRESSED);
+}
+
+static void lock_shrink_anim(void *obj, int32_t value)
+{
+    lv_obj_set_style_transform_width((lv_obj_t *)obj, (lv_coord_t)-value, LV_PART_MAIN);
+    lv_obj_set_style_transform_height((lv_obj_t *)obj, (lv_coord_t)-value, LV_PART_MAIN);
+}
+
+static void lock_hold_stop(void)
+{
+    if (!s_lock_holding)
+    {
+        return;
+    }
+    s_lock_holding = false;
+    lv_obj_t *b = panel_button(BUTTON_TOUCH_LOCK);
+    lv_anim_del(b, lock_shrink_anim);
+    lock_shrink_anim(b, 0);
+}
+
+static void lock_hold_done(lv_anim_t *finished)
+{
+    (void)finished;
+    lock_hold_stop();
+    lv_port_end_press();
+    page_open(PAGE_TOUCH_LOCK);
+}
+
+static void lock_hold_start(void)
+{
+    s_lock_holding = true;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, panel_button(BUTTON_TOUCH_LOCK));
+    lv_anim_set_exec_cb(&a, lock_shrink_anim);
+    lv_anim_set_values(&a, 0, LOCK_HOLD_SHRINK_PX);
+    lv_anim_set_time(&a, LOCK_HOLD_MS);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_ready_cb(&a, lock_hold_done);
+    lv_anim_start(&a);
+}
+
 static void panel_event_cb(lv_event_t *e)
 {
     const lv_event_code_t code = lv_event_get_code(e);
@@ -1829,6 +2038,12 @@ static void panel_event_cb(lv_event_t *e)
         // Grabbing it mid-slide stops it where it is, and the finger carries on from there.
         lv_anim_del(&s_panel_slide, slide_anim_exec);
         track_press(&s_panel_touch, e);
+        lock_hold_stop();
+        if (s_panel_touch.target == panel_button(BUTTON_TOUCH_LOCK) && s_panel_slide.pos == 0 &&
+            grid_shows(&s_grid, s_panel_touch.target))
+        {
+            lock_hold_start();
+        }
         kinetic_press(&s_panel_kinetic);
         s_panel_slide.from_shown = (s_panel_slide.pos == 0);
         slide_samples_reset(&s_panel_slide);
@@ -1840,12 +2055,14 @@ static void panel_event_cb(lv_event_t *e)
         {
             break;
         }
+        lock_hold_stop(); // a drag that started on the button is the list's or the panel's
         apply_panel_step((lv_coord_t)(p.y - s_panel_touch.last.y));
         s_panel_touch.last = p;
         break;
 
     case LV_EVENT_RELEASED:
     case LV_EVENT_PRESS_LOST:
+        lock_hold_stop(); // let go before the hold's end: a tap, handled below like any other
         if (s_panel_touch.moved)
         {
             apply_panel_step((lv_coord_t)(p.y - s_panel_touch.last.y)); // the lift point
@@ -2028,6 +2245,7 @@ void settings_panel_init(void)
     s_panel = disc_create();
     lv_obj_add_event_cb(s_panel, panel_event_cb, LV_EVENT_ALL, NULL);
     grid_create(&s_grid, s_panel, s_buttons, (uint8_t)BUTTON_COUNT);
+    lock_button_tint();
     s_scrollbar = scrollbar_create(s_panel);
 
     s_scroll = 0;
@@ -2047,6 +2265,9 @@ void settings_panel_pull_begin(lv_coord_t dy, uint32_t press_t)
 {
     lv_anim_del(&s_panel_slide, slide_anim_exec);
     lv_obj_clear_flag(s_panel, LV_OBJ_FLAG_HIDDEN);
+    // The lock can change outside the panel (the render benchmark sets it), so its button is
+    // brought up to date each time the panel comes out.
+    lock_button_tint();
 
     // Always opens at the end of its list (user's spec).
     kinetic_stop(&s_panel_kinetic);
@@ -2137,6 +2358,9 @@ static void page_drop(void)
 // Every page closed and the panel hidden, at once, with no slide.
 static void panel_drop(void)
 {
+    // A hold on the lock button gets no release when the press is cancelled (a transfer), so its
+    // animation is stopped here, or it would open the page over whatever took the panel away.
+    lock_hold_stop();
     page_drop();
     lv_anim_del(&s_panel_slide, slide_anim_exec);
     kinetic_stop(&s_panel_kinetic);

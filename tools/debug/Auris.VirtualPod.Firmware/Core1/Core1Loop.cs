@@ -43,7 +43,7 @@ public sealed class Core1Loop
         _trace = trace;
         Input = input;
         Panel = new SettingsPanel(settings, input, devTools, diag, trace);
-        Main = new MainScreen(input, Panel, intents, trace);
+        Main = new MainScreen(settings, input, Panel, intents, trace);
         Panel.DevToolsReset += Main.Probe.Reset;
     }
 
@@ -230,6 +230,9 @@ public sealed class Core1Loop
             Alias = Main.Alias,
             MutePressed = Main.MutePressed,
             ArcPressed = Main.ArcPressed,
+            ArcArmed = Main.ArcArmed,
+            MuteHoldPending = Main.MuteHoldPending,
+            TouchLockIcon = view == ScreenView.Controls && settings.TouchLockOn,
             AdoptionHeld = Main.AdoptionHeld,
             Panel = Panel.State,
             PanelOffsetPercent = Panel.OffsetPercent,

@@ -28,15 +28,23 @@
 
 #include "pod_settings.h"
 
-// Bumped whenever pod_settings_values_t changes shape. A record whose version does not match is
-// treated as absent, so an older Pod updated to newer firmware falls back to defaults rather than
-// reading one field's bytes as another's. When there is a real installed base to care about, this
-// is the hook a migration goes on - read the old shape, translate, write the new one.
-#define POD_SETTINGS_LAYOUT_VERSION 1
+// Bumped whenever pod_settings_values_t changes shape. A record of a layout this firmware knows how
+// to read is carried forward (settings_store.c reads layout 1); any other is treated as absent, so
+// the Pod falls back to defaults rather than reading one field's bytes as another's.
+// Layout 2, the first after Pod firmware 1.0.0, added the touch lock.
+#define POD_SETTINGS_LAYOUT_VERSION 2
 
-// False if no valid record exists (blank flash, failed CRC, or a version mismatch), leaving *out
-// untouched. The caller supplies the defaults in that case.
-bool pod_settings_store_load(pod_settings_values_t *out);
+typedef enum
+{
+    POD_SETTINGS_LOAD_ABSENT,   // no valid record (blank flash, failed CRC, unknown layout); *out untouched
+    POD_SETTINGS_LOAD_CURRENT,  // a record of today's layout; *out is it
+    POD_SETTINGS_LOAD_MIGRATED, // an older layout; the fields it had are in *out, the rest untouched.
+                                // Nothing was written: the caller marks the set dirty so the next
+                                // commit saves it in today's layout.
+} pod_settings_load_t;
+
+// The caller fills *out with defaults first; a load overwrites what the stored record holds.
+pod_settings_load_t pod_settings_store_load(pod_settings_values_t *out);
 
 // Writes to whichever slot is not currently live. False if flash refused the write
 // (storage/flash_raw.h), in which case what was already stored remains intact.

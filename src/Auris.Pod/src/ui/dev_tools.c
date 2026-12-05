@@ -550,7 +550,7 @@ enum
     DIAG_USB_SINCE,
     // GESTURE PROBE (temporary, docs/pod/08-open-product-decisions.md §8): the Gestures page.
     DIAG_GESTURE_FIRST,
-    DIAG_GESTURE_LAST = DIAG_GESTURE_FIRST + 19, // 20 rows: 7 arc, 7 mute disc, 6 Core 0
+    DIAG_GESTURE_LAST = DIAG_GESTURE_FIRST + 21, // 22 rows: 8 arc, 8 mute disc, 6 Core 0
     DIAG_COUNT
 };
 
@@ -1100,6 +1100,7 @@ static const gesture_row_t s_gesture_rows[] = {
     GP(arc_uncontrollable, "Not controllable", true),
     GP(arc_ring_full, "Ring full", true),
     GP(arc_dead_gap, "Dead gap", false),
+    GP(arc_hold_dropped, "Lock, moved early", false),
     GP(arc_press_lost, "Press lost", true),
     GP(deltas_refused, "Values dropped", true),
     {"Mute disc", GSRC_CARD, 0, false, false},
@@ -1107,6 +1108,7 @@ static const gesture_row_t s_gesture_rows[] = {
     GP(mute_begun, "Toggles", false),
     GP(mute_moved, "Moved", false),
     GP(mute_pulls, "Pulls", false),
+    GP(mute_hold_short, "Lock, let go early", false),
     GP(mute_press_lost, "Press lost", true),
     GP(mute_uncontrollable, "Not controllable", true),
     GP(mute_ring_full, "Ring full", true),

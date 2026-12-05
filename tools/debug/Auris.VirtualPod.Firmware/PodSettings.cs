@@ -21,6 +21,21 @@ public sealed record PodSettingsValues
 
     public byte ThemeId { get; init; }
 
+    /// <summary>Touch lock: the volume arc's hold time, ms; 0 means the arc is not locked (docs/pod/05-touch-interaction.md §5.5).</summary>
+    public ushort SliderHoldMs { get; init; }
+
+    /// <summary>Touch lock: the mute's hold time, ms; 0 means the mute is not locked.</summary>
+    public ushort MuteHoldMs { get; init; }
+
+    /// <summary>Touch lock on. The two hold times are kept while it is off.</summary>
+    public bool TouchLockOn { get; init; }
+
+    /// <summary><c>POD_TOUCH_HOLD_STEPS_MS</c>: the hold times offered, 0 ("Off") first.</summary>
+    public static readonly IReadOnlyList<ushort> HoldStepsMs = [0, 200, 400, 600, 1000, 1500];
+
+    /// <summary><c>POD_TOUCH_HOLD_DEFAULT_MS</c>: both times, when the lock is turned on with neither control locked.</summary>
+    public const ushort HoldDefaultMs = 600;
+
     public static readonly PodSettingsValues Defaults = new();
 }
 
@@ -86,6 +101,40 @@ public sealed class PodSettings
 
     public byte SetThemeId(int value) => Set(v => v with { ThemeId = (byte)Math.Clamp(value, 0, byte.MaxValue) }).ThemeId;
 
+    /// <summary><c>pod_settings_set_slider_hold_ms</c>: snaps to a step; both times at 0 turn the lock off.</summary>
+    public ushort SetSliderHoldMs(int value) =>
+        Set(v => SettleTouchLock(v with { SliderHoldMs = SnapHoldMs(value) })).SliderHoldMs;
+
+    /// <summary><c>pod_settings_set_mute_hold_ms</c>.</summary>
+    public ushort SetMuteHoldMs(int value) =>
+        Set(v => SettleTouchLock(v with { MuteHoldMs = SnapHoldMs(value) })).MuteHoldMs;
+
+    /// <summary><c>pod_settings_set_touch_lock_on</c>: turning it on with neither control locked sets both to the default.</summary>
+    public bool SetTouchLockOn(bool on) => Set(v =>
+        on && v.SliderHoldMs == 0 && v.MuteHoldMs == 0
+            ? v with { TouchLockOn = true, SliderHoldMs = PodSettingsValues.HoldDefaultMs, MuteHoldMs = PodSettingsValues.HoldDefaultMs }
+            : v with { TouchLockOn = on }).TouchLockOn;
+
+    /// <summary><c>pod_settings_slider_hold_ms</c>: what the arc obeys, 0 when the lock is off.</summary>
+    public ushort SliderHoldInForceMs
+    {
+        get
+        {
+            var v = Values;
+            return v.TouchLockOn ? v.SliderHoldMs : (ushort)0;
+        }
+    }
+
+    /// <summary><c>pod_settings_mute_hold_ms</c>.</summary>
+    public ushort MuteHoldInForceMs
+    {
+        get
+        {
+            var v = Values;
+            return v.TouchLockOn ? v.MuteHoldMs : (ushort)0;
+        }
+    }
+
     /// <summary>The <c>__sev()</c> that follows a commit request: wakes Core 0.</summary>
     public event Action? CommitRequested;
 
@@ -146,14 +195,35 @@ public sealed class PodSettings
 
     private static byte ClampPercent(int value) => (byte)Math.Clamp(value, 0, PodSettingsValues.PercentMax);
 
-    private static PodSettingsValues Sanitize(PodSettingsValues v) => v with
+    /// <summary><c>snap_hold_ms</c>: the nearest step, the lower one on a tie.</summary>
+    private static ushort SnapHoldMs(int value)
+    {
+        var best = PodSettingsValues.HoldStepsMs[0];
+        foreach (var step in PodSettingsValues.HoldStepsMs)
+        {
+            if (Math.Abs(step - value) < Math.Abs(best - value))
+            {
+                best = step;
+            }
+        }
+
+        return best;
+    }
+
+    /// <summary><c>settle_touch_lock</c>: with neither control locked, the lock goes off by itself.</summary>
+    private static PodSettingsValues SettleTouchLock(PodSettingsValues v) =>
+        v.TouchLockOn && v.SliderHoldMs == 0 && v.MuteHoldMs == 0 ? v with { TouchLockOn = false } : v;
+
+    private static PodSettingsValues Sanitize(PodSettingsValues v) => SettleTouchLock(v with
     {
         Brightness = Math.Min(v.Brightness, (byte)PodSettingsValues.PercentMax),
         DimBrightness = Math.Min(v.DimBrightness, (byte)PodSettingsValues.PercentMax),
         IdleDimTimeoutS = Math.Min(v.IdleDimTimeoutS, (ushort)PodSettingsValues.IdleTimeoutMaxS),
         Orientation = (byte)(v.Orientation % 4),
         LanguageId = PodLanguages.IsKnown(v.LanguageId) ? v.LanguageId : PodLanguages.English,
-    };
+        SliderHoldMs = SnapHoldMs(v.SliderHoldMs),
+        MuteHoldMs = SnapHoldMs(v.MuteHoldMs),
+    });
 }
 
 /// <summary>src/Auris.Pod/src/ui/i18n.c's catalogue: stable ids, never positions.</summary>

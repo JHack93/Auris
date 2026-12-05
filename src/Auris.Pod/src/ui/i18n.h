@@ -34,6 +34,11 @@ typedef enum
     STR_SERIAL,
     STR_HARDWARE,
 
+    STR_TOUCH_LOCK, // the touch lock's page title (docs/pod/05-touch-interaction.md §5.5)
+    STR_LOCK_VOLUME, // its caption for the volume arc's hold time
+    STR_LOCK_MUTE,   // and for the mute's
+    STR_OFF,         // a hold time of zero: that control is not locked
+
     STR_COUNT
 } str_id_t;
 

@@ -30,6 +30,10 @@ static const char *const s_english[STR_COUNT] = {
     [STR_PROTOCOL] = "Protocol",
     [STR_SERIAL] = "Serial",
     [STR_HARDWARE] = "Hardware",
+    [STR_TOUCH_LOCK] = "Touch lock",
+    [STR_LOCK_VOLUME] = "Volume",
+    [STR_LOCK_MUTE] = "Mute",
+    [STR_OFF] = "Off",
 };
 
 static const char *const s_italian[STR_COUNT] = {
@@ -54,6 +58,10 @@ static const char *const s_italian[STR_COUNT] = {
     [STR_PROTOCOL] = "Protocollo",
     [STR_SERIAL] = "Seriale",
     [STR_HARDWARE] = "Hardware",
+    [STR_TOUCH_LOCK] = "Blocco tocco",
+    [STR_LOCK_VOLUME] = "Volume",
+    [STR_LOCK_MUTE] = "Muto",
+    [STR_OFF] = "Off",
 };
 
 typedef struct

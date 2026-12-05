@@ -33,8 +33,10 @@ public sealed class VirtualPodController(VirtualPodDevice device, TraceHub trace
         ("swipe <x1> <y1> <x2> <y2> [ms]", "A straight drag between two panel points"),
         ("press <x> <y> | move <x> <y> | release", "Raw touch, one sample at a time"),
         ("pull-settings", "Drag down from the mute disc: opens the settings panel"),
-        ("panel <display|rotate|language|info|dev>", "A button of the open settings panel"),
-        ("slider <brightness|idle-brightness|dim-after> <value>", "A Display page slider (dim-after takes a step 0-7)"),
+        ("panel <display|touch-lock|rotate|language|info|dev>", "Tap a button of the open settings panel"),
+        ("hold-panel touch-lock", "Hold the touch lock button: opens its page"),
+        ("lock-switch", "Tap the touch lock page's switch"),
+        ("slider <brightness|idle-brightness|dim-after|lock-volume|lock-mute> <value>", "A Display or Touch lock page slider (dim-after: step 0-7; lock-*: step 0-5, 0 = Off)"),
         ("language <id>", "Pick a language on the Language page (0 English, 1 Italiano)"),
         ("devtools <bench|link|input|draw|system|record|freeze|reset>", "A button of the Dev Tools hub: open a page over it, start/stop Core 0's recording, freeze the pages, or reset the peaks"),
         ("back", "Swipe a settings page away"),
@@ -83,7 +85,9 @@ public sealed class VirtualPodController(VirtualPodDevice device, TraceHub trace
                 "close-panel" => await GestureAsync(Gestures.Swipe(Ui(PanelGeometry.Center, 330), Ui(PanelGeometry.Center, 60), 150, ReadPeriod), cancellationToken),
 
                 "panel" => await Core1Async(f => f.Core1.Panel.PressButton(args[0].ToLowerInvariant()), $"no '{args[0]}' button on an open panel", cancellationToken),
-                "slider" => await Core1Async(f => f.Core1.Panel.SetSlider(args[0].ToLowerInvariant(), Int(args[1])), "no such slider on an open Display page", cancellationToken),
+                "hold-panel" => await Core1Async(f => f.Core1.Panel.HoldButton(args[0].ToLowerInvariant()), $"no '{args[0]}' button to hold on an open panel", cancellationToken),
+                "lock-switch" => await Core1Async(f => f.Core1.Panel.TapTouchLockSwitch(), "not on the Touch lock page", cancellationToken),
+                "slider" => await Core1Async(f => f.Core1.Panel.SetSlider(args[0].ToLowerInvariant(), Int(args[1])), "no such slider on the open page", cancellationToken),
                 "language" => await Core1Async(f => f.Core1.Panel.SelectLanguage((byte)Int(args[0])), "not on the Language page, or an unknown id", cancellationToken),
                 "devtools" => await Core1Async(f => f.Core1.Panel.DevToolsAction(args[0].ToLowerInvariant()), "not on the Dev Tools hub, or an unknown button", cancellationToken),
 

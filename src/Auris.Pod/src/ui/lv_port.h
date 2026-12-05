@@ -50,6 +50,11 @@ void lv_port_apply_input_tunables(void);
 // release. For a Bulk transfer taking the screen away mid-gesture (ui/main_screen.c).
 void lv_port_cancel_press(void);
 
+// The same, and the finger still down then presses nothing until it is lifted: for a hold that has
+// done its job, so the page it opened does not take the same finger as a new press
+// (ui/settings_panel.c, the touch lock button).
+void lv_port_end_press(void);
+
 // LVGL's clock, ms (lv_conf.h's LV_TICK_CUSTOM_SYS_TIME_EXPR): the SDK's, except during a render
 // benchmark run (lv_port_bench_begin below).
 uint32_t lv_port_tick_ms(void);

@@ -33,6 +33,14 @@ run next. Run them from this folder, with the font files copied into it, exactly
 `--font` or `-o` path would publish the developer's own folders. The codepoints file is read rather than hardcoded because Material Symbols
 reassigned values from the legacy Material Icons set (`mic` is `e31d`, not `e029`).
 
+## Reshaped glyphs
+
+An icon may carry `reshape_lock` in `icons.json` (today the lock, in both fonts that carry it): the generator then
+prints a step 1b, which runs `reshape_lock.py` on a copy of the instanced font, and converts that
+font from the copy. The script moves the lock body's sides and top by whole pixels at the font's
+size, so strokes keep their thickness and the shackle renders exactly as Material's does. It needs
+only `fonttools`.
+
 ## Text fonts
 
 `icons.json`'s `text_fonts` block also describes `auris_text_24` and `auris_text_18`. They are

@@ -27,6 +27,10 @@ void main_screen_apply_tunables(void);
 // slide note in ui/settings_panel.c). Cheap to call repeatedly; only a change does anything.
 void main_screen_set_covered(bool covered);
 
+// Shows or hides the touch lock's icon beside the link indicator after the setting changed
+// (docs/pod/05-touch-interaction.md §5.5). The hold times themselves are read at each press.
+void main_screen_refresh_touch_lock(void);
+
 #ifdef POD_DEV_TOOLS
 #include "lvgl.h"
 
@@ -53,12 +57,14 @@ typedef struct
     uint32_t arc_uncontrollable; // refused: not controllable
     uint32_t arc_ring_full;    // refused: no room in the intent ring
     uint32_t arc_dead_gap;     // refused: in the arc's dead gap
+    uint32_t arc_hold_dropped; // touch lock: moved before the hold time, so the press did nothing
     uint32_t arc_press_lost;   // a bracket closed by PRESS_LOST rather than a release
     uint32_t deltas_refused;   // values dropped mid-gesture for want of ring room
     uint32_t mute_presses;     // every press that landed on the mute disc
     uint32_t mute_begun;       // ... that sent a toggle
     uint32_t mute_moved;       // ... that moved past the tap limit (a pull, or nothing)
     uint32_t mute_pulls;       // ... of which became the settings pull
+    uint32_t mute_hold_short;  // touch lock: released before the hold time, so nothing was sent
     uint32_t mute_press_lost;  // ... that LVGL ended with PRESS_LOST
     uint32_t mute_uncontrollable; // refused: not controllable
     uint32_t mute_ring_full;   // refused: no room in the intent ring

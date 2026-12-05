@@ -22,6 +22,26 @@ typedef struct
     uint32_t crc32;
 } settings_record_t;
 
+// Layout 1, as firmware before the touch lock wrote it: the same header around an 8-byte payload
+// that is byte for byte the first 8 bytes of today's (pod_settings.h). Read only, to carry a Pod's
+// settings across the update; it is never written (docs/pod/09-runtime-tunables.md §9.5).
+#define POD_SETTINGS_LAYOUT_V1 1
+#define POD_SETTINGS_V1_PAYLOAD_BYTES 8u
+
+typedef struct
+{
+    uint32_t magic;
+    uint16_t layout_version;
+    uint16_t payload_bytes;
+    uint32_t sequence;
+    uint8_t values[POD_SETTINGS_V1_PAYLOAD_BYTES];
+    uint32_t crc32;
+} settings_record_v1_t;
+
+_Static_assert(sizeof(settings_record_v1_t) == 24, "layout 1's record size is fixed by the Pods that wrote it");
+_Static_assert(offsetof(pod_settings_values_t, reserved) + 1u == POD_SETTINGS_V1_PAYLOAD_BYTES,
+               "layout 1's payload is the prefix of today's, up to and including `reserved`");
+
 // ---------------------------------------------------------------------------------------------
 // Slot geometry. The single invariant everything below rests on:
 //
@@ -65,8 +85,8 @@ enum
 // If this fires, the record has outgrown a sector and the geometry above no longer applies: slots
 // must then become whole SECTORS (sector-aligned, rounded up), journalling stops helping entirely
 // because there is nowhere left to append, and every save erases. That case is deliberately not
-// implemented - it would be untested code for a situation that, at 8 bytes of payload, is a
-// factor of ~500 away. A record approaching sector size is also the signal that this is no longer
+// implemented - it would be untested code for a situation that, at 16 bytes of payload, is a
+// factor of ~250 away. A record approaching sector size is also the signal that this is no longer
 // settings but a blob, which docs/pod/09-runtime-tunables.md §9.3's blob region already exists to hold. See docs/pod/09-runtime-tunables.md §9.5.
 _Static_assert(sizeof(settings_record_t) <= FLASH_SECTOR_SIZE,
                "settings record outgrew a sector - see docs/pod/09-runtime-tunables.md §9.5 for the whole-sector rule");
@@ -76,7 +96,10 @@ _Static_assert(sizeof(settings_record_t) <= FLASH_SECTOR_SIZE,
 // silently move every slot and make every stored record unreadable - with no symptom beyond
 // settings quietly reverting to defaults. Tripping this assert is the intended way to find out
 // that POD_SETTINGS_LAYOUT_VERSION needs bumping too.
-_Static_assert(sizeof(settings_record_t) == 24, "settings record size is part of the stored format");
+_Static_assert(sizeof(settings_record_t) == 32, "settings record size is part of the stored format");
+// Both layouts share one slot geometry, so a layout-1 record is found where layout 2 looks.
+_Static_assert(sizeof(settings_record_v1_t) <= 256u && sizeof(settings_record_t) <= 256u,
+               "both layouts select the same slot size");
 _Static_assert(FLASH_SECTOR_SIZE % SLOT_BYTES == 0, "slot must tile the sector exactly");
 _Static_assert(SLOT_BYTES % FLASH_PAGE_SIZE == 0, "slot must be a whole number of pages");
 _Static_assert(SLOTS_PER_SECTOR >= 1, "at least one slot per sector");
@@ -85,6 +108,8 @@ _Static_assert(SLOTS_PER_SECTOR >= 1, "at least one slot per sector");
 static uint32_t s_live_sequence;
 static uint32_t s_live_slot;
 static bool s_have_live;
+// The live record is layout 1, carried forward and not yet saved in today's layout.
+static bool s_live_is_v1;
 
 // Bitwise rather than table-driven: the payload is a couple of dozen bytes, so the 1 KB table
 // would cost more flash than the whole record and buy time nobody is waiting for.
@@ -125,9 +150,9 @@ static bool record_is_valid(const settings_record_t *rec)
     {
         return false;
     }
-    // A record written by a different layout is treated as absent rather than reinterpreted. It
-    // stays in flash, ignored, until its sector comes round in the rotation - harmless, because
-    // the scan skips it and the sequence comparison never sees it.
+    // A record written by a layout this firmware does not know is treated as absent rather than
+    // reinterpreted. It stays in flash, ignored, until its sector comes round in the rotation -
+    // harmless, because the scan skips it and the sequence comparison never sees it.
     if (rec->layout_version != POD_SETTINGS_LAYOUT_VERSION)
     {
         return false;
@@ -139,16 +164,29 @@ static bool record_is_valid(const settings_record_t *rec)
     return crc32_of(rec, offsetof(settings_record_t, crc32)) == rec->crc32;
 }
 
-bool pod_settings_store_load(pod_settings_values_t *out)
+// The header is shared, so the magic, version and size are read through the layout-1 shape too.
+static bool record_v1_is_valid(const settings_record_v1_t *rec)
+{
+    return rec->magic == SETTINGS_MAGIC && rec->layout_version == POD_SETTINGS_LAYOUT_V1 &&
+           rec->payload_bytes == POD_SETTINGS_V1_PAYLOAD_BYTES &&
+           crc32_of(rec, offsetof(settings_record_v1_t, crc32)) == rec->crc32;
+}
+
+pod_settings_load_t pod_settings_store_load(pod_settings_values_t *out)
 {
     const settings_record_t *live = NULL;
+    bool live_is_v1 = false;
     uint32_t live_slot = 0;
     uint32_t best_sequence = 0;
 
     for (uint32_t slot = 0; slot < TOTAL_SLOTS; slot++)
     {
         const settings_record_t *rec = slot_at(slot);
-        if (!record_is_valid(rec))
+        // Sequences continue across layouts (a save always takes the live one plus one), so a
+        // layout-1 record competes on the same terms: once a layout-2 record has been saved after
+        // it, it is never live again.
+        const bool is_v1 = !record_is_valid(rec) && record_v1_is_valid((const settings_record_v1_t *)rec);
+        if (!is_v1 && !record_is_valid(rec))
         {
             continue;
         }
@@ -158,6 +196,7 @@ bool pod_settings_store_load(pod_settings_values_t *out)
         if (live == NULL || rec->sequence > best_sequence)
         {
             live = rec;
+            live_is_v1 = is_v1;
             live_slot = slot;
             best_sequence = rec->sequence;
         }
@@ -165,33 +204,58 @@ bool pod_settings_store_load(pod_settings_values_t *out)
 
     if (live == NULL)
     {
-        // Blank region on a new device, every record failing its CRC, or a layout change. Either
+        // Blank region on a new device, every record failing its CRC, or an unknown layout. Either
         // way the caller's defaults stand and the first save takes slot 0.
         s_have_live = false;
+        s_live_is_v1 = false;
         s_live_sequence = 0;
         s_live_slot = 0;
-        return false;
+        return POD_SETTINGS_LOAD_ABSENT;
     }
 
-    memcpy(out, &live->values, sizeof(*out));
     s_live_sequence = best_sequence;
     s_live_slot = live_slot;
     s_have_live = true;
-    return true;
+    s_live_is_v1 = live_is_v1;
+
+    if (live_is_v1)
+    {
+        // Layout 1's payload is today's prefix: copy it over the caller's defaults, which then
+        // stand for every field it did not have. Nothing is written here - this runs at boot, in
+        // the enumeration window where a flash write is fatal (pod_settings.h) - the caller marks
+        // the set dirty and the next commit saves it as layout 2.
+        memcpy(out, ((const settings_record_v1_t *)live)->values, POD_SETTINGS_V1_PAYLOAD_BYTES);
+        return POD_SETTINGS_LOAD_MIGRATED;
+    }
+
+    memcpy(out, &live->values, sizeof(*out));
+    return POD_SETTINGS_LOAD_CURRENT;
 }
 
 bool pod_settings_store_save(const pod_settings_values_t *values)
 {
     // Always the NEXT slot, never the live one. Advancing by exactly one is what makes the erase
     // rule below sufficient: the only slot that can ever need an erase is the first of a sector,
-    // because reaching it means the previous save filled the sector before it.
-    const uint32_t target = s_have_live ? ((s_live_slot + 1u) % TOTAL_SLOTS) : 0u;
+    // because reaching it means the previous save filled the sector before it. The one exception
+    // below jumps to a sector start, which the same rule erases.
+    uint32_t target = s_have_live ? ((s_live_slot + 1u) % TOTAL_SLOTS) : 0u;
+    if (s_have_live && s_live_is_v1)
+    {
+        // The first save after carrying a layout-1 record forward starts the next sector instead.
+        // Firmware that only knows layout 1 — after an A/B rollback or a downgrade — keeps that
+        // record live and writes the slot after it next; were our record there, its program would
+        // land on unerased flash and every save it made would fail. A fresh sector leaves that slot
+        // erased, and when the older firmware's writes reach this sector, its erase removes our
+        // unreadable record (docs/pod/09-runtime-tunables.md §9.5). The live record is in the
+        // sector before, so the erase below cannot touch it.
+        target = ((s_live_slot / SLOTS_PER_SECTOR + 1u) * SLOTS_PER_SECTOR) % TOTAL_SLOTS;
+    }
     const uint32_t target_offset = slot_offset(target);
 
     if (target % SLOTS_PER_SECTOR == 0)
     {
-        // Erasing this sector cannot touch the live record: the live one is in the slot before
-        // the target, which is in a different sector (guaranteed by >= 2 sectors, flash_layout.h).
+        // Erasing this sector cannot touch the live record: the live one is in the sector before
+        // the target's (guaranteed by >= 2 sectors, flash_layout.h).
         // That is the whole A/B guarantee, generalised - the previous record stays whole and
         // readable until the new one is fully written and verified, including across the wrap
         // from the last slot of the region back to the first.
@@ -236,5 +300,6 @@ bool pod_settings_store_save(const pod_settings_values_t *values)
     s_live_sequence = rec.sequence;
     s_live_slot = target;
     s_have_live = true;
+    s_live_is_v1 = false;
     return true;
 }

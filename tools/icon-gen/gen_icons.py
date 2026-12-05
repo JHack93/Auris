@@ -175,6 +175,22 @@ def main():
             f"-o MaterialSymbolsRounded-opsz{font['opsz']}.ttf"
         )
 
+    # A font holding a reshaped glyph is converted from its own copy of the instance, with the
+    # glyph changed for that font's pixel size; every other glyph in it is untouched.
+    source_of = {}
+    reshaped = [(f, i) for f in spec["fonts"] for i in members_of(spec, f["name"]) if i.get("reshape_lock")]
+    if reshaped:
+        print("\n# 1b. reshape glyphs for the size they are drawn at (reshape_lock.py):")
+    for font, icon in reshaped:
+        r = icon["reshape_lock"]
+        src = source_of.get(font["name"], f"MaterialSymbolsRounded-opsz{font['opsz']}.ttf")
+        out = f"MaterialSymbolsRounded-opsz{font['opsz']}-{font['name']}.ttf"
+        print(
+            f"python reshape_lock.py {src} {out} 0x{upstream[icon['glyph']]:04X} "
+            f"{font['px']} {r['widen_px']} {r['shorten_px']}"
+        )
+        source_of[font["name"]] = out
+
     print("\n# 2. extract and remap each glyph to its Auris codepoint:")
     for font in spec["fonts"]:
         members = members_of(spec, font["name"])
@@ -183,8 +199,9 @@ def main():
         ranges = " ".join(
             f"--range 0x{upstream[i['glyph']]:04X}=>{i['codepoint']}" for i in members
         )
+        source = source_of.get(font["name"], f"MaterialSymbolsRounded-opsz{font['opsz']}.ttf")
         print(
-            f"lv_font_conv --font MaterialSymbolsRounded-opsz{font['opsz']}.ttf "
+            f"lv_font_conv --font {source} "
             f"{ranges} --size {font['px']} --bpp {font['bpp']} --format lvgl "
             f"--no-compress --lv-include lvgl.h "
             f"-o ../../src/Auris.Pod/src/ui/{font['name']}.c"

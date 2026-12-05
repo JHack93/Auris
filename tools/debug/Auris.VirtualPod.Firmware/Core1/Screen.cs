@@ -89,6 +89,7 @@ public enum PanelPage
     Display,
     Language,
     Info,
+    TouchLock,
 
     /// <summary>The Dev Tools hub; the pages below open over it and close back to it.</summary>
     DevTools,
@@ -128,6 +129,15 @@ public sealed record ScreenModel
 
     public bool MutePressed { get; init; }
     public bool ArcPressed { get; init; }
+
+    /// <summary>Touch lock: the arc is drawn thicker, a locked press having reached its hold time.</summary>
+    public bool ArcArmed { get; init; }
+
+    /// <summary>Touch lock: the mute's hold ring is filling.</summary>
+    public bool MuteHoldPending { get; init; }
+
+    /// <summary>Touch lock: its icon beside the link indicator (on, and the controls showing).</summary>
+    public bool TouchLockIcon { get; init; }
 
     /// <summary>A confirmation is waiting for the finger to lift before it is adopted.</summary>
     public bool AdoptionHeld { get; init; }

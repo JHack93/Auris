@@ -7,6 +7,7 @@
 #include "auris_protocol.h" // AURIS_VOLUME_FULL_SCALE — the wire's volume scale, not a UI choice
 #include "display/co5300.h"
 #include "ipc/rings.h"
+#include "pod_settings.h" // the touch lock's hold times
 #include "pod_state.h" // pod_link_state_t — the snapshot carries it as a plain uint8_t
 #include "ui/auris_icons.h"
 #include "ui/i18n.h"
@@ -135,13 +136,31 @@
 // The two things that live in the arc's 90 deg dead gap at the bottom, stacked: the endpoint's
 // name where the link indicator used to be, and the link indicator itself pushed down to the rim.
 //
-// LINK_MARGIN is clearance from the physical edge, not padding: auris_icons_32's `link` glyph is
-// 26x14 with a line height of 14, so the label box IS the ink and nothing absorbs an overshoot.
+// LINK_MARGIN is clearance from the physical edge to the ink, not padding: auris_icons_32's `link`
+// glyph is 26x14, and nothing absorbs an overshoot. The font's line height is now the lock glyph's,
+// so the label box is taller than the link's ink; layout_lock_icon allows for the difference.
 // At x = +/-13 the panel's own circle reaches y = 465.6 of 466, so every pixel here is real.
 //
 // Judged on the panel rather than derived: 10 px cleared the rim geometrically but sat too close
 // to it to read as deliberate.
 #define LINK_MARGIN 18
+
+// The touch lock (docs/pod/05-touch-interaction.md §5.5). When on, its icon joins the link
+// indicator and the two are centred together as a pair.
+#define LOCK_GAP 8 // between the link glyph and the lock glyph
+
+// The slider's "you may drag now" cue: the whole arc thickens by 6 px, half outward and half inward
+// (user, 2026-12-05). Outward it has the 7 px between ARC_OUTER_D and the rim; 3 of them keep the
+// outer edge 4 px clear, so anti-aliasing still never touches the rim.
+#define ARC_LOCK_EXTRA_W 6
+#define ARC_LOCK_EXTRA_OUT (ARC_LOCK_EXTRA_W / 2)
+_Static_assert(ARC_OUTER_D / 2 + ARC_LOCK_EXTRA_OUT < CO5300_WIDTH / 2, "a thickened arc stays inside the panel");
+#define ARC_LOCK_ANIM_MS 120
+
+// The mute's hold progress: a thin ring just outside the solid disc, filling clockwise from the top
+// over the hold time. It clears the muted disc (DISC_D 220) and stays well inside the hit circle.
+#define HOLD_RING_D 240
+#define HOLD_RING_W 4
 
 // The Pod's name sits at exactly the height the link indicator vacated, so the two swapped places
 // rather than one of them moving into new territory. This is the centre of its ONLY line, or of
@@ -180,6 +199,8 @@ static lv_obj_t *s_disc;
 static lv_obj_t *s_icon;
 static lv_obj_t *s_touch;
 static lv_obj_t *s_link_ok;
+static lv_obj_t *s_lock_icon;
+static lv_obj_t *s_hold_ring;
 static lv_obj_t *s_name_label;
 
 // The Pod's own name (docs/service/16-pod-protocol.md §16.7) as last laid out, so the label is re-wrapped only when it changes.
@@ -260,6 +281,20 @@ static char s_alias[AURIS_AUDIO_ALIAS_LENGTH + 1];
 // this, those value changes would go out as deltas with no ChangeStart in front of them, breaking
 // the invariant that no delta ever appears outside a bracket (docs/pod/02-usb-transport.md §2.7).
 static bool s_arc_bracket;
+
+// The touch lock's progress through one press (docs/pod/05-touch-interaction.md §5.5). Each control
+// reads its hold time when the press lands, so a setting changed mid-press applies from the next.
+typedef enum
+{
+    HOLD_OFF = 0, // the control is not locked: the press behaves as it always has
+    HOLD_WAITING, // finger down and still, hold time not reached
+    HOLD_ARMED,   // hold time reached: the next movement (slider) or the release (mute) acts
+    HOLD_DROPPED, // the finger moved before the hold time: the press does nothing at all
+} hold_t;
+
+static hold_t s_mute_hold;
+static hold_t s_arc_hold;
+static lv_point_t s_arc_origin;
 
 #ifdef POD_DEV_TOOLS
 static bool s_bench_hold; // see main_screen_bench_hold
@@ -637,12 +672,61 @@ static void apply_mute_appearance(void)
     lv_obj_set_style_bg_opa(s_disc, settled_opa(), LV_PART_MAIN);
 }
 
+// The mute's touch lock (docs/pod/05-touch-interaction.md §5.5). The ring fills over the hold time,
+// and its own animation's end is what arms the toggle — no timer, no polling. Arming plays the
+// press's inward half, which a locked press has held back until now, so from there on the toggle
+// looks and behaves exactly as an unlocked one.
+static void hold_ring_anim(void *obj, int32_t value)
+{
+    lv_arc_set_value((lv_obj_t *)obj, (int16_t)value);
+}
+
+static void mute_hold_armed(lv_anim_t *finished)
+{
+    (void)finished;
+    lv_obj_add_flag(s_hold_ring, LV_OBJ_FLAG_HIDDEN);
+    if (s_mute_hold == HOLD_WAITING)
+    {
+        s_mute_hold = HOLD_ARMED;
+        press_anim_begin();
+    }
+}
+
+static void mute_hold_begin(uint16_t hold_ms)
+{
+    s_mute_hold = HOLD_WAITING;
+    lv_arc_set_value(s_hold_ring, 0);
+    lv_obj_clear_flag(s_hold_ring, LV_OBJ_FLAG_HIDDEN);
+
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_hold_ring);
+    lv_anim_set_exec_cb(&a, hold_ring_anim);
+    lv_anim_set_values(&a, 0, 360);
+    lv_anim_set_time(&a, hold_ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_linear); // progress, so it reads as time
+    lv_anim_set_ready_cb(&a, mute_hold_armed);
+    lv_anim_start(&a);
+}
+
+// The press ended or moved before arming: the ring goes and nothing else happens.
+static void mute_hold_cancel(void)
+{
+    if (s_mute_hold == HOLD_WAITING)
+    {
+        lv_anim_del(s_hold_ring, hold_ring_anim);
+        lv_obj_add_flag(s_hold_ring, LV_OBJ_FLAG_HIDDEN);
+        s_mute_hold = HOLD_DROPPED;
+    }
+}
+
 // Press / move / release, discriminated by distance rather than by LVGL's click semantics.
 //
 // Hold is detected but deliberately does NOT cancel the toggle. LVGL's long-press threshold is
 // 400 ms, which a deliberate press easily exceeds, so treating a hold as "not a tap" would make
-// the button fail for anyone pressing carefully. Long-press has no assigned function yet (docs/pod/05-touch-interaction.md §5.2);
-// when it gets one, this is where it takes the release away from the toggle.
+// the button fail for anyone pressing carefully. With the touch lock on, a hold is instead what the
+// toggle requires (docs/pod/05-touch-interaction.md §5.5), and moving past the tap limit still gives the press to the settings pull
+// whether or not the hold time was reached.
 static void touch_event_cb(lv_event_t *e)
 {
     const lv_event_code_t code = lv_event_get_code(e);
@@ -662,6 +746,23 @@ static void touch_event_cb(lv_event_t *e)
         if (indev != NULL)
         {
             lv_indev_get_point(indev, &s_press_origin);
+        }
+        s_mute_hold = HOLD_OFF;
+        {
+            const uint16_t hold_ms = pod_settings_mute_hold_ms();
+            if (hold_ms != 0u && !s_controllable)
+            {
+                // Locked, and nothing to control yet: the press can never become a toggle, even if
+                // the Pod becomes controllable before the finger lifts — that would skip the hold.
+                s_mute_hold = HOLD_DROPPED;
+                break;
+            }
+            if (hold_ms != 0u)
+            {
+                // Locked: the inward half waits for the hold (mute_hold_armed).
+                mute_hold_begin(hold_ms);
+                break;
+            }
         }
         if (s_controllable)
         {
@@ -692,6 +793,7 @@ static void touch_event_cb(lv_event_t *e)
                 s_press_moved = true;
                 // The button lets go at the moment it stops being a button, not at release — the
                 // swipe carries on over a control that has already returned to where it was.
+                mute_hold_cancel();
                 press_anim_finish(false);
                 pull_track(&p, true);
                 PROBE(mute_moved);
@@ -708,6 +810,18 @@ static void touch_event_cb(lv_event_t *e)
         {
             (void)pull_release();
             break; // already given back on the drag
+        }
+        if (s_mute_hold == HOLD_WAITING)
+        {
+            // Let go before the hold time: a brush, not a press. Nothing was shown, nothing is sent.
+            PROBE(mute_hold_short);
+            mute_hold_cancel();
+            break;
+        }
+        if (s_mute_hold == HOLD_DROPPED)
+        {
+            PROBE(mute_uncontrollable); // dropped at the press, for want of anything to control
+            break;
         }
         if (!s_controllable)
         {
@@ -737,6 +851,7 @@ static void touch_event_cb(lv_event_t *e)
         // The finger left the button without a release LVGL was willing to call one. Treated as an
         // abandoned press rather than a toggle: nothing was confirmed, so nothing should change.
         PROBE(mute_press_lost);
+        mute_hold_cancel();
         if (!s_press_moved)
         {
             s_press_moved = true;
@@ -762,7 +877,21 @@ static void touch_event_cb(lv_event_t *e)
 // toward the finger. Setting the value here, before the widget's own tracking has anything to
 // track, means its last_angle is already the finger's angle and the limiter has no gap to close.
 // Returns false if the press should be refused outright — see the dead-gap handling below.
+static bool arc_point_value(lv_obj_t *arc, int32_t *out);
+
 static bool arc_jump_to_point(lv_obj_t *arc)
+{
+    int32_t value;
+    if (!arc_point_value(arc, &value))
+    {
+        return false;
+    }
+    lv_arc_set_value(arc, (int16_t)value);
+    return true;
+}
+
+// The value the finger's position means, or false where it means none (the dead gap).
+static bool arc_point_value(lv_obj_t *arc, int32_t *out)
 {
     lv_indev_t *indev = lv_indev_get_act();
     if (indev == NULL)
@@ -819,7 +948,7 @@ static bool arc_jump_to_point(lv_obj_t *arc)
         }
     }
 
-    lv_arc_set_value(arc, lv_map(angle, 0, ARC_RANGE_DEG, 0, ARC_MAX));
+    *out = lv_map(angle, 0, ARC_RANGE_DEG, 0, ARC_MAX);
     return true;
 }
 
@@ -848,6 +977,151 @@ static void arc_hit_test_cb(lv_event_t *e)
     info->res = (dx * dx + dy * dy) > ((int32_t)TOUCH_R * TOUCH_R);
 }
 
+// The slider's touch lock (docs/pod/05-touch-interaction.md §5.5). The thickening is started at the
+// press with the hold time as its delay, and its start is what arms the slider — so the cue and the
+// permission are one event, with no timer of our own. Thickening the whole arc redraws the ring,
+// which docs/pod/04-display-rendering.md §4.3 warns about; the user chose it knowing that.
+static void arc_width_anim(void *obj, int32_t value)
+{
+    // An lv_arc grows inward from its box, so growing outward too means a bigger box: half the extra
+    // width on each side. The box stays centred (lv_obj_center), so hit tests and angles are unchanged.
+    const lv_coord_t out = (lv_coord_t)((value - ARC_WIDTH) * ARC_LOCK_EXTRA_OUT / ARC_LOCK_EXTRA_W);
+    lv_obj_set_size((lv_obj_t *)obj, ARC_OUTER_D + 2 * out, ARC_OUTER_D + 2 * out);
+    lv_obj_set_style_arc_width((lv_obj_t *)obj, (lv_coord_t)value, LV_PART_MAIN);
+    lv_obj_set_style_arc_width((lv_obj_t *)obj, (lv_coord_t)value, LV_PART_INDICATOR);
+}
+
+static void arc_hold_armed(lv_anim_t *started)
+{
+    (void)started;
+    if (s_arc_hold == HOLD_WAITING)
+    {
+        s_arc_hold = HOLD_ARMED;
+    }
+}
+
+static void arc_width_to(lv_coord_t target, uint32_t delay_ms, lv_anim_start_cb_t start_cb)
+{
+    lv_anim_del(s_arc, arc_width_anim);
+    const lv_coord_t from = lv_obj_get_style_arc_width(s_arc, LV_PART_MAIN);
+    if (from == target && start_cb == NULL)
+    {
+        return;
+    }
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, s_arc);
+    lv_anim_set_exec_cb(&a, arc_width_anim);
+    lv_anim_set_values(&a, from, target);
+    lv_anim_set_time(&a, ARC_LOCK_ANIM_MS);
+    lv_anim_set_delay(&a, delay_ms);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_start_cb(&a, start_cb);
+    lv_anim_start(&a);
+}
+
+// Back to the plain arc: whatever the press reached, the next one starts from nothing.
+static void arc_hold_end(void)
+{
+    if (s_arc_hold != HOLD_OFF)
+    {
+        arc_width_to(ARC_WIDTH, 0, NULL);
+        s_arc_hold = HOLD_OFF;
+    }
+}
+
+// The first movement after arming: the volume jumps to the finger and the bracket opens, as an
+// unlocked press does on landing (user, 2026-12-05). Until then nothing has been sent. Returns false
+// while the finger is in the dead gap, which leaves the slider armed for the next movement.
+static bool arc_hold_begin_drag(lv_obj_t *arc)
+{
+    if (!s_controllable || !pod_intent_ring_has_room(2))
+    {
+        // Refused like an unlocked press would be, for the rest of the gesture.
+#ifdef POD_DEV_TOOLS
+        if (!s_controllable)
+        {
+            PROBE(arc_uncontrollable);
+        }
+        else
+        {
+            PROBE(arc_ring_full);
+        }
+#endif
+        s_arc_hold = HOLD_DROPPED;
+        return false;
+    }
+    if (!arc_jump_to_point(arc))
+    {
+        return false;
+    }
+    PROBE(arc_begun);
+    s_arc_bracket = true;
+    s_volume_pct = (uint16_t)lv_arc_get_value(arc);
+    emit(POD_INTENT_CHANGE_START, POD_BRACKET_VOLUME);
+    emit(POD_INTENT_VOLUME_DELTA, (uint16_t)(s_volume_pct * BP_PER_PERCENT));
+    return true;
+}
+
+static void arc_hold_press(lv_obj_t *arc, uint16_t hold_ms)
+{
+    int32_t unused;
+    if (!s_controllable || !arc_point_value(arc, &unused))
+    {
+        // Refused as an unlocked press would be, judged where the finger landed.
+#ifdef POD_DEV_TOOLS
+        if (!s_controllable)
+        {
+            PROBE(arc_uncontrollable);
+        }
+        else
+        {
+            PROBE(arc_dead_gap);
+        }
+#endif
+        s_arc_hold = HOLD_DROPPED;
+        return;
+    }
+    lv_indev_t *indev = lv_indev_get_act();
+    if (indev != NULL)
+    {
+        lv_indev_get_point(indev, &s_arc_origin);
+    }
+    s_arc_hold = HOLD_WAITING;
+    arc_width_to(ARC_WIDTH + ARC_LOCK_EXTRA_W, hold_ms, arc_hold_armed);
+}
+
+static void arc_hold_pressing(lv_obj_t *arc)
+{
+    if (s_arc_bracket || (s_arc_hold != HOLD_WAITING && s_arc_hold != HOLD_ARMED))
+    {
+        return;
+    }
+    lv_indev_t *indev = lv_indev_get_act();
+    if (indev == NULL)
+    {
+        return;
+    }
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    const int32_t dx = p.x - s_arc_origin.x;
+    const int32_t dy = p.y - s_arc_origin.y;
+    const int32_t limit = (int32_t)input_tunables()->move_cancel_px;
+    if ((dx * dx + dy * dy) <= (limit * limit))
+    {
+        return; // still steady
+    }
+    if (s_arc_hold == HOLD_WAITING)
+    {
+        // Moved before the hold time: a brush along the edge, not a press. Nothing for this gesture.
+        PROBE(arc_hold_dropped);
+        s_arc_hold = HOLD_DROPPED;
+        arc_width_to(ARC_WIDTH, 0, NULL);
+        return;
+    }
+    (void)arc_hold_begin_drag(arc);
+}
+
 static void arc_event_cb(lv_event_t *e)
 {
     lv_obj_t *arc = lv_event_get_target(e);
@@ -860,7 +1134,17 @@ static void arc_event_cb(lv_event_t *e)
 
     case LV_EVENT_PRESSED:
         s_arc_bracket = false;
+        s_arc_hold = HOLD_OFF;
         PROBE(arc_presses);
+        {
+            const uint16_t hold_ms = pod_settings_slider_hold_ms();
+            if (hold_ms != 0u)
+            {
+                // Locked: nothing moves and nothing is sent until the hold and the first movement.
+                arc_hold_press(arc, hold_ms);
+                break;
+            }
+        }
         // A ring too full to open the bracket refuses the press like an uncontrollable Pod does,
         // checked before the arc jumps so a refused press moves nothing. Core 1 is the ring's only
         // producer, so the room seen here is still there for the two emits below.
@@ -891,11 +1175,22 @@ static void arc_event_cb(lv_event_t *e)
         emit(POD_INTENT_VOLUME_DELTA, (uint16_t)(s_volume_pct * BP_PER_PERCENT));
         break;
 
+    case LV_EVENT_PRESSING:
+        arc_hold_pressing(arc);
+        break;
+
     case LV_EVENT_VALUE_CHANGED:
         // Gated on the bracket, not on controllability: a press refused at the start must stay
         // refused for the whole gesture, even if the Pod becomes controllable halfway through it.
         if (!s_arc_bracket)
         {
+            if (s_arc_hold != HOLD_OFF)
+            {
+                // The widget tracks the finger by itself; a locked press puts it back before the
+                // frame is drawn, so a press that sends nothing also shows nothing. lv_arc_set_value
+                // also resets the widget's last angle, so the drag it later allows starts clean.
+                lv_arc_set_value(arc, (int16_t)s_volume_pct);
+            }
             break;
         }
         s_volume_pct = (uint16_t)lv_arc_get_value(arc);
@@ -918,6 +1213,7 @@ static void arc_event_cb(lv_event_t *e)
             emit(POD_INTENT_CHANGE_END, 0);
             s_arc_bracket = false;
         }
+        arc_hold_end();
         break;
 
     default:
@@ -1069,6 +1365,46 @@ static void update_panel_status(void)
     settings_panel_set_status(small, color, s_alias);
 }
 
+// How far a glyph's ink sits above the bottom of its label box. LINK_MARGIN measures to the ink,
+// but auris_icons_32's line height is its tallest glyph's: the lock (28 px) made it twice the link's
+// 14, which left the box no longer the link's ink and lifted the link 6 px. Read from the font, so
+// the link keeps its place whatever else the font holds.
+static lv_coord_t ink_bottom_gap(const lv_font_t *font, const char *utf8)
+{
+    lv_font_glyph_dsc_t g;
+    if (!lv_font_get_glyph_dsc(font, &g, _lv_txt_encoded_next(utf8, NULL), 0))
+    {
+        return 0;
+    }
+    return (lv_coord_t)(font->base_line + g.ofs_y);
+}
+
+// The link indicator alone sits centred at the rim; with the lock on, the two glyphs are centred as
+// a pair, link first.
+static void layout_lock_icon(bool controls)
+{
+    const lv_coord_t link_y = (lv_coord_t)(-LINK_MARGIN + ink_bottom_gap(&auris_icons_32, AURIS_ICON_LINK_OK));
+    if (!controls || pod_settings()->touch_lock_on == 0u)
+    {
+        lv_obj_add_flag(s_lock_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_align(s_link_ok, LV_ALIGN_BOTTOM_MID, 0, link_y);
+        return;
+    }
+    lv_obj_clear_flag(s_lock_icon, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_update_layout(s_link_ok);
+    lv_obj_update_layout(s_lock_icon);
+    const lv_coord_t link_w = lv_obj_get_width(s_link_ok);
+    const lv_coord_t pair_w = (lv_coord_t)(link_w + LOCK_GAP + lv_obj_get_width(s_lock_icon));
+    lv_obj_align(s_link_ok, LV_ALIGN_BOTTOM_MID, (lv_coord_t)((link_w - pair_w) / 2), link_y);
+    // The two boxes share the font's line height, so centring them centres the two glyphs' ink.
+    lv_obj_align_to(s_lock_icon, s_link_ok, LV_ALIGN_OUT_RIGHT_MID, LOCK_GAP, 0);
+}
+
+void main_screen_refresh_touch_lock(void)
+{
+    layout_lock_icon(s_view == VIEW_CONTROLS && s_view_valid);
+}
+
 static void show_view(view_t view)
 {
     const bool controls = (view == VIEW_CONTROLS);
@@ -1086,6 +1422,9 @@ static void show_view(view_t view)
             lv_obj_add_flag(control_parts[i], LV_OBJ_FLAG_HIDDEN);
         }
     }
+    // The lock icon belongs to the controls too, and only when the lock is on: a fault view has its
+    // big central icon and nowhere to put it (user, 2026-12-05).
+    layout_lock_icon(controls);
 
     if (controls)
     {
@@ -1249,6 +1588,21 @@ void main_screen_show(void)
     lv_obj_center(s_icon);
     lv_obj_clear_flag(s_icon, LV_OBJ_FLAG_CLICKABLE);
 
+    // The mute's hold progress (touch lock). Display only, hidden except while a locked press waits.
+    s_hold_ring = lv_arc_create(screen);
+    lv_obj_set_size(s_hold_ring, HOLD_RING_D, HOLD_RING_D);
+    lv_obj_center(s_hold_ring);
+    lv_arc_set_rotation(s_hold_ring, 90); // from 6 o'clock, clockwise (user, 2026-12-05)
+    lv_arc_set_bg_angles(s_hold_ring, 0, 360);
+    lv_arc_set_range(s_hold_ring, 0, 360);
+    lv_arc_set_value(s_hold_ring, 0);
+    lv_obj_remove_style(s_hold_ring, NULL, LV_PART_KNOB);
+    lv_obj_set_style_arc_opa(s_hold_ring, LV_OPA_TRANSP, LV_PART_MAIN);
+    lv_obj_set_style_arc_width(s_hold_ring, HOLD_RING_W, LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(s_hold_ring, COLOR_ON_SURFACE, LV_PART_INDICATOR);
+    lv_obj_clear_flag(s_hold_ring, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(s_hold_ring, LV_OBJ_FLAG_HIDDEN);
+
     s_touch = lv_obj_create(screen);
     lv_obj_set_size(s_touch, TOUCH_D, TOUCH_D);
     lv_obj_center(s_touch);
@@ -1287,8 +1641,16 @@ void main_screen_show(void)
     lv_label_set_text(s_link_ok, AURIS_ICON_LINK_OK);
     lv_obj_set_style_text_font(s_link_ok, &auris_icons_32, LV_PART_MAIN);
     lv_obj_set_style_text_color(s_link_ok, STATUS_OK, LV_PART_MAIN);
-    lv_obj_align(s_link_ok, LV_ALIGN_BOTTOM_MID, 0, -LINK_MARGIN);
-    lv_obj_clear_flag(s_link_ok, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(s_link_ok, LV_OBJ_FLAG_CLICKABLE); // placed by layout_lock_icon
+
+    // Says the touch lock is on (docs/pod/05-touch-interaction.md §5.5); placed by layout_lock_icon.
+    // The link indicator's colour, since it is shown only beside it.
+    s_lock_icon = lv_label_create(screen);
+    lv_label_set_text(s_lock_icon, AURIS_ICON_LOCK);
+    lv_obj_set_style_text_font(s_lock_icon, &auris_icons_32, LV_PART_MAIN);
+    lv_obj_set_style_text_color(s_lock_icon, STATUS_OK, LV_PART_MAIN);
+    lv_obj_clear_flag(s_lock_icon, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(s_lock_icon, LV_OBJ_FLAG_HIDDEN);
 
     // Full-screen, so a resync tap lands anywhere (docs/pod/02-usb-transport.md §2.8). It is hidden whenever the controls are
     // up, which is what keeps it from swallowing their touches.
@@ -1412,6 +1774,8 @@ void main_screen_bench_reset(void)
     s_press_moved = false;
     s_pulling = false;
     s_arc_bracket = false;
+    mute_hold_cancel();
+    arc_hold_end();
     s_volume_pct = 50;
     lv_arc_set_value(s_arc, 50);
     s_muted = false;
@@ -1462,7 +1826,10 @@ void main_screen_apply_state(const pod_render_state_event_t *snapshot)
             // panel goes, committing what was changed in it.
             lv_port_cancel_press();
             // The mute button's press, if it was the one, returns as an abandoned press would; the
-            // other gestures' state is reset by their next press.
+            // other gestures' state is reset by their next press. A touch lock in progress lets go
+            // too, so neither its ring nor the thickened arc is left behind for the next view.
+            mute_hold_cancel();
+            arc_hold_end();
             press_anim_finish(false);
             settings_panel_dismiss();
         }

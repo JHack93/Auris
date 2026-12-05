@@ -899,6 +899,17 @@ void lv_port_cancel_press(void)
     lv_indev_reset(s_indev, NULL);
 }
 
+void lv_port_end_press(void)
+{
+    lv_port_cancel_press();
+    if (s_indev != NULL)
+    {
+        // The reset leaves this flag alone, so it holds across it: the finger still down presses
+        // nothing until it has been lifted.
+        lv_indev_wait_release(s_indev);
+    }
+}
+
 static void apply_backlight(void);
 
 void lv_port_tick(void)

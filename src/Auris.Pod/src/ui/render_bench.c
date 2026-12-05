@@ -681,6 +681,9 @@ static void apply_bench_settings(void)
     pod_settings_set_dim_brightness(BENCH_DIM);
     pod_settings_set_idle_dim_timeout_s(BENCH_TIMEOUT_S);
     lv_port_set_orientation(pod_settings_set_orientation(0));
+    // The scripted gestures are taps and drags with no hold, and the measured screen has no lock icon.
+    pod_settings_set_touch_lock_on(false);
+    main_screen_refresh_touch_lock();
     const uint8_t lang = i18n_language_at(0)->id;
     if (i18n_language() != lang)
     {
@@ -696,6 +699,10 @@ static void restore_user_settings(void)
     pod_settings_set_dim_brightness(s_saved.dim_brightness);
     pod_settings_set_idle_dim_timeout_s(s_saved.idle_dim_timeout_s);
     lv_port_set_orientation(pod_settings_set_orientation(s_saved.orientation));
+    pod_settings_set_slider_hold_ms(s_saved.slider_hold_ms);
+    pod_settings_set_mute_hold_ms(s_saved.mute_hold_ms);
+    pod_settings_set_touch_lock_on(s_saved.touch_lock_on != 0);
+    main_screen_refresh_touch_lock();
     if (i18n_language() != s_saved.language_id)
     {
         pod_settings_set_language_id(s_saved.language_id);

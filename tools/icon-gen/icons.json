@@ -3,6 +3,8 @@
 
   "_nudge_comment": "Optional 'nudge_x' shifts a glyph inside its cell, in pixels, right being positive. It exists because a glyph centred by its bounding box is not always centred by its subject: mic_off's box has to contain the slash, so centring the box leaves the microphone itself left of where plain mic draws it - and since those two alternate in place, the difference reads as the icon jumping sideways on every toggle. The value is judged by eye on the panel against the glyph it alternates with, never computed from the box.",
 
+  "_reshape_comment": "Optional 'reshape_lock' changes the lock glyph's body by whole pixels at its font's size (reshape_lock.py): each side out by widen_px, the top down by shorten_px; the shackle is untouched. The 32 px lock is Material's 22x28; beside the 26x14 link it read as the bigger icon, so its box was brought to 24x26 (user, 2026-12-05). The 48 px panel button follows the same proportions inside the 40x40 box Language and Info use: Material's 32x42 becomes 36x40, the even width nearest to 24:26.",
+
   "source": {
     "family": "Material Symbols Rounded",
     "license": "Apache-2.0",
@@ -38,12 +40,14 @@
     { "macro": "UNANSWERED",    "codepoint": "0xE915", "glyph": "sync_problem",     "font": "auris_icons_128", "role": "fault", "severity": "neutral" },
 
     { "macro": "LINK_OK",       "codepoint": "0xE920", "glyph": "link",             "font": "auris_icons_32",  "role": "status", "severity": "ok" },
+    { "macro": "LOCK",          "codepoint": "0xE921", "glyph": "lock",             "font": "auris_icons_32",  "role": "status", "severity": "ok", "reshape_lock": { "widen_px": 1, "shorten_px": 2 } },
 
     { "macro": "DISPLAY",          "codepoint": "0xE930", "glyph": "brightness_medium", "font": "auris_icons_48", "role": "settings" },
     { "macro": "ROTATE",           "codepoint": "0xE931", "glyph": "rotate_right",      "font": "auris_icons_48", "role": "settings" },
     { "macro": "LANGUAGE",         "codepoint": "0xE932", "glyph": "language",          "font": "auris_icons_48", "role": "settings" },
     { "macro": "INFO",             "codepoint": "0xE933", "glyph": "info",              "font": "auris_icons_48", "role": "settings" },
     { "macro": "DEV_TOOLS",        "codepoint": "0xE934", "glyph": "data_object",       "font": "auris_icons_48", "role": "settings" },
+    { "macro": "TOUCH_LOCK",       "codepoint": "0xE935", "glyph": "lock",              "font": "auris_icons_48", "role": "settings", "reshape_lock": { "widen_px": 2, "shorten_px": 2 } },
     { "macro": "SMALL_NO_PAIRING",   "codepoint": "0xE938", "glyph": "link_off",         "font": "auris_icons_48", "role": "fault", "severity": "neutral" },
     { "macro": "SMALL_NO_ENDPOINT",  "codepoint": "0xE939", "glyph": "media_output_off", "font": "auris_icons_48", "role": "fault", "severity": "warning" },
     { "macro": "SMALL_NO_SERVICE",   "codepoint": "0xE93A", "glyph": "extension_off",    "font": "auris_icons_48", "role": "fault", "severity": "error" },

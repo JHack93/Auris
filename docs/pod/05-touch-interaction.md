@@ -43,13 +43,13 @@ Refusing needed a second mechanism to stay protocol-legal: LVGL's arc keeps trac
 
 **Tap versus drag is decided by distance, not by `LV_EVENT_CLICKED`.** The requirement: a touch that starts on the (large) mute area but slides down is a gesture for the settings panel, not a mute toggle. LVGL's `CLICKED` fires whenever the release lands on the same object, which a downward slide inside a 376 px button does — so it is unusable here. `PRESSED` records the origin, `PRESSING` cancels the tap once travel exceeds `move_cancel_px`, `RELEASED` toggles only if uncancelled. That threshold is also the hook the swipe-down attaches to ([§4.11](04-display-rendering.md)).
 
-**Hold is detected and deliberately does not cancel the toggle.** LVGL's long-press threshold is 400 ms, which a deliberate press easily exceeds; treating a hold as "not a tap" would make the button fail for anyone pressing carefully. Long-press remains unassigned ([§8](08-open-product-decisions.md)); when it gets a function, that is where it takes the release away from the toggle.
+**Hold is detected and deliberately does not cancel the toggle.** LVGL's long-press threshold is 400 ms, which a deliberate press easily exceeds; treating a hold as "not a tap" would make the button fail for anyone pressing carefully. With the touch lock on, a hold is what the toggle *requires* (§5.5).
 
 **The mute toggle is one bracket around one value** — `ChangeStart`, `MuteDelta`, `ChangeEnd` emitted together on release, since a toggle is a discrete change rather than a drag ([service §16.3](../service/16-pod-protocol.md)).
 
 **The arc jumps to the finger on press.** A demo arc was observed moving one step per press instead of following the finger, and the cause is in `lv_arc.c:526-541`: the value is slew-rate limited to `chg_rate × elapsed / 1000`, and `last_tick` is set *at the moment dragging begins*, so the first `PRESSING` is permitted a movement of about zero and the knob then creeps at 720°/s. `arc_jump_to_point` sets the value from the touch angle on `PRESSED`, so the widget's own `last_angle` is already the finger's and the limiter has no gap to close; `arc_change_rate` is additionally raised so fast drags are not smoothed into lag.
 
-**Swipe** is assigned as of 2026-09-25: a downward drag from the mute area or from a fault view opens the settings panel, and a sideways drag closes a settings page ([§4.11](04-display-rendering.md)). **Long-press** remains unassigned ([§8](08-open-product-decisions.md)).
+**Swipe** is assigned as of 2026-09-25: a downward drag from the mute area or from a fault view opens the settings panel, and a sideways drag closes a settings page ([§4.11](04-display-rendering.md)). **Long-press** has one use, on the settings panel's touch lock button, where it opens the lock's page ([§4.11](04-display-rendering.md)); the main screen has none.
 
 ## 5.3 Delta coalescing — solved by quantisation, not by a rate
 
@@ -82,3 +82,34 @@ One detail that makes the fix correct rather than merely better: a confirmation 
 **4. `lv_indev_t` has no `read_timer`** — it lives on `lv_indev_drv_t`. Caught by the compiler, noted only because the period is now set from a tunable rather than from `LV_INDEV_DEF_READ_PERIOD` alone.
 
 **5. The first tap after a long idle was lost (found 2026-09-29/30, firmware 0.5.0).** Reported 2026-09-22: after a long idle the first tap did nothing and the second worked. An ISR-level record of INT edges showed **no edge at all** for the lost tap, so the read path was not at fault: the controller never reported it. Writing G_CTRL = 0 at boot does not keep this part out of its slow "monitor" scan after a longer idle, and a quick tap there raises no interrupt. `ft6146_init` now also writes `0x89 = 0x08` (monitor scan period as fast as active) and `0x87 = 0xFF` (monitor mode entered as late as possible), once at boot, best effort like G_CTRL. No polling and no bus traffic while idle. Confirmed by a day of taps after 30+ minute idles with the same writes applied by hand; one very quick, light tap still missed and is treated as an outlier. The diagnostics that found it (a Touch page in the settings panel, the edge record) stay on the unmerged branch `debug/pod-first-tap-lost` (investigation notes in that branch's `docs/clipboard/pod-first-tap-lost.md`).
+
+## 5.5 Touch lock
+
+Built 2026-12-05 (user's specification throughout). Hands moving around a keyboard brush the panel's edge, and a moving headphone cable is capacitive enough to register; either could change the volume or toggle the mute. The touch lock makes both controls ask for a deliberate press. It is not a screen lock: the settings pull and the fault views work as always.
+
+**Settings** (`pod_settings`, persisted, Pod-only — neither Service nor Nexus knows them):
+- one hold time per control, **independent** — the volume arc's and the mute's — each Off, 200, 400, 600, 1000 or 1500 ms (`POD_TOUCH_HOLD_STEPS_MS`); Off means that control is not locked;
+- an on/off flag. Off keeps the two times, so turning it back on restores them;
+- **both at Off turns the lock off**, and **turning it on with both at Off sets both to 600 ms**.
+
+They are set on the settings panel's touch lock page ([§4.11](04-display-rendering.md)) and stored in layout 2 of the settings record ([§9.5](09-runtime-tunables.md)).
+
+**"Held still"** means the finger stays within `move_cancel_px` of where it landed — the tap-versus-drag threshold the mute already uses, so no new calibration value.
+
+**The volume arc** (`arc_hold_*` in `main_screen.c`):
+- The press lands; nothing moves and nothing is sent. A press in the dead gap or on a Pod that is not controllable is refused as an unlocked one is, judged where the finger landed.
+- Moving before the hold time drops the whole gesture.
+- At the hold time the whole arc thickens by 6 px, 3 outward and 3 inward (user, 2026-12-05): outward it has the 7 px between its edge and the rim, so 4 stay clear and anti-aliasing never touches the rim. An lv_arc grows inward from its box, so the box grows with it, centred. The thickening is an animation started at the press with the hold time as its delay, and its start is what arms the slider: the cue and the permission are one event, with no timer of our own. Redrawing the whole ring is what [§4.3](04-display-rendering.md) warns about; chosen knowingly, since the arc has no knob and anything smaller would be under the finger.
+- The first movement past the threshold after that jumps the volume to the finger and opens the bracket, exactly as an unlocked press does on landing; from there the arc follows. Released without moving, nothing is sent. Moving into the dead gap leaves it armed for the next movement.
+- LVGL's arc tracks the finger by itself throughout, so while a locked press has no bracket the value is put back in `LV_EVENT_VALUE_CHANGED`, before the frame is drawn. That also resets the widget's last angle, so the drag it later allows starts clean; the jump then sets the finger's angle, which leaves the slew-rate limiter (§5.2) nothing to close.
+- On release the arc animates back to its width.
+
+**The mute** (`mute_hold_*`):
+- The press lands; a 4 px ring at 240 px diameter, just outside the solid disc, fills clockwise from the bottom over the hold time.
+- Its animation's end arms the toggle and plays the press's inward half, which a locked press held back. From there it is an unlocked toggle: release toggles, with the usual outward half.
+- Released before the hold time, the ring goes and nothing happens.
+- Moving past the threshold — armed or not — gives the press to the settings pull, as an unlocked press does.
+
+**The icon.** While the lock is on, a lock glyph sits beside the link indicator at the rim, and the two are centred as a pair. Only on the controls: the fault views have their big central icon and no room for it.
+
+**The GESTURE page** ([§4.9](04-display-rendering.md)) counts a locked arc press that moved early (*Lock, moved early*) and a locked mute press let go early (*Lock, let go early*), so a lost gesture with the lock on can be told from one the lock refused.

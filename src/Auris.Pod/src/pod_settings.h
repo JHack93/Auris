@@ -58,10 +58,25 @@ typedef struct
     uint8_t orientation;        // quarter-turns clockwise, 0..3
     uint8_t language_id;
     uint8_t theme_id;
-    uint8_t reserved;           // keeps the struct 8 bytes and the padding explicit rather than implied
+    uint8_t reserved;           // layout 1 ended here; kept so its 8 bytes stay today's prefix
+
+    // Touch lock (layout 2): a press must be held still before it may change the volume or the
+    // mute (docs/pod/05-touch-interaction.md §5.5). The two hold times are kept while the lock is
+    // off, so turning it back on restores them. 0 means that control is not locked.
+    uint16_t slider_hold_ms;
+    uint16_t mute_hold_ms;
+    uint8_t touch_lock_on;      // 0 or 1
+    uint8_t reserved2[3];       // keeps the struct 16 bytes and the padding explicit
 } pod_settings_values_t;
 
-_Static_assert(sizeof(pod_settings_values_t) == 8, "settings payload size is part of the stored record");
+_Static_assert(sizeof(pod_settings_values_t) == 16, "settings payload size is part of the stored record");
+
+// The hold times the UI offers, in ms, 0 first meaning "not locked" (user, 2026-12-05). A stored
+// value outside this list is moved to the nearest entry, so the page always shows a real step.
+#define POD_TOUCH_HOLD_STEP_COUNT 6
+extern const uint16_t POD_TOUCH_HOLD_STEPS_MS[POD_TOUCH_HOLD_STEP_COUNT];
+// What both times become when the lock is turned on with neither control locked (user, 2026-12-05).
+#define POD_TOUCH_HOLD_DEFAULT_MS 600
 
 // Reads the persisted record if there is a valid one, otherwise adopts defaults. Reading flash is
 // a plain XIP dereference with none of a write's hazards, so this is safe to call as early as
@@ -81,6 +96,20 @@ uint8_t pod_settings_set_orientation(uint8_t value);
 uint8_t pod_settings_set_language_id(uint8_t value);
 uint8_t pod_settings_set_theme_id(uint8_t value);
 
+// Touch lock. The rules tie the three values together (user, 2026-12-05):
+// - setting both times to 0 turns the lock off;
+// - turning it on while both are 0 sets both to POD_TOUCH_HOLD_DEFAULT_MS;
+// - turning it off keeps the times.
+// Times snap to the nearest POD_TOUCH_HOLD_STEPS_MS entry.
+uint16_t pod_settings_set_slider_hold_ms(uint16_t value);
+uint16_t pod_settings_set_mute_hold_ms(uint16_t value);
+bool pod_settings_set_touch_lock_on(bool on);
+
+// What the controls obey: the hold time in force for each, 0 when the lock is off or that control
+// is not locked.
+uint16_t pod_settings_slider_hold_ms(void);
+uint16_t pod_settings_mute_hold_ms(void);
+
 bool pod_settings_dirty(void);
 
 // Persist if anything changed; a no-op returning true if nothing did. MUST be called from Core 0:
@@ -93,12 +122,9 @@ bool pod_settings_dirty(void);
 // only caller is a human closing a settings panel minutes into a session, and a gate that never
 // fires is untested code in the path of the one operation that most wants to stay simple.
 //
-// The case that WILL need care is a layout migration (docs/pod/09-runtime-tunables.md §9.1's version tag): read the old record at
-// boot, translate, write the new one - a write at boot, in exactly the window that fails. Today a
-// version mismatch falls back to defaults and writes nothing, so the hazard is latent. Whoever
-// implements a real migration must defer the write until tud_mounted(), or until enough time has
-// passed to conclude there is no host at all (a Pod on a charger never mounts, and must still be
-// able to persist).
+// A layout migration (docs/pod/09-runtime-tunables.md §9.5) would be the one boot-time writer, so
+// it writes nothing: pod_settings_init() reads the old record, leaves the set dirty, and this
+// saves it in today's layout at the next panel close, minutes into a session like any other.
 bool pod_settings_commit(void);
 
 // Core 1's side of the above: asks Core 0 to commit at its next wake, and wakes it. Safe to call

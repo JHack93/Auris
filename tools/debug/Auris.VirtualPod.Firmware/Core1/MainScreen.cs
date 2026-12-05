@@ -7,9 +7,11 @@ namespace Auris.VirtualPod.Firmware.Core1;
 /// src/Auris.Pod/src/ui/main_screen.c's logic without LVGL: the circular hit areas, the mute tap and its
 /// tap-versus-drag threshold, the arc's jump-to-finger with the dead gap (docs/pod/05-touch-interaction.md §5.2), the
 /// downward pull into the settings panel, the status view's touch-to-resync (docs/pod/02-usb-transport.md §2.8), the
-/// view decision and the adopt-on-new-confirmation rule. Animations are not emulated. Core 1 only.
+/// touch lock's hold-then-act rule (docs/pod/05-touch-interaction.md §5.5), the view decision and the
+/// adopt-on-new-confirmation rule. Animations are not emulated: where the firmware arms a locked control at the end of an
+/// animation, this arms it at the first touch sample at or past the hold time. Core 1 only.
 /// </summary>
-public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRing<IntentEvent> intents, IPodTrace trace)
+public sealed class MainScreen(PodSettings settings, InputTunables input, SettingsPanel panel, EventRing<IntentEvent> intents, IPodTrace trace)
 {
     private enum Target
     {
@@ -18,6 +20,15 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         Arc,
         Status,
         Panel,
+    }
+
+    /// <summary><c>hold_t</c>: a locked control's progress through one press.</summary>
+    private enum Hold
+    {
+        Off,
+        Waiting,
+        Armed,
+        Dropped,
     }
 
     private ScreenView _view = ScreenView.NoService;
@@ -36,8 +47,17 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
     private bool _arcMinClose = true;
     private double _arcLastAngle;
     private long _arcLastMs;
+    private Hold _muteHold;
+    private Hold _arcHold;
+    private int _holdMs;
 
     public ScreenView View => _view;
+
+    /// <summary>The arc is drawn thicker: a locked press has reached its hold time (<c>arc_hold_armed</c>).</summary>
+    public bool ArcArmed => _pressTarget == Target.Arc && _arcHold == Hold.Armed;
+
+    /// <summary>The mute's hold ring is filling: a locked press waiting for its hold time.</summary>
+    public bool MuteHoldPending => _pressTarget == Target.Mute && _muteHold == Hold.Waiting;
 
     /// <summary>Displayed values: provisional after a gesture until a confirmation is adopted.</summary>
     public int VolumePercent { get; private set; }
@@ -50,7 +70,8 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
 
     public string Alias { get; private set; } = "";
 
-    public bool MutePressed => _pressTarget == Target.Mute && !_pressMoved;
+    /// <summary>The disc shows its pressed pose: at once when unlocked, from the hold time when locked.</summary>
+    public bool MutePressed => _pressTarget == Target.Mute && !_pressMoved && (_muteHold is Hold.Off or Hold.Armed);
 
     public bool ArcPressed => _pressTarget == Target.Arc;
 
@@ -84,6 +105,9 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         _pressTimeMs = s.TimeMs;
         _pressMoved = false;
         _pulling = false;
+        _muteHold = Hold.Off;
+        _arcHold = Hold.Off;
+        _holdMs = 0;
 
         if (panel.Covering)
         {
@@ -104,12 +128,26 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         {
             _pressTarget = Target.Mute;
             Probe.MutePresses++;
+            if (settings.MuteHoldInForceMs > 0)
+            {
+                // Locked: the toggle waits for the hold (mute_hold_begin). With nothing to control yet, the press can
+                // never toggle, even if the Pod becomes controllable before release.
+                _holdMs = settings.MuteHoldInForceMs;
+                _muteHold = _controllable ? Hold.Waiting : Hold.Dropped;
+            }
+
             return;
         }
 
         _pressTarget = Target.Arc;
         _arcBracket = false;
         Probe.ArcPresses++;
+        if (settings.SliderHoldInForceMs > 0)
+        {
+            ArcHoldPress(s, settings.SliderHoldInForceMs);
+            return;
+        }
+
         // A ring too full to open the bracket refuses the press, checked before the arc jumps so it moves nothing.
         if (!_controllable || !IntentRingHasRoom(2) || !ArcJumpToPoint(s))
         {
@@ -141,12 +179,19 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
                     break;
                 }
 
+                ArmMuteIfDue(s.TimeMs);
                 var dx = s.X - _pressOrigin.X;
                 var dy = s.Y - _pressOrigin.Y;
                 var limit = input.MoveCancelPx;
                 if ((dx * dx) + (dy * dy) > limit * limit)
                 {
                     _pressMoved = true;
+                    // Moving past the tap limit gives the press to the pull, armed or not (mute_hold_cancel).
+                    if (_muteHold == Hold.Waiting)
+                    {
+                        _muteHold = Hold.Dropped;
+                    }
+
                     PullTrack(s, firstMove: true);
                     if (_pressTarget == Target.Mute)
                     {
@@ -159,6 +204,10 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
 
             case Target.Arc when _arcBracket:
                 ArcDrag(s);
+                break;
+
+            case Target.Arc when _arcHold is Hold.Waiting or Hold.Armed:
+                ArcHoldPressing(s);
                 break;
 
             case Target.Panel:
@@ -194,6 +243,21 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
                 if (_pressMoved)
                 {
                     PullRelease(s);
+                    break;
+                }
+
+                ArmMuteIfDue(s.TimeMs);
+                if (_muteHold == Hold.Waiting)
+                {
+                    // Let go before the hold time: nothing is shown, nothing is sent.
+                    Probe.MuteHoldShort++;
+                    trace.Write(TraceSource.Core1, "touch-lock", "mute released before the hold time");
+                    break;
+                }
+
+                if (_muteHold == Hold.Dropped)
+                {
+                    Probe.MuteUncontrollable++;
                     break;
                 }
 
@@ -242,6 +306,76 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
 
                 break;
         }
+    }
+
+    private void ArmMuteIfDue(long nowMs)
+    {
+        if (_muteHold == Hold.Waiting && nowMs - _pressTimeMs >= _holdMs)
+        {
+            _muteHold = Hold.Armed;
+        }
+    }
+
+    /// <summary><c>arc_hold_press</c>: refused like an unlocked press, judged where the finger landed; otherwise waits.</summary>
+    private void ArcHoldPress(TouchSample s, int holdMs)
+    {
+        if (!_controllable || !ArcPointAngle(s, out _))
+        {
+            if (!_controllable) Probe.ArcUncontrollable++;
+            else Probe.ArcDeadGap++;
+            trace.Write(TraceSource.Core1, "arc-refused", !_controllable ? "not controllable" : "press in the dead gap");
+            _arcHold = Hold.Dropped;
+            return;
+        }
+
+        _holdMs = holdMs;
+        _arcHold = Hold.Waiting;
+    }
+
+    /// <summary>
+    /// <c>arc_hold_pressing</c>: moving before the hold time drops the press; the first movement after it jumps the volume
+    /// to the finger and opens the bracket (<c>arc_hold_begin_drag</c>).
+    /// </summary>
+    private void ArcHoldPressing(TouchSample s)
+    {
+        if (_arcHold == Hold.Waiting && s.TimeMs - _pressTimeMs >= _holdMs)
+        {
+            _arcHold = Hold.Armed;
+        }
+
+        var dx = s.X - _pressOrigin.X;
+        var dy = s.Y - _pressOrigin.Y;
+        var limit = input.MoveCancelPx;
+        if ((dx * dx) + (dy * dy) <= limit * limit)
+        {
+            return;
+        }
+
+        if (_arcHold == Hold.Waiting)
+        {
+            Probe.ArcHoldDropped++;
+            trace.Write(TraceSource.Core1, "touch-lock", "arc moved before the hold time");
+            _arcHold = Hold.Dropped;
+            return;
+        }
+
+        if (!_controllable || !IntentRingHasRoom(2))
+        {
+            if (!_controllable) Probe.ArcUncontrollable++;
+            else Probe.ArcRingFull++;
+            _arcHold = Hold.Dropped;
+            return;
+        }
+
+        if (!ArcJumpToPoint(s))
+        {
+            return; // in the dead gap: still armed, for the next movement
+        }
+
+        Probe.ArcBegun++;
+        _arcBracket = true;
+        Emit(IntentKind.ChangeStart, (ushort)BracketKind.Volume);
+        Emit(IntentKind.VolumeDelta, (ushort)(VolumePercent * PanelGeometry.BpPerPercent));
     }
 
     private void PullTrack(TouchSample s, bool firstMove)
@@ -294,12 +428,25 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
     /// <summary><c>arc_jump_to_point</c>: near either end of the dead gap clamps to that end, deeper in is refused.</summary>
     private bool ArcJumpToPoint(TouchSample s)
     {
+        if (!ArcPointAngle(s, out var angle))
+        {
+            return false;
+        }
+
+        SetArcAngle(angle, s.TimeMs);
+        return true;
+    }
+
+    /// <summary><c>arc_point_value</c>: the angle the finger means, or false in the dead gap.</summary>
+    private bool ArcPointAngle(TouchSample s, out double angle)
+    {
+        angle = 0;
         if (s.X == PanelGeometry.Center && s.Y == PanelGeometry.Center)
         {
             return false;
         }
 
-        var angle = SweepAngle(s);
+        angle = SweepAngle(s);
         if (angle > PanelGeometry.ArcRangeDeg)
         {
             var tolerance = input.ArcGapToleranceDeg;
@@ -317,7 +464,6 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
             }
         }
 
-        SetArcAngle(angle, s.TimeMs);
         return true;
     }
 
@@ -384,20 +530,22 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
         public int ArcUncontrollable;
         public int ArcRingFull;
         public int ArcDeadGap;
+        public int ArcHoldDropped;
         public int ArcPressLost;
         public int DeltasRefused;
         public int MutePresses;
         public int MuteBegun;
         public int MuteMoved;
         public int MutePulls;
+        public int MuteHoldShort;
         public int MutePressLost;
         public int MuteUncontrollable;
         public int MuteRingFull;
 
         public void Reset()
         {
-            ArcPresses = ArcBegun = ArcUncontrollable = ArcRingFull = ArcDeadGap = ArcPressLost = DeltasRefused = 0;
-            MutePresses = MuteBegun = MuteMoved = MutePulls = MutePressLost = MuteUncontrollable = MuteRingFull = 0;
+            ArcPresses = ArcBegun = ArcUncontrollable = ArcRingFull = ArcDeadGap = ArcHoldDropped = ArcPressLost = DeltasRefused = 0;
+            MutePresses = MuteBegun = MuteMoved = MutePulls = MuteHoldShort = MutePressLost = MuteUncontrollable = MuteRingFull = 0;
         }
     }
 
@@ -463,6 +611,8 @@ public sealed class MainScreen(InputTunables input, SettingsPanel panel, EventRi
                 _pressMoved = false;
                 _pulling = false;
                 _arcBracket = false;
+                _muteHold = Hold.Off;
+                _arcHold = Hold.Off;
                 panel.Close("transfer");
             }
 

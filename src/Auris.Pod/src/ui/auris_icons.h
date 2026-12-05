@@ -31,6 +31,7 @@ LV_FONT_DECLARE(auris_icons_48);
 #define AURIS_ICON_LANGUAGE           "\xEE\xA4\xB2"  /* U+E932 <- language */
 #define AURIS_ICON_INFO               "\xEE\xA4\xB3"  /* U+E933 <- info */
 #define AURIS_ICON_DEV_TOOLS          "\xEE\xA4\xB4"  /* U+E934 <- data_object */
+#define AURIS_ICON_TOUCH_LOCK         "\xEE\xA4\xB5"  /* U+E935 <- lock */
 #define AURIS_ICON_SMALL_NO_PAIRING   "\xEE\xA4\xB8"  /* U+E938 <- link_off */
 #define AURIS_ICON_SMALL_NO_ENDPOINT  "\xEE\xA4\xB9"  /* U+E939 <- media_output_off */
 #define AURIS_ICON_SMALL_NO_SERVICE   "\xEE\xA4\xBA"  /* U+E93A <- extension_off */
@@ -41,6 +42,7 @@ LV_FONT_DECLARE(auris_icons_48);
 LV_FONT_DECLARE(auris_icons_32);
 
 #define AURIS_ICON_LINK_OK            "\xEE\xA4\xA0"  /* U+E920 <- link */
+#define AURIS_ICON_LOCK               "\xEE\xA4\xA1"  /* U+E921 <- lock */
 
 /* Text fonts - Montserrat with Latin-1, see icons.json "_text_comment" */
 LV_FONT_DECLARE(auris_text_24);

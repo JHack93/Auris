@@ -14,6 +14,13 @@ that appears.
 
 ## [Unreleased]
 
+### Added
+- Touch lock, against accidental touches: the volume and the mute change only after a press held still for a set
+  time, so a hand or a headphone cable brushing the screen changes nothing. Each control has its own time, from
+  200 ms to 1.5 s, or Off. Tap the new lock button in the settings panel to turn the lock on or off, and hold it to
+  set the times. While it is on, a lock icon shows beside the link icon, the volume ring thickens when it is ready to
+  drag, and a ring fills around the mute button while you hold it.
+
 ### Changed
 - Releases no longer include the Dev-Release firmware (the file marked `dev`); Auris Nexus offers Pods on it no
   further updates. Install the normal firmware to keep updating.
