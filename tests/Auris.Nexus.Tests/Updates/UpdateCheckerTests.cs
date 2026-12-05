@@ -188,6 +188,19 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
     }
 
     [Fact]
+    public void AFinalRelease_OutranksItsBetas_AndLosesToANewerBeta()
+    {
+        // From 1.0.0 releases are final by default and betas optional (docs/setup/02-versioning.md §2).
+        GitHubRelease Release(string version) =>
+            new($"v{version}", false, "", [new ReleaseAsset($"Auris-Setup-{version}.exe", ""), new ReleaseAsset("SHA256SUMS.txt", "")]);
+
+        Assert.Equal("v1.0.0", Auris.Nexus.Updates.AppRelease.Latest(
+            [Release("1.0.0-beta.1"), Release("1.0.0"), Release("1.0.0-beta.2")], Auris.Nexus.Updates.AppRelease.FullVariant, devChannel: false)?.Tag);
+        Assert.Equal("v1.1.0-beta.1", Auris.Nexus.Updates.AppRelease.Latest(
+            [Release("1.0.0"), Release("1.1.0-beta.1")], Auris.Nexus.Updates.AppRelease.FullVariant, devChannel: false)?.Tag);
+    }
+
+    [Fact]
     public void PackageUpdates_AreNewerVersionsOfInstalledLanguages_ForThisContract()
     {
         var index = PackageIndex.Parse(JsonSerializer.Serialize(new

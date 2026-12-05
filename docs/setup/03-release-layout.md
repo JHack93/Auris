@@ -1,6 +1,6 @@
 # 3. Release Layout
 
-One GitHub release per version, tag `vX.Y.Z-beta.N`, flagged **pre-release**, on `JHack93/Auris`. Assets:
+One GitHub release per version on `JHack93/Auris`, tag `vX.Y.Z` (final, marked Latest) or, for an optional beta, `vX.Y.Z-beta.N` flagged **pre-release** ([§2](02-versioning.md)); file names carry the version as it is. Assets:
 
 | Asset | Content |
 |---|---|

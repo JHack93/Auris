@@ -1,8 +1,9 @@
 ﻿<#
-    Builds one Auris beta release (docs/setup/03-release-layout.md §3, docs/setup/08-release-pipeline.md §8):
+    Builds one Auris release (docs/setup/03-release-layout.md §3, docs/setup/08-release-pipeline.md §8): a final release
+    when Directory.Build.props' version is X.Y.Z, the optional beta (a GitHub pre-release) when it is X.Y.Z-beta.N.
 
       tools\release\build-release.ps1              build everything into artifacts\release\<version>\
-      tools\release\build-release.ps1 -Publish     ...then create the GitHub pre-release with gh
+      tools\release\build-release.ps1 -Publish     ...then create the GitHub release with gh
       tools\release\build-release.ps1 -Publish -Draft
                                                    ...as a draft the user publishes on GitHub (how CI publishes)
       tools\release\build-release.ps1 -Replace     ...or rebuild an EXISTING release in place: every asset
@@ -38,7 +39,7 @@ param(
     # The GitHub App used for the light installer's browser sign-in (docs/setup/07-light-installer.md §7). A Client ID is public by design (device
     # flow uses no secret); pass '' to build a light installer without the browser option.
     [string]$GitHubClientId = 'Iv23liL7t34JiPPi6y2G',
-    # Code signing (docs/setup/09-code-signing.md §9): off during beta. Reserved so enabling SignPath later fills in one step.
+    # Code signing (docs/setup/09-code-signing.md §9): off until SignPath is set up. Reserved so enabling SignPath later fills in one step.
     [switch]$Sign
 )
 
@@ -56,8 +57,11 @@ if ($LocalVersion) {
     if ($Publish -or $Replace) { throw '-LocalVersion builds are never published' }
     $version = $LocalVersion
 }
-if ($version -notmatch '^(\d+)\.(\d+)\.(\d+)-beta\.\d+$') { throw "Version '$version' is not of the form X.Y.Z-beta.N (§2)" }
+if ($version -notmatch '^(\d+)\.(\d+)\.(\d+)(-beta\.\d+)?$') { throw "Version '$version' is not of the form X.Y.Z or X.Y.Z-beta.N (§2)" }
 $numericVersion = "$($Matches[1]).$($Matches[2]).$($Matches[3]).0"
+# A final release by default; a -beta.N version is the optional beta, for a build that carries untested or
+# unfinished work, published as a GitHub pre-release so it never becomes Latest (docs/setup/02-versioning.md §2).
+$isBeta = [bool]$Matches[4]
 $tag = "v$version"
 Write-Host "Auris $version ($tag)$(if ($LocalVersion) { ' - local test build' })" -ForegroundColor Cyan
 
@@ -69,7 +73,8 @@ else {
 # go out without one. The fixed line after it is what every release has to say about installing.
 . (Join-Path $PSScriptRoot 'changelog.ps1')
 $notes = (Get-ChangelogSection (Join-Path $repoRoot 'CHANGELOG.md') $version $tag -RequireAnchor) + "`n`n---`n" +
-    'Beta of Auris Service and Auris Nexus. Installers are unsigned: expect a SmartScreen warning.'
+    "$(if ($isBeta) { 'Beta of Auris Service and Auris Nexus' } else { 'Auris Service and Auris Nexus' }). " +
+    'Installers are unsigned: expect a SmartScreen warning.'
 # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
 # (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
 $notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"
@@ -251,7 +256,7 @@ $assets | ForEach-Object { '  {0,-45} {1,8:N1} MB' -f $_.Name, ($_.Length / 1MB)
 if ($Stage -notcontains 'Release') {
     Write-Host ''
     if ($LocalVersion) { Write-Host 'Local test build: not publishable.' }
-    else { Write-Host 'Not published. Re-run with -Publish to create the GitHub pre-release (or -Replace to rebuild an existing one).' }
+    else { Write-Host 'Not published. Re-run with -Publish to create the GitHub release (or -Replace to rebuild an existing one).' }
     return
 }
 
@@ -281,7 +286,9 @@ if ($Replace) {
 }
 
 $draftArgs = @(if ($Draft) { '--draft' })
-& gh release create $tag --repo $repo --target $head --prerelease @draftArgs --title "Auris $version" `
+# A final release is the repository's Latest; a beta is a pre-release, which GitHub never makes Latest.
+$channelArgs = if ($isBeta) { @('--prerelease') } else { @('--latest') }
+& gh release create $tag --repo $repo --target $head @channelArgs @draftArgs --title "Auris $version" `
     --notes-file $notesFile @files
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
 if ($Draft) { Write-Host "Draft $tag created for $($head): publish it on GitHub to create the tag" -ForegroundColor Green }

@@ -1,29 +1,31 @@
 ﻿<#
-    Builds one Auris Pod firmware beta release (docs/pod/07-toolchain-build.md §7.1):
+    Builds one Auris Pod firmware release (docs/pod/07-toolchain-build.md §7.1):
 
-      tools\release\build-pod-release.ps1 -Beta 1            build into artifacts\pod-release\<version>-beta.<n>\
-      tools\release\build-pod-release.ps1 -Beta 1 -Publish   ...then create the GitHub pre-release with gh
-      tools\release\build-pod-release.ps1 -Beta 1 -Replace   ...or rebuild an EXISTING release in place
+      tools\release\build-pod-release.ps1                    build a final release into artifacts\pod-release\<version>\
+      tools\release\build-pod-release.ps1 -Publish           ...then create the GitHub release with gh
+      tools\release\build-pod-release.ps1 -Replace           ...or rebuild an EXISTING release in place
+      tools\release\build-pod-release.ps1 -Beta 1 [...]      the optional beta instead: a GitHub pre-release
       tools\release\build-pod-release.ps1 -Local             local test build into artifacts\pod-release\<version>-local\:
                                                              no changelog or GitHub checks, never published
 
     The firmware version comes from src/Auris.Pod/src/pod_version.h and nowhere else; it is what the Pod reports in
-    its Handshake and carries no pre-release marker. "beta.N" exists only on GitHub, in the tag
-    (pod-v<version>-beta.<N>) and the file name, to tell successive builds of one version apart. The pod- prefix
-    keeps these tags apart from the app's v<version> ones (docs/setup/02-versioning.md §2).
+    its Handshake and carries no pre-release marker. A final release is tagged pod-v<version> and its image named
+    Auris.Pod-<version>.uf2. A beta, for a build carrying untested or unfinished work, adds "-beta.N" to the tag and
+    the file name only, to tell successive builds of one version apart; a version's final release outranks its betas.
+    The pod- prefix keeps these tags apart from the app's v<version> ones (docs/setup/02-versioning.md §2).
 
     Always a clean Release build in its own folder: a developer's src/Auris.Pod/build is never used or touched.
     -Publish and -Replace are outward-facing: run only on the user's explicit go-ahead.
 
     From 1.0 a release carries the normal image only (developer tools compiled out explicitly, whatever the CMake
-    default): Auris.Pod-<version>-beta.<N>.uf2. A -Local build also builds the Dev-Release (POD_DEV_TOOLS, the render
+    default): Auris.Pod-<version>.uf2. A -Local build also builds the Dev-Release (POD_DEV_TOOLS, the render
     benchmark), Auris.Pod-<version>-dev-local.uf2, since that is how it is now obtained. Releases from 0.7.0 to
     1.0.0-beta.1 carried both; up to 0.6.0 the Dev-Release alone, under a pod-v<version>-dev-beta.<N> tag. Auris Nexus
     reads every layout by the image's name.
 #>
 [CmdletBinding(DefaultParameterSetName = 'Release')]
 param(
-    [Parameter(Mandatory, ParameterSetName = 'Release')][ValidateRange(1, 999)][int]$Beta,
+    [Parameter(ParameterSetName = 'Release')][ValidateRange(1, 999)][int]$Beta,
     [Parameter(Mandatory, ParameterSetName = 'Local')][switch]$Local,
     [Parameter(ParameterSetName = 'Release')][switch]$Publish,
     [Parameter(ParameterSetName = 'Release')][switch]$Replace
@@ -92,7 +94,9 @@ $parts = foreach ($name in 'MAJOR', 'MINOR', 'PATCH') {
     $Matches[1]
 }
 $version = $parts -join '.'
-$label = "$version$(if ($Local) { '-local' } else { "-beta.$Beta" })"
+# The suffix of the tag, the output folder and the image names: none for a final release.
+$suffix = if ($Local) { '-local' } elseif ($Beta) { "-beta.$Beta" } else { '' }
+$label = "$version$suffix"
 # Both variants run at 220 MHz; passed explicitly so a stale cache never decides it (docs/pod/07-toolchain-build.md §7.2).
 $clockMhz = '220'
 $tag = "pod-v$label"
@@ -103,7 +107,7 @@ if (-not $Local) {
     # software), checked before anything is built. The fixed line after it says how to install.
     . (Join-Path $PSScriptRoot 'changelog.ps1')
     $notes = (Get-ChangelogSection (Join-Path $podRoot 'CHANGELOG.md') $version $tag) + "`n`n---`n" +
-        "Beta firmware for Auris Pod (reports version $version). " +
+        "$(if ($Beta) { 'Beta firmware' } else { 'Firmware' }) for Auris Pod (reports version $version). " +
         'Flash by holding BOOTSEL while plugging the Pod in, then copying the .uf2 onto the RP2350 drive.'
     # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
     # (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
@@ -116,7 +120,7 @@ if (-not $Local) {
     $exists = $LASTEXITCODE -eq 0
     $ErrorActionPreference = 'Stop'
     $global:LASTEXITCODE = 0
-    if ($exists -and -not $Replace) { throw "Release $tag already exists on GitHub; use the next -Beta, or -Replace it" }
+    if ($exists -and -not $Replace) { throw "Release $tag already exists on GitHub; use the next -Beta, -Replace it, or bump pod_version.h" }
     if ($Replace -and -not $exists) { throw "Release $tag does not exist; nothing to replace (use -Publish)" }
 }
 
@@ -152,7 +156,7 @@ cmake --build "$build" || exit /b 1
     $ErrorActionPreference = 'Stop'
     if ($code -ne 0) { Get-Content $log -Tail 30; throw "Firmware build failed (exit $code); full log in $log" }
 
-    $uf2 = Join-Path $out "Auris.Pod-$version$($variant.Suffix)$(if ($Local) { '-local' } else { "-beta.$Beta" }).uf2"
+    $uf2 = Join-Path $out "Auris.Pod-$version$($variant.Suffix)$suffix.uf2"
     Copy-Item (Join-Path $build 'auris_pod.uf2') $uf2
     $uf2
 })
@@ -201,6 +205,8 @@ if ($Replace) {
     return
 }
 
-& gh release create $tag --repo $repo --target $head --prerelease --title "Auris Pod $label" `
+# Never Latest: that label belongs to the PC software's releases. A beta is a pre-release besides.
+$channelArgs = if ($Beta) { @('--prerelease') } else { @('--latest=false') }
+& gh release create $tag --repo $repo --target $head @channelArgs --title "Auris Pod $label" `
     --notes-file $notesFile @images $notices $sums
 if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }

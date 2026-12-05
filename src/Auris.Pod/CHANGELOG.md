@@ -4,8 +4,9 @@ What changed in each release of the Auris Pod firmware. It is versioned on its o
 software, which has its own changelog: [CHANGELOG.md](../../CHANGELOG.md).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/). Each version names the GitHub release that ships it: "beta" marks a
-pre-release. From 0.7.0 to 1.0.0-beta.1 each release carried both variants: the file marked "dev" is the Dev-Release, which also
+[Semantic Versioning](https://semver.org/). Each version names the GitHub release that ships it. Up to 1.0.0 every
+release was a beta (a GitHub pre-release); from 1.0.0 releases are final, and "beta" marks an occasional pre-release
+of untested or unfinished work. From 0.7.0 to 1.0.0-beta.1 each release carried both variants: the file marked "dev" is the Dev-Release, which also
 includes developer tools; up to 0.6.0 only the Dev-Release was published. From the release after 0.4.0 on, a
 version may also list **Known issues**: bugs found in it and not fixed yet — not features still to come.
 
@@ -14,7 +15,7 @@ that appears.
 
 ## [Unreleased]
 
-## [1.1.0] — 2026-12-05 · release `pod-v1.1.0-beta.1`
+## [1.1.0] — 2026-12-05 · release `pod-v1.1.0`
 
 ### Added
 - Touch lock, against accidental touches: the volume and the mute change only after a press held still for a set
@@ -27,7 +28,7 @@ that appears.
 - Releases no longer include the Dev-Release firmware (the file marked `dev`); Auris Nexus offers Pods on it no
   further updates. Install the normal firmware to keep updating.
 
-## [1.0.0] — 2026-10-17 · release `pod-v1.0.0-beta.1`
+## [1.0.0] — 2026-10-17 · release `pod-v1.0.0`
 
 ### Added
 - The firmware is now free software under the GNU General Public License v3.0 or later. Each release also carries
@@ -196,9 +197,9 @@ The first firmware beta.
   needed.
 - Works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v1.1.0-beta.1...HEAD
-[1.1.0]: https://github.com/JHack93/Auris/releases/tag/pod-v1.1.0-beta.1
-[1.0.0]: https://github.com/JHack93/Auris/releases/tag/pod-v1.0.0-beta.1
+[Unreleased]: https://github.com/JHack93/Auris/compare/pod-v1.1.0...HEAD
+[1.1.0]: https://github.com/JHack93/Auris/releases/tag/pod-v1.1.0
+[1.0.0]: https://github.com/JHack93/Auris/releases/tag/pod-v1.0.0
 [0.14.1]: https://github.com/JHack93/Auris/releases/tag/pod-v0.14.1-beta.1
 [0.14.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.14.0-beta.1
 [0.13.0]: https://github.com/JHack93/Auris/releases/tag/pod-v0.13.0-beta.1

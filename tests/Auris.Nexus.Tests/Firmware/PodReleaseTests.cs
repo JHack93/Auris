@@ -123,6 +123,40 @@ public class PodReleaseTests
     }
 
     [Fact]
+    public void AFinalRelease_IsRead_AndOutranksEveryBetaOfItsVersion()
+    {
+        GitHubRelease[] releases = [Release("pod-v1.1.0-beta.1"), Release("pod-v1.1.0"), Release("pod-v1.1.0-beta.7"), Release("pod-v1.0.0")];
+
+        var latest = PodRelease.Latest(releases, devChannel: false);
+
+        Assert.Equal("pod-v1.1.0", latest?.Tag);
+        Assert.Null(latest?.Beta);
+        Assert.Equal("Auris.Pod-1.1.0.uf2", latest?.Image.Name);
+        Assert.Equal(["pod-v1.1.0", "pod-v1.0.0"], PodRelease.Creatable(releases, devChannel: false).Select(r => r.Tag));
+    }
+
+    [Fact]
+    public void ABetaOfANewerVersion_OutranksTheOlderFinal() =>
+        Assert.Equal("pod-v1.2.0-beta.1", PodRelease.Latest([Release("pod-v1.1.0"), Release("pod-v1.2.0-beta.1")], devChannel: false)?.Tag);
+
+    [Fact]
+    public void AFinalRelease_FindsItsDevImageByName()
+    {
+        var release = new GitHubRelease("pod-v1.2.0", false, "",
+            [new ReleaseAsset("Auris.Pod-1.2.0-dev.uf2", ""), new ReleaseAsset("SHA256SUMS.txt", "")]);
+
+        Assert.Equal("Auris.Pod-1.2.0-dev.uf2", PodRelease.Latest([release], devChannel: true)?.Image.Name);
+    }
+
+    [Theory]
+    [InlineData("pod-v1.1.0-beta")]
+    [InlineData("pod-v1.1.0-rc.1")]
+    [InlineData("pod-v1.1.0-dev")]
+    [InlineData("pod-v1.1")]
+    public void MalformedTags_AreNotReleases(string tag) =>
+        Assert.Null(PodRelease.TryRead(new GitHubRelease(tag, false, "", [new ReleaseAsset("SHA256SUMS.txt", "")]), devChannel: false));
+
+    [Fact]
     public void NoReleaseOfTheChannel_IsNone() =>
         Assert.Null(PodRelease.Latest([Release("pod-v0.5.0-dev-beta.1")], devChannel: false));
 

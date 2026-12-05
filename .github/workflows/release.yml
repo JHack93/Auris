@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       local_version:
-        description: Test build under this version (X.Y.Z-beta.N), never published; empty for the real version
+        description: Test build under this version (X.Y.Z or X.Y.Z-beta.N), never published; empty for the real version
         type: string
         default: ''
 

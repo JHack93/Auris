@@ -19,13 +19,12 @@ Waiting for: the GitHub Support purge reply. Then, in order:
 2. ~~The 17 read-through judgement calls~~: settled 2026-10-19; #7 and section C remain for the public switch.
 3. After Support confirms: the user's purge follow-ups (re-clone on the work PC, delete the backups), then make the repo public (work list, CI step 3) and the "Settings when going public".
 4. Simplify the light installer and Nexus's GitHub access for anonymous downloads.
-5. Apply to SignPath (CI step 4); after approval, wire signing (CI step 5) and release the public, signed `1.0.0-beta.2` from CI.
-6. Before the final `1.0.0`: release tags without `-beta.N` (work list).
+5. Apply to SignPath (CI step 4); after approval, wire signing (CI step 5); the next release after that is the first signed one, from CI.
 The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windows 11 (no Auris, no .NET)" for the 0.x → 1.0 upgrade test with the real installers (install 0.14.2, then 1.0). Sign in at the console, not through Enhanced Session.
 
 ## Decided with the user (2026-10-15)
 
-- **1.0.0 is a settling release, not a shape change**: the ecosystem as it is counts as the first release. It shipped as a private **`1.0.0-beta.1`** first (2026-10-17); the public, signed `1.0.0-beta.2` follows, then `1.0.0`. Pod and PC both go to 1.0.
+- **1.0.0 is a settling release, not a shape change**: the ecosystem as it is counts as the first release. It shipped as a private **`1.0.0-beta.1`** first (2026-10-17), then as the final, unsigned **`1.0.0`** (user, 2026-12-05: a v1 product is not released as "beta", and finals do not wait for the purge or SignPath; [setup §2](../setup/02-versioning.md)). Pod and PC both go to 1.0.
 - **Cut-off from the 0.x betas by bumping, not by changing shapes**:
   - **USB `protocol_version` 6 → 7** with no wire change. A 0.x Pod then shows as incompatible and Nexus offers the update (enter-loader works at any protocol version, [service §23](../service/23-pod-firmware-update.md)); a 1.0 Pod on a 0.x PC says to update the PC. Needs a line in service §16 next to the earlier bumps ("1.0 cut-off, no shape change").
   - **`state.json` schema major 2 → 3** with no shape change, through the first real installer migration (below). Data is **kept**, not wiped.
@@ -66,7 +65,6 @@ Status: `[ ]` open, `[x]` done.
 - [x] Protocol 6 → 7, `state.json` 2.3 → 3.0 with `migrate-state.ps1`, string contract 5 → 6 (both repo packs at version 1): committed 2026-10-17, docs and changelogs with them.
 - [x] Hardware, 2026-10-17: a Dev installer upgrade over installed 0.14.2 migrated `state.json` 2.3 → 3.0 (only the version line changed, `.v2.bak` identical, ACL kept); a 0.14.1 Pod showed incompatible, updated through Service and came back paired on protocol 7; that Pod on Service 0.14.2 showed incompatible and asked for the PC update.
 - [x] Private `1.0.0-beta.1` released 2026-10-17 in this order (kept for the public beta.2): bump to `1.0.0-beta.1` (PC, `Directory.Build.props`) and `1.0.0` (Pod, `src/pod_version.h`, release `pod-v1.0.0-beta.1`), moving both changelogs' `[Unreleased]` under them; tag; publish the contract-6 packs from that tag ([setup §10.1](../setup/10.1-language-packs.md)); then build the installers, by CI (`draft` on) if signing is not required yet. The full installer embeds only packs already published, so the order matters.
-- [ ] **Before the final `1.0.0` (after the public beta.2): release tags without `-beta.N`.** Found 2026-10-17. `build-release.ps1` refuses a version not of the form `X.Y.Z-beta.N`; `build-pod-release.ps1` requires `-Beta` and always tags `pod-v<ver>-beta.<N>`; Nexus's `PodRelease` tag pattern needs `-beta.<N>`, so a `pod-v1.0.0` release would be invisible to installed Nexus. `AppRelease` already reads `v1.0.0`. The Nexus side must ship in a beta *before* the final release, so installed Nexus can see it; decide with the user the final tag names (`v1.0.0`, `pod-v1.0.0`) and whether final releases drop the pre-release flag.
 - [x] 0.x → 1.0 upgrade with the real installers (normal, full) on the work PC's VM checkpoint: passed 2026-10-19. 0.14.2 installed clean, loaded a seeded 2.3 `state.json` (the test fixture; a VM without a Pod never writes one); `1.0.0-beta.1` over it kept settings and migrated it to 3.0, only the version line changed, `state.json.v2.bak` beside it.
 
 ## Rules this work must keep

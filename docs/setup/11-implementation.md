@@ -33,7 +33,7 @@ Built 2026-09-22; full installer verified on the maintainer's PC through install
 ## Maintenance page and modes
 
 Inno has no MSI-style maintenance mode; when this AppId's uninstall entry exists, the first page offers:
-- **Repair / Upgrade / Downgrade** (label from a SemVer 2.0 comparison): same folder, single/multi-user page **skipped** (current answer kept). A downgrade is warned about (Yes/No, default No), not blocked: during beta, going back to test something is legitimate.
+- **Repair / Upgrade / Downgrade** (label from a SemVer 2.0 comparison): same folder, single/multi-user page **skipped** (current answer kept). A downgrade is warned about (Yes/No, default No), not blocked: going back to an earlier release to test something is legitimate.
 - **Change**: folder page (a move is cleaned up as above) and the single/multi-user page, pre-set to the current answer.
 - **Uninstall**: starts the installed uninstaller (with its own delete-data question) and closes Setup.
 

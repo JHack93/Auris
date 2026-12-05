@@ -12,7 +12,15 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v1.0.0"></a>
+
+## [1.0.0] — 2026-12-05
+
+The first final release: from now on releases are final, and a beta is published only for a build that carries
+untested or unfinished work.
+
 ### Changed
+- Auris Nexus finds the Auris Pod firmware's final releases, which no longer carry "beta" in their name.
 - Releases no longer include the Dev-Release variant (the files marked `-dev`). A Dev-Release installation stops
   receiving updates; install the normal release to keep updating.
 - Auris Nexus's Info page reads "© 2026 Giuseppe Gasparro", without "and contributors": the project takes no
@@ -428,7 +436,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v1.0.0-beta.1...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/JHack93/Auris/releases/tag/v1.0.0
 [1.0.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v1.0.0-beta.1
 [0.14.2-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.2-beta.1
 [0.14.1-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.1-beta.1
