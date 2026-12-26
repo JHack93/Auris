@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release of each component (PC software and Pod firmware) receives fixes. Auris is a beta until 1.0.0; older betas are not patched.
+Only the latest release of each component (PC software and Pod firmware) receives fixes. Older releases, betas included, are not patched.
 
 ## Reporting a vulnerability
 

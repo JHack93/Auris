@@ -12,9 +12,17 @@ still to come.
 
 ## [Unreleased]
 
+<a id="v1.0.1"></a>
+
+## [1.0.1] — 2026-12-26
+
 ### Changed
 - Updates and Pod firmware are downloaded from GitHub without signing in. Auris Nexus and the light installer no longer
   ask for a GitHub sign-in or a token, and no longer use the login of the `gh` command-line tool.
+
+### Fixed
+- The light installer no longer installs Auris Nexus in English only when getting the list of languages failed and
+  GitHub answers again before the installation goes on.
 
 ### Security
 - Auris Nexus ships updated Microsoft web components, which fixes a high-severity vulnerability in one of them
@@ -444,7 +452,8 @@ The first beta.
 - **Auris Setup**: a full installer, and a small one that downloads the latest release.
 - The Pod works as soon as it's plugged in: no driver to install.
 
-[Unreleased]: https://github.com/JHack93/Auris/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/JHack93/Auris/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/JHack93/Auris/releases/tag/v1.0.1
 [1.0.0]: https://github.com/JHack93/Auris/releases/tag/v1.0.0
 [1.0.0-beta.1]: https://github.com/JHack93/Auris/releases/tag/v1.0.0-beta.1
 [0.14.2-beta.1]: https://github.com/JHack93/Auris/releases/tag/v0.14.2-beta.1
