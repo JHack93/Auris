@@ -13,6 +13,8 @@
   <ItemGroup Label="UI">
     <!-- docs/nexus/02-stack.md §2: Auris Nexus's host — WPF windows with Microsoft's BlazorWebView. -->
     <PackageVersion Include="Microsoft.AspNetCore.Components.WebView.Wpf" Version="10.0.110" />
+    <!-- docs/nexus/02-stack.md §2: referenced directly only to lift what the WPF host asks for at 10.0.0. -->
+    <PackageVersion Include="Microsoft.AspNetCore.Components.WebView" Version="10.0.16" />
     <!-- docs/nexus/09-localization.md §9: keyed UI strings from .resx, with a satellite assembly per language. -->
     <PackageVersion Include="Microsoft.Extensions.Localization" Version="10.0.12" />
   </ItemGroup>

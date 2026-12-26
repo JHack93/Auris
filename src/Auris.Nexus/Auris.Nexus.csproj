@@ -24,7 +24,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- docs/nexus/02-stack.md §2: the second reference raises the Blazor stack above what the first one asks for. -->
     <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Wpf" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Localization" />
     <PackageReference Include="System.ServiceProcess.ServiceController" />

@@ -16,6 +16,10 @@ still to come.
 - Updates and Pod firmware are downloaded from GitHub without signing in. Auris Nexus and the light installer no longer
   ask for a GitHub sign-in or a token, and no longer use the login of the `gh` command-line tool.
 
+### Security
+- Auris Nexus ships updated Microsoft web components, which fixes a high-severity vulnerability in one of them
+  ([GHSA-rqwp-67g9-2w53](https://github.com/advisories/GHSA-rqwp-67g9-2w53)).
+
 <a id="v1.0.0"></a>
 
 ## [1.0.0] — 2026-12-05
