@@ -71,7 +71,9 @@ else {
 . (Join-Path $PSScriptRoot 'changelog.ps1')
 $notes = (Get-ChangelogSection (Join-Path $repoRoot 'CHANGELOG.md') $version $tag -RequireAnchor) + "`n`n---`n" +
     "$(if ($isBeta) { 'Beta of Auris Service and Auris Nexus' } else { 'Auris Service and Auris Nexus' }). " +
-    'Installers are unsigned: expect a SmartScreen warning.'
+    'Installers are not signed yet: expect a SmartScreen warning. ' +
+    '[Code signing policy](https://github.com/JHack93/Auris#code-signing-policy): ' +
+    'free code signing provided by SignPath.io, certificate by SignPath Foundation.'
 # Through a file, not an argument: Windows PowerShell 5.1 mangles double quotes inside a native command's arguments
 # (root CLAUDE.md §7), and a changelog is full of them. UTF-8 without a BOM, which gh would otherwise publish.
 $notesFile = Join-Path ([IO.Path]::GetTempPath()) "auris-notes-$tag.md"

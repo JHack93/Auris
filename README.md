@@ -35,7 +35,7 @@ Each component has isolated responsibilities:
 
 Auris runs on Windows 10 2004 or later. Releases are published on this repository's GitHub Releases page:
 
-- **PC software**: `Auris-Setup-<version>.exe` (full, works offline) or `Auris-Setup-Light-<version>.exe` (downloads the rest); the files marked `-dev` are the Dev-Release variant. Setup installs the .NET Windows Desktop Runtime and, when missing, the WebView2 Runtime. See [src/Auris.Setup/README.md](src/Auris.Setup/README.md).
+- **PC software**: `Auris-Setup-<version>.exe` (full, works offline) or `Auris-Setup-Light-<version>.exe` (downloads the rest). Setup installs the .NET Windows Desktop Runtime and, when missing, the WebView2 Runtime. Uninstall from Windows Settings → Apps → Auris. See [src/Auris.Setup/README.md](src/Auris.Setup/README.md).
 - **Pod firmware**: Auris Nexus updates a connected Pod from its Firmware tab, or turns a blank board into an Auris Pod with Auris Pod Creator ("Create Pod"). By hand: hold BOOTSEL, plug in, copy the release's `.uf2` onto the drive that appears.
 
 What changed in each release: [CHANGELOG.md](CHANGELOG.md) (PC software) and [src/Auris.Pod/CHANGELOG.md](src/Auris.Pod/CHANGELOG.md) (firmware).
@@ -93,13 +93,16 @@ Datasheets, schematics and the official Waveshare demo project are kept outside 
 
 ## Status
 
-Beta. Service, Pod and Nexus are implemented and run together against real hardware, and the full installer has been verified through install, upgrade, repair and uninstall. Open items are tracked in each document's open-items chapter (`docs/root/09-open-items.md` and one per component), listed in its `CLAUDE.md` index.
+Released (1.0). Service, Pod and Nexus run together against real hardware, and the full installer has been verified through install, upgrade, repair and uninstall. Open items are tracked in each document's open-items chapter (`docs/root/09-open-items.md` and one per component), listed in its `CLAUDE.md` index.
 
 ## Code signing policy
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Releases are built from this repository by GitHub Actions. Roles: committer, reviewer and approver are all the repository owner, [JHack93](https://github.com/JHack93), the only person with write access; every release is approved by hand before it is signed. Firmware `.uf2` files are not Authenticode-signed.
 
-**Privacy.** Auris collects and sends no telemetry. The only network use is Auris Nexus and Auris Setup contacting GitHub (`api.github.com` and release downloads) to find and download updates; Nexus does so at startup and when a Pod connects, per its update-check setting.
+**Privacy.** Auris collects and sends no telemetry and no personal data. It uses the network only to download:
+
+- Auris Nexus and Auris Setup contact GitHub (`api.github.com` and release downloads) to find and download updates, firmware and language packs; Nexus checks at startup and when a Pod connects, per its update-check setting. See the [GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+- Auris Setup downloads Microsoft's .NET and WebView2 runtimes from Microsoft when they are missing, and Auris Nexus draws its window with Microsoft Edge WebView2. See the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement).
 
 ## Licence
 
