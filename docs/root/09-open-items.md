@@ -4,7 +4,7 @@ Cross-cutting items still open, each with where it will be decided. A decided it
 
 ## Open
 
-- **Going public and code signing**: what follows the public switch (pid.codes, anonymous downloads, SignPath signing from the CI build). Planned with the user on 2026-10-15 together with the 1.0 release; the plan, its decisions and the work list are in [`docs/clipboard/public-release-1.0.md`](../clipboard/public-release-1.0.md) until each lands in its chapter. The licence is settled ([§6](06-repository-structure.md)).
+- **Going public and code signing**: what follows the public switch (pid.codes, SignPath signing from the CI build). Planned with the user on 2026-10-15 together with the 1.0 release; the plan, its decisions and the work list are in [`docs/clipboard/public-release-1.0.md`](../clipboard/public-release-1.0.md) until each lands in its chapter. The licence is settled ([§6](06-repository-structure.md)).
 
 ## Settled — do not reopen by accident
 

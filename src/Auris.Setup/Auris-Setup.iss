@@ -181,6 +181,8 @@ var
   PreviousLanguages: String;
 #if Light == "1"
   MicrosoftDownloadPage, GitHubDownloadPage, PackListPage: TDownloadWizardPage;
+  { PacksLoaded says the list was asked for, this that it arrived: a failed one is asked for again at the Ready page. }
+  PacksListed: Boolean;
 #endif
 
 function LCIDToLocaleName(Locale: DWORD; lpName: String; cchName: Integer; dwFlags: DWORD): Integer;
@@ -740,11 +742,12 @@ begin
        ExpandConstant('{tmp}\packages.json') + '" -Contract {#StringContract} -OutFile "' + ExpandConstant('{tmp}\packs.tsv') + '"', ErrorText)) then
   begin
     Log('Language packs unavailable: ' + ErrorText);
-    if not WizardSilent then
-      MsgBox('Could not get the list of language packs from GitHub, so Auris Nexus will be installed in English only.' + #13#10#13#10 +
+    if not WizardSilent and not PackListPage.AbortedByUser then
+      MsgBox('Without the list of language packs from GitHub, Auris Nexus is installed in English only.' + #13#10#13#10 +
         ErrorText, mbInformation, MB_OK);
     Exit;
   end;
+  PacksListed := True;
 #else
   ExtractTemporaryFile('packs.tsv');
 #endif
@@ -985,6 +988,14 @@ begin
           ErrorText, mbError, MB_OK);
       Result := False;
       Exit;
+    end;
+
+    { The list of languages is asked for before this page and may have failed while GitHub was unreachable. It has just
+      answered, so ask once more rather than install without the languages. }
+    if not PacksListed then
+    begin
+      PacksLoaded := False;
+      LoadPacks;
     end;
 
     { A language that fails to download is not worth stopping for; cancelling is. }

@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text;
+using Auris.Nexus.Firmware;
 
 namespace Auris.Nexus.Tests.Firmware;
 
@@ -44,5 +46,41 @@ public class GitHubSourceTests
         var api = github.Requests.Single(r => r.RequestUri!.AbsolutePath.Contains("/assets/"));
         Assert.Null(api.Headers.Authorization);
         Assert.Contains("application/octet-stream", api.Headers.Accept.ToString());
+    }
+
+    /// <summary>GitHub answers an asset's API URL with a redirect to its storage host, which the real handler must follow.</summary>
+    [Fact]
+    public async Task TheRealHandler_FollowsAnAssetsRedirect()
+    {
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        var root = $"http://127.0.0.1:{((IPEndPoint)server.LocalEndpoint).Port}";
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var serving = AnswerAsync(server, timeout.Token,
+            $"HTTP/1.1 302 Found\r\nLocation: {root}/stored\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nsums");
+
+        using var source = new GitHubSource();
+        using var target = new MemoryStream();
+        await source.DownloadAsync(new ReleaseAsset("SHA256SUMS.txt", $"{root}/asset"), target, timeout.Token);
+        await serving;
+
+        Assert.Equal("sums", Encoding.ASCII.GetString(target.ToArray()));
+    }
+
+    /// <summary>One connection per response, in order.</summary>
+    private static async Task AnswerAsync(TcpListener server, CancellationToken cancellationToken, params string[] responses)
+    {
+        foreach (var response in responses)
+        {
+            using var client = await server.AcceptTcpClientAsync(cancellationToken);
+            await using var stream = client.GetStream();
+            using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+            while (!string.IsNullOrEmpty(await reader.ReadLineAsync(cancellationToken)))
+            {
+            }
+
+            await stream.WriteAsync(Encoding.ASCII.GetBytes(response), cancellationToken);
+        }
     }
 }
