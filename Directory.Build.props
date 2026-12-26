@@ -15,6 +15,9 @@
     <!-- One version for Auris Service, Auris Nexus and Auris Setup, bumped together at every release
          (docs/setup/02-versioning.md §2). tools/release reads it from here; nothing else restates it. -->
     <Version>1.0.1</Version>
+    <!-- Without the "+<commit>" suffix the SDK appends: SignPath wants one product version across a build's files, and
+         the installers carry the plain one (docs/setup/09-code-signing.md §9). The PDBs' source links keep the commit. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
 </Project>
