@@ -1,11 +1,13 @@
 # Auris
 
+**A hardware mute button and volume control for Windows, microphones included.** [Download the latest release](https://github.com/JHack93/Auris/releases/latest)
+
 A software ecosystem built around **Auris Pod**, a custom device based on the Waveshare RP2350 Touch AMOLED 1.43". It lets you mute/unmute and adjust the volume of a Windows audio device straight from the device's display, kept in real-time sync with the state on the PC. The emphasis is on **input devices (microphones)**, which usually have no dedicated hardware media keys.
 
 ## What you need
 
 - A PC running Windows 10 2004 or later.
-- An **Auris Pod**: the [Waveshare RP2350 Touch AMOLED 1.43"](https://www.waveshare.com/) board (search for the name on Waveshare's site or their resellers), plus a USB-C cable. The board needs no soldering or case to work.
+- An **Auris Pod**: the [Waveshare RP2350 Touch AMOLED 1.43"](https://www.waveshare.com/wiki/RP2350-Touch-AMOLED-1.43) board (sold by Waveshare and its resellers), plus a USB-C cable. The board needs no soldering or case to work.
 
 ## Getting started
 
