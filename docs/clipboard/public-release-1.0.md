@@ -12,15 +12,14 @@ State on 2026-10-17, later: private pre-releases `v1.0.0-beta.1` (PC, both varia
 
 ## Next session
 
-State at the end of 2026-10-17 (`main` pushed): everything that needs no public repo is done: public-facing files (README with the code-signing policy and an AI-assistance note, `SECURITY.md`, issue templates), the docs read-through (fixes committed; 17 judgement calls left for the user in [docs-readthrough.md](docs-readthrough.md)), the `unins000.exe` signing prototype and setup §9, normal-only releases from 1.0 (`4bf899d`). The user's GitHub account has 2FA and its email privacy settings are done. SignPath needs the repo public before applying; the SignPath account (with MFA) is set up after approval.
+State on 2026-12-26: PC `v1.0.0` (unsigned) and Pod `pod-v1.1.0` are out. **The GitHub Support purge is done and verified**: no `refs/pull/*` on the remote, none of the 389 pre-rewrite commits resolves; PRs 1–3 remain as title and description only. **All assets of the 36 0.x releases (PC and firmware) were deleted** (user): their PC binaries embedded the checkout path, and the 0.x firmware releases shipped without third-party notices. Release pages, notes and tags stay, as do `packages`, `languages` and everything from 1.0.0 on.
 
-Waiting for: the GitHub Support purge reply. Then, in order:
-1. ~~The 0.x → 1.0 upgrade test with the real installers on the work PC's VM~~: passed 2026-10-19.
-2. ~~The 17 read-through judgement calls~~: settled 2026-10-19; #7 and section C remain for the public switch.
-3. After Support confirms: the user's purge follow-ups (re-clone on the work PC, delete the backups), then make the repo public (work list, CI step 3) and the "Settings when going public".
+In order:
+1. The user's purge follow-ups: re-clone on the work PC, delete the history backup.
+2. ~~Private-repo wording in docs and READMEs~~ done. Make the repo public (on the user's go-ahead) and apply the "Settings when going public".
+3. Reserve the PID at pid.codes.
 4. Simplify the light installer and Nexus's GitHub access for anonymous downloads.
-5. Apply to SignPath (CI step 4); after approval, wire signing (CI step 5); the next release after that is the first signed one, from CI.
-The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windows 11 (no Auris, no .NET)" for the 0.x → 1.0 upgrade test with the real installers (install 0.14.2, then 1.0). Sign in at the console, not through Enhanced Session.
+5. Apply to SignPath (CI step 4). Its conditions require that the project is "already released in the form that should be signed", so 1.0.0 stays downloadable; they also ask for a "verifiable reputation" for executables, with no stated threshold. After approval, wire signing (CI step 5); the next release after that is the first signed one, from CI. Whether to remove the unsigned assets then is decided then.
 
 ## Decided with the user (2026-10-15)
 
@@ -33,7 +32,7 @@ The Hyper-V VM `Auris-CleanInstall` on the work PC has a checkpoint "Clean Windo
 - **Built 2026-10-17**: the protocol bump ([service §16](../service/16-pod-protocol.md)), the migration ([setup §5](../setup/05-install-steps.md), [service §3.7](../service/03-macro-architecture.md)) and the string contract with publishing from the release tag ([setup §10.1](../setup/10.1-language-packs.md)).
 - **Lost-drag bug** ([pod §8](../pod/08-open-product-decisions.md)): not a release blocker; it shows only under stress tests. It is fixed when found.
 - **Code signing**: SignPath Foundation (free, needs public repo + OSI licence + CI build). Firmware `.uf2` cannot be Authenticode-signed; its release stays local for now.
-- **Repo**: everything goes public, old pre-releases included. Write access stays the owner's alone (GitHub permissions); README says no contributions are accepted.
+- **Repo**: everything goes public, old release pages included (without the 0.x assets, above). Write access stays the owner's alone (GitHub permissions); README says no contributions are accepted.
 
 ## Work list
 
@@ -42,7 +41,7 @@ Status: `[ ]` open, `[x]` done.
 **Before going public**
 - [x] Licence, NOTICE, README section, Nexus Info row, firmware third-party notices.
 - [x] History scan and rewrite: work email, personal email, both PCs' paths.
-- [ ] **User**: GitHub Support purge (request sent 2026-10-17, awaiting reply; PR refs `refs/pull/1–3/head` still point at the old history), re-clone on the work PC, delete the `E:\Auris-*.git` backups once Support confirms. Checklist artifact: https://claude.ai/artifact/QFnySGGhownHxHHbYWcUKn
+- [ ] **User**: re-clone on the work PC and delete the `Auris-*.git` backups (the GitHub Support purge is done). Checklist artifact: https://claude.ai/artifact/QFnySGGhownHxHHbYWcUKn
 - [x] Full install on a machine without the .NET Desktop Runtime: passed 2026-10-16 in a Hyper-V VM ([setup §6](../setup/06-prerequisites.md)).
 - [ ] Simplify the light installer and Nexus's GitHub access once public: anonymous downloads need no sign-in ([setup §7](../setup/07-light-installer.md), [nexus §11](../nexus/11-updates.md)). Test that an installed 0.x Nexus updates to the public 1.0 release, including the cached-token path.
 - [x] Dev-Release variants: decided 2026-10-17, not published from 1.0 (installers and firmware); the source stays public and builds them with `-c Dev-Release`. To do with the release work: `tools/release` and CI build normal variants only, README "Release variants", nexus §11 variant switching, setup §8/§10, and a changelog note for 0.x Dev-Release users.

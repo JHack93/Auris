@@ -18,7 +18,7 @@ Design, install steps, security decisions and open items: the chapters in [`docs
 | Installer | Contents |
 |---|---|
 | `Auris-Setup-<version>[-dev].exe` (full) | Everything embedded, works offline (apart from the WebView2 bootstrapper on a PC without it) |
-| `Auris-Setup-Light-<version>[-dev].exe` (light) | Same install logic. It downloads Service and Nexus from the same GitHub release and checks them against SHA-256 values compiled into it. Access to a private repo goes through anonymous access, the `gh` login, a GitHub device-flow sign-in, or a pasted token |
+| `Auris-Setup-Light-<version>[-dev].exe` (light) | Same install logic. It downloads Service and Nexus from the same GitHub release and checks them against SHA-256 values compiled into it. It downloads anonymously; if that fails it falls back to the `gh` login, a GitHub device-flow sign-in, or a pasted token |
 
 Both are built from one Inno Setup 6 script. Versions are SemVer with a beta suffix (for example `0.1.0-beta.1`), shared by Service, Nexus and Setup. Releases ship the normal variant; a `-LocalVersion` build also makes the Dev-Release, marked `-dev` in the file name only (releases from 0.9.0-beta.1 to 1.0.0-beta.1 published both; earlier betas were Dev-Release only). Both share one AppId, so a PC has one installation and installing the other variant switches it.
 
@@ -42,7 +42,7 @@ tools\release\publish-packages.ps1         build the packages (language packs) a
 tools\release\build-pod-release.ps1 -Beta 1   Pod firmware (separate from Setup)
 ```
 
-The version comes from `Directory.Build.props`. You need Inno Setup 6 and, for publishing, the `gh` CLI. The script finds `ISCC.exe` on `PATH`, or else through Inno Setup's own install record. Prerequisite installers are downloaded at build time and refused unless Microsoft has signed them. Builds are not code-signed during beta ([setup §9](../../docs/setup/09-code-signing.md)).
+The version comes from `Directory.Build.props`. You need Inno Setup 6 and, for publishing, the `gh` CLI. The script finds `ISCC.exe` on `PATH`, or else through Inno Setup's own install record. Prerequisite installers are downloaded at build time and refused unless Microsoft has signed them. Builds are not code-signed yet ([setup §9](../../docs/setup/09-code-signing.md)).
 
 ## Status
 

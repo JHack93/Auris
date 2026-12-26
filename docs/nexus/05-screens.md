@@ -49,11 +49,11 @@ Round trip: Pod → Pairing tab → arrow → this page → View Pod → back.
 
 ## 5.8 Info
 
-`Pages/InfoPage.razor`, `/info` — what an open-source desktop app is expected to have (Auris goes open source at v1.0.0). Every fact it states comes from `Hosting/ProductInfo.cs`, so the page and Copy info cannot disagree.
+`Pages/InfoPage.razor`, `/info` — what an open-source desktop app is expected to have. Every fact it states comes from `Hosting/ProductInfo.cs`, so the page and Copy info cannot disagree.
 
 - **Versions**: when Nexus's and Service's version and build variant match (Service's from `describe-environment`), one Version row and one Build row; otherwise one row each, `version · build`, "Not connected" for Service. The protocol version follows while connected. **Copy info** puts those, the Windows and .NET versions and the UI language on the clipboard, in English, for a bug report; **Open logs** opens Nexus's log folder.
 - **Updates** ([§11.2](11-updates.md)): one status line (checking, couldn't check, sign in, update available, or "Up to date · checked <time>"), **Check now** as an icon, and when available the new Auris version (with changelog link) or language updates, each with **Update**. A GitHub sign-in card appears when needed.
-- **Links**, opened in the default browser (an ordinary external anchor): `CHANGELOG.md` at this version's section via the `#v<version>` anchor the release script requires ([setup §8](../setup/08-release-pipeline.md)) — an unreleased version has none, so the file opens at `[Unreleased]`; the Pod firmware changelog; the source; Issues. They work only for someone with access while the repo is private.
+- **Links**, opened in the default browser (an ordinary external anchor): `CHANGELOG.md` at this version's section via the `#v<version>` anchor the release script requires ([setup §8](../setup/08-release-pipeline.md)) — an unreleased version has none, so the file opens at `[Unreleased]`; the Pod firmware changelog; the source; Issues.
 - **Third-party components**: what the PC software ships and under which licence, each text embedded from `Resources/Notices/` (`Resources/ThirdPartyNotices.cs`). Build- and test-only packages are not listed; **a package that ships gets a row when it is added**.
 - **Legal**: "© 2026 Giuseppe Gasparro", then "Licensed under GPL-3.0-or-later" from `ProductInfo.License` ([root §6](../root/06-repository-structure.md) says why).
 
