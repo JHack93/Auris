@@ -41,7 +41,7 @@ public readonly record struct FirmwareVersion(int Major, int Minor, int Patch) :
     public override string ToString() => $"{Major}.{Minor}.{Patch}";
 }
 
-/// <summary>One downloadable file of a release, addressed through the REST API (a private repository refuses the browser URL).</summary>
+/// <summary>One downloadable file of a release, addressed through the REST API.</summary>
 public sealed record ReleaseAsset(string Name, string ApiUrl);
 
 /// <summary>A GitHub release as the API lists it, before anything about Auris Pod is read into it.</summary>

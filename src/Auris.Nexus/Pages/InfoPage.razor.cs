@@ -41,12 +41,11 @@ public partial class InfoPage
     [Inject]
     private Updates.UpdateInstaller Installer { get; set; } = default!;
 
-    /// <summary>One line for where updates stand: checking, a failure, a sign-in, something available, or when it was last looked.</summary>
+    /// <summary>One line for where updates stand: checking, a failure, something available, or when it was last looked.</summary>
     private string UpdateStatus => Checker.State switch
     {
         Updates.UpdateCheckState.Checking => T["Info_UpdateChecking"],
         Updates.UpdateCheckState.Failed => T["Info_UpdateFailed"],
-        Updates.UpdateCheckState.SignInRequired => T["Info_UpdateSignIn"],
         _ when Checker.AppUpdate is not null || Checker.PackageUpdates.Count > 0 => T["Info_UpdateAvailable"],
         _ when Checker.LastChecked is { } last => T["Info_UpToDate", last.ToLocalTime().ToString("g", System.Globalization.CultureInfo.CurrentCulture)],
         _ => T["Info_UpdateNotChecked"],

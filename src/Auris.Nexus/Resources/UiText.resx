@@ -985,9 +985,6 @@
   <data name="Firmware_UpToDate" xml:space="preserve">
     <value>Up to date</value>
   </data>
-  <data name="Firmware_SignInToCheck" xml:space="preserve">
-    <value>Sign in to GitHub to check</value>
-  </data>
   <data name="Firmware_CheckFailed" xml:space="preserve">
     <value>Couldn&apos;t check</value>
   </data>
@@ -1062,48 +1059,6 @@
   </data>
   <data name="Firmware_LoaderNote" xml:space="preserve">
     <value>The Pod may keep its screen or go dark, and a drive may appear in Explorer for a moment: you can ignore it. The update then carries on by itself.</value>
-  </data>
-  <data name="GitHub_Title" xml:space="preserve">
-    <value>Sign in to GitHub</value>
-  </data>
-  <data name="GitHub_Help" xml:space="preserve">
-    <value>Pod firmware is downloaded from GitHub, which needs you to sign in.</value>
-  </data>
-  <data name="GitHub_SignIn" xml:space="preserve">
-    <value>Sign in</value>
-  </data>
-  <data name="GitHub_UseToken" xml:space="preserve">
-    <value>Use a token</value>
-  </data>
-  <data name="GitHub_CopyCode" xml:space="preserve">
-    <value>Copy code</value>
-  </data>
-  <data name="GitHub_Open" xml:space="preserve">
-    <value>Open GitHub</value>
-  </data>
-  <data name="GitHub_Waiting" xml:space="preserve">
-    <value>Enter the code at GitHub and approve. This page carries on by itself.</value>
-  </data>
-  <data name="GitHub_TokenPlaceholder" xml:space="preserve">
-    <value>Personal access token</value>
-  </data>
-  <data name="GitHub_Apply" xml:space="preserve">
-    <value>Apply</value>
-  </data>
-  <data name="GitHub_ErrorToken" xml:space="preserve">
-    <value>GitHub didn&apos;t accept this token.</value>
-  </data>
-  <data name="GitHub_ErrorFailed" xml:space="preserve">
-    <value>GitHub couldn&apos;t complete the sign-in.</value>
-  </data>
-  <data name="GitHub_ErrorDeclined" xml:space="preserve">
-    <value>The sign-in was declined at GitHub.</value>
-  </data>
-  <data name="GitHub_ErrorExpired" xml:space="preserve">
-    <value>The code expired. Sign in again.</value>
-  </data>
-  <data name="GitHub_ErrorNetwork" xml:space="preserve">
-    <value>GitHub couldn&apos;t be reached. Check the connection and try again.</value>
   </data>
   <data name="Notify_FirmwareAvailable" xml:space="preserve">
     <value>Firmware {0} is available for {1}</value>
@@ -1194,9 +1149,6 @@
   </data>
   <data name="Info_UpdateFailed" xml:space="preserve">
     <value>Couldn&apos;t check</value>
-  </data>
-  <data name="Info_UpdateSignIn" xml:space="preserve">
-    <value>Sign in to GitHub to check</value>
   </data>
   <data name="Info_UpdateAvailable" xml:space="preserve">
     <value>Update available</value>

@@ -160,7 +160,7 @@ public sealed class UpdateInstaller : IDisposable
         var folder = NewFolder();
         try
         {
-            var release = (await _github.ListReleasesAsync())?.FirstOrDefault(r => r.Tag == PackageIndex.ReleaseTag)
+            var release = (await _github.ListReleasesAsync()).FirstOrDefault(r => r.Tag == PackageIndex.ReleaseTag)
                 ?? throw new HttpRequestException("The packages release could not be read.");
             await DownloadAsync(release, PackageIndex.AssetName, folder);
             foreach (var update in updates)

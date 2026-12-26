@@ -41,7 +41,7 @@ public sealed record InstalledAuris(string Location, string Variant)
             }
 
             // Recorded since 0.7.0; an installation made before then was made by whichever installer, and the full one
-            // is the one that needs no sign-in.
+            // is the one that needs no download.
             var variant = key.GetValue("AurisInstallerVariant") as string == AppRelease.LightVariant
                 ? AppRelease.LightVariant
                 : AppRelease.FullVariant;

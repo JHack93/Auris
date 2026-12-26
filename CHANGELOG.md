@@ -12,6 +12,10 @@ still to come.
 
 ## [Unreleased]
 
+### Changed
+- Updates and Pod firmware are downloaded from GitHub without signing in. Auris Nexus and the light installer no longer
+  ask for a GitHub sign-in or a token, and no longer use the login of the `gh` command-line tool.
+
 <a id="v1.0.0"></a>
 
 ## [1.0.0] — 2026-12-05

@@ -22,11 +22,6 @@
 #ifndef Repo
   #define Repo "JHack93/Auris"
 #endif
-; The GitHub App used for the browser sign-in (docs/setup/07-light-installer.md §7 step 3). Public by design; empty disables that option.
-#ifndef GitHubClientId
-  #define GitHubClientId ""
-#endif
-
 #define Tag "v" + AppVersion
 ; Which release variant this installer carries (docs/setup/02-versioning.md §2): "1" the Dev-Release, "0" the normal
 ; release. Only names change; both share one AppId, so a PC has one Auris and installing the other variant switches it.
@@ -123,7 +118,6 @@ Source: "provision.ps1"; DestDir: "{app}\Setup"; Flags: ignoreversion
 Source: "install-packages.ps1"; Flags: dontcopy
 Source: "migrate-state.ps1"; Flags: dontcopy
 #if Light == "1"
-Source: "github-download.ps1"; Flags: dontcopy
 Source: "language-packs.ps1"; Flags: dontcopy
 #else
 ; Language packs picked at release-build time (docs/setup/10.1-language-packs.md §10.1): the list, and each pack's zip.
@@ -175,7 +169,7 @@ var
   UserModePage: TInputOptionWizardPage;
   NeedDotNet, NeedWebView2: Boolean;
   UninstallDeleteData: Boolean;
-  { /QUICK (docs/setup/11-implementation.md §11): Auris Nexus's one-click update — an upgrade that asks nothing, unless GitHub access does. }
+  { /QUICK (docs/setup/11-implementation.md §11): Auris Nexus's one-click update — an upgrade that asks nothing. }
   QuickMode: Boolean;
   { Clean install: offered when saved data exists, off by default; the data goes before provisioning recreates it. }
   CleanPage: TInputOptionWizardPage;
@@ -186,16 +180,7 @@ var
   PacksLoaded: Boolean;
   PreviousLanguages: String;
 #if Light == "1"
-  AccessPage: TInputQueryWizardPage;
-  AccessStatusLabel: TNewStaticText;
-  AccessChecked, AccessGranted: Boolean;
-  GitHubToken: String;
-  MicrosoftDownloadPage: TDownloadWizardPage;
-  GitHubDownloadPage: TOutputMarqueeProgressWizardPage;
-  PackListPage: TOutputMarqueeProgressWizardPage;
-
-function GetTickCount: DWORD;
-  external 'GetTickCount@kernel32.dll stdcall';
+  MicrosoftDownloadPage, GitHubDownloadPage, PackListPage: TDownloadWizardPage;
 #endif
 
 function LCIDToLocaleName(Locale: DWORD; lpName: String; cchName: Integer; dwFlags: DWORD): Integer;
@@ -379,203 +364,43 @@ begin
   end;
 end;
 
-{ ---------- GitHub access, light installer only (docs/setup/07-light-installer.md §7) ---------- }
+{ ---------- downloads, light installer only (docs/setup/07-light-installer.md §7) ---------- }
 #if Light == "1"
 
-function ReleaseApiUrl: String;
+function ReleaseAssetUrl(const Tag, Asset: String): String;
 begin
-  Result := 'https://api.github.com/repos/{#Repo}/releases/tags/{#Tag}';
+  Result := 'https://github.com/{#Repo}/releases/download/' + Tag + '/' + Asset;
 end;
 
-function HttpRequest(const Method, Url, Body, Accept, Token: String; var Status: Integer; var Response: String): Boolean;
-var
-  Request: Variant;
+{ Downloads what was added to Page into the temporary folder. False on failure, with ErrorText saying why, or empty
+  when the user cancelled. }
+function Download(const Page: TDownloadWizardPage; var ErrorText: String): Boolean;
 begin
-  Result := False;
-  Status := 0;
-  Response := '';
+  Result := True;
+  ErrorText := '';
+  Page.Show;
   try
-    Request := CreateOleObject('WinHttp.WinHttpRequest.5.1');
-    Request.Open(Method, Url, False);
-    Request.SetRequestHeader('User-Agent', 'Auris-Setup');
-    if Accept <> '' then Request.SetRequestHeader('Accept', Accept);
-    if Token <> '' then Request.SetRequestHeader('Authorization', 'Bearer ' + Token);
-    if Body <> '' then Request.SetRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    Request.Send(Body);
-    Status := Request.Status;
-    Response := Request.ResponseText;
-    Result := True;
-  except
-    Log(Method + ' ' + Url + ' failed: ' + GetExceptionMessage);
-  end;
-end;
-
-function CanReadRelease(const Token: String): Boolean;
-var
-  Status: Integer;
-  Response: String;
-begin
-  Result := HttpRequest('GET', ReleaseApiUrl, '', 'application/vnd.github+json', Token, Status, Response) and (Status = 200);
-  { Never log the token itself — only whether one was used. }
-  if Token = '' then
-    Log('Release access, anonymous: HTTP ' + IntToStr(Status))
-  else
-    Log('Release access, with token: HTTP ' + IntToStr(Status));
-end;
-
-{ GitHub's login endpoints answer form-encoded unless asked for JSON, which keeps this parser trivial. }
-function FormValue(const Form, Key: String): String;
-var
-  Rest, Pair: String;
-  P: Integer;
-begin
-  Result := '';
-  Rest := Form + '&';
-  while Rest <> '' do
-  begin
-    P := Pos('&', Rest);
-    Pair := Copy(Rest, 1, P - 1);
-    Delete(Rest, 1, P);
-    if Copy(Pair, 1, Length(Key) + 1) = Key + '=' then
-    begin
-      Result := Copy(Pair, Length(Key) + 2, MaxInt);
-      Exit;
+    try
+      Page.Download;
+    except
+      Result := False;
+      if not Page.AbortedByUser then ErrorText := GetExceptionMessage;
+      Log('Download failed: ' + GetExceptionMessage);
     end;
-  end;
-end;
-
-function TryGhToken: String;
-var
-  ResultCode: Integer;
-  Output: TExecOutput;
-begin
-  Result := '';
-  if ExecAndCaptureOutput('gh.exe', 'auth token', '', SW_HIDE, ewWaitUntilTerminated, ResultCode, Output)
-     and (ResultCode = 0) and (GetArrayLength(Output.StdOut) > 0) then
-    Result := Trim(Output.StdOut[0]);
-end;
-
-{ GitHub device flow (docs/setup/07-light-installer.md §7 step 3). The waiting loop is the flow itself — GitHub offers no push for "the user
-  approved" — and it is bounded by the code's own expiry. }
-function DeviceFlowLogin: String;
-var
-  Status, Interval, ExpiresIn, ErrorCode: Integer;
-  Response, DeviceCode, UserCode, Error: String;
-  Deadline, NextPoll: DWORD;
-  Progress: TOutputProgressWizardPage;
-begin
-  Result := '';
-  if not HttpRequest('POST', 'https://github.com/login/device/code', 'client_id={#GitHubClientId}', '', '', Status, Response)
-     or (Status <> 200) then
-  begin
-    MsgBox('Could not start the GitHub sign-in (HTTP ' + IntToStr(Status) + ').', mbError, MB_OK);
-    Exit;
-  end;
-  DeviceCode := FormValue(Response, 'device_code');
-  UserCode := FormValue(Response, 'user_code');
-  Interval := StrToIntDef(FormValue(Response, 'interval'), 5);
-  ExpiresIn := StrToIntDef(FormValue(Response, 'expires_in'), 900);
-
-  MsgBox('Your browser will open GitHub''s device sign-in page.' + #13#10#13#10 +
-    'Enter this code there:    ' + UserCode + #13#10#13#10 +
-    'Then approve Auris Setup. This window continues on its own once you have.', mbInformation, MB_OK);
-  ShellExec('open', 'https://github.com/login/device', '', '', SW_SHOWNORMAL, ewNoWait, ErrorCode);
-
-  Progress := CreateOutputProgressPage('Signing in to GitHub', 'Waiting for you to approve code ' + UserCode + ' in the browser...');
-  Progress.Show;
-  try
-    Deadline := GetTickCount + DWORD(ExpiresIn) * 1000;
-    NextPoll := GetTickCount + DWORD(Interval) * 1000;
-    while GetTickCount < Deadline do
-    begin
-      Progress.SetProgress(0, 0);
-      Sleep(200);
-      if GetTickCount < NextPoll then Continue;
-      if HttpRequest('POST', 'https://github.com/login/oauth/access_token',
-           'client_id={#GitHubClientId}&device_code=' + DeviceCode + '&grant_type=urn:ietf:params:oauth:grant-type:device_code',
-           '', '', Status, Response) then
-      begin
-        Result := FormValue(Response, 'access_token');
-        if Result <> '' then Exit;
-        Error := FormValue(Response, 'error');
-        if Error = 'slow_down' then
-          Interval := Interval + 5
-        else if Error <> 'authorization_pending' then
-        begin
-          MsgBox('GitHub sign-in ended: ' + Error + '.', mbError, MB_OK);
-          Exit;
-        end;
-      end;
-      NextPoll := GetTickCount + DWORD(Interval) * 1000;
-    end;
-    MsgBox('The sign-in code expired before it was approved.', mbError, MB_OK);
   finally
-    Progress.Hide;
+    Page.Hide;
   end;
 end;
 
-procedure SignInButtonClick(Sender: TObject);
-var
-  Token: String;
-begin
-  Token := DeviceFlowLogin;
-  if (Token <> '') and CanReadRelease(Token) then
-  begin
-    GitHubToken := Token;
-    AccessGranted := True;
-    AccessStatusLabel.Caption := 'Signed in. Click Next to continue.';
-  end
-  else if Token <> '' then
-    AccessStatusLabel.Caption := 'Signed in, but that account cannot read {#Repo}.';
-end;
-
-{ Anonymous first (a public repo never shows this page), then the gh CLI's own login. }
-procedure CheckAutomaticAccess;
-var
-  Token: String;
-begin
-  if AccessChecked then Exit;
-  AccessChecked := True;
-  if CanReadRelease('') then
-  begin
-    AccessGranted := True;
-    Exit;
-  end;
-  Token := TryGhToken;
-  if (Token <> '') and CanReadRelease(Token) then
-  begin
-    GitHubToken := Token;
-    AccessGranted := True;
-  end;
-end;
-
-{ Assets is a comma-separated list; github-download.ps1 splits it itself. }
-function DownloadAssets(const Tag, Assets: String; var ErrorText: String): Boolean;
-begin
-  ExtractTemporaryFile('github-download.ps1');
-  { Inherited by the child process only; cleared straight after. }
-  SetEnvironmentVariable('AURIS_GH_TOKEN', GitHubToken);
-  try
-    Result := RunPowerShell('-File "' + ExpandConstant('{tmp}\github-download.ps1') + '" -Repo "{#Repo}" -Tag "' + Tag + '"' +
-      ' -OutDir "' + ExpandConstant('{tmp}') + '" -Assets "' + Assets + '"', ErrorText);
-  finally
-    SetEnvironmentVariable('AURIS_GH_TOKEN', '');
-  end;
-end;
-
+{ Inno's download page checks each file against the SHA-256 compiled into this installer. }
 function DownloadFromGitHub(var ErrorText: String): Boolean;
 begin
-  Result := DownloadAssets('{#Tag}', '{#ServiceZip},{#NexusZip}', ErrorText);
-  if not Result then Exit;
-
-  if GetSHA256OfFile(ExpandConstant('{tmp}\{#ServiceZip}')) <> LowerCase('{#ServiceSha256}') then
-    ErrorText := '{#ServiceZip} does not match the checksum this installer was built with.'
-  else if GetSHA256OfFile(ExpandConstant('{tmp}\{#NexusZip}')) <> LowerCase('{#NexusSha256}') then
-    ErrorText := '{#NexusZip} does not match the checksum this installer was built with.';
-  Result := ErrorText = '';
+  GitHubDownloadPage.Clear;
+  GitHubDownloadPage.Add(ReleaseAssetUrl('{#Tag}', '{#ServiceZip}'), '{#ServiceZip}', LowerCase('{#ServiceSha256}'));
+  GitHubDownloadPage.Add(ReleaseAssetUrl('{#Tag}', '{#NexusZip}'), '{#NexusZip}', LowerCase('{#NexusSha256}'));
+  Result := Download(GitHubDownloadPage, ErrorText);
 end;
 #endif
-
 { ---------- install folder ---------- }
 
 function SamePath(const A, B: String): Boolean;
@@ -898,31 +723,25 @@ end;
 { Once per run, when the language page is reached. Not being able to list packs never stops the install: Nexus
   then has English, which it always has. }
 procedure LoadPacks;
+#if Light == "1"
 var
   ErrorText: String;
-#if Light == "1"
-  Loaded: Boolean;
 #endif
 begin
   if PacksLoaded then Exit;
   PacksLoaded := True;
 #if Light == "1"
   ExtractTemporaryFile('language-packs.ps1');
+  PackListPage.Clear;
+  PackListPage.Add(ReleaseAssetUrl('{#PackagesTag}', 'packages.json'), 'packages.json', '');
   { A page of its own while fetching: otherwise the previous page stays up, unresponsive, until GitHub answers. }
-  PackListPage.Show;
-  try
-    PackListPage.Animate;
-    Loaded := DownloadAssets('{#PackagesTag}', 'packages.json', ErrorText)
-      and RunPowerShell('-File "' + ExpandConstant('{tmp}\language-packs.ps1') + '" -IndexPath "' +
-        ExpandConstant('{tmp}\packages.json') + '" -Contract {#StringContract} -OutFile "' + ExpandConstant('{tmp}\packs.tsv') + '"', ErrorText);
-  finally
-    PackListPage.Hide;
-  end;
-  if not Loaded then
+  if not (Download(PackListPage, ErrorText)
+     and RunPowerShell('-File "' + ExpandConstant('{tmp}\language-packs.ps1') + '" -IndexPath "' +
+       ExpandConstant('{tmp}\packages.json') + '" -Contract {#StringContract} -OutFile "' + ExpandConstant('{tmp}\packs.tsv') + '"', ErrorText)) then
   begin
     Log('Language packs unavailable: ' + ErrorText);
     if not WizardSilent then
-      MsgBox('Could not get the list of language packs, so Auris Nexus will be installed in English only.' + #13#10#13#10 +
+      MsgBox('Could not get the list of language packs from GitHub, so Auris Nexus will be installed in English only.' + #13#10#13#10 +
         ErrorText, mbInformation, MB_OK);
     Exit;
   end;
@@ -951,21 +770,24 @@ end;
 #if Light == "1"
 { Light: at the Ready page, with Auris itself. Checked against the index's SHA-256 — the installer cannot carry a
   pack's hash, since packs are published after it. }
-function DownloadPacks(var ErrorText: String): Boolean;
+function DownloadPacks: Boolean;
 var
   I: Integer;
-  Assets: String;
+  ErrorText: String;
 begin
   Result := True;
-  Assets := '';
   for I := 0 to GetArrayLength(PackCultures) - 1 do
-    if IsPackSelected(I) then
+  begin
+    if not IsPackSelected(I) then Continue;
+    { One at a time: a pack that fails does not take the others with it, and InstallPacks reports it. }
+    GitHubDownloadPage.Clear;
+    GitHubDownloadPage.Add(ReleaseAssetUrl('{#PackagesTag}', PackAssets[I]), PackAssets[I], PackHashes[I]);
+    if not Download(GitHubDownloadPage, ErrorText) and GitHubDownloadPage.AbortedByUser then
     begin
-      if Assets <> '' then Assets := Assets + ',';
-      Assets := Assets + PackAssets[I];
+      Result := False;
+      Exit;
     end;
-  if Assets = '' then Exit;
-  Result := DownloadAssets('{#PackagesTag}', Assets, ErrorText);
+  end;
 end;
 #endif
 
@@ -984,7 +806,9 @@ begin
     ExtractTemporaryFile(PackAssets[I]);
 #endif
     Zip := ExpandConstant('{tmp}\') + PackAssets[I];
-    if GetSHA256OfFile(Zip) <> PackHashes[I] then
+    if not FileExists(Zip) then
+      Failed := Failed + PackAssets[I] + ': could not be downloaded' + #13#10
+    else if GetSHA256OfFile(Zip) <> PackHashes[I] then
       Failed := Failed + PackAssets[I] + ': does not match the packages index' + #13#10
     else if not ExtractZip(Zip, ExpandConstant('{app}\Nexus\{#LanguagePacksDir}\') + PackCultures[I], ErrorText) then
       Failed := Failed + PackAssets[I] + ': ' + ErrorText + #13#10
@@ -1037,10 +861,6 @@ end;
 { ---------- wizard ---------- }
 
 procedure InitializeWizard;
-#if Light == "1"
-var
-  SignInButton: TNewButton;
-#endif
 begin
   if RegQueryStringValue(HKLM64, UninstallKey, 'DisplayVersion', InstalledVersion)
      and RegQueryStringValue(HKLM64, UninstallKey, 'UninstallString', InstalledUninstaller) then
@@ -1077,33 +897,11 @@ begin
   if PreviouslyMultiUser then UserModePage.SelectedValueIndex := 1 else UserModePage.SelectedValueIndex := 0;
 
 #if Light == "1"
-  AccessPage := CreateInputQueryPage(UserModePage.ID,
-    'GitHub access', 'This installer downloads Auris from a private GitHub repository.',
-    'Sign in with your browser, or paste a fine-grained personal access token with "Contents: Read-only" on {#Repo}.');
-  AccessPage.Add('Personal access token:', True);
-
-  SignInButton := TNewButton.Create(AccessPage);
-  SignInButton.Parent := AccessPage.Surface;
-  SignInButton.Caption := 'Sign in with GitHub in the browser...';
-  SignInButton.Top := AccessPage.Edits[0].Top + AccessPage.Edits[0].Height + ScaleY(16);
-  SignInButton.Width := ScaleX(260);
-  SignInButton.Height := ScaleY(26);
-  SignInButton.OnClick := @SignInButtonClick;
-  SignInButton.Enabled := '{#GitHubClientId}' <> '';
-
-  AccessStatusLabel := TNewStaticText.Create(AccessPage);
-  AccessStatusLabel.Parent := AccessPage.Surface;
-  AccessStatusLabel.Top := SignInButton.Top + SignInButton.Height + ScaleY(12);
-  AccessStatusLabel.Caption := '';
-
   MicrosoftDownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Downloading prerequisites from Microsoft...', nil);
-  GitHubDownloadPage := CreateOutputMarqueeProgressPage(SetupMessage(msgWizardPreparing), 'Downloading Auris from GitHub...');
-  PackListPage := CreateOutputMarqueeProgressPage(SetupMessage(msgWizardPreparing), 'Getting the list of languages from GitHub...');
-  { After GitHub access: the light installer needs it to read the list of packs. }
-  LanguagePage := CreateInputOptionPage(AccessPage.ID,
-#else
-  LanguagePage := CreateInputOptionPage(UserModePage.ID,
+  GitHubDownloadPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Downloading Auris from GitHub...', nil);
+  PackListPage := CreateDownloadPage(SetupMessage(msgWizardPreparing), 'Getting the list of languages from GitHub...', nil);
 #endif
+  LanguagePage := CreateInputOptionPage(UserModePage.ID,
     'Languages', 'Auris Nexus is always available in English.',
     'Languages to install:', False, False);
   ReadPreviousLanguages;
@@ -1114,22 +912,14 @@ begin
   { Repair / upgrade keeps both folders and the single/multi-user answer; Change is what shows them. }
   Result := IsRepair and ((PageID = wpSelectDir) or (PageID = wpSelectProgramGroup) or (PageID = UserModePage.ID));
   if PageID = CleanPage.ID then Result := QuickMode or not DirExists(DataDir);
-#if Light == "1"
-  if PageID = AccessPage.ID then
-  begin
-    CheckAutomaticAccess;
-    Result := AccessGranted;
-  end;
-#endif
   { Loaded even when skipped: Repair / upgrade keeps the installed languages, refreshed to their newest pack. }
   if PageID = LanguagePage.ID then
   begin
     LoadPacks;
     Result := IsRepair or not HasOptionalPacks;
   end;
-  { /QUICK is a Repair / upgrade that shows nothing it can avoid: only the access page, when GitHub needs a sign-in,
-    and the progress. wpReady is not skipped but passed by itself (CurPageChanged), because the light installer
-    downloads on leaving it. }
+  { /QUICK is a Repair / upgrade that shows nothing it can avoid: only the progress. wpReady is not skipped but
+    passed by itself (CurPageChanged), because the light installer downloads on leaving it. }
   { The Tasks page (desktop icon) is skipped too: Inno keeps the previous installation's answer. }
   if QuickMode and ((PageID = wpWelcome) or (PageID = wpSelectTasks) or (PageID = wpFinished)
      or (IsInstalled and (PageID = MaintenancePage.ID))) then
@@ -1162,20 +952,6 @@ begin
     if not Result then Exit;
   end;
 #if Light == "1"
-  if (CurPageID = AccessPage.ID) and not AccessGranted then
-  begin
-    if (Trim(AccessPage.Values[0]) <> '') and CanReadRelease(Trim(AccessPage.Values[0])) then
-    begin
-      GitHubToken := Trim(AccessPage.Values[0]);
-      AccessGranted := True;
-    end
-    else
-    begin
-      MsgBox('Auris Setup still cannot read {#Repo}. Sign in with the browser, or check the token''s access.', mbError, MB_OK);
-      Result := False;
-    end;
-  end;
-
   if CurPageID = wpReady then
   begin
     NeedDotNet := not IsDotNet10Installed;
@@ -1200,24 +976,19 @@ begin
       if not Result then Exit;
     end;
 
-    { A page of its own while downloading: otherwise the Ready page stays up with an Install button that looks
-      clickable — and in /QUICK, where the click was made for the user, looks like it is waiting for one. }
-    GitHubDownloadPage.Show;
-    try
-      GitHubDownloadPage.Animate;
-      if not DownloadFromGitHub(ErrorText) then
-      begin
-        MsgBox('Downloading Auris failed:' + #13#10#13#10 + ErrorText, mbError, MB_OK);
-        Result := False;
-        Exit;
-      end;
-
-      { A language that fails to download is not worth stopping for: InstallPacks reports it and Nexus shows English. }
-      if not DownloadPacks(ErrorText) then
-        Log('Downloading language packs failed: ' + ErrorText);
-    finally
-      GitHubDownloadPage.Hide;
+    { The download page also keeps the Ready page from staying up with an Install button that looks clickable — and
+      in /QUICK, where the click was made for the user, looks like it is waiting for one. }
+    if not DownloadFromGitHub(ErrorText) then
+    begin
+      if ErrorText <> '' then
+        MsgBox('Downloading Auris from GitHub failed. Check the internet connection, then try again.' + #13#10#13#10 +
+          ErrorText, mbError, MB_OK);
+      Result := False;
+      Exit;
     end;
+
+    { A language that fails to download is not worth stopping for; cancelling is. }
+    Result := DownloadPacks;
   end;
 #endif
 end;

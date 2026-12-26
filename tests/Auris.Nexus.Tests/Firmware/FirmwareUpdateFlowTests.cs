@@ -126,11 +126,11 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task AnUnreadableRepository_AsksForASignIn_AndOffersNothing()
+    public async Task ARefusedList_IsAFailedCheck_AndOffersNothing()
     {
-        var rig = await StartAsync(Published().WithToken("secret"), Pod("0.6.0"));
+        var rig = await StartAsync(Refused(Published()), Pod("0.6.0"));
 
-        Assert.Equal(UpdateCheckState.SignInRequired, rig.Catalog.CheckState);
+        Assert.Equal(UpdateCheckState.Failed, rig.Catalog.CheckState);
         Assert.Null(rig.Catalog.OfferFor(rig.State.FindPod("POD-1")!));
         Assert.Empty(rig.Notifications.Active);
     }
@@ -354,6 +354,12 @@ public sealed class FirmwareUpdateFlowTests : IAsyncDisposable
     }
 
     /// <summary>docs/root/05-interoperability.md §5.7: one tag carries both builds, and each Pod is offered the image of the build it runs.</summary>
+    private static FakeGitHub Refused(FakeGitHub github)
+    {
+        github.Refusal = System.Net.HttpStatusCode.Forbidden;
+        return github;
+    }
+
     private static FakeGitHub PublishedBothBuilds()
     {
         var normal = "Auris.Pod-0.7.0-beta.1.uf2";

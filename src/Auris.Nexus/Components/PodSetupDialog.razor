@@ -106,11 +106,7 @@
                 case SetupStep.Firmware:
                     <h2 id="pod-setup-title">@T["PodSetup_FirmwareTitle"]</h2>
                     @DevBuildChoice
-                    @if (Catalog.CheckState == UpdateCheckState.SignInRequired)
-                    {
-                        <GitHubSignIn />
-                    }
-                    else if (Catalog.CheckState is UpdateCheckState.Checking or UpdateCheckState.NotChecked)
+                    @if (Catalog.CheckState is UpdateCheckState.Checking or UpdateCheckState.NotChecked)
                     {
                         <p>@T["Firmware_Checking"]</p>
                     }

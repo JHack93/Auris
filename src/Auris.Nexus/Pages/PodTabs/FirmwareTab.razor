@@ -30,9 +30,6 @@
                 case UpdateCheckState.Ready or UpdateCheckState.NotChecked:
                     <span>—</span>
                     break;
-                case UpdateCheckState.SignInRequired:
-                    <span class="muted-text">@T["Firmware_SignInToCheck"]</span>
-                    break;
                 case UpdateCheckState.Failed:
                     <span class="muted-text" title="@DevDetail.Only(Catalog.Error)">@T["Firmware_CheckFailed"]</span>
                     break;
@@ -87,11 +84,6 @@
         <DevDetail Text="@outcome.Detail" />
     }
 </div>
-
-@if (Catalog.CheckState == UpdateCheckState.SignInRequired)
-{
-    <GitHubSignIn />
-}
 
 @DevTools
 

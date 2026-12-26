@@ -18,7 +18,7 @@ Design, install steps, security decisions and open items: the chapters in [`docs
 | Installer | Contents |
 |---|---|
 | `Auris-Setup-<version>[-dev].exe` (full) | Everything embedded, works offline (apart from the WebView2 bootstrapper on a PC without it) |
-| `Auris-Setup-Light-<version>[-dev].exe` (light) | Same install logic. It downloads Service and Nexus from the same GitHub release and checks them against SHA-256 values compiled into it. It downloads anonymously; if that fails it falls back to the `gh` login, a GitHub device-flow sign-in, or a pasted token |
+| `Auris-Setup-Light-<version>[-dev].exe` (light) | Same install logic. It downloads Service and Nexus from the same GitHub release and checks them against SHA-256 values compiled into it. It needs no GitHub account |
 
 Both are built from one Inno Setup 6 script. Versions are SemVer with a beta suffix (for example `0.1.0-beta.1`), shared by Service, Nexus and Setup. Releases ship the normal variant; a `-LocalVersion` build also makes the Dev-Release, marked `-dev` in the file name only (releases from 0.9.0-beta.1 to 1.0.0-beta.1 published both; earlier betas were Dev-Release only). Both share one AppId, so a PC has one installation and installing the other variant switches it.
 
@@ -28,7 +28,6 @@ Both are built from one Inno Setup 6 script. Versions are SemVer with a beta suf
 |---|---|
 | `Auris-Setup.iss` | The Inno script. `/DLight=1` selects the light installer, `/DDev=0` or `1` the normal or Dev-Release variant. Everything else is passed in by the release script |
 | `provision.ps1` | The administrator-only steps above. Idempotent, installed to `{app}\Setup\` so the uninstaller can run it and a human can re-run it elevated |
-| `github-download.ps1` | The light installer's asset download |
 | `language-packs.ps1` | Picks the language packs matching Nexus's string contract |
 
 ## Building a release
@@ -46,4 +45,4 @@ The version comes from `Directory.Build.props`. You need Inno Setup 6 and, for p
 
 ## Status
 
-The full installer is verified on the author's PC through install, upgrade, repair, change of folder and uninstall (with and without data deletion), and the light installer on published releases through all three access paths: the `gh` CLI's login, browser sign-in and a pasted token. A full install on a clean machine without the Desktop Runtime is verified too, and so is an upgrade from 0.14.2 to 1.0 that migrates `state.json`. See [setup §10](../../docs/setup/10-open-items.md) and [§11](../../docs/setup/11-implementation.md).
+The full installer is verified on the author's PC through install, upgrade, repair, change of folder and uninstall (with and without data deletion), and the light installer on published releases (before its downloads became anonymous). A full install on a clean machine without the Desktop Runtime is verified too, and so is an upgrade from 0.14.2 to 1.0 that migrates `state.json`. See [setup §10](../../docs/setup/10-open-items.md) and [§11](../../docs/setup/11-implementation.md).

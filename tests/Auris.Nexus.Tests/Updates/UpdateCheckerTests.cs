@@ -379,12 +379,13 @@ public sealed class UpdateCheckerTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task APrivateRepositoryWithNoAccess_AsksForASignIn_AndOffersNothing()
+    public async Task ARefusedList_IsAFailedCheck_AndOffersNothing()
     {
-        var github = WithApp(new FakeGitHub(), "0.7.0-beta.2").WithToken("secret");
+        var github = WithApp(new FakeGitHub(), "0.7.0-beta.2");
+        github.Refusal = System.Net.HttpStatusCode.Forbidden;
         var checker = await StartAsync(github);
 
-        await WaitUntilAsync(() => checker.State == UpdateCheckState.SignInRequired);
+        await WaitUntilAsync(() => checker.State == UpdateCheckState.Failed);
         Assert.Null(checker.AppUpdate);
     }
 

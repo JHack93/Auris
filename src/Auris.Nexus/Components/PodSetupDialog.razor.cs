@@ -246,8 +246,8 @@ public partial class PodSetupDialog
     {
         _step = SetupStep.Firmware;
         _release = _file is null ? _releases.FirstOrDefault() : null;
-        // Only what was read this run is offered, as on the Firmware tab: the cache may list releases this session
-        // cannot download — a sign-in that is no longer there. Reaching this step is a user action, like Check now.
+        // Only what was read this run is offered, as on the Firmware tab: the cache may list releases that cannot be
+        // downloaded now. Reaching this step is a user action, like Check now.
         if (Catalog.CheckState is UpdateCheckState.NotChecked or UpdateCheckState.Failed)
         {
             await Catalog.CheckAsync();

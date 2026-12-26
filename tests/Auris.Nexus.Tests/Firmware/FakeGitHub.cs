@@ -3,13 +3,11 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using Auris.Nexus.Firmware;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Auris.Nexus.Tests.Firmware;
 
 /// <summary>
-/// GitHub's REST API as far as Nexus uses it: the release list, and assets answered with a redirect to a storage host,
-/// as the real API does. <see cref="Token"/> is the one credential it accepts; null makes the repository public.
+/// GitHub's REST API as far as Nexus uses it: the release list, and assets by their API URL.
 /// </summary>
 internal sealed class FakeGitHub : HttpMessageHandler
 {
@@ -17,7 +15,8 @@ internal sealed class FakeGitHub : HttpMessageHandler
     private readonly List<object> _releases = [];
     private readonly List<HttpRequestMessage> _requests = [];
 
-    public string? Token { get; set; }
+    /// <summary>When set, every request is answered with this status, as a rate limit (403) is.</summary>
+    public HttpStatusCode? Refusal { get; set; }
 
     /// <summary>No network: every request fails the way an unreachable host does.</summary>
     public bool Offline { get; set; }
@@ -26,12 +25,6 @@ internal sealed class FakeGitHub : HttpMessageHandler
 
     /// <summary>How many times the release list was asked for — one per update check.</summary>
     public int ListRequests => _requests.Count(r => r.RequestUri!.AbsolutePath.EndsWith("/releases", StringComparison.Ordinal));
-
-    public FakeGitHub WithToken(string token)
-    {
-        Token = token;
-        return this;
-    }
 
     public FakeGitHub Release(string tag, bool draft = false, params (string Name, byte[] Content)[] assets)
     {
@@ -47,8 +40,7 @@ internal sealed class FakeGitHub : HttpMessageHandler
         return this;
     }
 
-    public GitHubSource Source(Func<CancellationToken, Task<string?>>? cliToken = null) =>
-        new(this, cliToken ?? (_ => Task.FromResult<string?>(null)), NullLogger<GitHubSource>.Instance);
+    public GitHubSource Source() => new(this);
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -60,16 +52,9 @@ internal sealed class FakeGitHub : HttpMessageHandler
         _requests.Add(request);
         var url = request.RequestUri!;
 
-        if (url.Host == "storage.example")
+        if (Refusal is { } status)
         {
-            var stored = _storage[Uri.UnescapeDataString(url.AbsolutePath.TrimStart('/'))];
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(stored) });
-        }
-
-        var authorized = Token is null || request.Headers.Authorization?.Parameter == Token;
-        if (!authorized)
-        {
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            return Task.FromResult(new HttpResponseMessage(status));
         }
 
         if (url.AbsolutePath.EndsWith("/releases", StringComparison.Ordinal))
@@ -79,8 +64,6 @@ internal sealed class FakeGitHub : HttpMessageHandler
         }
 
         var asset = Uri.UnescapeDataString(url.AbsolutePath[(url.AbsolutePath.LastIndexOf('/') + 1)..]);
-        var redirect = new HttpResponseMessage(HttpStatusCode.Found);
-        redirect.Headers.Location = new Uri($"https://storage.example/{Uri.EscapeDataString(asset)}");
-        return Task.FromResult(redirect);
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(_storage[asset]) });
     }
 }

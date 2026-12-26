@@ -6,7 +6,6 @@ Built 2026-09-22; full installer verified on the maintainer's PC through install
 |---|---|
 | `src/Auris.Setup/Auris-Setup.iss` | The one Inno script; `/DLight=1` selects the light variant. Every other define comes from the release script |
 | `src/Auris.Setup/provision.ps1` | The administrator-only steps of [§5](05-install-steps.md) (service, SCM descriptor, data-dir ACLs, `settings.json` bake, Event Log source, firmware-folder sweep, `RemoveUserData`), idempotent, installed to `{app}\Setup\` so the uninstaller can run it and a human can re-run it elevated |
-| `src/Auris.Setup/github-download.ps1` | Light installer's asset download ([§7](07-light-installer.md)) |
 | `src/Auris.Setup/language-packs.ps1` | Picks language packs for a string contract ([§10.1](10.1-language-packs.md)) |
 | `src/Auris.Setup/migrate-state.ps1` | The `state.json` major migration of [§5](05-install-steps.md): chained steps, one per major; not installed, run from `{tmp}`. Tested against kept fixtures, through `powershell.exe -File`, by `StateMigrationTests` |
 | `src/Auris.Setup/install-packages.ps1` | The `/PACKAGES` mode's checks and install ([§10.1](10.1-language-packs.md)) |
@@ -40,7 +39,7 @@ Inno has no MSI-style maintenance mode; when this AppId's uninstall entry exists
 On a fresh machine the page does not exist. Silent installs behave as Repair.
 
 Modes run by Auris Nexus's updates ([nexus §11.2](../nexus/11-updates.md)):
-- **`/QUICK`**: a Repair / Upgrade that asks nothing — welcome, maintenance, Tasks (previous answer kept), Saved data and Finished are skipped, the Ready page passes by itself (a posted click: one run from inside `CurPageChanged` is ignored), and only GitHub access appears, when needed ([§7](07-light-installer.md)). The window shows progress; at the end Setup starts Nexus as the user who ran it. Verified with local builds 0.7.0-beta.91 → .93: no click, 6 s, Service restarted, Nexus back.
+- **`/QUICK`**: a Repair / Upgrade that asks nothing — welcome, maintenance, Tasks (previous answer kept), Saved data and Finished are skipped, the Ready page passes by itself (a posted click: one run from inside `CurPageChanged` is ignored). The window shows progress; at the end Setup starts Nexus as the user who ran it. Verified with local builds 0.7.0-beta.91 → .93: no click, 6 s, Service restarted, Nexus back.
 - **`/PACKAGES=<folder>`**: [§10.1](10.1-language-packs.md). Handled in `InitializeSetup`, which then returns False.
 
 ## Lessons from verification

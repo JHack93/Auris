@@ -71,7 +71,7 @@ All applied except #3 (pid.codes, now on the go-public work list) and #7 (with t
 
 ## C. Only meaningful while the repo is private [public switch]
 
-Fixed in the working tree on 2026-12-26, ahead of the switch. README.md:12 stays (releases are still unsigned). Left to the light-installer simplification, since they are in code: the access page's "private GitHub repository" line in `Auris-Setup.iss` and the comments in `GitHubSource.cs`, `PodRelease.cs` and `github-download.ps1`. The list as found:
+Fixed in the working tree on 2026-12-26, ahead of the switch. README.md:12 stays (releases are still unsigned). The lines in code went with the light-installer simplification (2026-12-26). The list as found:
 - `README.md:12` and `src/Auris.Setup/README.md:45`: unsigned builds / "Until releases are code-signed" (signing starts with the public release, setup §9).
 - `docs/root/05-interoperability.md:75`: "browser sign-in or pasted token while the repository is private".
 - `docs/root/06-repository-structure.md:30`: "(private until v1.0.0)".

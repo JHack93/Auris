@@ -22,7 +22,7 @@ Bound by the root rules and contracts in [`/CLAUDE.md`](../../CLAUDE.md). Chapte
 | 4 | [Technology](../../docs/setup/04-technology.md) | Why Inno Setup over WiX; why the installer is elevated | Almost always — a settled choice |
 | 5 | [Install steps](../../docs/setup/05-install-steps.md) | What install/upgrade/uninstall does, ACLs, service registration, `state.json` migration, saved-data deletion, the profile-isolation trap | Release building |
 | 6 | [Prerequisites](../../docs/setup/06-prerequisites.md) | .NET Desktop Runtime / WebView2 handling, minimum Windows | Anything else |
-| 7 | [Light installer](../../docs/setup/07-light-installer.md) | Downloading from GitHub: credential order, GitHub App device flow, token handling (Nexus's firmware download reuses it) | Full installer only |
+| 7 | [Light installer](../../docs/setup/07-light-installer.md) | Downloading from GitHub: release URLs, checksums, failures | Full installer only |
 | 8 | [Release pipeline](../../docs/setup/08-release-pipeline.md) | Running or changing `build-release.ps1`, changelog rules, `-Replace` / `-LocalVersion` | Installer internals |
 | 9 | [Code signing](../../docs/setup/09-code-signing.md) | Signing questions: SignPath Foundation, what gets signed, the uninstaller | Otherwise |
 | 10 | [Open items](../../docs/setup/10-open-items.md) | Starting Setup work | — |

@@ -36,9 +36,6 @@ param(
     # A test build, e.g. two versions to upgrade between: overrides Directory.Build.props' version for this build
     # only (the binaries carry it too), and skips everything a real release must have.
     [string]$LocalVersion,
-    # The GitHub App used for the light installer's browser sign-in (docs/setup/07-light-installer.md §7). A Client ID is public by design (device
-    # flow uses no secret); pass '' to build a light installer without the browser option.
-    [string]$GitHubClientId = 'Iv23liL7t34JiPPi6y2G',
     # Code signing (docs/setup/09-code-signing.md §9): off until SignPath is set up. Reserved so enabling SignPath later fills in one step.
     [switch]$Sign
 )
@@ -237,8 +234,7 @@ foreach ($variant in $variants) {
     if ($LASTEXITCODE -ne 0) { throw "ISCC (full, $configuration) failed" }
 
     Write-Host "Compiling light installer ($configuration)..."
-    & $iscc @common "/DDev=$($variant.Dev)" '/DLight=1' "/DServiceSha256=$serviceSha" "/DNexusSha256=$nexusSha" `
-        "/DGitHubClientId=$GitHubClientId" $iss
+    & $iscc @common "/DDev=$($variant.Dev)" '/DLight=1' "/DServiceSha256=$serviceSha" "/DNexusSha256=$nexusSha" $iss
     if ($LASTEXITCODE -ne 0) { throw "ISCC (light, $configuration) failed" }
 }
 

@@ -23,9 +23,6 @@ public enum UpdateCheckState
     /// <summary>The releases were read this run.</summary>
     Ready,
 
-    /// <summary>No credential tried so far can read the repository: automatic checks stay quiet, a sign-in is offered where updates are shown.</summary>
-    SignInRequired,
-
     /// <summary>GitHub could not be reached, or answered something unusable; <see cref="UpdateChecker.Error"/> says what.</summary>
     Failed,
 }
@@ -56,7 +53,7 @@ public sealed record UpdateEnvironment(
 /// has passed since the last successful check;</item>
 /// <item>when a Pod connects or reports different firmware, if the interval has passed or the cache says it is behind;</item>
 /// <item>when the network comes back after a check that failed for want of it;</item>
-/// <item>on <see cref="CheckNowAsync"/> (Check now, a sign-in), whatever the interval.</item>
+/// <item>on <see cref="CheckNowAsync"/> (Check now), whatever the interval.</item>
 /// </list>
 /// Between checks it works from <see cref="UpdateCache"/>. The cache may say "nothing new" by itself; when it says
 /// "something new" — a newer app release, a newer pack, a Pod older than the latest firmware — that is confirmed online
@@ -310,12 +307,6 @@ public sealed class UpdateChecker : IDisposable
         try
         {
             var releases = await _github.ListReleasesAsync(timeout.Token);
-            if (releases is null)
-            {
-                SetState(UpdateCheckState.SignInRequired, null);
-                return;
-            }
-
             UpdateCacheData previous;
             lock (_gate)
             {
